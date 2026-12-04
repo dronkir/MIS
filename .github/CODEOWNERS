@@ -1,0 +1,6 @@
+# Любое изменение требует ревью владельца репозитория.
+# Когда появится команда — разнести по зонам (backend/, web/, infra/, migrations).
+*                           @dronkir
+/backend/migrations/        @dronkir
+/infra/                     @dronkir
+/docs/adr/                  @dronkir

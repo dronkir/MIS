@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: minimis
+          POSTGRES_USER: minimis
+          POSTGRES_PASSWORD: minimis
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U minimis" --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://minimis:minimis@localhost:5432/minimis
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Unit tests
+        run: pnpm test
+      - name: Build
+        run: pnpm build
+
+      - name: DB migrations (apply twice to prove idempotency)
+        run: |
+          pnpm --filter @minimis/backend db:migrate
+          pnpm --filter @minimis/backend db:migrate
+      - name: DB invariants
+        run: pnpm --filter @minimis/backend db:test
+
+      - name: OpenAPI is up to date
+        run: |
+          pnpm --filter @minimis/backend openapi
+          pnpm --filter @minimis/api-client generate
+          git diff --exit-code -- packages/api-client || (echo "::error::OpenAPI изменился: выполните pnpm --filter @minimis/backend openapi и generate, закоммитьте результат" && exit 1)

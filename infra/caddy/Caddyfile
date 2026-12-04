@@ -1,0 +1,19 @@
+# Единая точка входа. TLS: внутренний CA для VPN-доступа персонала
+# либо публичный сертификат для домена (публичны только /api/public/*, см. ADR-0004).
+{$SITE_ADDRESS::443} {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+	}
+	handle /api/* {
+		reverse_proxy api:3000
+	}
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

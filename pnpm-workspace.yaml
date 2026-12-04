@@ -1,0 +1,5 @@
+packages:
+  - backend
+  - web
+  - packages/*
+# kiosk/ и mobile/ подключаются к workspace на этапе 3

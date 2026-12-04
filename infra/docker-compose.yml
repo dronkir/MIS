@@ -1,0 +1,78 @@
+# Продуктивный контур этапа 1: одна ВМ (облако РФ с аттестацией по 152-ФЗ — см. ADR-0004).
+# Запуск: docker compose --env-file .env up -d
+name: minimis
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: minimis
+      POSTGRES_USER: minimis
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U minimis"]
+      interval: 10s
+      retries: 5
+
+  migrate:
+    image: ${REGISTRY:-minimis}/backend:${VERSION:-latest}
+    command: ["node", "scripts/migrate.mjs"]
+    environment:
+      DATABASE_URL: postgres://minimis:${DB_PASSWORD}@db:5432/minimis
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    image: ${REGISTRY:-minimis}/backend:${VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://minimis:${DB_PASSWORD}@db:5432/minimis
+      S3_ENDPOINT: ${S3_ENDPOINT}
+      S3_BUCKET: ${S3_BUCKET}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      ATOL_URL: ${ATOL_URL}                 # Web-сервер ДТО на ресепшене, через VPN
+      SMS_PROVIDER_URL: ${SMS_PROVIDER_URL}
+      SMS_API_KEY: ${SMS_API_KEY}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      GOTENBERG_URL: http://gotenberg:3000
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  worker:                                   # тот же образ: напоминания, фискальные задания, Telegram long polling
+    image: ${REGISTRY:-minimis}/backend:${VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      WORKER: "1"
+      DATABASE_URL: postgres://minimis:${DB_PASSWORD}@db:5432/minimis
+      ATOL_URL: ${ATOL_URL}
+      SMS_PROVIDER_URL: ${SMS_PROVIDER_URL}
+      SMS_API_KEY: ${SMS_API_KEY}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  gotenberg:                                # DOCX -> PDF для печатных форм (ДОК-01)
+    image: gotenberg/gotenberg:8
+    restart: unless-stopped
+
+  web:
+    image: ${REGISTRY:-minimis}/web:${VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS}
+    ports:
+      - "443:443"
+    volumes:
+      - caddy-data:/data
+    depends_on: [api]
+
+volumes:
+  db-data:
+  caddy-data:

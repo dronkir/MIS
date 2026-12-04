@@ -1,0 +1,13 @@
+/**
+ * Единственный способ клиентов (web, kiosk, mobile) ходить в API.
+ * Типы генерируются из OpenAPI бэкенда: `pnpm --filter @minimis/api-client generate`.
+ * Ручные fetch-вызовы в клиентах запрещены (см. ADR-0003).
+ */
+import createClient from 'openapi-fetch';
+import type { paths } from './schema';
+
+export type { paths };
+
+export function createApiClient(baseUrl: string) {
+  return createClient<paths>({ baseUrl, credentials: 'include' });
+}
