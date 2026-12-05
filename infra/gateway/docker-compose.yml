@@ -1,0 +1,19 @@
+# Облачный шлюз (ВМ в облаке РФ, 1 vCPU / 1 ГБ). ADR-0004.
+# Не хранит данных. Пропускает в туннель только /api/public/*.
+# WireGuard настраивается на хосте (wg-quick), см. wg0.conf.example.
+name: minimis-gateway
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    network_mode: host                      # чтобы видеть интерфейс wg0
+    environment:
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:?set PUBLIC_DOMAIN}
+      CLINIC_UPSTREAM: ${CLINIC_UPSTREAM:-10.66.0.2:8443}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+volumes:
+  caddy-data:

@@ -1,13 +1,20 @@
-# Единая точка входа. TLS: внутренний CA для VPN-доступа персонала
-# либо публичный сертификат для домена (публичны только /api/public/*, см. ADR-0004).
-{$SITE_ADDRESS::443} {
-	encode gzip
+# Сервер клиники (ADR-0004).
+# :443  — рабочие места в локальной сети; TLS от внутреннего CA клиники (сертификат на 3 ПК).
+# :8443 — вход из туннеля облачного шлюза; только /api/public/*, даже если шлюз настроен неверно.
+
+(security_headers) {
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy no-referrer
 	}
+}
+
+{$SITE_ADDRESS::443} {
+	tls internal
+	encode gzip
+	import security_headers
 	handle /api/* {
 		reverse_proxy api:3000
 	}
@@ -15,5 +22,16 @@
 		root * /srv
 		try_files {path} /index.html
 		file_server
+	}
+}
+
+https://{$SITE_ADDRESS}:8443 {
+	tls internal
+	import security_headers
+	handle /api/public/* {
+		reverse_proxy api:3000
+	}
+	handle {
+		respond 404
 	}
 }

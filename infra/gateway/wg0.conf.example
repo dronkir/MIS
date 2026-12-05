@@ -1,0 +1,24 @@
+# --- На ШЛЮЗЕ (облако): /etc/wireguard/wg0.conf ---
+[Interface]
+Address = 10.66.0.1/30
+ListenPort = 51820
+PrivateKey = <gateway-private-key>
+
+[Peer]
+# сервер клиники
+PublicKey = <clinic-public-key>
+AllowedIPs = 10.66.0.2/32
+
+# --- На СЕРВЕРЕ КЛИНИКИ: /etc/wireguard/wg0.conf ---
+# Туннель поднимает клиника: исходящее соединение, входящих портов в роутере нет.
+# [Interface]
+# Address = 10.66.0.2/30
+# PrivateKey = <clinic-private-key>
+#
+# [Peer]
+# PublicKey = <gateway-public-key>
+# Endpoint = <gateway-public-ip>:51820
+# AllowedIPs = 10.66.0.1/32
+# PersistentKeepalive = 25
+#
+# Файрвол сервера клиники: из wg0 разрешён только TCP 8443 от 10.66.0.1.

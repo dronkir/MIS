@@ -1,4 +1,5 @@
-# Продуктивный контур этапа 1: одна ВМ (облако РФ с аттестацией по 152-ФЗ — см. ADR-0004).
+# Продуктивный контур этапа 1: сервер в клинике (ADR-0004, решение владельца 05.12.2026).
+# Публичный доступ к /api/public/* — только через облачный шлюз, см. infra/gateway/.
 # Запуск: docker compose --env-file .env up -d
 name: minimis
 
@@ -32,11 +33,11 @@ services:
     environment:
       NODE_ENV: production
       DATABASE_URL: postgres://minimis:${DB_PASSWORD}@db:5432/minimis
-      S3_ENDPOINT: ${S3_ENDPOINT}
-      S3_BUCKET: ${S3_BUCKET}
-      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
-      S3_SECRET_KEY: ${S3_SECRET_KEY}
-      ATOL_URL: ${ATOL_URL}                 # Web-сервер ДТО на ресепшене, через VPN
+      S3_ENDPOINT: http://minio:9000
+      S3_BUCKET: minimis-files
+      S3_ACCESS_KEY: ${MINIO_USER}
+      S3_SECRET_KEY: ${MINIO_PASSWORD}
+      ATOL_URL: ${ATOL_URL}                 # Web-сервер ДТО на ПК ресепшена, локальная сеть
       SMS_PROVIDER_URL: ${SMS_PROVIDER_URL}
       SMS_API_KEY: ${SMS_API_KEY}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
@@ -58,6 +59,16 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
 
+  minio:                                    # файлы пациентов (ПАЦ-07), диск сервера под LUKS
+    image: minio/minio:latest
+    command: ["server", "/data"]
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${MINIO_USER:?set MINIO_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD:?set MINIO_PASSWORD}
+    volumes:
+      - files-data:/data
+
   gotenberg:                                # DOCX -> PDF для печатных форм (ДОК-01)
     image: gotenberg/gotenberg:8
     restart: unless-stopped
@@ -68,11 +79,13 @@ services:
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS}
     ports:
-      - "443:443"
+      - "443:443"                           # локальная сеть клиники; в роутере НЕ пробрасывать
+      - "10.66.0.2:8443:8443"               # адрес в туннеле WireGuard: сюда ходит только шлюз
     volumes:
       - caddy-data:/data
     depends_on: [api]
 
 volumes:
   db-data:
+  files-data:
   caddy-data:

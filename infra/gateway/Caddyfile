@@ -1,0 +1,49 @@
+# Публичная точка входа. Всё, кроме /api/public/*, — 404.
+{
+	servers {
+		timeouts {
+			read_body 10s
+		}
+	}
+}
+
+{$PUBLIC_DOMAIN} {
+	log {
+		# без тел запросов и query-строк (в ссылках подтверждения токен), хранение 7 дней
+		output file /data/access.log {
+			roll_keep_for 168h
+		}
+		format filter {
+			request>uri query {
+				delete
+			}
+			request>headers delete
+		}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+
+	request_body {
+		max_size 64KB
+	}
+
+	handle /api/public/* {
+		reverse_proxy https://{$CLINIC_UPSTREAM} {
+			transport http {
+				# сертификат сервера клиники выпущен внутренним CA; CA кладётся рядом
+				tls_trusted_ca_certs /etc/caddy/clinic-ca.crt
+				tls_server_name mis.clinic.local
+			}
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
+
+	handle {
+		respond 404
+	}
+}
