@@ -103,6 +103,7 @@ function VisitPayment({ ctx }: { ctx: PaymentContext }) {
   const [received, setReceived] = useState('');
   const [oneOff, setOneOff] = useState({ open: false, percent: '10', reason: '', requested: false });
   const [result, setResult] = useState<Receipt[] | null>(null);
+  const [eReceipt, setEReceipt] = useState<'none' | 'sms' | 'email'>('none');
   // Один ключ на попытку оплаты: двойной клик или повтор после сбоя сети не создаст вторую оплату.
   const idempotencyKey = useRef(crypto.randomUUID());
 
@@ -350,9 +351,19 @@ function VisitPayment({ ctx }: { ctx: PaymentContext }) {
               </li>
             ))}
             <li>
-              Электронный чек: {ctx.patientEmail ? `на ${ctx.patientEmail}` : `SMS на ${ctx.appointment.patientPhone}`}; акт оказанных услуг — на печать.
+              {eReceipt === 'none' ? 'Бумажный чек' : `Электронный чек ${eReceipt === 'sms' ? `по SMS на ${ctx.appointment.patientPhone}` : `на ${ctx.patientEmail}`}`}; акт оказанных услуг — на печать.
             </li>
           </ol>
+          <Segmented
+            legend="Электронный чек (только если пациент попросил)"
+            value={eReceipt}
+            onChange={setEReceipt}
+            options={[
+              { value: 'none', label: 'Не нужен' },
+              { value: 'sms', label: 'SMS' },
+              ...(ctx.patientEmail ? [{ value: 'email' as const, label: 'E-mail' }] : []),
+            ]}
+          />
           <Button
             variant="primary"
             size="lg"
@@ -360,7 +371,13 @@ function VisitPayment({ ctx }: { ctx: PaymentContext }) {
             disabled={blocked || pay.isPending}
             onClick={() =>
               pay.mutate(
-                { appointmentId: ctx.appointment.id, discountPercent: percent, tenders, idempotencyKey: idempotencyKey.current },
+                {
+                  appointmentId: ctx.appointment.id,
+                  discountPercent: percent,
+                  tenders,
+                  idempotencyKey: idempotencyKey.current,
+                  eReceiptTo: eReceipt === 'sms' ? ctx.appointment.patientPhone : eReceipt === 'email' ? ctx.patientEmail : undefined,
+                },
                 {
                   onSuccess: (r) => {
                     setResult(r);

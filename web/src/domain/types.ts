@@ -107,7 +107,8 @@ export interface Patient {
   firstName: string;
   middleName: string;
   birthDate: string; // YYYY-MM-DD
-  sex: 'М' | 'Ж';
+  /** Пустая строка — пол ещё не указан (заполняется на приходе). */
+  sex: 'М' | 'Ж' | '';
   phone: string;
   cardNo: string;
   source: string;
@@ -145,6 +146,8 @@ export interface Appointment {
   closedAt?: Iso;
   emergencyReason?: string;
   cancelReason?: string;
+  /** РАС-06: история переносов с причиной. */
+  reschedules?: { at: Iso; fromStart: Iso; toStart: Iso; reason: string }[];
   version: number;
 }
 

@@ -1,21 +1,23 @@
-import type { ReactNode } from 'react';
+import { lazy, type ReactNode } from 'react';
 import { createBrowserRouter, Navigate } from 'react-router';
 import type { Permission } from '../domain/types';
-import { ArrivalPage } from '../features/arrival/ArrivalPage';
-import { BookingPage } from '../features/booking/BookingPage';
-import { DoctorDayPage } from '../features/doctor-day/DoctorDayPage';
 import { Forbidden, NotFound, PlaceholderPage } from '../features/misc/StubPages';
-import { RecallsPage } from '../features/misc/RecallsPage';
-import { PatientCardPage } from '../features/patients/PatientCardPage';
-import { PatientsPage } from '../features/patients/PatientsPage';
-import { CashboxPage } from '../features/payment/CashboxPage';
-import { PaymentPage } from '../features/payment/PaymentPage';
-import { PlanPage } from '../features/plan/PlanPage';
-import { RemindersPage } from '../features/reminders/RemindersPage';
-import { SchedulePage } from '../features/schedule/SchedulePage';
-import { VisitPage } from '../features/visit/VisitPage';
 import { AppShell } from './AppShell';
 import { useSession } from './session';
+
+// TL-3: экраны грузятся по требованию, чтобы стартовый бандл не тянул весь клиент.
+const ArrivalPage = lazy(() => import('../features/arrival/ArrivalPage').then((m) => ({ default: m.ArrivalPage })));
+const BookingPage = lazy(() => import('../features/booking/BookingPage').then((m) => ({ default: m.BookingPage })));
+const DoctorDayPage = lazy(() => import('../features/doctor-day/DoctorDayPage').then((m) => ({ default: m.DoctorDayPage })));
+const RecallsPage = lazy(() => import('../features/misc/RecallsPage').then((m) => ({ default: m.RecallsPage })));
+const PatientCardPage = lazy(() => import('../features/patients/PatientCardPage').then((m) => ({ default: m.PatientCardPage })));
+const PatientsPage = lazy(() => import('../features/patients/PatientsPage').then((m) => ({ default: m.PatientsPage })));
+const CashboxPage = lazy(() => import('../features/payment/CashboxPage').then((m) => ({ default: m.CashboxPage })));
+const PaymentPage = lazy(() => import('../features/payment/PaymentPage').then((m) => ({ default: m.PaymentPage })));
+const PlanPage = lazy(() => import('../features/plan/PlanPage').then((m) => ({ default: m.PlanPage })));
+const RemindersPage = lazy(() => import('../features/reminders/RemindersPage').then((m) => ({ default: m.RemindersPage })));
+const SchedulePage = lazy(() => import('../features/schedule/SchedulePage').then((m) => ({ default: m.SchedulePage })));
+const VisitPage = lazy(() => import('../features/visit/VisitPage').then((m) => ({ default: m.VisitPage })));
 
 /** Клиент прячет недоступные экраны; сервер всё равно проверяет право на каждом запросе. */
 function Guard({ permission, children }: { permission: Permission; children: ReactNode }) {

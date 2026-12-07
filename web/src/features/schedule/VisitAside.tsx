@@ -94,6 +94,13 @@ export function VisitAside({ appt, roomName, doctorName }: { appt: AppointmentVi
           </Button>
         ))}
 
+      {/* БА-1: пришёл без документов — администратор должен иметь путь назад к оформлению. */}
+      {appt.status === 'arrived' && !appt.adminDocsReady && can('appointment.manage') && (
+        <LinkButton to={`/arrival/${appt.id}`} variant="primary" size="lg" block>
+          Дооформить документы
+        </LinkButton>
+      )}
+
       {can('appointment.manage') && ['booked', 'confirmed'].includes(appt.status) && (
         <div className={s.row}>
           <Button onClick={() => navigate(`/booking?reschedule=${appt.id}`)}>Перенести</Button>

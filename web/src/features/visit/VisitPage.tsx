@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useSession } from '../../app/session';
 import { api } from '../../data/api';
@@ -55,11 +55,13 @@ function VisitEditor({
   icd10: Diagnosis[];
   snippets: { title: string; field: string; text: string }[];
 }) {
-  const { can, today } = useSession();
+  const { can, today, user } = useSession();
   const navigate = useNavigate();
   const toast = useToast();
   const a = view.appointment;
-  const editable = a.status === 'in_chair' && can('encounter.edit');
+  // TL-1: вести приём может только лечащий врач.
+  const ownVisit = user.doctorId === a.doctorId;
+  const editable = a.status === 'in_chair' && can('encounter.edit') && ownVisit;
 
   // Формула: снимок этого визита, иначе последний предыдущий — врач правит его.
   const ownChart = view.charts.find((c) => c.appointmentId === a.id);
@@ -74,8 +76,6 @@ function VisitEditor({
   const [draft, setDraft] = useState<DraftService[]>([]);
   const [addKey, setAddKey] = useState('');
   const [closeErrors, setCloseErrors] = useState<string[]>([]);
-
-  useEffect(() => setEncounter(view.encounter), [view.encounter]);
 
   const hasIds = (svc: Service) => isSigned(patient, `ids_${svc.idsKind}`) || Boolean(a.emergencyReason);
   const planItems = (view.activePlan?.items ?? []).filter((i) => i.state !== 'done' && !draft.some((d) => d.planItemId === i.id));
@@ -136,7 +136,7 @@ function VisitEditor({
   return (
     <div className={s.page}>
       <MedicalBanner hasAlert={view.medicalAlerts.length > 0} alerts={view.medicalAlerts} />
-      {unblockedKinds.length > 0 && (
+      {editable && unblockedKinds.length > 0 && (
         <span className={s.muted}>Нет ИДС на: {unblockedKinds.map((k) => IDS_LABEL[k]).join(', ')}. Такие услуги нельзя добавить в оказанные.</span>
       )}
       {a.emergencyReason && (
@@ -165,7 +165,9 @@ function VisitEditor({
         <Callout tone="info">
           {a.status === 'completed'
             ? `Приём закрыт${a.closedAt ? ` в ${hhmm(a.closedAt)}` : ''}. Исправления сохраняются новой версией, прежняя остаётся (ДНВ-04).`
-            : 'Просмотр: редактирует только лечащий врач во время приёма.'}
+            : ownVisit
+              ? 'Приём ещё не начат: начните его на экране «Мои приёмы».'
+              : 'Просмотр: это приём другого врача, править его может только лечащий врач.'}
         </Callout>
       )}
 

@@ -8,7 +8,7 @@ import { holdsSlot, paymentState } from '../../domain/appointment';
 import { adminDocsReady, idsKindsFor, IDS_LABEL, isSigned, startGate } from '../../domain/consents';
 import { applyPercentDiscount, planPayment } from '../../domain/fiscal';
 import { checkSlot } from '../../domain/schedule';
-import { addMinutes, clinicParts, formatDate } from '../../domain/time';
+import { addMinutes, clinicParts, formatDate, hhmm } from '../../domain/time';
 import type {
   Appointment,
   Encounter,
@@ -52,6 +52,10 @@ const nextId = (prefix: string) => `${prefix}${++db.seq}`;
 const can = (p: Permission) => viewer.permissions.includes(p);
 const require = (p: Permission) => {
   if (!can(p)) throw new ApiError('PERMISSION_DENIED', 'Недостаточно прав для этого действия.');
+};
+/** Вести приём может только лечащий врач визита или ассистент, работающий с ним. */
+const requireOwnVisit = (a: Appointment) => {
+  if (viewer.doctorId !== a.doctorId) throw new ApiError('NOT_TREATING_DOCTOR', 'Это приём другого врача.');
 };
 const delay = <T>(value: T): Promise<T> => new Promise((r) => setTimeout(() => r(value), 60));
 
@@ -207,7 +211,7 @@ export const mockApi: MiniMisApi = {
     return delay(clone(a));
   },
 
-  async reschedule(id, roomId, start, durationMin, version) {
+  async reschedule(id, roomId, start, durationMin, version, reason) {
     require('appointment.manage');
     const a = apptById(id);
     if (a.version !== version) throw new ApiError('VERSION_CONFLICT', 'Запись уже изменил другой сотрудник. Обновите расписание.');
@@ -215,6 +219,8 @@ export const mockApi: MiniMisApi = {
     if (check.problems.length > 0 || !check.shift) {
       throw new ApiError(check.problems[0]?.code ?? 'NO_SHIFT', check.problems[0]?.message ?? 'Слот недоступен.');
     }
+    if (!reason) throw new ApiError('VALIDATION', 'Укажите причину переноса.');
+    a.reschedules = [...(a.reschedules ?? []), { at: fx.DEMO_NOW, fromStart: a.start, toStart: start, reason }];
     a.roomId = roomId;
     a.doctorId = check.shift.doctorId;
     a.start = start;
@@ -278,6 +284,18 @@ export const mockApi: MiniMisApi = {
         amountKop: rs.reduce((s, r) => s + r.priceKop * r.qty, 0),
       });
     }
+    for (const a of db.appointments.filter((x) => x.patientId === id)) {
+      for (const r of a.reschedules ?? []) {
+        events.push({
+          id: `rs-${a.id}-${r.at}-${r.toStart}`,
+          at: r.at,
+          type: 'visit',
+          text: `Перенесён с ${formatDate(r.fromStart)} ${hhmm(r.fromStart)} на ${formatDate(r.toStart)} ${hhmm(r.toStart)} · причина: ${r.reason.toLowerCase()}`,
+          who: 'Администратор',
+          muted: true,
+        });
+      }
+    }
     for (const r of db.receipts.filter((x) => x.patientId === id)) {
       const paid = r.tenders.reduce((s, t) => s + t.amountKop, 0);
       events.push({
@@ -330,7 +348,7 @@ export const mockApi: MiniMisApi = {
       middleName: input.middleName,
       birthDate: input.birthDate,
       phone: input.phone,
-      sex: 'Ж',
+      sex: '',
       cardNo: String(db.seq).padStart(6, '0'),
       source: '',
       createdAt: fx.DEMO_NOW,
@@ -381,6 +399,7 @@ export const mockApi: MiniMisApi = {
   async startVisit(appointmentId, emergencyReason) {
     require('appointment.start');
     const a = apptById(appointmentId);
+    requireOwnVisit(a);
     if (a.status !== 'arrived') throw new ApiError('INVALID_STATUS', 'Начать приём можно только после отметки «Пришёл».');
     const p = patientById(a.patientId);
     const gate = startGate(p, fx.services.filter((s) => a.serviceIds.includes(s.id)));
@@ -424,6 +443,7 @@ export const mockApi: MiniMisApi = {
 
   async saveDraft(appointmentId, encounter) {
     require('encounter.edit');
+    requireOwnVisit(apptById(appointmentId));
     const i = db.encounters.findIndex((e) => e.appointmentId === appointmentId);
     const saved = { ...clone(encounter), draftSavedAt: fx.DEMO_NOW };
     if (i >= 0) db.encounters[i] = saved;
@@ -434,6 +454,7 @@ export const mockApi: MiniMisApi = {
   async closeEncounter({ appointmentId, encounter, services, teeth }) {
     require('encounter.edit');
     const a = apptById(appointmentId);
+    requireOwnVisit(a);
     if (a.status !== 'in_chair') throw new ApiError('INVALID_STATUS', 'Закрыть можно только начатый приём.');
     if (encounter.diagnoses.length === 0) throw new ApiError('VALIDATION', 'Укажите диагноз по МКБ-10.');
     const p = patientById(a.patientId);
@@ -611,7 +632,14 @@ export const mockApi: MiniMisApi = {
   },
 
   async recalls() {
-    return delay(clone(db.recalls));
+    // БА-4: задача «позвонить» появляется, когда срок повторного визита наступил, а пациент не записан.
+    return delay(
+      clone(
+        db.recalls.filter(
+          (r) => r.dueDate <= fx.DEMO_TODAY && !db.appointments.some((a) => a.patientId === r.patientId && holdsSlot(a) && a.status !== 'completed' && a.start > fx.DEMO_NOW),
+        ),
+      ),
+    );
   },
 
   async reminderSettings() {

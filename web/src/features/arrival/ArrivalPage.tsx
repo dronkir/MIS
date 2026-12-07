@@ -79,6 +79,7 @@ export function ArrivalPage() {
     if (!form.passport?.trim()) errs.passport = 'Нужен для договора';
     if (!form.passportIssued?.trim()) errs.passportIssued = 'Нужен для договора';
     if (!form.address?.trim()) errs.address = 'Нужен для договора';
+    if (!form.sex) errs.sex = 'Укажите пол: он нужен для медкарты 043/у';
     if (form.inn && !/^\d{12}$/.test(form.inn)) errs.inn = 'ИНН физлица — 12 цифр';
     if (form.email && !/^\S+@\S+\.\S+$/.test(form.email)) errs.email = 'Проверьте адрес';
     if (minor && !form.repName.trim()) errs.repName = 'Для пациента младше 18 лет';
@@ -159,7 +160,8 @@ export function ArrivalPage() {
               <TextField label="Адрес регистрации *" value={form.address} onChange={set('address')} error={errors.address} autoComplete="off" />
               <TextField label="E-mail (для электронного чека)" type="email" value={form.email} onChange={set('email')} error={errors.email} />
               <TextField label="ИНН (для справки в налоговую)" inputMode="numeric" value={form.inn} onChange={set('inn')} error={errors.inn} />
-              <SelectField label="Пол" value={form.sex} onChange={set('sex')}>
+              <SelectField label="Пол *" value={form.sex} onChange={set('sex')} error={errors.sex}>
+                <option value="">Не указан</option>
                 <option value="Ж">Женский</option>
                 <option value="М">Мужской</option>
               </SelectField>

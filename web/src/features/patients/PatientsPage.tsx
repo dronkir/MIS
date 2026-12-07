@@ -3,13 +3,13 @@ import { useSession } from '../../app/session';
 import { usePatients } from '../../data/queries';
 import { formatKop } from '../../domain/money';
 import { formatDate } from '../../domain/time';
-import { Badge, Empty, ErrorState, LinkButton, Loading, PageHeader, Table, TextField } from '../../ui';
+import { Badge, Empty, ErrorState, LinkButton, Loading, PageHeader, Table, TextField, useDebounced } from '../../ui';
 
 export function PatientsPage() {
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
   const { can } = useSession();
-  const list = usePatients(q);
+  const list = usePatients(useDebounced(q));
 
   return (
     <>

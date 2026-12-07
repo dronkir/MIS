@@ -321,3 +321,14 @@
   font-size: 12px;
   color: var(--c-primary);
 }
+/* TL-7: короткий визит (15 мин) — одна строка без услуги, чтобы текст не наезжал на соседа. */
+.compact {
+  flex-direction: row;
+  align-items: center;
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 12px;
+}
+.compact .visitSvc {
+  display: none;
+}

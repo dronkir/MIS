@@ -60,7 +60,7 @@ export function PatientCardPage() {
             {patient.lastName} {patient.firstName} {patient.middleName}
           </h1>
           <div className={s.muted}>
-            {patient.sex} · {formatDate(patient.birthDate)} ({ageOn(patient.birthDate, today)} лет) · {patient.phone} · Карта № {patient.cardNo}
+            {patient.sex || 'пол не указан'} · {formatDate(patient.birthDate)} ({ageOn(patient.birthDate, today)} лет) · {patient.phone} · Карта № {patient.cardNo}
           </div>
           <div className={s.muted}>
             Источник: {patient.source || '—'} · Пациент с {formatDate(patient.createdAt)} · Напоминания:{' '}
@@ -180,7 +180,7 @@ function History({ patientId }: { patientId: string }) {
                 <td>
                   <Badge tone={TYPE_TONE[e.type]}>{TYPE_LABEL[e.type]}</Badge>
                 </td>
-                <td>{e.text}</td>
+                <td className={e.muted ? s.mutedRow : undefined}>{e.text}</td>
                 <td>{e.who}</td>
                 <td className={numClass}>{e.amountKop !== undefined ? formatKop(e.amountKop) : ''}</td>
               </tr>

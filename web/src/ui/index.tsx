@@ -6,6 +6,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -336,11 +337,21 @@ export function Kpi({ label, value, tone }: { label: string; value: ReactNode; t
   return (
     <div className={s.kpi}>
       <span className={s.kpiLabel}>{label}</span>
-      <span className={s.kpiValue} style={tone ? { color: tone === 'ok' ? 'var(--c-ok)' : 'var(--c-warn)' } : undefined}>
+      <span className={cx(s.kpiValue, tone === 'ok' && s.kpiOk, tone === 'warn' && s.kpiWarn)}>
         {value}
       </span>
     </div>
   );
+}
+
+/** Значение, которое «успокаивается» через delay мс: для поиска на сервере без запроса на каждую букву. */
+export function useDebounced<T>(value: T, delay = 250): T {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setV(value), delay);
+    return () => clearTimeout(t);
+  }, [value, delay]);
+  return v;
 }
 
 export function Money({ kop }: { kop: Kop }) {

@@ -91,11 +91,12 @@ export function ScheduleGrid({ rooms, employees, appointments, shifts, blocks, s
               {list.map((a) => {
                 const payment = a.status === 'completed' && a.payment !== 'none' ? `, ${PAYMENT_LABEL[a.payment].toLowerCase()}` : '';
                 const flag = a.cancelRequestedAt ? ', запрос на отмену' : '';
+                const heightPx = Math.max(h(a.start, a.end) - 2, 14);
                 return (
-                  <div role="listitem" key={a.id} className={s.visitSlot} style={{ top: y(a.start) + 1, height: Math.max(h(a.start, a.end) - 2, 14) }}>
+                  <div role="listitem" key={a.id} className={s.visitSlot} style={{ top: y(a.start) + 1, height: heightPx }}>
                     <button
                       type="button"
-                      className={[s.visit, visitClass(a), a.cancelRequestedAt && s.cancelReq, selectedId === a.id && s.selected].filter(Boolean).join(' ')}
+                      className={[s.visit, visitClass(a), heightPx < 30 && s.compact, a.cancelRequestedAt && s.cancelReq, selectedId === a.id && s.selected].filter(Boolean).join(' ')}
                       aria-pressed={selectedId === a.id}
                       aria-label={`${hhmm(a.start)}–${hhmm(a.end)} ${a.patientShortName}, ${a.title}. ${STATUS_LABEL[a.status]}${payment}${flag}`}
                       onClick={() => onSelect(a.id)}

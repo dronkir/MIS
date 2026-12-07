@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useSession } from '../../app/session';
 import { api } from '../../data/api';
-import { ApiError } from '../../data/contract';
+import { ApiError, RESCHEDULE_REASONS } from '../../data/contract';
 import { useAppointment, useDay, useDirectory, useOperationalMutation, usePatients, usePatientSummary, usePlansOf } from '../../data/queries';
 import { formatKop } from '../../domain/money';
 import { checkSlot, nextFreeSlots } from '../../domain/schedule';
@@ -20,6 +20,7 @@ import {
   SelectField,
   Steps,
   TextField,
+  useDebounced,
   useToast,
 } from '../../ui';
 import s from './booking.module.css';
@@ -48,6 +49,7 @@ export function BookingPage() {
   const [customDur, setCustomDur] = useState('120');
   const [source, setSource] = useState<(typeof SOURCES)[number]>('Звонок');
   const [submitted, setSubmitted] = useState(false);
+  const [moveReason, setMoveReason] = useState('');
 
   // Перенос: подставляем всё из исходной записи один раз.
   useEffect(() => {
@@ -71,11 +73,11 @@ export function BookingPage() {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       // В открытом списке или поле Esc принадлежит контролу, а не форме.
-      if (e.key === 'Escape' && !['INPUT', 'SELECT', 'TEXTAREA'].includes(t.tagName)) navigate(-1);
+      if (e.key === 'Escape' && !['INPUT', 'SELECT', 'TEXTAREA'].includes(t.tagName)) navigate(`/schedule?date=${date}`);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [navigate]);
+  }, [navigate, date]);
 
   const day = useDay(date);
   const summary = usePatientSummary(patientId || undefined);
@@ -123,11 +125,12 @@ export function BookingPage() {
   const minutesLeft = shift ? durationMin(start, shift.end) : 0;
 
   const create = useOperationalMutation(api.createAppointment);
-  const move = useOperationalMutation((a: { version: number }) => api.reschedule(rescheduleId, roomId, start, durationMinutes, a.version));
+  const move = useOperationalMutation((a: { version: number }) => api.reschedule(rescheduleId, roomId, start, durationMinutes, a.version, moveReason));
 
   const problems = [
     !patientId && 'Выберите пациента или создайте нового.',
     !chosen && !rescheduleId && 'Выберите услугу.',
+    rescheduleId && !moveReason && 'Укажите причину переноса.',
     ...(check?.problems.map((p) => p.message) ?? []),
   ].filter(Boolean) as string[];
 
@@ -197,6 +200,12 @@ export function BookingPage() {
             <Card>
               <h2>Пациент</h2>
               <p>{original.data?.patientFullName}</p>
+              <SelectField label="Причина переноса *" value={moveReason} onChange={(e) => setMoveReason(e.target.value)} hint="Сохраняется в истории визита (РАС-06).">
+                <option value="">— выберите —</option>
+                {RESCHEDULE_REASONS.map((r) => (
+                  <option key={r}>{r}</option>
+                ))}
+              </SelectField>
             </Card>
           )}
 
@@ -304,7 +313,7 @@ export function BookingPage() {
             <Button type="submit" variant="primary" size="lg" block disabled={create.isPending || move.isPending}>
               {rescheduleId ? 'Перенести (Enter)' : 'Записать (Enter)'}
             </Button>
-            <Button block onClick={() => navigate(-1)}>
+            <Button block onClick={() => navigate(`/schedule?date=${date}`)}>
               Отмена (Esc)
             </Button>
           </Card>
@@ -350,7 +359,7 @@ function PatientBrief({ patientId }: { patientId: string }) {
 function PatientPicker({ selectedId, onSelect }: { selectedId: string; onSelect: (id: string) => void }) {
   const toast = useToast();
   const [q, setQ] = useState('');
-  const results = usePatients(q);
+  const results = usePatients(useDebounced(q));
   const [form, setForm] = useState({ lastName: '', firstName: '', middleName: '', phone: '', birth: '' });
   const [formOpen, setFormOpen] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});

@@ -1,8 +1,10 @@
+import { Suspense } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { DATA_SOURCE } from '../data/api';
 import { useClinicStatus, useRecalls } from '../data/queries';
 import { ROLE_LABEL } from '../domain/permissions';
 import type { Permission, RoleCode } from '../domain/types';
+import { Loading } from '../ui';
 import { useSession } from './session';
 import s from './AppShell.module.css';
 
@@ -81,7 +83,9 @@ export function AppShell() {
         </div>
       </nav>
       <main id="main" className={s.main} tabIndex={-1}>
-        <Outlet />
+        <Suspense fallback={<Loading />}>
+          <Outlet />
+        </Suspense>
       </main>
     </div>
   );

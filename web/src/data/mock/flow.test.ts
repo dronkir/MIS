@@ -66,4 +66,29 @@ describe('Сквозной сценарий первичного пациент�
     await api.setStatus('a8', 'confirmed', a.version);
     await expect(api.setStatus('a8', 'arrived', a.version)).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
   });
+
+  it('TL-1: врач не может вести приём другого врача', async () => {
+    as('doctor', 'Орлова Т. А.');
+    // a16 — Павлов в кресле у Жуковой.
+    const enc = await api.encounter('a16');
+    await expect(api.saveDraft('a16', enc.encounter)).rejects.toMatchObject({ code: 'NOT_TREATING_DOCTOR' });
+    await expect(
+      api.closeEncounter({ appointmentId: 'a16', encounter: { ...enc.encounter, diagnoses: [{ code: 'Z01.2', name: 'x' }] }, services: [], teeth: {} }),
+    ).rejects.toMatchObject({ code: 'NOT_TREATING_DOCTOR' });
+  });
+
+  it('БА-2: перенос без причины не принимается, с причиной попадает в историю', async () => {
+    as('admin');
+    const a = await api.appointment('a10'); // Фёдоров, 17:15
+    await expect(api.reschedule('a10', a.roomId, '2027-02-09T17:15:00+03:00', 45, a.version, '')).rejects.toMatchObject({ code: 'VALIDATION' });
+    await api.reschedule('a10', a.roomId, '2027-02-09T17:15:00+03:00', 45, a.version, 'Просьба пациента');
+    const tl = await api.timeline(a.patientId);
+    expect(tl.some((e) => e.text.includes('Перенесён') && e.text.includes('просьба пациента'))).toBe(true);
+  });
+
+  it('БА-4: «Позвонить» показывает только наступившие сроки', async () => {
+    as('admin');
+    const recalls = await api.recalls();
+    expect(recalls.every((r) => r.dueDate <= '2027-02-08')).toBe(true);
+  });
 });

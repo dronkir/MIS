@@ -126,6 +126,8 @@ export interface NewAppointmentInput {
 
 export const CANCEL_REASONS = ['Просьба пациента', 'Болезнь пациента', 'Болезнь врача', 'Ошибка записи', 'Другое'];
 
+export const RESCHEDULE_REASONS = ['Просьба пациента', 'Болезнь врача', 'Изменение графика клиники', 'Ошибка записи', 'Другое'];
+
 export interface ToPayItem {
   appointmentId: string;
   patientId: string;
@@ -159,6 +161,8 @@ export interface PayInput {
   discountPercent: number;
   tenders: Tender[];
   idempotencyKey: string;
+  /** БА-5: электронный чек — только на адрес, который дал пациент. */
+  eReceiptTo?: string;
 }
 
 export interface EncounterView {
@@ -185,7 +189,7 @@ export interface MiniMisApi {
   setStatus(id: string, to: AppointmentStatus, version: number, reason?: string): Promise<void>; // POST /appointments/{id}/status
   resolveCancelRequest(id: string, accept: boolean): Promise<void>; // POST /appointments/{id}/cancel
   createAppointment(input: NewAppointmentInput): Promise<Appointment>; // POST /appointments
-  reschedule(id: string, roomId: string, start: Iso, durationMin: number, version: number): Promise<void>; // PATCH /appointments/{id}
+  reschedule(id: string, roomId: string, start: Iso, durationMin: number, version: number, reason: string): Promise<void>; // PATCH /appointments/{id}
 
   searchPatients(q: string): Promise<PatientListItem[]>; // GET /patients?q=
   patientSummary(id: string): Promise<PatientSummary>; // GET /patients/{id}
