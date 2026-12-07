@@ -28,6 +28,24 @@ function buildUser(role: RoleCode): SessionUser {
 
 const STORAGE_KEY = 'minimis.demo.role';
 
+/** sessionStorage может быть недоступен (песочница, приватный режим) — тогда роль просто не запоминается. */
+const safeStorage = {
+  get: (k: string) => {
+    try {
+      return sessionStorage.getItem(k);
+    } catch {
+      return null;
+    }
+  },
+  set: (k: string, v: string) => {
+    try {
+      sessionStorage.setItem(k, v);
+    } catch {
+      /* без запоминания */
+    }
+  },
+};
+
 interface SessionValue {
   user: SessionUser;
   can: (p: Permission) => boolean;
@@ -47,13 +65,13 @@ const SessionCtx = createContext<SessionValue | null>(null);
 export function SessionProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
   const [user, setUser] = useState<SessionUser>(() => {
-    const saved = sessionStorage.getItem(STORAGE_KEY) as RoleCode | null;
+    const saved = safeStorage.get(STORAGE_KEY) as RoleCode | null;
     return buildUser(saved && saved in ROLE_PERMISSIONS ? saved : 'admin');
   });
 
   const switchRole = useCallback(
     (role: RoleCode) => {
-      sessionStorage.setItem(STORAGE_KEY, role);
+      safeStorage.set(STORAGE_KEY, role);
       setUser(buildUser(role));
       // Данные, полученные под прежней ролью (например, текст медпредупреждений), не должны остаться в кэше.
       qc.clear();

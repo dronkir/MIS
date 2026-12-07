@@ -1,5 +1,5 @@
 import { lazy, type ReactNode } from 'react';
-import { createBrowserRouter, Navigate } from 'react-router';
+import { createBrowserRouter, createMemoryRouter, Navigate, type RouteObject } from 'react-router';
 import type { Permission } from '../domain/types';
 import { Forbidden, NotFound, PlaceholderPage } from '../features/misc/StubPages';
 import { AppShell } from './AppShell';
@@ -32,7 +32,7 @@ function Home() {
 
 const g = (permission: Permission, el: ReactNode) => <Guard permission={permission}>{el}</Guard>;
 
-export const router = createBrowserRouter([
+const routes: RouteObject[] = [
   {
     element: <AppShell />,
     children: [
@@ -60,4 +60,10 @@ export const router = createBrowserRouter([
       { path: '*', element: <NotFound /> },
     ],
   },
-]);
+];
+
+/**
+ * Демо-стенд публикуется как статическая страница в песочнице без адресной строки:
+ * там маршрутизация в памяти (VITE_ROUTER=memory). В бою — обычные URL.
+ */
+export const router = import.meta.env.VITE_ROUTER === 'memory' ? createMemoryRouter(routes) : createBrowserRouter(routes);
