@@ -1,0 +1,82 @@
+/*
+ * Дизайн-токены МиниМис (из макетов этапа 1). Бренд накладывается заменой значений
+ * здесь, без правки компонентов.
+ * Шрифт: Inter, если установлен в системе; из Google Fonts не грузим — сервер в клинике
+ * должен работать без интернета (ADR-0004), а внешний запрос ещё и передаёт IP клиники третьей стороне.
+ */
+:root {
+  --font: Inter, 'Segoe UI', Roboto, system-ui, -apple-system, sans-serif;
+
+  --c-bg: #f4f5f7;
+  --c-surface: #ffffff;
+  --c-surface-2: #f6f7f9;
+  --c-border: #e3e6eb;
+  --c-border-strong: #d5d9e0;
+  --c-divider: #eef0f3;
+
+  --c-text: #1a1d23;
+  --c-text-2: #3b414b;
+  --c-muted: #555b66;
+  --c-faint: #6b717c;
+
+  --c-primary: #1f4fb8;
+  --c-primary-hover: #163b8a;
+  --c-primary-bg: #e6eefc;
+  --c-focus: #1f4fb8;
+
+  --c-nav-bg: #1a1d23;
+  --c-nav-active: #343a46;
+  --c-nav-text: #c9cdd4;
+  --c-nav-meta: #a9afb9;
+
+  --c-ok: #2b6a1e;
+  --c-ok-bg: #e8f3e5;
+  --c-danger: #a0261e;
+  --c-danger-fg: #8e1f18;
+  --c-danger-bg: #fdecea;
+  --c-warn: #8a4100;
+  --c-warn-bg: #fff1e5;
+  --c-attention: #b07a00;
+  --c-attention-bg: #fff8e6;
+  --c-attention-fg: #5c4300;
+  --c-teal: #0b5e51;
+  --c-teal-bg: #e3f4f1;
+  --c-purple: #4b2a93;
+  --c-purple-bg: #efe8fb;
+  --c-orange: #e8833a;
+
+  /* Статусы визита (РАС-05) */
+  --st-booked-bg: #f1f2f4;
+  --st-booked-bd: #8a909a;
+  --st-confirmed-bg: #e6eefc;
+  --st-confirmed-bd: #1f4fb8;
+  --st-arrived-bg: #e3f4f1;
+  --st-arrived-bd: #0e7c6b;
+  --st-in_chair-bg: #efe8fb;
+  --st-in_chair-bd: #6a3fc4;
+  --st-completed-bg: #e8f3e5;
+  --st-completed-bd: #3c7a2a;
+  --st-no_show-bg: #fff1e5;
+  --st-no_show-bd: #c25b00;
+  --st-cancelled-bg: #ffffff;
+  --st-cancelled-bd: #b9bec6;
+  --st-unpaid-bg: #ffe9a8;
+  --st-unpaid-bd: #8a6100;
+
+  --radius-s: 6px;
+  --radius: 8px;
+  --radius-l: 12px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+
+  --control-h: 36px;
+  /* Экран врача должен работать на планшете: зоны нажатия ≥ 44 px (WCAG 2.5.5). */
+  --touch-h: 44px;
+
+  --shadow-pop: 0 8px 24px rgba(26, 29, 35, 0.16);
+}

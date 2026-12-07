@@ -1,0 +1,98 @@
+import { holdsSlot } from './appointment';
+import { addMinutes, clinicParts, hhmm, overlaps } from './time';
+import type { Appointment, Iso, RoomBlock, Shift } from './types';
+
+export interface SlotRequest {
+  roomId: string;
+  start: Iso;
+  durationMin: number;
+  /** При переносе существующей записи — её id, чтобы она не конфликтовала сама с собой. */
+  ignoreAppointmentId?: string;
+}
+
+export type SlotProblem =
+  | { code: 'NO_SHIFT'; message: string }
+  | { code: 'AFTER_SHIFT_END'; message: string }
+  | { code: 'ROOM_BLOCKED'; message: string }
+  | { code: 'APPOINTMENT_OVERLAP'; message: string };
+
+export interface SlotCheck {
+  shift?: Shift;
+  problems: SlotProblem[];
+}
+
+/**
+ * РАС-04 на клиенте: подсказка до отправки. Окончательную проверку делает сервер
+ * (EXCLUDE-ограничение в БД), клиент только не даёт отправить заведомо плохую запись.
+ */
+export function checkSlot(req: SlotRequest, appointments: Appointment[], shifts: Shift[], blocks: RoomBlock[]): SlotCheck {
+  const end = addMinutes(req.start, req.durationMin);
+  const shift = shifts.find(
+    (s) => s.roomId === req.roomId && new Date(s.start) <= new Date(req.start) && new Date(req.start) < new Date(s.end),
+  );
+  const problems: SlotProblem[] = [];
+
+  if (!shift) {
+    problems.push({ code: 'NO_SHIFT', message: 'В это время в кабинете нет смены врача.' });
+    return { problems };
+  }
+  if (new Date(end) > new Date(shift.end)) {
+    problems.push({
+      code: 'AFTER_SHIFT_END',
+      message: `Визит заканчивается в ${hhmm(end)}, а смена врача — в ${hhmm(shift.end)}.`,
+    });
+  }
+  const block = blocks.find((b) => b.roomId === req.roomId && overlaps(req.start, end, b.start, b.end));
+  if (block) {
+    problems.push({ code: 'ROOM_BLOCKED', message: `${block.reason}: ${hhmm(block.start)}–${hhmm(block.end)}.` });
+  }
+  const clash = appointments.find(
+    (a) =>
+      a.id !== req.ignoreAppointmentId &&
+      holdsSlot(a) &&
+      (a.roomId === req.roomId || a.doctorId === shift.doctorId) &&
+      overlaps(req.start, end, a.start, a.end),
+  );
+  if (clash) {
+    problems.push({
+      code: 'APPOINTMENT_OVERLAP',
+      message: `${req.durationMin} минут не помещаются: в ${hhmm(clash.start)} ${clash.roomId === req.roomId ? 'в этом кабинете' : 'у этого врача'} уже есть визит.`,
+    });
+  }
+  return { shift, problems };
+}
+
+/** Ближайшие свободные окна нужной длины у того же врача начиная с заданного времени (шаг 15 минут). */
+export function nextFreeSlots(
+  doctorId: string,
+  from: Iso,
+  durationMin: number,
+  appointments: Appointment[],
+  shifts: Shift[],
+  blocks: RoomBlock[],
+  limit = 2,
+): { start: Iso; roomId: string }[] {
+  const result: { start: Iso; roomId: string }[] = [];
+  const doctorShifts = shifts
+    .filter((s) => s.doctorId === doctorId && new Date(s.end) > new Date(from))
+    .sort((a, b) => a.start.localeCompare(b.start));
+  for (const s of doctorShifts) {
+    let t = new Date(s.start) > new Date(from) ? s.start : roundUp15(from);
+    while (new Date(addMinutes(t, durationMin)) <= new Date(s.end)) {
+      if (checkSlot({ roomId: s.roomId, start: t, durationMin }, appointments, shifts, blocks).problems.length === 0) {
+        result.push({ start: t, roomId: s.roomId });
+        if (result.length >= limit) return result;
+        t = addMinutes(t, durationMin);
+        continue;
+      }
+      t = addMinutes(t, 15);
+    }
+  }
+  return result;
+}
+
+function roundUp15(iso: Iso): Iso {
+  const { minuteOfDay } = clinicParts(iso);
+  const rem = minuteOfDay % 15;
+  return rem === 0 ? iso : addMinutes(iso, 15 - rem);
+}

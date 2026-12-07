@@ -1,0 +1,439 @@
+/**
+ * Общие UI-примитивы. Страницы собираются только из них и своих CSS-модулей:
+ * никаких inline-стилей с цветами, все цвета — из токенов (styles/tokens.css).
+ */
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ButtonHTMLAttributes,
+  type ComponentProps,
+  type InputHTMLAttributes,
+  type KeyboardEvent,
+  type ReactNode,
+  type SelectHTMLAttributes,
+} from 'react';
+import { Link, type LinkProps } from 'react-router';
+import { ApiError } from '../data/contract';
+import { formatKop } from '../domain/money';
+import type { Kop } from '../domain/types';
+import s from './ui.module.css';
+
+const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
+
+type Variant = 'default' | 'primary' | 'danger' | 'ghost';
+type Size = 'md' | 'lg';
+
+const btnClass = (variant: Variant = 'default', size: Size = 'md', block?: boolean, extra?: string) =>
+  cx(s.btn, variant !== 'default' && s[variant], size === 'lg' && s.lg, block && s.block, extra);
+
+export function Button({
+  variant,
+  size,
+  block,
+  className,
+  type = 'button',
+  ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: Size; block?: boolean }) {
+  return <button type={type} className={btnClass(variant, size, block, className)} {...rest} />;
+}
+
+export function LinkButton({
+  variant,
+  size,
+  block,
+  className,
+  ...rest
+}: LinkProps & { variant?: Variant; size?: Size; block?: boolean }) {
+  return <Link className={btnClass(variant, size, block, className)} {...rest} />;
+}
+
+export type Tone = 'neutral' | 'info' | 'ok' | 'warn' | 'danger' | 'purple' | 'teal';
+
+export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) {
+  return <span className={cx(s.badge, s[`tone-${tone}`])}>{children}</span>;
+}
+
+export function Card({
+  children,
+  accent,
+  as: As = 'section',
+  className,
+  ...aria
+}: {
+  children: ReactNode;
+  accent?: boolean;
+  as?: 'section' | 'div' | 'aside' | 'article';
+  className?: string;
+  'aria-label'?: string;
+  'aria-labelledby'?: string;
+}) {
+  return (
+    <As className={cx(s.card, accent && s.cardAccent, className)} {...aria}>
+      {children}
+    </As>
+  );
+}
+
+export function CardHead({ children }: { children: ReactNode }) {
+  return <div className={s.cardHead}>{children}</div>;
+}
+
+export function Callout({
+  tone = 'neutral',
+  title,
+  children,
+  role,
+}: {
+  tone?: 'info' | 'ok' | 'warn' | 'danger' | 'neutral';
+  title?: ReactNode;
+  children?: ReactNode;
+  role?: 'alert' | 'status';
+}) {
+  return (
+    <div className={cx(s.callout, s[`callout-${tone}`])} role={role}>
+      {title && <b>{title}</b>}
+      {children}
+    </div>
+  );
+}
+
+interface FieldProps {
+  label: ReactNode;
+  hint?: ReactNode;
+  error?: ReactNode;
+  className?: string;
+}
+
+function useFieldIds(hint?: ReactNode, error?: ReactNode) {
+  const id = useId();
+  const hintId = hint ? `${id}-hint` : undefined;
+  const errorId = error ? `${id}-err` : undefined;
+  return { id, describedBy: [hintId, errorId].filter(Boolean).join(' ') || undefined, hintId, errorId };
+}
+
+function FieldShell({
+  label,
+  hint,
+  error,
+  className,
+  id,
+  hintId,
+  errorId,
+  children,
+}: FieldProps & { id: string; hintId?: string; errorId?: string; children: ReactNode }) {
+  return (
+    <div className={cx(s.field, className)}>
+      <label htmlFor={id}>{label}</label>
+      {children}
+      {hint && (
+        <span id={hintId} className={s.hint}>
+          {hint}
+        </span>
+      )}
+      {error && (
+        <span id={errorId} className={s.error} role="alert">
+          {error}
+        </span>
+      )}
+    </div>
+  );
+}
+
+export function TextField({ label, hint, error, className, ...rest }: FieldProps & InputHTMLAttributes<HTMLInputElement>) {
+  const ids = useFieldIds(hint, error);
+  return (
+    <FieldShell label={label} hint={hint} error={error} className={className} {...ids}>
+      <input
+        id={ids.id}
+        className={s.control}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={ids.describedBy}
+        {...rest}
+      />
+    </FieldShell>
+  );
+}
+
+export function TextArea({ label, hint, error, className, ...rest }: FieldProps & ComponentProps<'textarea'>) {
+  const ids = useFieldIds(hint, error);
+  return (
+    <FieldShell label={label} hint={hint} error={error} className={className} {...ids}>
+      <textarea
+        id={ids.id}
+        className={s.control}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={ids.describedBy}
+        {...rest}
+      />
+    </FieldShell>
+  );
+}
+
+export function SelectField({
+  label,
+  hint,
+  error,
+  className,
+  children,
+  ...rest
+}: FieldProps & SelectHTMLAttributes<HTMLSelectElement>) {
+  const ids = useFieldIds(hint, error);
+  return (
+    <FieldShell label={label} hint={hint} error={error} className={className} {...ids}>
+      <select id={ids.id} className={s.control} aria-describedby={ids.describedBy} {...rest}>
+        {children}
+      </select>
+    </FieldShell>
+  );
+}
+
+/** Голый контрол со стилем поля — когда подпись даётся иначе (aria-label). */
+export const controlClass = s.control;
+
+/** Выбор одного варианта: radio-группа, выглядит как сегменты. Работает стрелками с клавиатуры. */
+export function Segmented<T extends string>({
+  legend,
+  options,
+  value,
+  onChange,
+  large,
+  hideLegend,
+}: {
+  legend: string;
+  options: { value: T; label: ReactNode }[];
+  value: T;
+  onChange: (v: T) => void;
+  large?: boolean;
+  hideLegend?: boolean;
+}) {
+  const name = useId();
+  return (
+    <fieldset className={cx(s.segmented, large && s.segmentedLg)}>
+      <legend className={hideLegend ? 'visually-hidden' : s.hint}>{legend}</legend>
+      {options.map((o) => (
+        <label key={o.value} className={s.segment}>
+          <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} />
+          <span>{o.label}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/** Вкладки по WAI-ARIA: стрелки влево/вправо, Home/End, roving tabindex. */
+export function Tabs<T extends string>({
+  label,
+  tabs,
+  value,
+  onChange,
+  idPrefix,
+}: {
+  label: string;
+  tabs: { value: T; label: ReactNode }[];
+  value: T;
+  onChange: (v: T) => void;
+  idPrefix: string;
+}) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const onKey = (e: KeyboardEvent, i: number) => {
+    const last = tabs.length - 1;
+    const next = e.key === 'ArrowRight' ? (i === last ? 0 : i + 1) : e.key === 'ArrowLeft' ? (i === 0 ? last : i - 1) : e.key === 'Home' ? 0 : e.key === 'End' ? last : null;
+    if (next === null) return;
+    e.preventDefault();
+    onChange(tabs[next].value);
+    refs.current[next]?.focus();
+  };
+  return (
+    <div role="tablist" aria-label={label} className={s.tablist}>
+      {tabs.map((t, i) => (
+        <button
+          key={t.value}
+          ref={(el) => {
+            refs.current[i] = el;
+          }}
+          role="tab"
+          type="button"
+          id={`${idPrefix}-tab-${t.value}`}
+          aria-controls={`${idPrefix}-panel`}
+          aria-selected={value === t.value}
+          tabIndex={value === t.value ? 0 : -1}
+          className={s.tab}
+          onClick={() => onChange(t.value)}
+          onKeyDown={(e) => onKey(e, i)}
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function TabPanel({ idPrefix, value, children }: { idPrefix: string; value: string; children: ReactNode }) {
+  return (
+    <div role="tabpanel" id={`${idPrefix}-panel`} aria-labelledby={`${idPrefix}-tab-${value}`} tabIndex={0}>
+      {children}
+    </div>
+  );
+}
+
+export function Table({ caption, children }: { caption: string; children: ReactNode }) {
+  return (
+    <div className={s.tableWrap}>
+      <table className={s.table}>
+        <caption className="visually-hidden">{caption}</caption>
+        {children}
+      </table>
+    </div>
+  );
+}
+
+export const numClass = s.num;
+
+export function PageHeader({
+  title,
+  back,
+  meta,
+  actions,
+}: {
+  title: ReactNode;
+  back?: { to: string; label: string };
+  meta?: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <header className={s.pageHeader}>
+      {back && (
+        <Link to={back.to} className={s.back}>
+          ‹ {back.label}
+        </Link>
+      )}
+      <h1>{title}</h1>
+      {meta}
+      {actions && <div className={s.pageHeaderActions}>{actions}</div>}
+    </header>
+  );
+}
+
+export function Steps({ label, steps, current }: { label: string; steps: string[]; current: number }) {
+  return (
+    <ol aria-label={label} className={s.steps}>
+      {steps.map((st, i) => (
+        <li key={st} className={cx(s.step, i < current && s.stepDone, i === current && s.stepCurrent)} aria-current={i === current ? 'step' : undefined}>
+          {i < current ? '✓ ' : ''}
+          {st}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function Kpi({ label, value, tone }: { label: string; value: ReactNode; tone?: 'ok' | 'warn' }) {
+  return (
+    <div className={s.kpi}>
+      <span className={s.kpiLabel}>{label}</span>
+      <span className={s.kpiValue} style={tone ? { color: tone === 'ok' ? 'var(--c-ok)' : 'var(--c-warn)' } : undefined}>
+        {value}
+      </span>
+    </div>
+  );
+}
+
+export function Money({ kop }: { kop: Kop }) {
+  return <span className={s.num}>{formatKop(kop)}</span>;
+}
+
+export function Loading({ what = 'Загрузка' }: { what?: string }) {
+  return (
+    <div className={s.state} role="status">
+      {what}…
+    </div>
+  );
+}
+
+export function ErrorState({ error }: { error: unknown }) {
+  const message = error instanceof ApiError ? error.message : 'Не удалось загрузить данные. Проверьте связь с сервером клиники.';
+  return (
+    <div className={s.state} role="alert">
+      {message}
+    </div>
+  );
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <div className={s.state}>{children}</div>;
+}
+
+export function ChipRow({ children }: { children: ReactNode }) {
+  return <div className={s.chipRow}>{children}</div>;
+}
+
+/** Медпредупреждение: текст только при праве, иначе — сам факт (ПАЦ-04). */
+export function MedicalBanner({ alerts, hasAlert, note }: { alerts: string[]; hasAlert: boolean; note?: string }) {
+  if (!hasAlert) return null;
+  return (
+    <div className={s.medBanner} role="note" aria-label="Медпредупреждение">
+      {alerts.length > 0 ? (
+        alerts.map((a) => (
+          <span key={a} className={s.medChip}>
+            {a}
+          </span>
+        ))
+      ) : (
+        <span>Есть медпредупреждение</span>
+      )}
+      {note && <span>{note}</span>}
+    </div>
+  );
+}
+
+/* ---------- Тосты ---------- */
+
+interface Toast {
+  id: number;
+  text: string;
+  error?: boolean;
+}
+
+const ToastCtx = createContext<{ notify: (text: string) => void; fail: (e: unknown) => void }>({
+  notify: () => undefined,
+  fail: () => undefined,
+});
+
+export function ToastProvider({ children }: { children: ReactNode }) {
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const seq = useRef(0);
+  const push = useCallback((text: string, error?: boolean) => {
+    const id = ++seq.current;
+    setToasts((t) => [...t, { id, text, error }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), error ? 9000 : 5000);
+  }, []);
+  const value = useMemo(
+    () => ({
+      notify: (text: string) => push(text),
+      fail: (e: unknown) => push(e instanceof ApiError ? e.message : 'Операция не выполнена. Попробуйте ещё раз.', true),
+    }),
+    [push],
+  );
+  return (
+    <ToastCtx.Provider value={value}>
+      {children}
+      <div className={s.toasts} aria-live="polite" aria-atomic="false">
+        {toasts.map((t) => (
+          <div key={t.id} className={cx(s.toast, t.error && s.toastError)} role={t.error ? 'alert' : 'status'}>
+            <span>{t.text}</span>
+            <button type="button" aria-label="Закрыть уведомление" onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))}>
+              ×
+            </button>
+          </div>
+        ))}
+      </div>
+    </ToastCtx.Provider>
+  );
+}
+
+export const useToast = () => useContext(ToastCtx);

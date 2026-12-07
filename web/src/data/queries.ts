@@ -1,0 +1,74 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api } from './api';
+
+/** Ключи запросов в одном месте: инвалидация после мутаций не должна расходиться со списком запросов. */
+export const qk = {
+  directory: ['directory'] as const,
+  clinicStatus: ['clinic-status'] as const,
+  day: (date: string) => ['day', date] as const,
+  appointment: (id: string) => ['appointment', id] as const,
+  patients: (q: string) => ['patients', q] as const,
+  patient: (id: string) => ['patient', id] as const,
+  timeline: (id: string) => ['timeline', id] as const,
+  doctorDay: (doctorId: string, date: string) => ['doctor-day', doctorId, date] as const,
+  encounter: (id: string) => ['encounter', id] as const,
+  plan: (id: string) => ['plan', id] as const,
+  plansOf: (patientId: string) => ['plans-of', patientId] as const,
+  toPay: ['to-pay'] as const,
+  payment: (id: string) => ['payment', id] as const,
+  receiptsOf: (id: string) => ['receipts-of', id] as const,
+  recalls: ['recalls'] as const,
+  reminderSettings: ['reminder-settings'] as const,
+  notificationLog: ['notification-log'] as const,
+};
+
+/** После любой операции с визитом, пациентом или деньгами пересчитываются все зависимые экраны. */
+const OPERATIONAL_KEYS = [
+  'day',
+  'appointment',
+  'patient',
+  'patients',
+  'timeline',
+  'doctor-day',
+  'encounter',
+  'plan',
+  'plans-of',
+  'to-pay',
+  'payment',
+  'receipts-of',
+  'recalls',
+];
+
+export function useInvalidateOperational() {
+  const qc = useQueryClient();
+  return () => Promise.all(OPERATIONAL_KEYS.map((k) => qc.invalidateQueries({ queryKey: [k] })));
+}
+
+export const useDirectory = () => useQuery({ queryKey: qk.directory, queryFn: api.directory, staleTime: Infinity });
+export const useClinicStatus = () => useQuery({ queryKey: qk.clinicStatus, queryFn: api.clinicStatus, refetchInterval: 30_000 });
+export const useDay = (date: string) => useQuery({ queryKey: qk.day(date), queryFn: () => api.day(date), refetchInterval: 15_000 });
+export const useAppointment = (id: string) => useQuery({ queryKey: qk.appointment(id), queryFn: () => api.appointment(id) });
+export const usePatients = (q: string) =>
+  useQuery({ queryKey: qk.patients(q), queryFn: () => api.searchPatients(q), placeholderData: (prev) => prev });
+export const usePatientSummary = (id: string | undefined) =>
+  useQuery({ queryKey: qk.patient(id ?? ''), queryFn: () => api.patientSummary(id!), enabled: Boolean(id) });
+export const useTimeline = (id: string) => useQuery({ queryKey: qk.timeline(id), queryFn: () => api.timeline(id) });
+export const useDoctorDay = (doctorId: string, date: string) =>
+  useQuery({ queryKey: qk.doctorDay(doctorId, date), queryFn: () => api.doctorDay(doctorId, date), refetchInterval: 15_000 });
+export const useEncounter = (id: string) => useQuery({ queryKey: qk.encounter(id), queryFn: () => api.encounter(id) });
+export const usePlan = (id: string) => useQuery({ queryKey: qk.plan(id), queryFn: () => api.plan(id) });
+export const usePlansOf = (patientId: string, enabled = true) =>
+  useQuery({ queryKey: qk.plansOf(patientId), queryFn: () => api.plansOf(patientId), enabled });
+export const useToPay = () => useQuery({ queryKey: qk.toPay, queryFn: api.toPay, refetchInterval: 15_000 });
+export const usePaymentContext = (id: string) => useQuery({ queryKey: qk.payment(id), queryFn: () => api.paymentContext(id) });
+export const useReceiptsOf = (patientId: string, enabled = true) =>
+  useQuery({ queryKey: qk.receiptsOf(patientId), queryFn: () => api.receiptsOf(patientId), enabled });
+export const useRecalls = () => useQuery({ queryKey: qk.recalls, queryFn: api.recalls });
+export const useReminderSettings = () => useQuery({ queryKey: qk.reminderSettings, queryFn: api.reminderSettings });
+export const useNotificationLog = () => useQuery({ queryKey: qk.notificationLog, queryFn: api.notificationLog });
+
+/** Мутация, после которой обновляются все операционные экраны. */
+export function useOperationalMutation<TArgs, TResult>(fn: (args: TArgs) => Promise<TResult>) {
+  const invalidate = useInvalidateOperational();
+  return useMutation({ mutationFn: fn, onSuccess: () => invalidate() });
+}

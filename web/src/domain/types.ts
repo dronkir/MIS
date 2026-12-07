@@ -1,0 +1,309 @@
+/**
+ * Доменные типы веб-клиента.
+ *
+ * Повторяют модель данных бэкенда (backend/migrations/0001_init.sql) в той форме,
+ * в какой её отдаст API `/api/v1`. Когда эндпоинты появятся в OpenAPI, эти типы
+ * заменяются на сгенерированные из `@minimis/api-client` (ADR-0003), а страницы
+ * не меняются: они работают только через хуки из `data/queries.ts`.
+ */
+
+/** ISO 8601 с часовым поясом. */
+export type Iso = string;
+/** Деньги в целых копейках (раздел 4.1 архитектуры). */
+export type Kop = number;
+
+/** Статусы визита строго по enum `appointment_status` и РАС-05. Оплата — отдельный признак. */
+export type AppointmentStatus =
+  | 'booked'
+  | 'confirmed'
+  | 'arrived'
+  | 'in_chair'
+  | 'completed'
+  | 'no_show'
+  | 'cancelled';
+
+export type RoleCode = 'admin' | 'doctor' | 'assistant' | 'manager';
+
+/** Права проверяются по permission, а не по имени роли (чек-лист PR). */
+export type Permission =
+  | 'schedule.view'
+  | 'appointment.create'
+  | 'appointment.manage'
+  | 'appointment.start'
+  | 'patient.view'
+  | 'patient.edit'
+  | 'patient.medical.view'
+  | 'consent.ids.sign'
+  | 'encounter.edit'
+  | 'plan.view'
+  | 'plan.edit'
+  | 'payment.create'
+  | 'refund.create'
+  | 'discount.approve'
+  | 'settings.notifications'
+  | 'doctor.day';
+
+export interface Room {
+  id: string;
+  name: string;
+}
+
+export interface Employee {
+  id: string;
+  fullName: string;
+  shortName: string;
+  specialty: string;
+}
+
+export interface Shift {
+  doctorId: string;
+  roomId: string;
+  start: Iso;
+  end: Iso;
+}
+
+/** Технический перерыв: запись в кабинет закрыта. */
+export interface RoomBlock {
+  roomId: string;
+  start: Iso;
+  end: Iso;
+  reason: string;
+}
+
+/** Вид вмешательства, на который нужно отдельное ИДС (ст. 20 323-ФЗ). */
+export type IdsKind = 'therapy' | 'endo' | 'ortho' | 'surgery' | 'hygiene';
+
+export interface Service {
+  id: string;
+  code: string;
+  name: string;
+  durationMin: number;
+  priceKop: Kop;
+  idsKind: IdsKind;
+}
+
+export type DocumentKind =
+  | 'contract'
+  | 'pd_consent'
+  | 'reminders_consent'
+  | 'health_form'
+  | `ids_${IdsKind}`;
+
+export interface PatientDocument {
+  kind: DocumentKind;
+  signedAt?: Iso;
+  /** Кто отметил подписание (для ИДС — врач). */
+  signedBy?: string;
+  scanAttached: boolean;
+  /** Анкета здоровья: отдана ассистенту на внесение. */
+  handedToAssistant?: boolean;
+}
+
+export type ReminderChannel = 'telegram' | 'sms';
+
+export interface Patient {
+  id: string;
+  lastName: string;
+  firstName: string;
+  middleName: string;
+  birthDate: string; // YYYY-MM-DD
+  sex: 'М' | 'Ж';
+  phone: string;
+  cardNo: string;
+  source: string;
+  createdAt: Iso;
+  passport?: string;
+  passportIssued?: string;
+  address?: string;
+  email?: string;
+  inn?: string;
+  representative?: { fullName: string; document: string };
+  /** Текст медпредупреждений. Отдаётся API только при праве patient.medical.view. */
+  medicalAlerts: string[];
+  reminderChannel: ReminderChannel | null;
+  documents: PatientDocument[];
+  /** Аванс на лицевом счёте. Долг считается из начислений. */
+  advanceKop: Kop;
+}
+
+export interface Appointment {
+  id: string;
+  patientId: string;
+  doctorId: string;
+  roomId: string;
+  start: Iso;
+  end: Iso;
+  status: AppointmentStatus;
+  title: string;
+  serviceIds: string[];
+  source?: string;
+  firstVisit: boolean;
+  /** Пациент ответил «2» / нажал «Отменить»: слот держится, пока администратор не решит. */
+  cancelRequestedAt?: Iso;
+  arrivedAt?: Iso;
+  startedAt?: Iso;
+  closedAt?: Iso;
+  emergencyReason?: string;
+  cancelReason?: string;
+  version: number;
+}
+
+/** Оказанная услуга (rendered_service). */
+export interface RenderedService {
+  id: string;
+  appointmentId: string;
+  patientId: string;
+  serviceId: string;
+  name: string;
+  tooth?: string;
+  qty: number;
+  priceKop: Kop;
+  source: 'plan' | 'pricelist';
+  sourceNote: string;
+  planItemId?: string;
+  renderedAt: Iso;
+  paidKop: Kop;
+  /** Начисление переведено в долг чеком «Передача в кредит» / «Частичный расчёт и кредит». */
+  creditedAt?: Iso;
+}
+
+export type PaymentMethod = 'cash' | 'card' | 'sbp';
+
+export type FiscalAttribute =
+  | 'Аванс'
+  | 'Предоплата 100%'
+  | 'Предоплата'
+  | 'Полный расчёт'
+  | 'Частичный расчёт и кредит'
+  | 'Передача в кредит'
+  | 'Оплата кредита'
+  | 'Полный расчёт, зачёт предоплаты';
+
+export interface ReceiptLine {
+  name: string;
+  amountKop: Kop;
+  paidKop: Kop;
+  attribute: FiscalAttribute;
+}
+
+export interface Receipt {
+  id: string;
+  number: string;
+  createdAt: Iso;
+  patientId: string;
+  lines: ReceiptLine[];
+  tenders: { method: PaymentMethod; amountKop: Kop }[];
+  status: 'pending' | 'done' | 'needs_correction';
+}
+
+export type PlanStatus = 'draft' | 'agreed' | 'in_progress' | 'completed' | 'cancelled';
+
+export interface PlanItem {
+  id: string;
+  stage: string;
+  tooth: string;
+  serviceId: string;
+  name: string;
+  priceKop: Kop;
+  state: 'planned' | 'in_progress' | 'done';
+  doneAt?: Iso;
+  paidKop: Kop;
+}
+
+export interface TreatmentPlan {
+  id: string;
+  number: number;
+  patientId: string;
+  doctorId: string;
+  createdAt: Iso;
+  agreedAt?: Iso;
+  status: PlanStatus;
+  stages: string[];
+  items: PlanItem[];
+}
+
+export type ToothStatus = 'H' | 'C' | 'P' | 'Pt' | 'Pd' | 'Cr' | 'Vk' | 'I' | 'R' | 'O' | 'U';
+
+export interface DentalChart {
+  id: string;
+  patientId: string;
+  appointmentId?: string;
+  takenAt: Iso;
+  teeth: Partial<Record<number, ToothStatus>>;
+}
+
+export interface Diagnosis {
+  code: string;
+  name: string;
+  tooth?: string;
+}
+
+export interface Encounter {
+  appointmentId: string;
+  complaints: string;
+  anamnesis: string;
+  objective: string;
+  treatment: string;
+  recommendations: string;
+  diagnoses: Diagnosis[];
+  recallWeeks: number | null;
+  draftSavedAt?: Iso;
+  versions: number;
+}
+
+export interface TimelineEvent {
+  id: string;
+  at: Iso;
+  type: 'visit' | 'payment' | 'plan' | 'document';
+  text: string;
+  who: string;
+  amountKop?: Kop;
+  muted?: boolean;
+}
+
+export interface RecallTask {
+  id: string;
+  patientId: string;
+  patientName: string;
+  reason: string;
+  dueDate: string;
+}
+
+export interface ReminderRule {
+  code: 'visit_24h' | 'visit_2h' | 'recall';
+  name: string;
+  hint: string;
+  unit: string;
+  value: number;
+  enabled: boolean;
+  template: string;
+}
+
+export interface NotificationLogEntry {
+  id: string;
+  at: Iso;
+  patientName: string;
+  kind: string;
+  channel: ReminderChannel | null;
+  status: 'confirmed' | 'cancel_request' | 'delivered' | 'failed' | 'opted_out';
+}
+
+export interface ReminderSettings {
+  rules: ReminderRule[];
+  quietFrom: string;
+  quietTo: string;
+  smsProvider: string;
+  cancelRequestEscalationMin: number;
+}
+
+export interface ClinicStatus {
+  cashShift: { open: boolean; number: number; openedAt: Iso; cashier: string } | null;
+  fiscalOnline: boolean;
+  gatewayOnline: boolean;
+}
+
+export interface DiscountPreset {
+  id: string;
+  name: string;
+  percent: number;
+}

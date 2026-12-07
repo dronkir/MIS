@@ -1,0 +1,88 @@
+import { NavLink, Outlet } from 'react-router';
+import { DATA_SOURCE } from '../data/api';
+import { useClinicStatus, useRecalls } from '../data/queries';
+import { ROLE_LABEL } from '../domain/permissions';
+import type { Permission, RoleCode } from '../domain/types';
+import { useSession } from './session';
+import s from './AppShell.module.css';
+
+interface NavItem {
+  to: string;
+  label: string;
+  permission: Permission;
+  /** Пункт только для рабочих мест врача и ассистента. */
+  clinical?: boolean;
+  badge?: 'recalls';
+}
+
+const NAV: NavItem[] = [
+  { to: '/my-day', label: 'Мои приёмы', permission: 'doctor.day', clinical: true },
+  { to: '/schedule', label: 'Расписание', permission: 'appointment.create' },
+  { to: '/patients', label: 'Пациенты', permission: 'patient.view' },
+  { to: '/cashbox', label: 'Касса', permission: 'payment.create' },
+  { to: '/recalls', label: 'Позвонить', permission: 'appointment.manage', badge: 'recalls' },
+  { to: '/templates', label: 'Мои шаблоны', permission: 'encounter.edit', clinical: true },
+  { to: '/reports', label: 'Отчёты', permission: 'payment.create' },
+  { to: '/settings/reminders', label: 'Настройки', permission: 'settings.notifications' },
+];
+
+export function AppShell() {
+  const { user, can, switchRole, roleLabel } = useSession();
+  const status = useClinicStatus();
+  const recalls = useRecalls();
+  const items = NAV.filter((i) => can(i.permission));
+
+  return (
+    <div className={s.shell}>
+      <a href="#main" className={s.skip}>
+        Перейти к содержимому
+      </a>
+      <nav aria-label="Разделы" className={s.nav}>
+        <div className={s.logo}>МиниМис</div>
+        <ul className={s.navList}>
+          {items.map((i) => (
+            <li key={i.to}>
+              <NavLink to={i.to} className={({ isActive }) => (isActive ? `${s.navLink} ${s.active}` : s.navLink)}>
+                {i.label}
+                {i.badge === 'recalls' && (recalls.data?.length ?? 0) > 0 && (
+                  <span className={s.navBadge} aria-label={`, задач: ${recalls.data!.length}`}>
+                    {recalls.data!.length}
+                  </span>
+                )}
+              </NavLink>
+            </li>
+          ))}
+        </ul>
+        <div className={s.navFooter}>
+          <div className={s.who}>{user.name === roleLabel ? roleLabel : `${roleLabel}: ${user.name}`}</div>
+          {can('payment.create') && status.data && (
+            <div>
+              Касса: {status.data.cashShift?.open ? `смена № ${status.data.cashShift.number} открыта` : 'смена закрыта'}
+            </div>
+          )}
+          {status.data && (
+            <div>
+              Шлюз (SMS, Telegram):{' '}
+              <span className={status.data.gatewayOnline ? s.online : s.offline}>{status.data.gatewayOnline ? 'на связи' : 'нет связи'}</span>
+            </div>
+          )}
+          {DATA_SOURCE === 'demo' && (
+            <label className={s.roleSwitch}>
+              Демо: роль
+              <select value={user.role} onChange={(e) => switchRole(e.target.value as RoleCode)}>
+                {(Object.keys(ROLE_LABEL) as RoleCode[]).map((r) => (
+                  <option key={r} value={r}>
+                    {ROLE_LABEL[r]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+      </nav>
+      <main id="main" className={s.main} tabIndex={-1}>
+        <Outlet />
+      </main>
+    </div>
+  );
+}

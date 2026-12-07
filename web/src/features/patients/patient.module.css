@@ -1,0 +1,85 @@
+.crumbs a {
+  font-weight: 600;
+  text-decoration: none;
+}
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  align-items: center;
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-l);
+  padding: 16px;
+}
+.who {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 360px;
+}
+.muted {
+  display: block;
+  font-size: 13px;
+  color: var(--c-muted);
+}
+.balance {
+  display: flex;
+  gap: 24px;
+}
+.balance div {
+  display: flex;
+  flex-direction: column;
+}
+.balance b {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.debt {
+  color: var(--c-warn);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+}
+.aside {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.upcoming {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+}
+.dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px 24px;
+}
+.dl dt {
+  font-size: 12px;
+  color: var(--c-muted);
+}
+.dl dd {
+  margin: 0;
+}

@@ -1,0 +1,133 @@
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { useSession } from '../../app/session';
+import { api } from '../../data/api';
+import { CANCEL_REASONS, type AppointmentView } from '../../data/contract';
+import { useOperationalMutation, usePatientSummary } from '../../data/queries';
+import { canTransition } from '../../domain/appointment';
+import { formatKop } from '../../domain/money';
+import { ageOn, hhmm } from '../../domain/time';
+import { Badge, Button, Card, LinkButton, MedicalBanner, SelectField, useToast } from '../../ui';
+import { PaymentBadge, StatusBadge } from '../shared/AppointmentBadges';
+import s from './schedule.module.css';
+
+export function VisitAside({ appt, roomName, doctorName }: { appt: AppointmentView; roomName: string; doctorName: string }) {
+  const { can, today, now } = useSession();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const summary = usePatientSummary(appt.patientId);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [reason, setReason] = useState(CANCEL_REASONS[0]);
+
+  const setStatus = useOperationalMutation((args: { to: 'arrived' | 'no_show' | 'cancelled'; reason?: string }) =>
+    api.setStatus(appt.id, args.to, appt.version, args.reason),
+  );
+
+  const run = (to: 'arrived' | 'no_show' | 'cancelled', done: string, r?: string) =>
+    setStatus.mutate(
+      { to, reason: r },
+      {
+        onSuccess: () => {
+          toast.notify(done);
+          setCancelOpen(false);
+        },
+        onError: toast.fail,
+      },
+    );
+
+  const debt = summary.data?.debtKop ?? 0;
+  const plan = summary.data?.activePlan;
+  const visitStarted = new Date(appt.start) <= new Date(now);
+  const canArrive = canTransition(appt.status, 'arrived', can);
+  // Первичный пациент или не хватает документов — сначала «Оформление прихода» (К-2).
+  const arrivalNeedsForm = appt.firstVisit || !appt.adminDocsReady;
+  const isPast = appt.start.slice(0, 10) < today;
+
+  return (
+    <Card accent aria-label="Выбранный визит">
+      <div className={s.visitMeta}>
+        {roomName} · {hhmm(appt.start)}–{hhmm(appt.end)} · {doctorName}
+        {appt.closedAt && ` · приём закрыт ${hhmm(appt.closedAt)}`}
+      </div>
+      <Link to={`/patients/${appt.patientId}`} className={s.patientLink}>
+        {appt.patientFullName}
+      </Link>
+      <div>
+        {appt.patientPhone} · {ageOn(appt.patientBirthDate, today)} лет
+      </div>
+      <MedicalBanner hasAlert={appt.hasMedicalAlert} alerts={summary.data?.patient.medicalAlerts ?? []} note={can('patient.medical.view') ? undefined : 'подробности видит врач'} />
+      <div className={s.badges}>
+        <StatusBadge status={appt.status} />
+        <PaymentBadge status={appt.status} payment={appt.payment} />
+        {appt.firstVisit && <Badge tone="teal">Первый визит</Badge>}
+        {debt > 0 && <Badge tone="warn">Долг {formatKop(debt)}</Badge>}
+        {(summary.data?.advanceKop ?? 0) > 0 && <Badge tone="teal">Аванс {formatKop(summary.data!.advanceKop)}</Badge>}
+        {plan && (
+          <Badge tone="info">
+            План: {plan.doneCount} из {plan.itemCount}
+          </Badge>
+        )}
+      </div>
+      <div>{appt.title}</div>
+      {appt.cancelReason && <div className={s.visitMeta}>Причина отмены: {appt.cancelReason}</div>}
+
+      {appt.status === 'completed' && appt.dueKop > 0 && can('payment.create') && (
+        <>
+          <div>
+            К оплате <b>{formatKop(appt.dueKop + debt)}</b>
+            {debt > 0 && ` (визит ${formatKop(appt.dueKop)} + долг ${formatKop(debt)})`}
+          </div>
+          <LinkButton to={`/payment/${appt.id}`} variant="primary" size="lg" block>
+            Принять оплату
+          </LinkButton>
+        </>
+      )}
+
+      {canArrive && !isPast &&
+        (arrivalNeedsForm ? (
+          <LinkButton to={`/arrival/${appt.id}`} variant="primary" size="lg" block>
+            Оформить приход
+          </LinkButton>
+        ) : (
+          <Button variant="primary" size="lg" block disabled={setStatus.isPending} onClick={() => run('arrived', 'Отмечено: пришёл. Врач видит пациента в своём списке.')}>
+            Пришёл
+          </Button>
+        ))}
+
+      {can('appointment.manage') && ['booked', 'confirmed'].includes(appt.status) && (
+        <div className={s.row}>
+          <Button onClick={() => navigate(`/booking?reschedule=${appt.id}`)}>Перенести</Button>
+          <Button onClick={() => setCancelOpen((v) => !v)} aria-expanded={cancelOpen}>
+            Отменить
+          </Button>
+          {visitStarted && canTransition(appt.status, 'no_show', can) && (
+            <Button onClick={() => run('no_show', 'Отмечено: не пришёл.')}>Не пришёл</Button>
+          )}
+        </div>
+      )}
+
+      {cancelOpen && (
+        <div className={s.inline}>
+          <SelectField label="Причина отмены" value={reason} onChange={(e) => setReason(e.target.value)}>
+            {CANCEL_REASONS.map((r) => (
+              <option key={r}>{r}</option>
+            ))}
+          </SelectField>
+          <Button variant="danger" disabled={setStatus.isPending} onClick={() => run('cancelled', 'Визит отменён, слот освобождён.', reason)}>
+            Отменить визит
+          </Button>
+        </div>
+      )}
+
+      {can('appointment.create') && (
+        <LinkButton to={`/booking?patient=${appt.patientId}`} block>
+          Записать снова
+        </LinkButton>
+      )}
+
+      <p className={s.rules}>
+        Администратор ставит «Пришёл» (через оформление прихода у первичных) и «Не пришёл». «В кресле» ставит врач или ассистент кнопкой «Начать приём», «Завершён» — закрытие приёма.
+      </p>
+    </Card>
+  );
+}

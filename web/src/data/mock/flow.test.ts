@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { ROLE_PERMISSIONS } from '../../domain/permissions';
+import type { RoleCode } from '../../domain/types';
+import { mockApi as api, setMockViewer } from './mockApi';
+
+const as = (role: RoleCode, name: string = role) => setMockViewer({ name, permissions: ROLE_PERMISSIONS[role], doctorId: 'd-orlova' });
+const lebedev = 'a6'; // Лебедев, первичный, 12:00, Орлова
+
+describe('Сквозной сценарий первичного пациента (сценарий приёмки № 2)', () => {
+  it('приход → ИДС у врача → приём → оплата', async () => {
+    as('admin');
+    const before = await api.appointment(lebedev);
+    expect(before.firstVisit).toBe(true);
+    expect(before.adminDocsReady).toBe(false);
+
+    // Администратор не может отметить ИДС: его подписывают у врача.
+    await expect(api.markDocument(before.patientId, 'ids_therapy', 'sign')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+
+    await api.markDocument(before.patientId, 'contract', 'sign');
+    await api.markDocument(before.patientId, 'pd_consent', 'sign');
+    await api.setStatus(lebedev, 'arrived', before.version);
+
+    // Администратор не ставит «В кресле».
+    await expect(api.startVisit(lebedev)).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+
+    as('doctor', 'Орлова Т. А.');
+    await expect(api.startVisit(lebedev)).rejects.toMatchObject({ code: 'CONSENTS_MISSING' });
+    await api.markDocument(before.patientId, 'ids_therapy', 'sign');
+    await api.startVisit(lebedev);
+
+    const enc = await api.encounter(lebedev);
+    await expect(
+      api.closeEncounter({ appointmentId: lebedev, encounter: enc.encounter, services: [], teeth: {} }),
+    ).rejects.toMatchObject({ code: 'VALIDATION' });
+    await api.closeEncounter({
+      appointmentId: lebedev,
+      encounter: { ...enc.encounter, treatment: 'Осмотр', diagnoses: [{ code: 'Z01.2', name: 'Обследование' }] },
+      services: [{ serviceId: 's-consult', name: 'Консультация и осмотр', qty: 1, priceKop: 150_000, source: 'pricelist', sourceNote: '' }],
+      teeth: {},
+    });
+
+    as('admin');
+    const queue = await api.toPay();
+    expect(queue.map((q) => q.appointmentId)).toContain(lebedev);
+
+    const receipts = await api.pay({ appointmentId: lebedev, discountPercent: 0, tenders: [{ kind: 'cash', amountKop: 150_000 }], idempotencyKey: 'k1' });
+    expect(receipts[0].lines[0].attribute).toBe('Полный расчёт');
+    // Повтор с тем же ключом не создаёт вторую оплату.
+    const again = await api.pay({ appointmentId: lebedev, discountPercent: 0, tenders: [{ kind: 'cash', amountKop: 150_000 }], idempotencyKey: 'k1' });
+    expect(again[0].id).toBe(receipts[0].id);
+    expect((await api.toPay()).map((q) => q.appointmentId)).not.toContain(lebedev);
+  });
+
+  it('администратор не получает текст медпредупреждений', async () => {
+    as('admin');
+    const s = await api.patientSummary('p-smirnova');
+    expect(s.hasMedicalAlert).toBe(true);
+    expect(s.patient.medicalAlerts).toEqual([]);
+    as('doctor');
+    expect((await api.patientSummary('p-smirnova')).patient.medicalAlerts).toContain('Аллергия: лидокаин');
+  });
+
+  it('устаревшая версия записи отклоняется (оптимистическая блокировка)', async () => {
+    as('admin');
+    const a = await api.appointment('a8');
+    await api.setStatus('a8', 'confirmed', a.version);
+    await expect(api.setStatus('a8', 'arrived', a.version)).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
+  });
+});

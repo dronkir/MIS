@@ -1,0 +1,28 @@
+.muted {
+  font-size: 13px;
+  color: var(--c-muted);
+}
+.kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.stage th {
+  background: var(--c-bg);
+  color: var(--c-text);
+  font-size: 13px;
+  font-weight: 700;
+}
+.addRow {
+  display: grid;
+  grid-template-columns: 200px 90px minmax(0, 1fr) auto;
+  gap: 8px;
+}
+@media (max-width: 900px) {
+  .addRow {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.grow {
+  min-width: 0;
+}

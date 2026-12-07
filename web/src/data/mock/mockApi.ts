@@ -1,0 +1,643 @@
+/**
+ * Демо-реализация контракта в памяти браузера. Ведёт себя как сервер:
+ * проверяет права текущего пользователя, конфликты записи, обязательные документы
+ * и версию записи; не отдаёт текст медпредупреждений без права patient.medical.view.
+ * Данные сбрасываются при перезагрузке страницы.
+ */
+import { holdsSlot, paymentState } from '../../domain/appointment';
+import { adminDocsReady, idsKindsFor, IDS_LABEL, isSigned, startGate } from '../../domain/consents';
+import { applyPercentDiscount, planPayment } from '../../domain/fiscal';
+import { checkSlot } from '../../domain/schedule';
+import { addMinutes, clinicParts, formatDate } from '../../domain/time';
+import type {
+  Appointment,
+  Encounter,
+  Patient,
+  PatientDocument,
+  Permission,
+  Receipt,
+  RenderedService,
+  TimelineEvent,
+} from '../../domain/types';
+import { ApiError, type AppointmentView, type MiniMisApi, type PlanBrief } from '../contract';
+import * as fx from './fixtures';
+
+const clone = <T>(x: T): T => structuredClone(x);
+
+const { shifts, blocks } = fx.buildShifts();
+const db = {
+  patients: clone(fx.patients),
+  appointments: clone(fx.appointments),
+  rendered: clone(fx.renderedServices),
+  receipts: clone(fx.receipts),
+  plans: clone(fx.plans),
+  charts: clone(fx.charts),
+  encounters: clone(fx.encounters),
+  recalls: clone(fx.recalls),
+  reminderSettings: clone(fx.reminderSettings),
+  log: clone(fx.notificationLog),
+  status: clone(fx.clinicStatus),
+  usedIdempotencyKeys: new Map<string, Receipt[]>(),
+  seq: 1000,
+};
+
+let viewer: { name: string; doctorId?: string; permissions: Permission[] } = { name: '', permissions: [] };
+
+/** Сессия «сервера»: в бою это cookie и /auth/me. */
+export function setMockViewer(v: typeof viewer) {
+  viewer = v;
+}
+
+const nextId = (prefix: string) => `${prefix}${++db.seq}`;
+const can = (p: Permission) => viewer.permissions.includes(p);
+const require = (p: Permission) => {
+  if (!can(p)) throw new ApiError('PERMISSION_DENIED', 'Недостаточно прав для этого действия.');
+};
+const delay = <T>(value: T): Promise<T> => new Promise((r) => setTimeout(() => r(value), 60));
+
+const shortName = (p: Patient) => `${p.lastName} ${p.firstName[0]}.`;
+const initials = (p: Patient) => `${p.lastName} ${p.firstName[0]}. ${p.middleName[0]}.`;
+const fullName = (p: Patient) => `${p.lastName} ${p.firstName} ${p.middleName}`;
+const patientById = (id: string) => {
+  const p = db.patients.find((x) => x.id === id);
+  if (!p) throw new ApiError('NOT_FOUND', 'Пациент не найден.');
+  return p;
+};
+const apptById = (id: string) => {
+  const a = db.appointments.find((x) => x.id === id);
+  if (!a) throw new ApiError('NOT_FOUND', 'Визит не найден.');
+  return a;
+};
+const employeeName = (id: string) => fx.employees.find((e) => e.id === id)?.shortName ?? '—';
+const roomName = (id: string) => fx.rooms.find((r) => r.id === id)?.name ?? '—';
+const dueOf = (r: RenderedService) => r.priceKop * r.qty - r.paidKop;
+
+function view(a: Appointment): AppointmentView {
+  const p = patientById(a.patientId);
+  const services = db.rendered.filter((r) => r.appointmentId === a.id);
+  const visitServices = fx.services.filter((s) => a.serviceIds.includes(s.id));
+  return {
+    ...clone(a),
+    patientShortName: shortName(p),
+    patientFullName: fullName(p),
+    patientPhone: p.phone,
+    patientBirthDate: p.birthDate,
+    hasMedicalAlert: p.medicalAlerts.length > 0,
+    payment: paymentState(services),
+    dueKop: services.reduce((s, r) => s + dueOf(r), 0),
+    adminDocsReady: adminDocsReady(p),
+    missingIds: idsKindsFor(visitServices)
+      .filter((k) => !isSigned(p, `ids_${k}`))
+      .map((k) => IDS_LABEL[k]),
+  };
+}
+
+function debtOf(patientId: string, exceptAppointmentId?: string) {
+  return db.rendered
+    .filter((r) => r.patientId === patientId && r.appointmentId !== exceptAppointmentId && (r.creditedAt || !isToday(r.renderedAt)))
+    .reduce((s, r) => s + dueOf(r), 0);
+}
+const isToday = (iso: string) => clinicParts(iso).date === fx.DEMO_TODAY;
+
+function planBrief(planId: string): PlanBrief {
+  const plan = db.plans.find((p) => p.id === planId)!;
+  return {
+    id: plan.id,
+    number: plan.number,
+    status: plan.status,
+    doneCount: plan.items.filter((i) => i.state === 'done').length,
+    itemCount: plan.items.length,
+    totalKop: plan.items.reduce((s, i) => s + i.priceKop, 0),
+    paidKop: db.rendered.filter((r) => r.planItemId && plan.items.some((i) => i.id === r.planItemId)).reduce((s, r) => s + r.paidKop, 0),
+  };
+}
+
+function stripMedical(p: Patient): Patient {
+  return can('patient.medical.view') ? clone(p) : { ...clone(p), medicalAlerts: [] };
+}
+
+function upsertDoc(p: Patient, kind: PatientDocument['kind']): PatientDocument {
+  let doc = p.documents.find((d) => d.kind === kind);
+  if (!doc) {
+    doc = { kind, scanAttached: false };
+    p.documents.push(doc);
+  }
+  return doc;
+}
+
+export const mockApi: MiniMisApi = {
+  async directory() {
+    return delay({
+      rooms: fx.rooms,
+      employees: fx.employees,
+      services: fx.services,
+      discountPresets: fx.discountPresets,
+      icd10: fx.icd10,
+      diarySnippets: fx.diarySnippets,
+      clinicAddress: fx.clinicAddress,
+    });
+  },
+
+  async clinicStatus() {
+    return delay(clone(db.status));
+  },
+
+  async day(date) {
+    return delay({
+      date,
+      appointments: db.appointments.filter((a) => clinicParts(a.start).date === date).map(view),
+      shifts: shifts.filter((s) => clinicParts(s.start).date === date),
+      blocks: blocks.filter((b) => clinicParts(b.start).date === date),
+    });
+  },
+
+  async appointment(id) {
+    return delay(view(apptById(id)));
+  },
+
+  async setStatus(id, to, version, reason) {
+    const a = apptById(id);
+    if (a.version !== version) throw new ApiError('VERSION_CONFLICT', 'Запись уже изменил другой сотрудник. Обновите расписание.');
+    if (to === 'in_chair') throw new ApiError('USE_START_VISIT', '«В кресле» ставится кнопкой «Начать приём».');
+    require('appointment.manage');
+    if (to === 'arrived') a.arrivedAt = fx.DEMO_NOW;
+    if (to === 'cancelled') {
+      if (!reason) throw new ApiError('VALIDATION', 'Укажите причину отмены.');
+      a.cancelReason = reason;
+      a.cancelRequestedAt = undefined;
+    }
+    a.status = to;
+    a.version += 1;
+    return delay(undefined);
+  },
+
+  async resolveCancelRequest(id, accept) {
+    require('appointment.manage');
+    const a = apptById(id);
+    if (accept) a.status = 'cancelled';
+    a.cancelRequestedAt = undefined;
+    a.version += 1;
+    return delay(undefined);
+  },
+
+  async createAppointment(input) {
+    require('appointment.create');
+    const others = db.appointments.filter((a) => clinicParts(a.start).date === clinicParts(input.start).date);
+    const check = checkSlot({ roomId: input.roomId, start: input.start, durationMin: input.durationMin }, others, shifts, blocks);
+    if (check.problems.length > 0 || !check.shift) {
+      throw new ApiError(check.problems[0]?.code ?? 'NO_SHIFT', check.problems[0]?.message ?? 'Слот недоступен.');
+    }
+    const p = patientById(input.patientId);
+    const firstVisit = !db.appointments.some((a) => a.patientId === p.id && a.status === 'completed');
+    const a: Appointment = {
+      id: nextId('a'),
+      patientId: input.patientId,
+      doctorId: check.shift.doctorId,
+      roomId: input.roomId,
+      start: input.start,
+      end: addMinutes(input.start, input.durationMin),
+      status: 'booked',
+      title: input.title,
+      serviceIds: input.serviceIds,
+      source: input.source,
+      firstVisit,
+      version: 1,
+    };
+    db.appointments.push(a);
+    return delay(clone(a));
+  },
+
+  async reschedule(id, roomId, start, durationMin, version) {
+    require('appointment.manage');
+    const a = apptById(id);
+    if (a.version !== version) throw new ApiError('VERSION_CONFLICT', 'Запись уже изменил другой сотрудник. Обновите расписание.');
+    const check = checkSlot({ roomId, start, durationMin, ignoreAppointmentId: id }, db.appointments, shifts, blocks);
+    if (check.problems.length > 0 || !check.shift) {
+      throw new ApiError(check.problems[0]?.code ?? 'NO_SHIFT', check.problems[0]?.message ?? 'Слот недоступен.');
+    }
+    a.roomId = roomId;
+    a.doctorId = check.shift.doctorId;
+    a.start = start;
+    a.end = addMinutes(start, durationMin);
+    a.version += 1;
+    return delay(undefined);
+  },
+
+  async searchPatients(q) {
+    require('patient.view');
+    const needle = q.trim().toLowerCase();
+    const digits = needle.replace(/\D/g, '');
+    const list = db.patients
+      .filter((p) => {
+        if (!needle) return true;
+        if (digits.length >= 2 && p.phone.replace(/\D/g, '').includes(digits)) return true;
+        return fullName(p).toLowerCase().includes(needle);
+      })
+      .slice(0, 50)
+      .map((p) => ({
+        id: p.id,
+        fullName: fullName(p),
+        phone: p.phone,
+        birthDate: p.birthDate,
+        debtKop: debtOf(p.id),
+        advanceKop: p.advanceKop,
+        cardNo: p.cardNo,
+      }));
+    return delay(list);
+  },
+
+  async patientSummary(id) {
+    require('patient.view');
+    const p = patientById(id);
+    const plan = db.plans.find((x) => x.patientId === id && ['agreed', 'in_progress', 'draft'].includes(x.status));
+    return delay({
+      patient: stripMedical(p),
+      hasMedicalAlert: p.medicalAlerts.length > 0,
+      debtKop: debtOf(id),
+      advanceKop: p.advanceKop,
+      activePlan: plan ? planBrief(plan.id) : undefined,
+      upcoming: db.appointments
+        .filter((a) => a.patientId === id && new Date(a.start) >= new Date(fx.DEMO_NOW) && holdsSlot(a) && a.status !== 'completed')
+        .sort((a, b) => a.start.localeCompare(b.start))
+        .map(view),
+    });
+  },
+
+  async timeline(id) {
+    require('patient.view');
+    const p = patientById(id);
+    const events: TimelineEvent[] = [];
+    for (const a of db.appointments.filter((x) => x.patientId === id && x.status === 'completed')) {
+      const rs = db.rendered.filter((r) => r.appointmentId === a.id);
+      events.push({
+        id: `v-${a.id}`,
+        at: a.closedAt ?? a.end,
+        type: 'visit',
+        text: `${a.title} · ${rs.length} усл. · приём закрыт`,
+        who: employeeName(a.doctorId),
+        amountKop: rs.reduce((s, r) => s + r.priceKop * r.qty, 0),
+      });
+    }
+    for (const r of db.receipts.filter((x) => x.patientId === id)) {
+      const paid = r.tenders.reduce((s, t) => s + t.amountKop, 0);
+      events.push({
+        id: `r-${r.id}`,
+        at: r.createdAt,
+        type: 'payment',
+        text: `Чек № ${r.number}: ${[...new Set(r.lines.map((l) => `«${l.attribute}»`))].join(', ')}`,
+        who: 'Администратор',
+        amountKop: paid,
+      });
+    }
+    for (const plan of db.plans.filter((x) => x.patientId === id && x.agreedAt)) {
+      events.push({
+        id: `pl-${plan.id}`,
+        at: plan.agreedAt!,
+        type: 'plan',
+        text: `План лечения № ${plan.number} согласован с пациентом`,
+        who: employeeName(plan.doctorId),
+        amountKop: plan.items.reduce((s, i) => s + i.priceKop, 0),
+      });
+    }
+    for (const d of p.documents.filter((x) => x.signedAt)) {
+      const label = d.kind.startsWith('ids_') ? `ИДС: ${IDS_LABEL[d.kind.slice(4) as keyof typeof IDS_LABEL]}` : d.kind;
+      events.push({
+        id: `d-${d.kind}`,
+        at: d.signedAt!,
+        type: 'document',
+        text: `${docName(label)} · подписан${d.scanAttached ? ', скан' : ', скана нет'}`,
+        who: d.signedBy ?? 'Администратор',
+      });
+    }
+    return delay(events.sort((a, b) => b.at.localeCompare(a.at)));
+  },
+
+  async createPatient(input) {
+    require('appointment.create');
+    const digits = input.phone.replace(/\D/g, '');
+    const dup = db.patients.find((p) => p.phone.replace(/\D/g, '') === digits);
+    if (dup && !input.force) {
+      throw new ApiError('POSSIBLE_DUPLICATE', 'Этот телефон уже есть у другого пациента.', {
+        patientId: dup.id,
+        name: initials(dup),
+        birthDate: formatDate(dup.birthDate),
+      });
+    }
+    const p: Patient = {
+      id: nextId('p'),
+      lastName: input.lastName,
+      firstName: input.firstName,
+      middleName: input.middleName,
+      birthDate: input.birthDate,
+      phone: input.phone,
+      sex: 'Ж',
+      cardNo: String(db.seq).padStart(6, '0'),
+      source: '',
+      createdAt: fx.DEMO_NOW,
+      medicalAlerts: [],
+      reminderChannel: null,
+      documents: [],
+      advanceKop: 0,
+    };
+    db.patients.push(p);
+    return delay(clone(p));
+  },
+
+  async updatePatient(id, patch) {
+    require('patient.edit');
+    Object.assign(patientById(id), patch);
+    return delay(undefined);
+  },
+
+  async markDocument(patientId, kind, action) {
+    const p = patientById(patientId);
+    if (kind.startsWith('ids_') && action === 'sign') {
+      // Условие 1 повторного ревью: ИДС подписывается у врача после разъяснения.
+      require('consent.ids.sign');
+    } else {
+      require('patient.edit');
+    }
+    const doc = upsertDoc(p, kind);
+    if (action === 'sign') {
+      doc.signedAt = fx.DEMO_NOW;
+      doc.signedBy = kind.startsWith('ids_') ? viewer.name : 'Администратор';
+    }
+    if (action === 'scan') doc.scanAttached = true;
+    if (action === 'handover') doc.handedToAssistant = true;
+    if (kind === 'reminders_consent' && action === 'sign' && !p.reminderChannel) p.reminderChannel = 'sms';
+    return delay(undefined);
+  },
+
+  async doctorDay(doctorId, date) {
+    require('doctor.day');
+    return delay(
+      db.appointments
+        .filter((a) => a.doctorId === doctorId && clinicParts(a.start).date === date)
+        .sort((a, b) => a.start.localeCompare(b.start))
+        .map(view),
+    );
+  },
+
+  async startVisit(appointmentId, emergencyReason) {
+    require('appointment.start');
+    const a = apptById(appointmentId);
+    if (a.status !== 'arrived') throw new ApiError('INVALID_STATUS', 'Начать приём можно только после отметки «Пришёл».');
+    const p = patientById(a.patientId);
+    const gate = startGate(p, fx.services.filter((s) => a.serviceIds.includes(s.id)));
+    if (gate.some((g) => !g.ok) && !emergencyReason?.trim()) {
+      throw new ApiError('CONSENTS_MISSING', `Нет документов: ${gate.filter((g) => !g.ok).map((g) => g.label).join(', ')}.`);
+    }
+    a.status = 'in_chair';
+    a.startedAt = fx.DEMO_NOW;
+    a.emergencyReason = emergencyReason?.trim() || undefined;
+    a.version += 1;
+    return delay(undefined);
+  },
+
+  async encounter(appointmentId) {
+    require('patient.medical.view');
+    const a = apptById(appointmentId);
+    const p = patientById(a.patientId);
+    const enc =
+      db.encounters.find((e) => e.appointmentId === appointmentId) ??
+      ({
+        appointmentId,
+        complaints: '',
+        anamnesis: '',
+        objective: '',
+        treatment: '',
+        recommendations: '',
+        diagnoses: [],
+        recallWeeks: null,
+        versions: 0,
+      } satisfies Encounter);
+    const plan = db.plans.find((x) => x.patientId === p.id && ['agreed', 'in_progress'].includes(x.status));
+    return delay({
+      appointment: view(a),
+      encounter: clone(enc),
+      services: clone(db.rendered.filter((r) => r.appointmentId === appointmentId)),
+      charts: clone(db.charts.filter((c) => c.patientId === p.id).sort((x, y) => y.takenAt.localeCompare(x.takenAt))),
+      medicalAlerts: clone(p.medicalAlerts),
+      activePlan: plan ? clone(plan) : undefined,
+    });
+  },
+
+  async saveDraft(appointmentId, encounter) {
+    require('encounter.edit');
+    const i = db.encounters.findIndex((e) => e.appointmentId === appointmentId);
+    const saved = { ...clone(encounter), draftSavedAt: fx.DEMO_NOW };
+    if (i >= 0) db.encounters[i] = saved;
+    else db.encounters.push(saved);
+    return delay(fx.DEMO_NOW);
+  },
+
+  async closeEncounter({ appointmentId, encounter, services, teeth }) {
+    require('encounter.edit');
+    const a = apptById(appointmentId);
+    if (a.status !== 'in_chair') throw new ApiError('INVALID_STATUS', 'Закрыть можно только начатый приём.');
+    if (encounter.diagnoses.length === 0) throw new ApiError('VALIDATION', 'Укажите диагноз по МКБ-10.');
+    const p = patientById(a.patientId);
+    const missing = services
+      .map((s) => fx.services.find((x) => x.id === s.serviceId)!)
+      .filter((s) => !isSigned(p, `ids_${s.idsKind}`) && !a.emergencyReason);
+    if (missing.length > 0) throw new ApiError('CONSENTS_MISSING', `Нет ИДС на услуги: ${missing.map((s) => s.name).join(', ')}.`);
+
+    const i = db.encounters.findIndex((e) => e.appointmentId === appointmentId);
+    const saved = { ...clone(encounter), versions: encounter.versions + 1 };
+    if (i >= 0) db.encounters[i] = saved;
+    else db.encounters.push(saved);
+
+    for (const s of services) {
+      db.rendered.push({ ...s, id: nextId('rs'), appointmentId, patientId: p.id, paidKop: 0, renderedAt: fx.DEMO_NOW });
+      if (s.planItemId) {
+        const item = db.plans.flatMap((x) => x.items).find((x) => x.id === s.planItemId);
+        if (item) {
+          item.state = 'done';
+          item.doneAt = fx.DEMO_NOW;
+        }
+      }
+    }
+    db.charts.push({ id: nextId('ch'), patientId: p.id, appointmentId, takenAt: fx.DEMO_NOW, teeth: clone(teeth) });
+    if (encounter.recallWeeks) {
+      const due = addMinutes(fx.DEMO_NOW, encounter.recallWeeks * 7 * 24 * 60);
+      db.recalls.push({ id: nextId('rc'), patientId: p.id, patientName: initials(p), reason: `Врач назначил повторный визит через ${encounter.recallWeeks} нед.`, dueDate: clinicParts(due).date });
+    }
+    a.status = 'completed';
+    a.closedAt = fx.DEMO_NOW;
+    a.version += 1;
+    return delay(undefined);
+  },
+
+  async plan(id) {
+    require('plan.view');
+    const plan = db.plans.find((p) => p.id === id);
+    if (!plan) throw new ApiError('NOT_FOUND', 'План не найден.');
+    const withPaid = clone(plan);
+    for (const item of withPaid.items) {
+      item.paidKop = db.rendered.filter((r) => r.planItemId === item.id).reduce((s, r) => s + r.paidKop, 0);
+    }
+    return delay(withPaid);
+  },
+
+  async plansOf(patientId) {
+    require('plan.view');
+    return delay(clone(db.plans.filter((p) => p.patientId === patientId)));
+  },
+
+  async addPlanItem(planId, stage, serviceId, tooth) {
+    require('plan.edit');
+    const plan = db.plans.find((p) => p.id === planId)!;
+    const s = fx.services.find((x) => x.id === serviceId)!;
+    plan.items.push({ id: nextId('pi'), stage, tooth, serviceId, name: s.name, priceKop: s.priceKop, state: 'planned', paidKop: 0 });
+    // ПЛН-03: новая позиция по текущей цене требует повторного согласования.
+    plan.status = 'draft';
+    return delay(undefined);
+  },
+
+  async toPay() {
+    return delay(
+      db.appointments
+        .filter((a) => a.status === 'completed' && isToday(a.closedAt ?? a.end))
+        .map((a) => ({ a, due: db.rendered.filter((r) => r.appointmentId === a.id && !r.creditedAt).reduce((s, r) => s + dueOf(r), 0) }))
+        .filter(({ due }) => due > 0)
+        .map(({ a, due }) => ({
+          appointmentId: a.id,
+          patientId: a.patientId,
+          patientName: initials(patientById(a.patientId)),
+          doctorName: employeeName(a.doctorId),
+          roomName: roomName(a.roomId),
+          closedAt: a.closedAt ?? a.end,
+          visitDueKop: due,
+          debtKop: debtOf(a.patientId, a.id),
+        }))
+        .sort((x, y) => x.closedAt.localeCompare(y.closedAt)),
+    );
+  },
+
+  async paymentContext(appointmentId) {
+    require('payment.create');
+    const a = apptById(appointmentId);
+    const p = patientById(a.patientId);
+    const visitLines = db.rendered
+      .filter((r) => r.appointmentId === a.id && dueOf(r) > 0)
+      .map((r) => ({ renderedServiceId: r.id, name: r.name, tooth: r.tooth, sourceNote: r.sourceNote, dueKop: dueOf(r), today: true }));
+    const debtLines = db.rendered
+      .filter((r) => r.patientId === p.id && r.appointmentId !== a.id && dueOf(r) > 0 && (r.creditedAt || !isToday(r.renderedAt)))
+      .map((r) => ({
+        renderedServiceId: r.id,
+        name: `Долг: ${r.name}`,
+        tooth: r.tooth,
+        sourceNote: `Оказано ${formatDate(r.renderedAt)}, переведено в кредит`,
+        dueKop: dueOf(r),
+        today: false,
+      }));
+    return delay({
+      appointment: view(a),
+      doctorName: employeeName(a.doctorId),
+      lines: [...visitLines, ...debtLines],
+      advanceKop: p.advanceKop,
+      patientEmail: p.email,
+    });
+  },
+
+  async pay({ appointmentId, discountPercent, tenders, idempotencyKey }) {
+    require('payment.create');
+    const done = db.usedIdempotencyKeys.get(idempotencyKey);
+    if (done) return delay(clone(done));
+    if (!db.status.cashShift?.open) throw new ApiError('CASH_SHIFT_CLOSED', 'Кассовая смена закрыта.');
+    const ctx = await mockApi.paymentContext(appointmentId);
+    const lines = ctx.lines.map((l) => ({
+      id: l.renderedServiceId,
+      name: l.name,
+      today: l.today,
+      dueKop: l.today ? applyPercentDiscount(l.dueKop, discountPercent) : l.dueKop,
+    }));
+    const plan = planPayment(lines, tenders);
+    if (plan.overpayKop > 0) throw new ApiError('OVERPAY', 'Сумма оплаты больше долга. Излишек оформите как аванс отдельной операцией.');
+
+    const p = patientById(ctx.appointment.patientId);
+    const created: Receipt[] = plan.receipts.map((r) => ({
+      id: nextId('rc'),
+      number: String(db.seq).padStart(4, '0'),
+      createdAt: fx.DEMO_NOW,
+      patientId: p.id,
+      lines: r.lines.map((l) => ({ name: l.name, amountKop: l.amountKop, paidKop: l.paidKop, attribute: l.attribute })),
+      tenders: r.tenders.filter((t) => t.kind !== 'advance').map((t) => ({ method: t.kind as 'cash' | 'card' | 'sbp', amountKop: t.amountKop })),
+      status: db.status.fiscalOnline ? 'done' : 'needs_correction',
+    }));
+
+    for (const r of plan.receipts) {
+      for (const l of r.lines) {
+        const rs = db.rendered.find((x) => x.id === l.id)!;
+        const original = ctx.lines.find((x) => x.renderedServiceId === l.id)!;
+        // Скидка уменьшает цену строки, чтобы долг не «висел» на сумму скидки.
+        if (original.today && original.dueKop !== l.amountKop) rs.priceKop -= original.dueKop - l.amountKop;
+        rs.paidKop += l.paidKop;
+        if (l.creditKop > 0) rs.creditedAt = fx.DEMO_NOW;
+      }
+    }
+    const advanceUsed = tenders.filter((t) => t.kind === 'advance').reduce((s, t) => s + t.amountKop, 0);
+    p.advanceKop -= Math.min(advanceUsed, p.advanceKop);
+    db.receipts.push(...created);
+    db.usedIdempotencyKeys.set(idempotencyKey, created);
+    return delay(clone(created));
+  },
+
+  async creditVisit(appointmentId) {
+    require('payment.create');
+    const a = apptById(appointmentId);
+    const lines = db.rendered.filter((r) => r.appointmentId === a.id && dueOf(r) > 0);
+    const receipt: Receipt = {
+      id: nextId('rc'),
+      number: String(db.seq).padStart(4, '0'),
+      createdAt: fx.DEMO_NOW,
+      patientId: a.patientId,
+      lines: lines.map((r) => ({ name: r.name, amountKop: dueOf(r), paidKop: 0, attribute: 'Передача в кредит' })),
+      tenders: [],
+      status: 'done',
+    };
+    for (const r of lines) r.creditedAt = fx.DEMO_NOW;
+    db.receipts.push(receipt);
+    return delay(clone(receipt));
+  },
+
+  async requestDiscount() {
+    if (!db.status.gatewayOnline) throw new ApiError('GATEWAY_OFFLINE', 'Шлюз недоступен: разовая скидка не может быть запрошена.');
+    return delay({ requestId: nextId('dr') });
+  },
+
+  async receiptsOf(patientId) {
+    return delay(clone(db.receipts.filter((r) => r.patientId === patientId).sort((a, b) => b.createdAt.localeCompare(a.createdAt))));
+  },
+
+  async recalls() {
+    return delay(clone(db.recalls));
+  },
+
+  async reminderSettings() {
+    require('settings.notifications');
+    return delay(clone(db.reminderSettings));
+  },
+
+  async saveReminderSettings(s) {
+    require('settings.notifications');
+    db.reminderSettings = clone(s);
+    return delay(undefined);
+  },
+
+  async notificationLog() {
+    require('settings.notifications');
+    return delay(clone(db.log));
+  },
+};
+
+function docName(kind: string): string {
+  const map: Record<string, string> = {
+    contract: 'Договор на платные услуги',
+    pd_consent: 'Согласие на обработку ПДн',
+    reminders_consent: 'Согласие на напоминания',
+    health_form: 'Анкета здоровья',
+  };
+  return map[kind] ?? kind;
+}
+

@@ -1,0 +1,139 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+}
+.main,
+.aside {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.aside {
+  position: sticky;
+  top: 16px;
+}
+@media (max-width: 1100px) {
+  .aside {
+    position: static;
+  }
+}
+.muted {
+  font-size: 12px;
+  color: var(--c-muted);
+}
+.slotGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.readonly {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--c-text-2);
+}
+.value {
+  min-height: var(--control-h);
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+}
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.result {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  cursor: pointer;
+  background: var(--c-surface);
+}
+.result:hover {
+  background: var(--c-surface-2);
+}
+.result:focus-within {
+  outline: 3px solid var(--c-focus);
+  outline-offset: 2px;
+}
+.resultSelected {
+  border: 2px solid var(--c-primary);
+  background: var(--c-primary-bg);
+}
+.resultName {
+  font-weight: 600;
+  min-width: 220px;
+}
+.newPatient {
+  border-top: 1px solid var(--c-divider);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.newPatient summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--c-primary);
+  min-height: var(--control-h);
+  display: flex;
+  align-items: center;
+}
+.newGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+.newActions,
+.dupActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 4px;
+}
+.durRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+.customDur {
+  width: 120px;
+}
+.suggest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 4px;
+}
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

@@ -1,0 +1,55 @@
+.queue {
+  background: var(--c-attention-bg);
+  border: 2px solid var(--c-attention);
+  border-radius: var(--radius-l);
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: baseline;
+}
+.note {
+  font-size: 12px;
+  color: var(--c-attention-fg);
+}
+.empty {
+  color: var(--c-attention-fg);
+}
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  background: var(--c-surface);
+  border-radius: var(--radius);
+  padding: 8px 12px;
+}
+.name {
+  font-weight: 700;
+  min-width: 180px;
+}
+.meta {
+  color: var(--c-text-2);
+}
+.sum {
+  font-weight: 700;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.debt {
+  font-weight: 400;
+  color: var(--c-warn);
+}
