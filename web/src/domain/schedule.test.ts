@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkSlot, nextFreeSlots } from './schedule';
-import { clinicIso } from './time';
+import { clinicIso, monthEnd, monthStart, weekdayMon0, weekStart } from './time';
 import type { Appointment, RoomBlock, Shift } from './types';
 
 const D = '2027-02-08';
@@ -46,5 +46,19 @@ describe('nextFreeSlots', () => {
   it('предлагает ближайшие окна нужной длины у того же врача', () => {
     const slots = nextFreeSlots('doc', t(9, 30), 60, appts, shifts, blocks);
     expect(slots.map((s) => s.start)).toEqual([t(11), t(12)]);
+  });
+});
+
+describe('календарь для недели и месяца', () => {
+  it('неделя начинается с понедельника', () => {
+    expect(weekdayMon0('2027-02-08')).toBe(0);
+    expect(weekStart('2027-02-14')).toBe('2027-02-08');
+    expect(weekStart('2027-02-08')).toBe('2027-02-08');
+  });
+  it('границы месяца, включая февраль и високосный год', () => {
+    expect(monthStart('2027-02-17')).toBe('2027-02-01');
+    expect(monthEnd('2027-02-17')).toBe('2027-02-28');
+    expect(monthEnd('2028-02-03')).toBe('2028-02-29');
+    expect(monthEnd('2027-12-31')).toBe('2027-12-31');
   });
 });

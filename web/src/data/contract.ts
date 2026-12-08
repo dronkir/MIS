@@ -7,6 +7,12 @@
 import type { PaymentState } from '../domain/appointment';
 import type { Tender } from '../domain/fiscal';
 import type {
+  BookingScript,
+  Complaint,
+  ComplaintUrgency,
+  MarkerCode,
+  MarkerDef,
+  WaitlistEntry,
   Appointment,
   AppointmentStatus,
   ClinicStatus,
@@ -52,6 +58,14 @@ export interface Directory {
   icd10: Diagnosis[];
   diarySnippets: { title: string; field: 'complaints' | 'objective' | 'treatment' | 'recommendations'; text: string }[];
   clinicAddress: string;
+  markers: MarkerDef[];
+  bookingScript: BookingScript;
+}
+
+/** Короткая сводка активной жалобы: сетка и списки показывают метку, текст — карточка. */
+export interface ComplaintBrief {
+  text: string;
+  urgency: ComplaintUrgency;
 }
 
 export interface AppointmentView extends Appointment {
@@ -60,6 +74,9 @@ export interface AppointmentView extends Appointment {
   patientPhone: string;
   patientBirthDate: string;
   hasMedicalAlert: boolean;
+  /** Системные + ручные маркеры пациента. */
+  markers: MarkerCode[];
+  activeComplaint?: ComplaintBrief;
   payment: PaymentState;
   /** Сколько осталось оплатить за этот визит. */
   dueKop: Kop;
@@ -88,6 +105,7 @@ export interface PlanBrief {
 
 export interface PatientSummary {
   patient: Patient;
+  markers: MarkerCode[];
   hasMedicalAlert: boolean;
   debtKop: Kop;
   advanceKop: Kop;
@@ -103,6 +121,8 @@ export interface PatientListItem {
   debtKop: Kop;
   advanceKop: Kop;
   cardNo: string;
+  markers: MarkerCode[];
+  activeComplaint?: ComplaintBrief;
 }
 
 export interface NewPatientInput {
@@ -122,6 +142,42 @@ export interface NewAppointmentInput {
   serviceIds: string[];
   title: string;
   source: string;
+  /** Жалоба со слов пациента; создаёт активную жалобу, привязанную к визиту. */
+  complaint?: { text: string; urgency: ComplaintUrgency };
+  /** Запись из листа ожидания: строка листа закрывается этим визитом. */
+  waitlistId?: string;
+}
+
+export interface WaitlistItem extends WaitlistEntry {
+  patientName: string;
+  patientPhone: string;
+  doctorName?: string;
+  markers: MarkerCode[];
+}
+
+export interface NewWaitlistInput {
+  patientId: string;
+  specialty: string;
+  doctorId?: string;
+  periodFrom: string;
+  periodTo: string;
+  complaint?: string;
+  urgency?: ComplaintUrgency;
+  note?: string;
+}
+
+/** Агрегат загрузки для месяца: GET /schedule/load. */
+export interface DayLoad {
+  date: string;
+  shiftMin: number;
+  busyMin: number;
+  visits: number;
+}
+
+export interface ScheduleFilter {
+  doctorId?: string;
+  specialty?: string;
+  roomId?: string;
 }
 
 export const CANCEL_REASONS = ['Просьба пациента', 'Болезнь пациента', 'Болезнь врача', 'Ошибка записи', 'Другое'];
@@ -185,6 +241,9 @@ export interface MiniMisApi {
   directory(): Promise<Directory>; // GET /directories/*
   clinicStatus(): Promise<ClinicStatus>; // GET /cash-shifts/current + статус шлюза
   day(date: string): Promise<DayGrid>; // GET /schedule/grid?date=
+  range(from: string, to: string): Promise<DayGrid[]>; // GET /schedule/range?from&to
+  load(from: string, to: string, filter: ScheduleFilter): Promise<DayLoad[]>; // GET /schedule/load?from&to&doctorId&specialty
+  acknowledgeScript(appointmentId: string, version: number): Promise<void>; // POST /appointments/{id}/script-ack (audit_log)
   appointment(id: string): Promise<AppointmentView>; // GET /appointments/{id}
   setStatus(id: string, to: AppointmentStatus, version: number, reason?: string): Promise<void>; // POST /appointments/{id}/status
   resolveCancelRequest(id: string, accept: boolean): Promise<void>; // POST /appointments/{id}/cancel
@@ -196,6 +255,12 @@ export interface MiniMisApi {
   timeline(id: string): Promise<TimelineEvent[]>; // GET /patients/{id}/timeline
   createPatient(input: NewPatientInput): Promise<Patient>; // POST /patients
   updatePatient(id: string, patch: Partial<Patient>): Promise<void>; // PATCH /patients/{id}
+  setMarkers(patientId: string, markers: MarkerCode[]): Promise<void>; // PUT /patients/{id}/markers
+  addComplaint(patientId: string, text: string, urgency: ComplaintUrgency): Promise<Complaint>; // POST /patients/{id}/complaints
+  resolveComplaint(patientId: string, complaintId: string, reason: string): Promise<void>; // POST /patients/{id}/complaints/{cid}/resolve
+  waitlist(): Promise<WaitlistItem[]>; // GET /waitlist
+  addToWaitlist(input: NewWaitlistInput): Promise<WaitlistEntry>; // POST /waitlist
+  removeFromWaitlist(id: string, reason: string): Promise<void>; // POST /waitlist/{id}/remove
   markDocument(patientId: string, kind: DocumentKind, action: 'sign' | 'scan' | 'handover'): Promise<void>; // POST /patients/{id}/documents
 
   doctorDay(doctorId: string, date: string): Promise<AppointmentView[]>; // GET /schedule/grid?doctorId=

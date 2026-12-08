@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { DATA_SOURCE } from '../data/api';
-import { useClinicStatus, useRecalls } from '../data/queries';
+import { useClinicStatus, useRecalls, useWaitlist } from '../data/queries';
 import { ROLE_LABEL } from '../domain/permissions';
 import type { Permission, RoleCode } from '../domain/types';
 import { Loading } from '../ui';
@@ -14,13 +14,14 @@ interface NavItem {
   permission: Permission;
   /** Пункт только для рабочих мест врача и ассистента. */
   clinical?: boolean;
-  badge?: 'recalls';
+  badge?: 'recalls' | 'waitlist';
 }
 
 const NAV: NavItem[] = [
   { to: '/my-day', label: 'Мои приёмы', permission: 'doctor.day', clinical: true },
   { to: '/schedule', label: 'Расписание', permission: 'appointment.create' },
   { to: '/patients', label: 'Пациенты', permission: 'patient.view' },
+  { to: '/waitlist', label: 'Лист ожидания', permission: 'appointment.create', badge: 'waitlist' },
   { to: '/cashbox', label: 'Касса', permission: 'payment.create' },
   { to: '/recalls', label: 'Позвонить', permission: 'appointment.manage', badge: 'recalls' },
   { to: '/templates', label: 'Мои шаблоны', permission: 'encounter.edit', clinical: true },
@@ -32,6 +33,7 @@ export function AppShell() {
   const { user, can, switchRole, roleLabel } = useSession();
   const status = useClinicStatus();
   const recalls = useRecalls();
+  const waitlist = useWaitlist(can('appointment.create'));
   const items = NAV.filter((i) => can(i.permission));
 
   return (
@@ -49,6 +51,11 @@ export function AppShell() {
                 {i.badge === 'recalls' && (recalls.data?.length ?? 0) > 0 && (
                   <span className={s.navBadge} aria-label={`, задач: ${recalls.data!.length}`}>
                     {recalls.data!.length}
+                  </span>
+                )}
+                {i.badge === 'waitlist' && (waitlist.data?.length ?? 0) > 0 && (
+                  <span className={s.navBadge} aria-label={`, ждут записи: ${waitlist.data!.length}`}>
+                    {waitlist.data!.length}
                   </span>
                 )}
               </NavLink>

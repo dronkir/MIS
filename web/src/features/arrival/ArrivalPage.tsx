@@ -5,8 +5,9 @@ import { api } from '../../data/api';
 import { useAppointment, useDirectory, useOperationalMutation, usePatientSummary } from '../../data/queries';
 import { docLabel, findDoc, idsKindsFor, IDS_LABEL } from '../../domain/consents';
 import { ageOn, formatDate, hhmm } from '../../domain/time';
+import { maskPhone, phoneError } from '../../domain/masks';
 import type { DocumentKind, Patient } from '../../domain/types';
-import { Badge, Button, Callout, Card, ErrorState, Loading, PageHeader, SelectField, Steps, TextField, useToast } from '../../ui';
+import { Badge, Button, Callout, Card, ErrorState, Loading, PageHeader, PhoneField, SelectField, Steps, TextField, useToast } from '../../ui';
 import s from './arrival.module.css';
 
 type Form = Pick<Patient, 'phone' | 'passport' | 'passportIssued' | 'address' | 'email' | 'inn' | 'sex'> & {
@@ -36,7 +37,7 @@ export function ArrivalPage() {
   useEffect(() => {
     if (patient && !form) {
       setForm({
-        phone: patient.phone,
+        phone: maskPhone(patient.phone),
         passport: patient.passport ?? '',
         passportIssued: patient.passportIssued ?? '',
         address: patient.address ?? '',
@@ -76,6 +77,8 @@ export function ArrivalPage() {
 
   const validateAndSave = () => {
     const errs: Record<string, string> = {};
+    const pe = phoneError(form.phone);
+    if (pe) errs.phone = pe;
     if (!form.passport?.trim()) errs.passport = 'Нужен для договора';
     if (!form.passportIssued?.trim()) errs.passportIssued = 'Нужен для договора';
     if (!form.address?.trim()) errs.address = 'Нужен для договора';
@@ -154,7 +157,7 @@ export function ArrivalPage() {
                   {formatDate(patient.birthDate)} ({age} лет)
                 </span>
               </div>
-              <TextField label="Телефон *" type="tel" value={form.phone} onChange={set('phone')} />
+              <PhoneField label="Телефон *" value={form.phone} onValue={(v) => setForm((f) => f && { ...f, phone: v })} error={errors.phone} />
               <TextField label="Паспорт: серия и номер *" value={form.passport} onChange={set('passport')} error={errors.passport} autoComplete="off" />
               <TextField label="Кем и когда выдан *" value={form.passportIssued} onChange={set('passportIssued')} error={errors.passportIssued} autoComplete="off" />
               <TextField label="Адрес регистрации *" value={form.address} onChange={set('address')} error={errors.address} autoComplete="off" />

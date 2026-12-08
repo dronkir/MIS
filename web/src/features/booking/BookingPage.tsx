@@ -3,16 +3,26 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import { ApiError, RESCHEDULE_REASONS } from '../../data/contract';
-import { useAppointment, useDay, useDirectory, useOperationalMutation, usePatients, usePatientSummary, usePlansOf } from '../../data/queries';
+import { useAppointment, useDay, useDirectory, useOperationalMutation, usePatients, usePatientSummary, usePlansOf, useWaitlist } from '../../data/queries';
+import { checkBirthDate, phoneError } from '../../domain/masks';
+import { renderScript } from '../../domain/script';
+import type { ComplaintUrgency } from '../../domain/types';
 import { formatKop } from '../../domain/money';
 import { checkSlot, nextFreeSlots } from '../../domain/schedule';
-import { clinicIso, clinicParts, durationMin, formatDate, formatDay, formatDayMonth, hhmm, parseRuDate } from '../../domain/time';
+import { clinicIso, clinicParts, durationMin, formatDate, formatDay, formatDayMonth, hhmm } from '../../domain/time';
 import {
   Badge,
   Button,
   Callout,
   Card,
+  DoctorName,
   ErrorState,
+  experienceText,
+  MarkerChips,
+  MaskedDateField,
+  Modal,
+  PhoneField,
+  TextArea,
   Loading,
   MedicalBanner,
   PageHeader,
@@ -50,6 +60,21 @@ export function BookingPage() {
   const [source, setSource] = useState<(typeof SOURCES)[number]>('Звонок');
   const [submitted, setSubmitted] = useState(false);
   const [moveReason, setMoveReason] = useState('');
+  const waitlistId = params.get('waitlist') ?? '';
+  const waitlist = useWaitlist(Boolean(waitlistId));
+  const fromWaitlist = waitlist.data?.find((w) => w.id === waitlistId);
+  const [complaint, setComplaint] = useState('');
+  const [urgency, setUrgency] = useState<ComplaintUrgency>('routine');
+  const [script, setScript] = useState<{ appointmentId: string; lines: string[]; version: number } | null>(null);
+  const [scriptRead, setScriptRead] = useState(false);
+
+  // Из листа ожидания: пациент и жалоба уже известны.
+  useEffect(() => {
+    if (!fromWaitlist) return;
+    setPatientId(fromWaitlist.patientId);
+    if (fromWaitlist.complaint) setComplaint(fromWaitlist.complaint);
+    if (fromWaitlist.urgency) setUrgency(fromWaitlist.urgency);
+  }, [fromWaitlist]);
 
   // Перенос: подставляем всё из исходной записи один раз.
   useEffect(() => {
@@ -73,11 +98,12 @@ export function BookingPage() {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       // В открытом списке или поле Esc принадлежит контролу, а не форме.
+      if (script) return; // Окно с текстом для оператора закрывается только отметкой.
       if (e.key === 'Escape' && !['INPUT', 'SELECT', 'TEXTAREA'].includes(t.tagName)) navigate(`/schedule?date=${date}`);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [navigate, date]);
+  }, [navigate, date, script]);
 
   const day = useDay(date);
   const summary = usePatientSummary(patientId || undefined);
@@ -125,6 +151,7 @@ export function BookingPage() {
   const minutesLeft = shift ? durationMin(start, shift.end) : 0;
 
   const create = useOperationalMutation(api.createAppointment);
+  const ack = useOperationalMutation((a: { appointmentId: string; version: number }) => api.acknowledgeScript(a.appointmentId, a.version));
   const move = useOperationalMutation((a: { version: number }) => api.reschedule(rescheduleId, roomId, start, durationMinutes, a.version, moveReason));
 
   const problems = [
@@ -138,17 +165,59 @@ export function BookingPage() {
     e.preventDefault();
     setSubmitted(true);
     if (problems.length > 0) return;
-    const done = () => {
-      toast.notify(rescheduleId ? 'Запись перенесена.' : 'Пациент записан. SMS-подтверждение уйдёт, если есть согласие на напоминания.');
-      navigate(`/schedule?date=${date}`);
+    // Замечание 7: после «Записать» — обязательный текст для оператора.
+    const showScript = (appointmentId: string, firstVisit: boolean) => {
+      const tpl = dir.data!.bookingScript;
+      const svc = services.find((x) => x.id === (chosen?.serviceId ?? original.data?.serviceIds[0]));
+      const planPrice = serviceKey.startsWith('plan:') ? planItems.find((i) => i.id === serviceKey.slice(5))?.priceKop : undefined;
+      const price = planPrice ?? svc?.priceKop;
+      setScriptRead(false);
+      setScript({
+        appointmentId,
+        version: tpl.version,
+        lines: renderScript(tpl, {
+          doctor: doctor?.fullName ?? '—',
+          specialty: doctor?.specialty ?? '',
+          date: formatDayMonth(date),
+          time: hhmm(start),
+          address: dir.data!.clinicAddress,
+          price: price !== undefined ? formatKop(price) : 'по прейскуранту',
+          firstVisit,
+        }),
+      });
     };
     if (rescheduleId && original.data) {
-      move.mutate({ version: original.data.version }, { onSuccess: done, onError: toast.fail });
+      move.mutate({ version: original.data.version }, { onSuccess: () => showScript(rescheduleId, original.data!.firstVisit), onError: toast.fail });
       return;
     }
     create.mutate(
-      { patientId, roomId, start, durationMin: durationMinutes, serviceIds: [chosen!.serviceId], title: chosen!.title, source },
-      { onSuccess: done, onError: toast.fail },
+      {
+        patientId,
+        roomId,
+        start,
+        durationMin: durationMinutes,
+        serviceIds: [chosen!.serviceId],
+        title: chosen!.title,
+        source,
+        complaint: complaint.trim() ? { text: complaint, urgency } : undefined,
+        waitlistId: fromWaitlist?.id,
+      },
+      { onSuccess: (a) => showScript(a.id, a.firstVisit), onError: toast.fail },
+    );
+  };
+
+  const finish = () => {
+    if (!script) return;
+    ack.mutate(
+      { appointmentId: script.appointmentId, version: script.version },
+      {
+        onSuccess: () => {
+          toast.notify(rescheduleId ? 'Запись перенесена.' : 'Пациент записан. SMS-подтверждение уйдёт, если есть согласие на напоминания.');
+          setScript(null);
+          navigate(`/schedule?date=${date}`);
+        },
+        onError: toast.fail,
+      },
     );
   };
 
@@ -188,10 +257,33 @@ export function BookingPage() {
               </SelectField>
               <div className={s.readonly}>
                 <span className={s.label}>Врач по графику</span>
-                <span className={s.value}>{doctor ? `${doctor.shortName}, ${doctor.specialty}` : 'Нет смены'}</span>
+                <span className={s.value}>
+                  {doctor ? (
+                    <>
+                      <DoctorName doctor={doctor} today={today} /> · {doctor.specialty}, {experienceText(doctor.practiceSince, today)}
+                    </>
+                  ) : (
+                    'Нет смены'
+                  )}
+                </span>
               </div>
             </div>
             <span className={s.muted}>{formatDay(date)}</span>
+            {fromWaitlist && (
+              <Callout tone="info" title="Запись из листа ожидания">
+                <span>
+                  Нужен: {fromWaitlist.specialty}
+                  {fromWaitlist.doctorName ? `, врач ${fromWaitlist.doctorName}` : ', любой врач специализации'} · с {formatDate(fromWaitlist.periodFrom)} по{' '}
+                  {formatDate(fromWaitlist.periodTo)}
+                  {fromWaitlist.note ? ` · ${fromWaitlist.note}` : ''}
+                </span>
+                {doctor && (doctor.specialty !== fromWaitlist.specialty || (fromWaitlist.doctorId && doctor.id !== fromWaitlist.doctorId)) && (
+                  <span>
+                    <b>В выбранном слоте другой врач.</b> Выберите кабинет и время смены нужного врача.
+                  </span>
+                )}
+              </Callout>
+            )}
           </Card>
 
           {!rescheduleId ? (
@@ -255,6 +347,27 @@ export function BookingPage() {
               </span>
             )}
             {!rescheduleId && <Segmented legend="Источник обращения" value={source} onChange={setSource} options={SOURCES.map((x) => ({ value: x, label: x }))} />}
+            {!rescheduleId && (
+              <div className={s.complaintRow}>
+                <TextArea
+                  label="Жалоба со слов пациента"
+                  rows={2}
+                  value={complaint}
+                  onChange={(e) => setComplaint(e.target.value)}
+                  placeholder="Например: болит зуб справа внизу, ночью"
+                  hint="Необязательно. Врач увидит её в дневнике приёма; жалоба закроется вместе с приёмом."
+                />
+                <Segmented
+                  legend="Срочность"
+                  value={urgency}
+                  onChange={setUrgency}
+                  options={[
+                    { value: 'routine', label: 'Обычная' },
+                    { value: 'acute', label: 'Острая боль' },
+                  ]}
+                />
+              </div>
+            )}
             {check && check.problems.length > 0 && (
               <Callout tone="danger" role="alert" title="Так записать нельзя">
                 {check.problems.map((p) => (
@@ -320,17 +433,43 @@ export function BookingPage() {
           {summary.data && <PatientBrief patientId={patientId} />}
         </aside>
       </div>
+      <Modal open={Boolean(script)} blocking title="Скажите пациенту">
+        <p className={s.muted}>Прочитайте текст пациенту полностью. Окно закроется только после отметки — она сохраняется в журнале действий.</p>
+        <div className={s.script} aria-live="polite">
+          {script?.lines.map((l) => (
+            <p key={l}>{l}</p>
+          ))}
+        </div>
+        <label className={s.scriptCheck}>
+          <input type="checkbox" checked={scriptRead} onChange={(e) => setScriptRead(e.target.checked)} />
+          Я озвучил(а) пациенту этот текст
+        </label>
+        <Button variant="primary" size="lg" disabled={!scriptRead || ack.isPending} onClick={finish}>
+          Готово
+        </Button>
+      </Modal>
     </form>
   );
 }
 
 function PatientBrief({ patientId }: { patientId: string }) {
   const { data } = usePatientSummary(patientId);
+  const markerDefs = useDirectory().data?.markers ?? [];
   if (!data) return null;
   return (
     <Card aria-label="Сводка по пациенту">
       <h2>Что важно знать</h2>
       <MedicalBanner hasAlert={data.hasMedicalAlert} alerts={data.patient.medicalAlerts} />
+      <MarkerChips codes={data.markers.filter((m) => m !== 'medical')} defs={markerDefs} />
+      {data.patient.complaints
+        .filter((c) => c.status === 'active')
+        .map((c) => (
+          <Callout key={c.id} tone={c.urgency === 'acute' ? 'danger' : 'warn'} title={c.urgency === 'acute' ? 'Острая боль' : 'Активная жалоба'}>
+            <span>
+              {c.text} · {formatDate(c.createdAt)}
+            </span>
+          </Callout>
+        ))}
       <div className={s.badges}>
         {data.debtKop > 0 && <Badge tone="warn">Долг {formatKop(data.debtKop)}</Badge>}
         {data.advanceKop > 0 && <Badge tone="teal">Аванс {formatKop(data.advanceKop)}</Badge>}
@@ -358,6 +497,8 @@ function PatientBrief({ patientId }: { patientId: string }) {
 
 function PatientPicker({ selectedId, onSelect }: { selectedId: string; onSelect: (id: string) => void }) {
   const toast = useToast();
+  const { today } = useSession();
+  const markerDefs = useDirectory().data?.markers ?? [];
   const [q, setQ] = useState('');
   const results = usePatients(useDebounced(q));
   const [form, setForm] = useState({ lastName: '', firstName: '', middleName: '', phone: '', birth: '' });
@@ -367,13 +508,14 @@ function PatientPicker({ selectedId, onSelect }: { selectedId: string; onSelect:
   const createPatient = useOperationalMutation(api.createPatient);
 
   const save = (force = false) => {
-    const birthDate = parseRuDate(form.birth);
-    const digits = form.phone.replace(/\D/g, '');
+    const birth = checkBirthDate(form.birth, today);
+    const birthDate = 'iso' in birth ? birth.iso : null;
     const errs: Record<string, string> = {};
     if (!form.lastName.trim()) errs.lastName = 'Укажите фамилию';
     if (!form.firstName.trim()) errs.firstName = 'Укажите имя';
-    if (digits.length !== 11) errs.phone = 'Телефон: 11 цифр, например +7 916 123-45-67';
-    if (!birthDate) errs.birth = 'Дата в формате ДД.ММ.ГГГГ';
+    const pe = phoneError(form.phone);
+    if (pe) errs.phone = pe;
+    if ('error' in birth) errs.birth = birth.error;
     setErrors(errs);
     if (Object.keys(errs).length > 0) return;
     createPatient.mutate(
@@ -413,6 +555,7 @@ function PatientPicker({ selectedId, onSelect }: { selectedId: string; onSelect:
             <span className={s.resultName}>{p.fullName}</span>
             <span>{p.phone}</span>
             <span>{formatDate(p.birthDate)}</span>
+            <MarkerChips codes={p.markers.filter((m) => m !== 'debt')} defs={markerDefs} max={4} compact />
             {p.debtKop > 0 && <Badge tone="warn">Долг {formatKop(p.debtKop)}</Badge>}
             {p.advanceKop > 0 && <Badge tone="teal">Аванс {formatKop(p.advanceKop)}</Badge>}
           </label>
@@ -426,8 +569,8 @@ function PatientPicker({ selectedId, onSelect }: { selectedId: string; onSelect:
           <TextField label="Фамилия *" value={form.lastName} onChange={set('lastName')} error={errors.lastName} autoComplete="off" />
           <TextField label="Имя *" value={form.firstName} onChange={set('firstName')} error={errors.firstName} autoComplete="off" />
           <TextField label="Отчество" value={form.middleName} onChange={set('middleName')} autoComplete="off" />
-          <TextField label="Телефон *" type="tel" inputMode="tel" value={form.phone} onChange={set('phone')} error={errors.phone} placeholder="+7 ___ ___-__-__" />
-          <TextField label="Дата рождения *" inputMode="numeric" value={form.birth} onChange={set('birth')} error={errors.birth} placeholder="ДД.ММ.ГГГГ" />
+          <PhoneField label="Телефон *" value={form.phone} onValue={(v) => setForm((f) => ({ ...f, phone: v }))} error={errors.phone} />
+          <MaskedDateField label="Дата рождения *" value={form.birth} onValue={(v) => setForm((f) => ({ ...f, birth: v }))} error={errors.birth} />
         </div>
         {dup && (
           <Callout tone="warn" role="alert" title="Возможный дубль">

@@ -110,3 +110,29 @@ export function parseRuDate(input: string): string | null {
 export function overlaps(aStart: Iso, aEnd: Iso, bStart: Iso, bEnd: Iso): boolean {
   return new Date(aStart) < new Date(bEnd) && new Date(bStart) < new Date(aEnd);
 }
+
+/** День недели 0 = понедельник … 6 = воскресенье. */
+export function weekdayMon0(date: string): number {
+  return (new Date(`${date}T12:00:00${CLINIC_OFFSET}`).getUTCDay() + 6) % 7;
+}
+
+/** Понедельник недели, в которую попадает дата. */
+export function weekStart(date: string): string {
+  return addDays(date, -weekdayMon0(date));
+}
+
+export function monthStart(date: string): string {
+  return `${date.slice(0, 8)}01`;
+}
+
+export function monthEnd(date: string): string {
+  const next = addDays(`${date.slice(0, 8)}28`, 4);
+  return addDays(monthStart(next), -1);
+}
+
+const monthFmt = new Intl.DateTimeFormat('ru-RU', { timeZone: CLINIC_TZ, month: 'long', year: 'numeric' });
+/** «Февраль 2027 г.» */
+export function formatMonth(date: string): string {
+  const s = monthFmt.format(new Date(`${date}T12:00:00${CLINIC_OFFSET}`));
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}

@@ -4,6 +4,9 @@
  */
 import { addDays, clinicIso } from '../../domain/time';
 import type {
+  BookingScript,
+  MarkerDef,
+  WaitlistEntry,
   Appointment,
   AppointmentStatus,
   ClinicStatus,
@@ -42,10 +45,38 @@ export const rooms: Room[] = [
 ];
 
 export const employees: Employee[] = [
-  { id: 'd-orlova', fullName: 'Орлова Татьяна Алексеевна', shortName: 'Орлова Т. А.', specialty: 'терапевт' },
-  { id: 'd-belov', fullName: 'Белов Сергей Игоревич', shortName: 'Белов С. И.', specialty: 'ортопед' },
-  { id: 'd-zhukova', fullName: 'Жукова Мария Павловна', shortName: 'Жукова М. П.', specialty: 'хирург' },
-  { id: 'd-novikov', fullName: 'Новиков Денис Романович', shortName: 'Новиков Д. Р.', specialty: 'хирург' },
+  {
+    id: 'd-orlova',
+    fullName: 'Орлова Татьяна Алексеевна',
+    shortName: 'Орлова Т. А.',
+    specialty: 'терапевт',
+    practiceSince: 2009,
+    bio: 'Лечение кариеса и каналов под микроскопом, эстетические реставрации. Спокойно работает с пациентами, которые боятся лечения.',
+  },
+  {
+    id: 'd-belov',
+    fullName: 'Белов Сергей Игоревич',
+    shortName: 'Белов С. И.',
+    specialty: 'ортопед',
+    practiceSince: 2004,
+    bio: 'Коронки, мосты, протезирование на имплантах. Ведёт сложные случаи полного восстановления зубного ряда.',
+  },
+  {
+    id: 'd-zhukova',
+    fullName: 'Жукова Мария Павловна',
+    shortName: 'Жукова М. П.',
+    specialty: 'хирург',
+    practiceSince: 2015,
+    bio: 'Удаление зубов любой сложности, в том числе зубов мудрости. Принимает пациентов с острой болью в день обращения.',
+  },
+  {
+    id: 'd-novikov',
+    fullName: 'Новиков Денис Романович',
+    shortName: 'Новиков Д. Р.',
+    specialty: 'хирург',
+    practiceSince: 2012,
+    bio: 'Имплантация и костная пластика. Первичная консультация с планом лечения и сметой.',
+  },
 ];
 
 /** Смены: утро 9–15, вечер 16–22, ежедневно кроме воскресенья, ±3 недели от демо-даты. */
@@ -123,6 +154,8 @@ const simple = (
   cardNo: `000${100 + phoneSeq}`,
   source: 'Звонок',
   createdAt: at('2027-01-20', '10:00'),
+  markers: [],
+  complaints: [],
   medicalAlerts: [],
   reminderChannel: 'sms',
   documents: allSigned('2027-01-20', extraIds.map((k) => ids(k, '2027-01-20'))),
@@ -145,6 +178,8 @@ export const patients: Patient[] = [
     passportIssued: 'ГУ МВД России по г. Москве, 15.06.2012',
     address: 'г. Москва, ул. Примерная, д. 1, кв. 1',
     email: '',
+    markers: [],
+    complaints: [],
     medicalAlerts: ['Аллергия: лидокаин', 'Гипертония'],
     reminderChannel: 'telegram',
     documents: [
@@ -168,6 +203,8 @@ export const patients: Patient[] = [
     cardNo: '000141',
     source: 'Сайт',
     createdAt: at('2027-02-04', '15:20'),
+    markers: [],
+    complaints: [],
     medicalAlerts: [],
     reminderChannel: null,
     documents: [],
@@ -184,6 +221,8 @@ export const patients: Patient[] = [
     cardNo: '000098',
     source: 'Мессенджер',
     createdAt: at('2027-01-15', '10:00'),
+    markers: [],
+    complaints: [],
     medicalAlerts: [],
     reminderChannel: 'sms',
     documents: allSigned('2027-01-15', [ids('ids_therapy', '2027-01-15')]),
@@ -200,6 +239,8 @@ export const patients: Patient[] = [
     cardNo: '000099',
     source: 'Звонок',
     createdAt: at('2027-01-16', '10:00'),
+    markers: [],
+    complaints: [],
     medicalAlerts: ['Сахарный диабет 2 типа'],
     reminderChannel: 'sms',
     documents: allSigned('2027-01-16', [ids('ids_therapy', '2027-01-16')]),
@@ -225,6 +266,104 @@ export const patients: Patient[] = [
 ];
 // Медведева отказалась от рассылок.
 patients.find((p) => p.id === 'p-medvedeva')!.reminderChannel = null;
+
+// Маркеры и жалобы при обращении (замечания 4–6 от 08.12).
+const patch = (id: string, f: (p: Patient) => void) => f(patients.find((p) => p.id === id)!);
+patch('p-smirnova', (p) => {
+  p.markers = ['anxious'];
+  p.complaints = [
+    { id: 'c-1', text: 'Ноет зуб справа внизу, реагирует на холодное', urgency: 'routine', status: 'active', createdAt: at('2027-02-03', '11:40'), createdBy: 'Иванова А.' },
+  ];
+});
+patch('p-kovalev', (p) => {
+  p.markers = ['vip'];
+});
+patch('p-andreeva', (p) => {
+  p.markers = ['mobility', 'no_calls'];
+  p.complaints = [
+    { id: 'c-2', text: 'Острая боль, отёк щеки слева со вчерашнего вечера', urgency: 'acute', status: 'active', createdAt: today('08:40'), createdBy: 'Иванова А.' },
+  ];
+});
+patch('p-kuznetsov', (p) => {
+  p.complaints = [
+    { id: 'c-3', text: 'Выпала пломба', urgency: 'routine', status: 'active', createdAt: at('2027-02-06', '17:10'), createdBy: 'Иванова А.' },
+    { id: 'c-4', text: 'Кровоточат дёсны', urgency: 'routine', status: 'resolved', createdAt: at('2026-11-02', '10:00'), createdBy: 'Иванова А.', resolvedAt: at('2026-11-10', '12:00'), resolveReason: 'Закрыта приёмом' },
+  ];
+});
+patch('p-popova', (p) => {
+  p.markers = ['staff'];
+});
+patch('p-pavlov', (p) => {
+  p.complaints = [{ id: 'c-5', text: 'Сломался зуб, острый край режет язык', urgency: 'acute', status: 'active', createdAt: today('09:15'), createdBy: 'Иванова А.' }];
+});
+
+export const markers: MarkerDef[] = [
+  { code: 'complaint_acute', label: 'Острая боль', short: 'Боль', tone: 'danger', system: true },
+  { code: 'complaint', label: 'Активная жалоба', short: 'Жалоба', tone: 'warn', system: true },
+  { code: 'medical', label: 'Медпредупреждение', short: '!', tone: 'danger', system: true },
+  { code: 'first', label: 'Первичный пациент', short: 'Перв.', tone: 'teal', system: true },
+  { code: 'debt', label: 'Есть долг', short: 'Долг', tone: 'warn', system: true },
+  { code: 'child', label: 'Ребёнок, приходит с представителем', short: 'Реб.', tone: 'info', system: true },
+  { code: 'vip', label: 'VIP', short: 'VIP', tone: 'purple', system: false },
+  { code: 'staff', label: 'Сотрудник клиники или родственник', short: 'Сотр.', tone: 'info', system: false },
+  { code: 'mobility', label: 'Маломобильный: нужна помощь, без лестниц', short: 'Мал.', tone: 'info', system: false },
+  { code: 'anxious', label: 'Боится лечения', short: 'Страх', tone: 'neutral', system: false },
+  { code: 'no_calls', label: 'Только сообщения, не звонить', short: 'Без звонков', tone: 'neutral', system: false },
+];
+
+export const bookingScript: BookingScript = {
+  version: 1,
+  text:
+    'Вы записаны к врачу {doctor} ({specialty}) на {date} в {time}. Адрес: {address}. ' +
+    'Предварительная стоимость: {price}, точную сумму назовёт врач после осмотра. ' +
+    'Если планы изменятся, пожалуйста, предупредите нас не позднее чем за 24 часа. ' +
+    'Накануне придёт напоминание — ответьте на него, чтобы подтвердить визит.',
+  firstVisitText:
+    'Вы у нас впервые: приходите за 10–15 минут, чтобы оформить договор и согласия. Возьмите паспорт; ' +
+    'если записываете ребёнка — свидетельство о рождении и паспорт родителя.',
+};
+
+export const waitlist: WaitlistEntry[] = [
+  {
+    id: 'w-1',
+    patientId: 'p-orlov',
+    specialty: 'хирург',
+    doctorId: 'd-novikov',
+    periodFrom: DEMO_TODAY,
+    periodTo: addDays(DEMO_TODAY, 7),
+    complaint: 'Консультация по имплантации',
+    urgency: 'routine',
+    note: 'Удобно после 18:00',
+    status: 'waiting',
+    createdAt: at('2027-02-05', '16:20'),
+    createdBy: 'Иванова А.',
+  },
+  {
+    id: 'w-2',
+    patientId: 'p-pavlov',
+    specialty: 'хирург',
+    periodFrom: DEMO_TODAY,
+    periodTo: addDays(DEMO_TODAY, 2),
+    complaint: 'Сломался зуб, острый край режет язык',
+    urgency: 'acute',
+    note: 'Любой хирург, готов прийти по звонку за 30 минут',
+    status: 'waiting',
+    createdAt: today('09:15'),
+    createdBy: 'Иванова А.',
+  },
+  {
+    id: 'w-3',
+    patientId: 'p-egorova',
+    specialty: 'ортопед',
+    doctorId: 'd-belov',
+    periodFrom: addDays(DEMO_TODAY, 3),
+    periodTo: addDays(DEMO_TODAY, 14),
+    note: 'Хочет только к Белову, по субботам',
+    status: 'waiting',
+    createdAt: at('2027-02-07', '12:00'),
+    createdBy: 'Иванова А.',
+  },
+];
 
 let apptSeq = 0;
 const appt = (

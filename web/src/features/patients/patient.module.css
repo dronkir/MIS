@@ -86,3 +86,83 @@
 .mutedRow {
   color: var(--c-muted);
 }
+
+/* Замечания 4–6: жалобы и маркеры. Выделение — цвет + текст метки (WCAG 1.4.1). */
+.searchRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: end;
+}
+.searchRow > :first-child {
+  flex: 1 1 320px;
+}
+.check {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 36px;
+}
+.rowAcute td {
+  background: var(--c-danger-bg);
+}
+.rowAcute td:first-child {
+  box-shadow: inset 4px 0 0 var(--c-danger);
+}
+.rowComplaint td {
+  background: var(--c-attention-bg);
+}
+.rowComplaint td:first-child {
+  box-shadow: inset 4px 0 0 var(--c-attention);
+}
+.nameLink {
+  font-weight: 600;
+}
+.complaintCell {
+  max-width: 320px;
+}
+.complaints {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.complaint {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  border-left: 4px solid var(--c-attention);
+  background: var(--c-attention-bg);
+}
+.complaintAcute {
+  border-left-color: var(--c-danger);
+  background: var(--c-danger-bg);
+}
+.complaintResolved {
+  border-left-color: var(--c-border-strong);
+  background: var(--c-surface-2);
+  color: var(--c-muted);
+}
+.complaintActions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: end;
+}
+.markerEdit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+.markerEdit label {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.headMarkers {
+  margin-top: 6px;
+}
+.nowrap {
+  white-space: nowrap;
+}
