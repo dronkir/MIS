@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import { ROLE_PERMISSIONS } from '../../domain/permissions';
+import { addDays, clinicIso } from '../../domain/time';
+import type { RoleCode } from '../../domain/types';
+import { DEMO_TODAY } from './fixtures';
+import { mockApi as api, setMockViewer } from './mockApi';
+
+const as = (role: RoleCode, name: string = role) => setMockViewer({ name, permissions: ROLE_PERMISSIONS[role], doctorId: 'd-orlova' });
+const farDay = addDays(DEMO_TODAY, 9); // вторник, смены есть, демо-визитов нет
+
+describe('Замечания 08.12: жалобы, маркеры, лист ожидания, загрузка', () => {
+  it('жалоба при записи: выделяет пациента, попадает в дневник и закрывается с приёмом', async () => {
+    as('admin', 'Иванова А.');
+    const a = await api.createAppointment({
+      patientId: 'p-fedorov',
+      roomId: 'r1',
+      start: clinicIso(farDay, 9 * 60),
+      durationMin: 30,
+      serviceIds: ['s-consult'],
+      title: 'Консультация и осмотр',
+      source: 'Звонок',
+      complaint: { text: 'Острая боль справа', urgency: 'acute' },
+    });
+    const v = await api.appointment(a.id);
+    expect(v.activeComplaint).toEqual({ text: 'Острая боль справа', urgency: 'acute' });
+    expect(v.markers[0]).toBe('complaint_acute');
+
+    const list = await api.searchPatients('');
+    expect(list[0].activeComplaint?.urgency).toBe('acute');
+
+    await api.acknowledgeScript(a.id, 1);
+    await api.setStatus(a.id, 'arrived', v.version);
+
+    as('doctor', 'Орлова Т. А.');
+    await api.startVisit(a.id);
+    const enc = await api.encounter(a.id);
+    expect(enc.encounter.complaints).toBe('Острая боль справа');
+    await api.closeEncounter({
+      appointmentId: a.id,
+      encounter: { ...enc.encounter, treatment: 'Осмотр', diagnoses: [{ code: 'K02.1', name: 'Кариес дентина' }] },
+      services: [],
+      teeth: {},
+    });
+    as('admin');
+    const after = await api.patientSummary('p-fedorov');
+    expect(after.patient.complaints.find((c) => c.text === 'Острая боль справа')?.status).toBe('resolved');
+    expect(after.markers).not.toContain('complaint_acute');
+  });
+
+  it('системный маркер вручную не ставится, ручной — ставится', async () => {
+    as('admin');
+    await expect(api.setMarkers('p-titov', ['debt'])).rejects.toMatchObject({ code: 'VALIDATION' });
+    await api.setMarkers('p-titov', ['vip', 'mobility']);
+    expect((await api.patientSummary('p-titov')).markers).toEqual(expect.arrayContaining(['vip', 'mobility']));
+    as('doctor');
+    await expect(api.setMarkers('p-titov', [])).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+  });
+
+  it('лист ожидания: острая боль первой, специализация обязательна, запись закрывает строку', async () => {
+    as('admin');
+    const wl = await api.waitlist();
+    expect(wl[0].urgency).toBe('acute');
+    expect(wl.find((w) => w.id === 'w-1')?.doctorName).toBe('Новиков Д. Р.');
+    await expect(
+      api.addToWaitlist({ patientId: 'p-zaitsev', specialty: 'хирург', doctorId: 'd-orlova', periodFrom: DEMO_TODAY, periodTo: DEMO_TODAY }),
+    ).rejects.toMatchObject({ code: 'VALIDATION' });
+
+    await api.createAppointment({
+      patientId: 'p-orlov',
+      roomId: 'r2',
+      start: clinicIso(farDay, 18 * 60),
+      durationMin: 30,
+      serviceIds: ['s-consult-surg'],
+      title: 'Консультация хирурга',
+      source: 'Звонок',
+      waitlistId: 'w-1',
+    });
+    expect((await api.waitlist()).some((w) => w.id === 'w-1')).toBe(false);
+  });
+
+  it('загрузка месяца считает только визиты, держащие слот, и учитывает фильтр', async () => {
+    as('admin');
+    const all = await api.load(DEMO_TODAY, DEMO_TODAY, {});
+    const surg = await api.load(DEMO_TODAY, DEMO_TODAY, { specialty: 'хирург' });
+    expect(all[0].shiftMin).toBe(24 * 60);
+    expect(surg[0].shiftMin).toBe(12 * 60);
+    expect(surg[0].visits).toBeLessThanOrEqual(all[0].visits);
+    const sunday = await api.load(addDays(DEMO_TODAY, 6), addDays(DEMO_TODAY, 6), {});
+    expect(sunday[0].shiftMin).toBe(0);
+  });
+});

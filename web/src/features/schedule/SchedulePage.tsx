@@ -1,101 +1,223 @@
-import { useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
-import { useSession } from '../../app/session';
-import { useDay, useDirectory } from '../../data/queries';
-import { holdsSlot, STATUS_LABEL, STATUS_ORDER } from '../../domain/appointment';
-import { addDays, clinicIso, durationMin, formatDay, formatDuration } from '../../domain/time';
-import { Button, controlClass, ErrorState, Kpi, LinkButton, Loading } from '../../ui';
-import { ToPayQueue } from '../shared/ToPayQueue';
-import { ActionList } from './ActionList';
-import { ScheduleGrid } from './ScheduleGrid';
-import { VisitAside } from './VisitAside';
-import s from './schedule.module.css';
+import { useMemo, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router";
+import { useSession } from "../../app/session";
+import type { AppointmentView, DayGrid } from "../../data/contract";
+import { useDay, useDirectory, useLoad, useRange } from "../../data/queries";
+import {
+  holdsSlot,
+  STATUS_LABEL,
+  STATUS_ORDER,
+} from "../../domain/appointment";
+import {
+  addDays,
+  clinicIso,
+  clinicParts,
+  durationMin,
+  formatDay,
+  formatDuration,
+  formatMonth,
+  monthEnd,
+  monthStart,
+  weekdayMon0,
+  weekStart,
+  formatDayMonth,
+} from "../../domain/time";
+import type { Employee, Room, Shift } from "../../domain/types";
+import {
+  Button,
+  controlClass,
+  DoctorName,
+  ErrorState,
+  experienceText,
+  Kpi,
+  LinkButton,
+  Loading,
+  Segmented,
+} from "../../ui";
+import { ToPayQueue } from "../shared/ToPayQueue";
+import { ActionList } from "./ActionList";
+import { ScheduleGrid, type GridColumn } from "./ScheduleGrid";
+import { VisitAside } from "./VisitAside";
+import s from "./schedule.module.css";
 
-const LEGEND = [...STATUS_ORDER.map((k) => ({ key: k, name: STATUS_LABEL[k] })), { key: 'unpaid', name: 'Завершён, ждёт оплаты' }];
+const LEGEND = [
+  ...STATUS_ORDER.map((k) => ({ key: k, name: STATUS_LABEL[k] })),
+  { key: "unpaid", name: "Завершён, ждёт оплаты" },
+];
+
+type View = "day" | "week" | "month";
+type Group = "room" | "doctor";
+
+const hh = (iso: string) => clinicParts(iso).hh;
+const byStart = (a: { start: string }, b: { start: string }) =>
+  a.start.localeCompare(b.start);
 
 export function SchedulePage() {
   const { today, now, can } = useSession();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const date = params.get('date') ?? today;
-  const doctorId = params.get('doctor') ?? '';
-  const [selectedId, setSelectedId] = useState<string | undefined>(params.get('visit') ?? undefined);
-  const [q, setQ] = useState('');
+  const date = params.get("date") ?? today;
+  const view = (params.get("view") as View | null) ?? "day";
+  const group = (params.get("group") as Group | null) ?? "room";
+  const specialty = params.get("spec") ?? "";
+  const doctorParam = params.get("doctor") ?? "";
+  const [selectedId, setSelectedId] = useState<string | undefined>(
+    params.get("visit") ?? undefined,
+  );
+  const [q, setQ] = useState("");
 
   const dir = useDirectory();
-  const day = useDay(date);
+  const employees = dir.data?.employees ?? [];
+  const specialties = [...new Set(employees.map((e) => e.specialty))];
+  const doctorsInSpec = employees.filter(
+    (e) => !specialty || e.specialty === specialty,
+  );
+  // Неделя всегда по одному врачу: 4 врача × 7 дней на 1366 px не помещаются (НФ-01).
+  const weekDoctorId = doctorParam || doctorsInSpec[0]?.id || "";
+  const doctorId = view === "week" ? weekDoctorId : doctorParam;
 
-  const setParam = (key: string, value: string) => {
+  const wFrom = weekStart(date);
+  const wTo = addDays(wFrom, 6);
+  const mFrom = monthStart(date);
+  const mTo = monthEnd(date);
+  const day = useDay(date);
+  const week = useRange(wFrom, wTo, view === "week");
+  const month = useLoad(
+    mFrom,
+    mTo,
+    { doctorId: doctorId || undefined, specialty: specialty || undefined },
+    view === "month",
+  );
+
+  const setParam = (patch: Record<string, string>) => {
     const next = new URLSearchParams(params);
-    if (value) next.set(key, value);
-    else next.delete(key);
+    for (const [k, v] of Object.entries(patch)) {
+      if (v) next.set(k, v);
+      else next.delete(k);
+    }
     setParams(next, { replace: true });
   };
 
-  const appointments = useMemo(
-    () => (day.data?.appointments ?? []).filter((a) => !doctorId || a.doctorId === doctorId),
-    [day.data, doctorId],
-  );
+  const doctorOk = (id: string) =>
+    (!doctorId || id === doctorId) &&
+    (!specialty || employees.find((e) => e.id === id)?.specialty === specialty);
 
   const kpi = useMemo(() => {
     if (!day.data || !dir.data) return [];
     const byRoom = dir.data.rooms.map((r) => {
-      const shiftMin = day.data.shifts.filter((x) => x.roomId === r.id).reduce((n, x) => n + durationMin(x.start, x.end), 0);
-      const busy = day.data.appointments.filter((a) => a.roomId === r.id && holdsSlot(a)).reduce((n, a) => n + durationMin(a.start, a.end), 0);
-      return { label: `${r.name}, загрузка`, value: shiftMin ? `${Math.round((busy / shiftMin) * 100)}%` : '—', free: shiftMin - busy };
+      const shiftMin = day.data.shifts
+        .filter((x) => x.roomId === r.id)
+        .reduce((n, x) => n + durationMin(x.start, x.end), 0);
+      const busy = day.data.appointments
+        .filter((a) => a.roomId === r.id && holdsSlot(a))
+        .reduce((n, a) => n + durationMin(a.start, a.end), 0);
+      return {
+        label: `${r.name}, загрузка`,
+        value: shiftMin ? `${Math.round((busy / shiftMin) * 100)}%` : "—",
+        free: shiftMin - busy,
+      };
     });
     const active = day.data.appointments.filter(holdsSlot);
-    const came = active.filter((a) => ['arrived', 'in_chair', 'completed'].includes(a.status)).length;
+    const came = active.filter((a) =>
+      ["arrived", "in_chair", "completed"].includes(a.status),
+    ).length;
     const free = byRoom.reduce((n, r) => n + Math.max(0, r.free), 0);
     return [
       ...byRoom,
-      { label: 'Визитов за день', value: `${active.length} · пришли ${came}` },
-      { label: 'Свободно в сменах', value: formatDuration(free) },
+      { label: "Визитов за день", value: `${active.length} · пришли ${came}` },
+      { label: "Свободно в сменах", value: formatDuration(free) },
     ];
   }, [day.data, dir.data]);
 
-  if (dir.isLoading || day.isLoading) return <Loading what="Загружаю расписание" />;
-  if (dir.error || day.error || !dir.data || !day.data) return <ErrorState error={dir.error ?? day.error} />;
+  if (dir.isLoading || day.isLoading)
+    return <Loading what="Загружаю расписание" />;
+  if (dir.error || day.error || !dir.data || !day.data)
+    return <ErrorState error={dir.error ?? day.error} />;
 
   const rooms = dir.data.rooms;
-  const employees = dir.data.employees;
-  const selected = day.data.appointments.find((a) => a.id === selectedId);
-  const roomName = (id: string) => rooms.find((r) => r.id === id)?.name ?? '';
-  const doctorName = (id: string) => employees.find((e) => e.id === id)?.shortName ?? '';
+  const markers = dir.data.markers;
+  const doctor = (id: string) => employees.find((e) => e.id === id);
+  const roomName = (id: string) => rooms.find((r) => r.id === id)?.name ?? "";
+  const book = (roomId: string, d: string, minute: number) => {
+    if (can("appointment.create"))
+      navigate(
+        `/booking?room=${roomId}&start=${encodeURIComponent(clinicIso(d, minute))}`,
+      );
+  };
+  /** Клик в колонке врача: записываем в кабинет его смены на эту минуту. */
+  const bookDoctor =
+    (shiftsOfDoctor: Shift[], d: string) => (minute: number) => {
+      const at = clinicIso(d, minute);
+      const sh = shiftsOfDoctor.find((x) => x.start <= at && at < x.end);
+      if (sh) book(sh.roomId, d, minute);
+    };
+
+  const pool: AppointmentView[] =
+    view === "week"
+      ? (week.data ?? []).flatMap((g) => g.appointments)
+      : day.data.appointments;
+  const selected = pool.find((a) => a.id === selectedId);
+
+  const step = (dir: -1 | 1) => {
+    if (view === "day") return addDays(date, dir);
+    if (view === "week") return addDays(date, 7 * dir);
+    return dir < 0 ? monthStart(addDays(mFrom, -1)) : addDays(mTo, 1);
+  };
+  const isCurrent =
+    view === "day"
+      ? date === today
+      : view === "week"
+        ? weekStart(today) === wFrom
+        : monthStart(today) === mFrom;
+  const periodLabel =
+    view === "day"
+      ? formatDay(date)
+      : view === "week"
+        ? `${formatDayMonth(wFrom)} – ${formatDayMonth(wTo)}`
+        : formatMonth(date);
+
+  const select = (id: string) => {
+    setSelectedId(id);
+    setParam({ visit: id });
+  };
 
   return (
     <>
       <div className={s.toolbar}>
         <h1>Расписание</h1>
-        <div className={s.dayNav} role="group" aria-label="Выбор дня">
-          <Button className={s.iconBtn} aria-label="Предыдущий день" onClick={() => setParam('date', addDays(date, -1))}>
+        <div className={s.dayNav} role="group" aria-label="Выбор периода">
+          <Button
+            className={s.iconBtn}
+            aria-label="Назад"
+            onClick={() => setParam({ date: step(-1) })}
+          >
             ‹
           </Button>
           <label>
             <span className="visually-hidden">Дата</span>
-            <input type="date" className={controlClass} value={date} onChange={(e) => e.target.value && setParam('date', e.target.value)} />
+            <input
+              type="date"
+              className={controlClass}
+              value={date}
+              onChange={(e) =>
+                e.target.value && setParam({ date: e.target.value })
+              }
+            />
           </label>
-          <Button className={s.iconBtn} aria-label="Следующий день" onClick={() => setParam('date', addDays(date, 1))}>
+          <Button
+            className={s.iconBtn}
+            aria-label="Вперёд"
+            onClick={() => setParam({ date: step(1) })}
+          >
             ›
           </Button>
-          {date !== today && (
-            <Button variant="ghost" onClick={() => setParam('date', '')}>
+          {!isCurrent && (
+            <Button variant="ghost" onClick={() => setParam({ date: "" })}>
               Сегодня
             </Button>
           )}
         </div>
-        <span aria-live="polite">{formatDay(date)}</span>
-        <label className={s.doctorFilter}>
-          Врач
-          <select value={doctorId} onChange={(e) => setParam('doctor', e.target.value)}>
-            <option value="">Все врачи</option>
-            {employees.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.shortName}, {e.specialty}
-              </option>
-            ))}
-          </select>
-        </label>
+        <span aria-live="polite">{periodLabel}</span>
         <form
           className={s.search}
           role="search"
@@ -104,8 +226,14 @@ export function SchedulePage() {
             navigate(`/patients?q=${encodeURIComponent(q)}`);
           }}
         >
-          <input className={controlClass} aria-label="Поиск пациента" placeholder="Поиск: ФИО или телефон" value={q} onChange={(e) => setQ(e.target.value)} />
-          {can('appointment.create') && (
+          <input
+            className={controlClass}
+            aria-label="Поиск пациента"
+            placeholder="Поиск: ФИО или телефон"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+          {can("appointment.create") && (
             <LinkButton to={`/booking?date=${date}`} variant="primary">
               + Записать
             </LinkButton>
@@ -113,48 +241,408 @@ export function SchedulePage() {
         </form>
       </div>
 
-      {can('payment.create') && date === today && <ToPayQueue />}
-
-      <div className={s.summary}>
-        {kpi.map((k) => (
-          <Kpi key={k.label} label={k.label} value={k.value} />
-        ))}
-        <ul className={s.legend} aria-label="Обозначения статусов">
-          {LEGEND.map((l) => (
-            <li key={l.key}>
-              <span className={`${s.swatch} ${s[`st_${l.key}`]}`} />
-              {l.name}
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <div className={s.layout}>
-        <ScheduleGrid
-          rooms={rooms}
-          employees={employees}
-          appointments={appointments}
-          shifts={day.data.shifts}
-          blocks={day.data.blocks}
-          selectedId={selectedId}
-          nowIso={date === today ? now : undefined}
-          onSelect={(id) => {
-            setSelectedId(id);
-            setParam('visit', id);
-          }}
-          onEmptySlot={(roomId, minute) => {
-            if (can('appointment.create')) navigate(`/booking?room=${roomId}&start=${encodeURIComponent(clinicIso(date, minute))}`);
-          }}
+      <div className={s.viewSwitch}>
+        <Segmented
+          legend="Период"
+          hideLegend
+          value={view}
+          onChange={(v) => setParam({ view: v === "day" ? "" : v })}
+          options={[
+            { value: "day", label: "День" },
+            { value: "week", label: "Неделя" },
+            { value: "month", label: "Месяц" },
+          ]}
         />
-        <aside className={s.aside} aria-label="Панель визита">
-          {selected ? (
-            <VisitAside key={selected.id} appt={selected} roomName={roomName(selected.roomId)} doctorName={doctorName(selected.doctorId)} />
-          ) : (
-            <p className={s.rules}>Выберите визит в сетке, чтобы увидеть детали. Клик по пустому месту в сетке открывает новую запись на это время.</p>
-          )}
-          <ActionList appointments={day.data.appointments} roomName={roomName} />
-        </aside>
+        {view === "day" && (
+          <Segmented
+            legend="Колонки"
+            hideLegend
+            value={group}
+            onChange={(v) => setParam({ group: v === "room" ? "" : v })}
+            options={[
+              { value: "room", label: "По кабинетам" },
+              { value: "doctor", label: "По врачам" },
+            ]}
+          />
+        )}
+        <label className={s.doctorFilter}>
+          Специализация
+          <select
+            value={specialty}
+            onChange={(e) => {
+              const spec = e.target.value;
+              const keep =
+                !spec ||
+                employees.find((x) => x.id === doctorParam)?.specialty === spec;
+              setParam({ spec, doctor: keep ? doctorParam : "" });
+            }}
+          >
+            <option value="">Все</option>
+            {specialties.map((sp) => (
+              <option key={sp} value={sp}>
+                {sp}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={s.doctorFilter}>
+          Врач
+          <select
+            value={view === "week" ? weekDoctorId : doctorParam}
+            onChange={(e) => setParam({ doctor: e.target.value })}
+          >
+            {view !== "week" && (
+              <option value="">
+                {specialty ? `Все: ${specialty}` : "Все врачи"}
+              </option>
+            )}
+            {doctorsInSpec.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.shortName}, {e.specialty}
+              </option>
+            ))}
+          </select>
+        </label>
+        {view === "week" && (
+          <span className={s.rules}>Неделя показывается по одному врачу.</span>
+        )}
       </div>
+
+      {view === "day" && can("payment.create") && date === today && (
+        <ToPayQueue />
+      )}
+
+      {view === "day" && (
+        <div className={s.summary}>
+          {kpi.map((k) => (
+            <Kpi key={k.label} label={k.label} value={k.value} />
+          ))}
+          <Legend />
+        </div>
+      )}
+
+      {view === "month" ? (
+        month.isLoading || !month.data ? (
+          <Loading what="Считаю загрузку месяца" />
+        ) : (
+          <MonthView
+            from={mFrom}
+            data={month.data}
+            today={today}
+            onOpen={(d) => setParam({ date: d, view: "" })}
+            scope={
+              doctorId
+                ? `врач ${doctor(doctorId)?.shortName}`
+                : specialty
+                  ? `специализация: ${specialty}`
+                  : "вся клиника"
+            }
+          />
+        )
+      ) : (
+        <div className={s.layout}>
+          {view === "day" ? (
+            <ScheduleGrid
+              label={
+                group === "room"
+                  ? "Расписание дня по кабинетам"
+                  : "Расписание дня по врачам"
+              }
+              columns={
+                group === "room"
+                  ? roomColumns(
+                      day.data,
+                      rooms,
+                      doctor,
+                      doctorOk,
+                      today,
+                      date === today ? now : undefined,
+                      book,
+                    )
+                  : doctorColumns(
+                      day.data,
+                      employees,
+                      roomName,
+                      doctorOk,
+                      today,
+                      date === today ? now : undefined,
+                      bookDoctor,
+                    )
+              }
+              markers={markers}
+              selectedId={selectedId}
+              onSelect={select}
+            />
+          ) : week.isLoading || !week.data ? (
+            <Loading what="Загружаю неделю" />
+          ) : (
+            <ScheduleGrid
+              dense
+              label={`Неделя врача ${doctor(weekDoctorId)?.shortName ?? ""}`}
+              columns={week.data
+                // Дни, когда клиника закрыта (нет ни одной смены), не занимают место на 1366 px.
+                .filter((g) => g.shifts.length > 0)
+                .map((g) => {
+                  const sh = g.shifts
+                    .filter((x) => x.doctorId === weekDoctorId)
+                    .sort(byStart);
+                  return {
+                    key: g.date,
+                    title: formatDay(g.date),
+                    meta: sh.length
+                      ? sh
+                          .map(
+                            (x) =>
+                              `${hh(x.start)}–${hh(x.end)} ${roomName(x.roomId)}`,
+                          )
+                          .join(" · ")
+                      : "Нет смен",
+                    appointments: g.appointments.filter(
+                      (a) => a.doctorId === weekDoctorId,
+                    ),
+                    bands: sh.map((x) => ({
+                      start: x.start,
+                      end: x.end,
+                      label: roomName(x.roomId),
+                    })),
+                    blocks: [],
+                    highlight: g.date === today,
+                    nowIso: g.date === today ? now : undefined,
+                    onEmpty: sh.length ? bookDoctor(sh, g.date) : undefined,
+                  };
+                })}
+              markers={markers}
+              selectedId={selectedId}
+              onSelect={select}
+            />
+          )}
+          <aside className={s.aside} aria-label="Панель визита">
+            {view === "week" && (
+              <WeekDoctorCard doctor={doctor(weekDoctorId)} today={today} />
+            )}
+            {selected ? (
+              <VisitAside
+                key={selected.id}
+                appt={selected}
+                roomName={roomName(selected.roomId)}
+                doctor={doctor(selected.doctorId)}
+              />
+            ) : (
+              <p className={s.rules}>
+                Выберите визит в сетке, чтобы увидеть детали. Клик по пустому
+                месту в сетке открывает новую запись на это время.
+              </p>
+            )}
+            {view === "day" && (
+              <ActionList
+                appointments={day.data.appointments}
+                roomName={roomName}
+              />
+            )}
+          </aside>
+        </div>
+      )}
     </>
+  );
+}
+
+function Legend() {
+  return (
+    <ul className={s.legend} aria-label="Обозначения статусов">
+      {LEGEND.map((l) => (
+        <li key={l.key}>
+          <span className={`${s.swatch} ${s[`st_${l.key}`]}`} />
+          {l.name}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ShiftDoctor({
+  shift,
+  doctor,
+  today,
+}: {
+  shift: Shift;
+  doctor?: Employee;
+  today: string;
+}) {
+  return (
+    <span>
+      {hh(shift.start)}–{hh(shift.end)}{" "}
+      <DoctorName doctor={doctor} today={today} /> {doctor?.specialty}
+    </span>
+  );
+}
+
+function roomColumns(
+  g: DayGrid,
+  rooms: Room[],
+  doctor: (id: string) => Employee | undefined,
+  doctorOk: (id: string) => boolean,
+  today: string,
+  nowIso: string | undefined,
+  book: (roomId: string, d: string, minute: number) => void,
+): GridColumn[] {
+  return rooms.map((r) => {
+    const sh = g.shifts.filter((x) => x.roomId === r.id).sort(byStart);
+    return {
+      key: r.id,
+      title: r.name,
+      meta: sh.length ? (
+        <span className={s.headDoctors}>
+          {sh.map((x) => (
+            <ShiftDoctor
+              key={x.start}
+              shift={x}
+              doctor={doctor(x.doctorId)}
+              today={today}
+            />
+          ))}
+        </span>
+      ) : (
+        "Нет смен"
+      ),
+      appointments: g.appointments.filter(
+        (a) => a.roomId === r.id && doctorOk(a.doctorId),
+      ),
+      bands: sh
+        .filter((x) => doctorOk(x.doctorId))
+        .map((x) => ({
+          start: x.start,
+          end: x.end,
+          label: `${doctor(x.doctorId)?.shortName ?? ""} · ${doctor(x.doctorId)?.specialty ?? ""}`,
+        })),
+      blocks: g.blocks.filter((b) => b.roomId === r.id),
+      nowIso,
+      onEmpty: (minute: number) => book(r.id, g.date, minute),
+    };
+  });
+}
+
+function doctorColumns(
+  g: DayGrid,
+  employees: Employee[],
+  roomName: (id: string) => string,
+  doctorOk: (id: string) => boolean,
+  today: string,
+  nowIso: string | undefined,
+  bookDoctor: (sh: Shift[], d: string) => (minute: number) => void,
+): GridColumn[] {
+  return employees
+    .filter((e) => doctorOk(e.id) && g.shifts.some((x) => x.doctorId === e.id))
+    .map((e) => {
+      const sh = g.shifts.filter((x) => x.doctorId === e.id).sort(byStart);
+      return {
+        key: e.id,
+        title: <DoctorName doctor={e} today={today} />,
+        meta: `${e.specialty}, ${experienceText(e.practiceSince, today)} · ${sh.map((x) => `${hh(x.start)}–${hh(x.end)} ${roomName(x.roomId)}`).join(" · ")}`,
+        appointments: g.appointments.filter((a) => a.doctorId === e.id),
+        bands: sh.map((x) => ({
+          start: x.start,
+          end: x.end,
+          label: roomName(x.roomId),
+        })),
+        blocks: [],
+        nowIso,
+        onEmpty: bookDoctor(sh, g.date),
+      };
+    });
+}
+
+function WeekDoctorCard({
+  doctor,
+  today,
+}: {
+  doctor?: Employee;
+  today: string;
+}) {
+  if (!doctor) return null;
+  return (
+    <div className={s.inline}>
+      <DoctorName doctor={doctor} today={today} />
+      <span className={s.visitMeta}>
+        {doctor.specialty}, {experienceText(doctor.practiceSince, today)}
+      </span>
+      {doctor.bio && <span className={s.rules}>{doctor.bio}</span>}
+    </div>
+  );
+}
+
+const WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+
+function MonthView({
+  from,
+  data,
+  today,
+  onOpen,
+  scope,
+}: {
+  from: string;
+  data: { date: string; shiftMin: number; busyMin: number; visits: number }[];
+  today: string;
+  onOpen: (date: string) => void;
+  scope: string;
+}) {
+  const pad = weekdayMon0(from);
+  return (
+    <section aria-label={`Загрузка за месяц, ${scope}`}>
+      <p className={s.rules}>
+        Месяц показывает загрузку, а не визиты ({scope}). Нажмите на день, чтобы
+        открыть его расписание.
+      </p>
+      <div className={s.month}>
+        {WEEKDAYS.map((w) => (
+          <div key={w} className={s.monthHead} aria-hidden="true">
+            {w}
+          </div>
+        ))}
+        {Array.from({ length: pad }, (_, i) => (
+          <div key={`pad-${i}`} className={s.monthOut} />
+        ))}
+        {data.map((d) => {
+          const pct = d.shiftMin
+            ? Math.min(100, Math.round((d.busyMin / d.shiftMin) * 100))
+            : 0;
+          const free = Math.max(0, d.shiftMin - d.busyMin);
+          const n = Number(d.date.slice(8));
+          return (
+            <button
+              key={d.date}
+              type="button"
+              className={`${s.monthCell} ${d.date === today ? s.monthToday : ""}`}
+              disabled={d.shiftMin === 0}
+              onClick={() => onOpen(d.date)}
+              aria-label={
+                d.shiftMin
+                  ? `${formatDay(d.date)}: визитов ${d.visits}, загрузка ${pct}%, свободно ${formatDuration(free)}`
+                  : `${formatDay(d.date)}: смен нет`
+              }
+            >
+              <span className={s.monthDay}>{n}</span>
+              {d.shiftMin > 0 ? (
+                <>
+                  <span
+                    className={`${s.monthBar} ${pct >= 85 ? s.monthBarHigh : ""}`}
+                    aria-hidden="true"
+                  >
+                    <span style={{ width: `${pct}%` }} />
+                  </span>
+                  <span className={s.monthMeta}>
+                    {d.visits} виз. · {pct}%
+                  </span>
+                  <span className={s.monthMeta}>
+                    свободно {formatDuration(free)}
+                  </span>
+                </>
+              ) : (
+                <span className={s.monthMeta}>нет смен</span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </section>
   );
 }

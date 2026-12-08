@@ -8,8 +8,9 @@ import { holdsSlot, paymentState } from '../../domain/appointment';
 import { adminDocsReady, idsKindsFor, IDS_LABEL, isSigned, startGate } from '../../domain/consents';
 import { applyPercentDiscount, planPayment } from '../../domain/fiscal';
 import { checkSlot } from '../../domain/schedule';
-import { addMinutes, clinicParts, formatDate, hhmm } from '../../domain/time';
+import { addDays, addMinutes, ageOn, clinicParts, durationMin, formatDate, hhmm } from '../../domain/time';
 import type {
+  MarkerCode,
   Appointment,
   Encounter,
   Patient,
@@ -19,7 +20,7 @@ import type {
   RenderedService,
   TimelineEvent,
 } from '../../domain/types';
-import { ApiError, type AppointmentView, type MiniMisApi, type PlanBrief } from '../contract';
+import { ApiError, type AppointmentView, type ComplaintBrief, type MiniMisApi, type PlanBrief, type WaitlistItem } from '../contract';
 import * as fx from './fixtures';
 
 const clone = <T>(x: T): T => structuredClone(x);
@@ -37,6 +38,9 @@ const db = {
   reminderSettings: clone(fx.reminderSettings),
   log: clone(fx.notificationLog),
   status: clone(fx.clinicStatus),
+  waitlist: clone(fx.waitlist),
+  /** Журнал действий (audit_log): здесь — подтверждения текста оператора и операции с жалобами. */
+  audit: [] as { at: string; who: string; action: string; details: string }[],
   usedIdempotencyKeys: new Map<string, Receipt[]>(),
   seq: 1000,
 };
@@ -76,6 +80,29 @@ const employeeName = (id: string) => fx.employees.find((e) => e.id === id)?.shor
 const roomName = (id: string) => fx.rooms.find((r) => r.id === id)?.name ?? '—';
 const dueOf = (r: RenderedService) => r.priceKop * r.qty - r.paidKop;
 
+const audit = (action: string, details: string) => db.audit.push({ at: fx.DEMO_NOW, who: viewer.name, action, details });
+
+/** Самая важная активная жалоба: острая важнее, свежая важнее. */
+function activeComplaint(p: Patient): ComplaintBrief | undefined {
+  const c = p.complaints
+    .filter((x) => x.status === 'active')
+    .sort((x, y) => (x.urgency === y.urgency ? y.createdAt.localeCompare(x.createdAt) : x.urgency === 'acute' ? -1 : 1))[0];
+  return c ? { text: c.text, urgency: c.urgency } : undefined;
+}
+
+/** Системные маркеры считает сервер; ручные хранятся у пациента. Порядок — по важности. */
+function markersOf(p: Patient): MarkerCode[] {
+  const sys: MarkerCode[] = [];
+  const c = activeComplaint(p);
+  if (c) sys.push(c.urgency === 'acute' ? 'complaint_acute' : 'complaint');
+  if (p.medicalAlerts.length > 0) sys.push('medical');
+  // Первичный = договор ещё не подписан: ему нужно «Оформление прихода».
+  if (!isSigned(p, 'contract')) sys.push('first');
+  if (debtOf(p.id) > 0) sys.push('debt');
+  if (ageOn(p.birthDate, fx.DEMO_TODAY) < 18) sys.push('child');
+  return [...sys, ...p.markers];
+}
+
 function view(a: Appointment): AppointmentView {
   const p = patientById(a.patientId);
   const services = db.rendered.filter((r) => r.appointmentId === a.id);
@@ -87,6 +114,8 @@ function view(a: Appointment): AppointmentView {
     patientPhone: p.phone,
     patientBirthDate: p.birthDate,
     hasMedicalAlert: p.medicalAlerts.length > 0,
+    markers: markersOf(p),
+    activeComplaint: activeComplaint(p),
     payment: paymentState(services),
     dueKop: services.reduce((s, r) => s + dueOf(r), 0),
     adminDocsReady: adminDocsReady(p),
@@ -139,6 +168,8 @@ export const mockApi: MiniMisApi = {
       icd10: fx.icd10,
       diarySnippets: fx.diarySnippets,
       clinicAddress: fx.clinicAddress,
+      markers: fx.markers,
+      bookingScript: fx.bookingScript,
     });
   },
 
@@ -153,6 +184,42 @@ export const mockApi: MiniMisApi = {
       shifts: shifts.filter((s) => clinicParts(s.start).date === date),
       blocks: blocks.filter((b) => clinicParts(b.start).date === date),
     });
+  },
+
+  async range(from, to) {
+    require('schedule.view');
+    const out = [];
+    for (let d = from; d <= to; d = addDays(d, 1)) out.push(await mockApi.day(d));
+    return out;
+  },
+
+  async load(from, to, filter) {
+    require('schedule.view');
+    const doctorOk = (doctorId: string) => {
+      if (filter.doctorId && doctorId !== filter.doctorId) return false;
+      if (filter.specialty && fx.employees.find((e) => e.id === doctorId)?.specialty !== filter.specialty) return false;
+      return true;
+    };
+    const roomOk = (roomId: string) => !filter.roomId || roomId === filter.roomId;
+    const out = [];
+    for (let date = from; date <= to; date = addDays(date, 1)) {
+      const sh = shifts.filter((x) => clinicParts(x.start).date === date && doctorOk(x.doctorId) && roomOk(x.roomId));
+      const ap = db.appointments.filter((a) => clinicParts(a.start).date === date && holdsSlot(a) && doctorOk(a.doctorId) && roomOk(a.roomId));
+      out.push({
+        date,
+        shiftMin: sh.reduce((n, x) => n + durationMin(x.start, x.end), 0),
+        busyMin: ap.reduce((n, a) => n + durationMin(a.start, a.end), 0),
+        visits: ap.length,
+      });
+    }
+    return delay(out);
+  },
+
+  async acknowledgeScript(appointmentId, version) {
+    require('appointment.create');
+    apptById(appointmentId);
+    audit('script.acknowledged', `визит ${appointmentId}, шаблон v${version}`);
+    return delay(undefined);
   },
 
   async appointment(id) {
@@ -208,6 +275,29 @@ export const mockApi: MiniMisApi = {
       version: 1,
     };
     db.appointments.push(a);
+    if (input.complaint?.text.trim()) {
+      p.complaints.push({
+        id: nextId('c'),
+        text: input.complaint.text.trim(),
+        urgency: input.complaint.urgency,
+        status: 'active',
+        createdAt: fx.DEMO_NOW,
+        createdBy: viewer.name,
+        appointmentId: a.id,
+      });
+      audit('complaint.created', `пациент ${p.id}, визит ${a.id}`);
+    } else {
+      // Жалоба, принятая раньше (например, в листе ожидания), закроется этим приёмом.
+      const open = p.complaints.find((c) => c.status === 'active' && !c.appointmentId);
+      if (open) open.appointmentId = a.id;
+    }
+    if (input.waitlistId) {
+      const w = db.waitlist.find((x) => x.id === input.waitlistId);
+      if (w && w.status === 'waiting') {
+        w.status = 'booked';
+        w.appointmentId = a.id;
+      }
+    }
     return delay(clone(a));
   },
 
@@ -248,7 +338,11 @@ export const mockApi: MiniMisApi = {
         debtKop: debtOf(p.id),
         advanceKop: p.advanceKop,
         cardNo: p.cardNo,
-      }));
+        markers: markersOf(p),
+        activeComplaint: activeComplaint(p),
+      }))
+      // Острая боль — наверх, чтобы администратор не пропустил (замечание 5).
+      .sort((x, y) => Number(y.activeComplaint?.urgency === 'acute') - Number(x.activeComplaint?.urgency === 'acute'));
     return delay(list);
   },
 
@@ -258,6 +352,7 @@ export const mockApi: MiniMisApi = {
     const plan = db.plans.find((x) => x.patientId === id && ['agreed', 'in_progress', 'draft'].includes(x.status));
     return delay({
       patient: stripMedical(p),
+      markers: markersOf(p),
       hasMedicalAlert: p.medicalAlerts.length > 0,
       debtKop: debtOf(id),
       advanceKop: p.advanceKop,
@@ -353,6 +448,8 @@ export const mockApi: MiniMisApi = {
       source: '',
       createdAt: fx.DEMO_NOW,
       medicalAlerts: [],
+      markers: [],
+      complaints: [],
       reminderChannel: null,
       documents: [],
       advanceKop: 0,
@@ -364,6 +461,76 @@ export const mockApi: MiniMisApi = {
   async updatePatient(id, patch) {
     require('patient.edit');
     Object.assign(patientById(id), patch);
+    return delay(undefined);
+  },
+
+  async setMarkers(patientId, markers) {
+    require('patient.edit');
+    const p = patientById(patientId);
+    const manual = new Set(fx.markers.filter((m) => !m.system).map((m) => m.code));
+    const bad = markers.find((m) => !manual.has(m));
+    if (bad) throw new ApiError('VALIDATION', 'Системный маркер ставит только система.');
+    p.markers = [...new Set(markers)];
+    audit('patient.markers', `пациент ${p.id}: ${p.markers.join(', ') || 'нет'}`);
+    return delay(undefined);
+  },
+
+  async addComplaint(patientId, text, urgency) {
+    require('patient.view');
+    if (!can('appointment.create') && !can('patient.medical.view')) throw new ApiError('PERMISSION_DENIED', 'Недостаточно прав для этого действия.');
+    const p = patientById(patientId);
+    if (!text.trim()) throw new ApiError('VALIDATION', 'Опишите жалобу.');
+    const c = { id: nextId('c'), text: text.trim(), urgency, status: 'active' as const, createdAt: fx.DEMO_NOW, createdBy: viewer.name };
+    p.complaints.push(c);
+    audit('complaint.created', `пациент ${p.id}`);
+    return delay(clone(c));
+  },
+
+  async resolveComplaint(patientId, complaintId, reason) {
+    require('patient.view');
+    const p = patientById(patientId);
+    const c = p.complaints.find((x) => x.id === complaintId);
+    if (!c) throw new ApiError('NOT_FOUND', 'Жалоба не найдена.');
+    if (!reason.trim()) throw new ApiError('VALIDATION', 'Укажите, почему жалоба закрыта.');
+    c.status = 'resolved';
+    c.resolvedAt = fx.DEMO_NOW;
+    c.resolveReason = reason.trim();
+    audit('complaint.resolved', `пациент ${p.id}: ${c.resolveReason}`);
+    return delay(undefined);
+  },
+
+  async waitlist() {
+    require('appointment.create');
+    const rank = (u?: string) => (u === 'acute' ? 0 : 1);
+    const items: WaitlistItem[] = db.waitlist
+      .filter((w) => w.status === 'waiting')
+      .map((w) => {
+        const p = patientById(w.patientId);
+        return { ...clone(w), patientName: fullName(p), patientPhone: p.phone, doctorName: w.doctorId ? employeeName(w.doctorId) : undefined, markers: markersOf(p) };
+      })
+      .sort((x, y) => rank(x.urgency) - rank(y.urgency) || x.periodFrom.localeCompare(y.periodFrom) || x.createdAt.localeCompare(y.createdAt));
+    return delay(items);
+  },
+
+  async addToWaitlist(input) {
+    require('appointment.create');
+    patientById(input.patientId);
+    if (!input.specialty) throw new ApiError('VALIDATION', 'Укажите специализацию.');
+    if (input.doctorId && fx.employees.find((e) => e.id === input.doctorId)?.specialty !== input.specialty) {
+      throw new ApiError('VALIDATION', 'Врач не относится к выбранной специализации.');
+    }
+    if (!input.periodFrom || !input.periodTo || input.periodTo < input.periodFrom) throw new ApiError('VALIDATION', 'Проверьте желаемый период.');
+    const w = { ...clone(input), id: nextId('w'), status: 'waiting' as const, createdAt: fx.DEMO_NOW, createdBy: viewer.name };
+    db.waitlist.push(w);
+    return delay(clone(w));
+  },
+
+  async removeFromWaitlist(id, reason) {
+    require('appointment.create');
+    const w = db.waitlist.find((x) => x.id === id);
+    if (!w) throw new ApiError('NOT_FOUND', 'Запись листа ожидания не найдена.');
+    w.status = 'removed';
+    w.note = [w.note, `Снят: ${reason}`].filter(Boolean).join(' · ');
     return delay(undefined);
   },
 
@@ -421,7 +588,8 @@ export const mockApi: MiniMisApi = {
       db.encounters.find((e) => e.appointmentId === appointmentId) ??
       ({
         appointmentId,
-        complaints: '',
+        // Жалоба со слов пациента при записи — черновик для врача (замечание 4).
+        complaints: p.complaints.find((c) => c.status === 'active' && c.appointmentId === appointmentId)?.text ?? '',
         anamnesis: '',
         objective: '',
         treatment: '',
@@ -486,6 +654,12 @@ export const mockApi: MiniMisApi = {
     a.status = 'completed';
     a.closedAt = fx.DEMO_NOW;
     a.version += 1;
+    // Жалобы, привязанные к визиту, закрываются вместе с приёмом в одной транзакции.
+    for (const c of p.complaints.filter((x) => x.status === 'active' && x.appointmentId === a.id)) {
+      c.status = 'resolved';
+      c.resolvedAt = fx.DEMO_NOW;
+      c.resolveReason = `Закрыта приёмом ${formatDate(a.start)}`;
+    }
     return delay(undefined);
   },
 

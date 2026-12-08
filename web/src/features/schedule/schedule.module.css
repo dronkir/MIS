@@ -332,3 +332,125 @@
 .compact .visitSvc {
   display: none;
 }
+
+/* Замечание 3: врач смены подписан прямо в колонке. */
+.band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 2px solid var(--c-primary);
+  pointer-events: none;
+}
+.bandLabel {
+  position: absolute;
+  top: 0;
+  right: 6px;
+  z-index: 1;
+  padding: 1px 8px;
+  border-radius: 0 0 var(--radius-s) var(--radius-s);
+  background: var(--c-primary);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.colToday {
+  background: var(--c-primary-bg);
+}
+.columnReadonly {
+  cursor: default;
+}
+/* Замечание 5: острая боль заметна и без цвета статуса — двойная красная рамка слева. */
+.acute {
+  box-shadow: inset 3px 0 0 var(--c-danger);
+}
+.acute.selected {
+  box-shadow: inset 3px 0 0 var(--c-danger), 0 0 0 2px var(--c-primary);
+}
+
+.viewSwitch {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.headDoctors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  align-items: baseline;
+  font-size: 12px;
+  color: var(--c-muted);
+}
+.headDoctors > span {
+  white-space: nowrap;
+}
+
+/* Месяц (замечание 9): загрузка по дням, не визиты. */
+.month {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+.monthHead {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--c-muted);
+  text-align: center;
+}
+.monthCell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 96px;
+  padding: 8px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius);
+  background: var(--c-surface);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.monthCell:hover {
+  border-color: var(--c-primary);
+}
+.monthCell:disabled {
+  cursor: default;
+  background: var(--c-surface-2);
+  color: var(--c-faint);
+}
+.monthOut {
+  visibility: hidden;
+}
+.monthToday {
+  border: 2px solid var(--c-primary);
+}
+.monthDay {
+  font-weight: 700;
+}
+.monthBar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--c-divider);
+  overflow: hidden;
+}
+.monthBar span {
+  display: block;
+  height: 100%;
+  background: var(--c-primary);
+}
+.monthBarHigh span {
+  background: var(--c-warn);
+}
+.monthMeta {
+  font-size: 12px;
+  color: var(--c-muted);
+}
+.asideDoctor {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  background: var(--c-surface-2);
+  border-radius: var(--radius);
+}

@@ -21,7 +21,8 @@ import {
 import { Link, type LinkProps } from 'react-router';
 import { ApiError } from '../data/contract';
 import { formatKop } from '../domain/money';
-import type { Kop } from '../domain/types';
+import { maskDate, maskPhone } from '../domain/masks';
+import type { Employee, Kop, MarkerCode, MarkerDef } from '../domain/types';
 import s from './ui.module.css';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
@@ -448,3 +449,185 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 export const useToast = () => useContext(ToastCtx);
+
+/** Телефон с маской «+7 ___ ___-__-__» (замечание 10). */
+export function PhoneField({
+  value,
+  onValue,
+  ...rest
+}: FieldProps & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> & { value: string; onValue: (v: string) => void }) {
+  return (
+    <TextField
+      type="tel"
+      inputMode="tel"
+      autoComplete="off"
+      placeholder="+7 ___ ___-__-__"
+      maxLength={16}
+      value={value}
+      onChange={(e) => onValue(maskPhone(e.target.value))}
+      {...rest}
+    />
+  );
+}
+
+/** Дата с маской «ДД.ММ.ГГГГ»: точки ставятся сами (замечание 10). */
+export function MaskedDateField({
+  value,
+  onValue,
+  ...rest
+}: FieldProps & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> & { value: string; onValue: (v: string) => void }) {
+  return (
+    <TextField
+      inputMode="numeric"
+      autoComplete="off"
+      placeholder="ДД.ММ.ГГГГ"
+      maxLength={10}
+      value={value}
+      onChange={(e) => onValue(maskDate(e.target.value))}
+      {...rest}
+    />
+  );
+}
+
+/**
+ * Модальное окно на нативном <dialog>. С `blocking` его не закрыть ни Esc, ни кликом мимо:
+ * только кнопкой внутри (замечание 7 — обязательный текст для оператора).
+ */
+export function Modal({
+  open,
+  title,
+  children,
+  onClose,
+  blocking,
+}: {
+  open: boolean;
+  title: ReactNode;
+  children: ReactNode;
+  onClose?: () => void;
+  blocking?: boolean;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) {
+      if (typeof d.showModal === 'function') d.showModal();
+      else d.setAttribute('open', '');
+    } else if (!open && d.open) {
+      if (typeof d.close === 'function') d.close();
+      else d.removeAttribute('open');
+    }
+  }, [open]);
+  return (
+    <dialog
+      ref={ref}
+      className={s.modal}
+      aria-labelledby={titleId}
+      aria-modal="true"
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!blocking) onClose?.();
+      }}
+      onClick={(e) => {
+        if (!blocking && e.target === e.currentTarget) onClose?.();
+      }}
+    >
+      {open && (
+        <div className={s.modalBody}>
+          <h2 id={titleId}>{title}</h2>
+          {children}
+        </div>
+      )}
+    </dialog>
+  );
+}
+
+/** Маркеры пациента (замечание 6). `max` — сколько показать, остальные «+N». */
+export function MarkerChips({
+  codes,
+  defs,
+  max,
+  compact,
+}: {
+  codes: MarkerCode[];
+  defs: MarkerDef[];
+  max?: number;
+  compact?: boolean;
+}) {
+  const list = codes.map((c) => defs.find((d) => d.code === c)).filter((d): d is MarkerDef => Boolean(d));
+  if (list.length === 0) return null;
+  const shown = max ? list.slice(0, max) : list;
+  const rest = list.length - shown.length;
+  return (
+    <span className={cx(s.markers, compact && s.markersCompact)} aria-label={`Маркеры: ${list.map((d) => d.label).join(', ')}`}>
+      {shown.map((d) => (
+        <span key={d.code} className={cx(s.marker, s[`tone-${d.tone}`])} title={d.label} aria-hidden="true">
+          {compact ? d.short : d.label}
+        </span>
+      ))}
+      {rest > 0 && (
+        <span className={cx(s.marker, s['tone-neutral'])} title={list.slice(shown.length).map((d) => d.label).join(', ')} aria-hidden="true">
+          +{rest}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Стаж по году начала практики: «16 лет». */
+export function experienceText(since: number | undefined, today: string): string {
+  if (!since) return 'стаж не указан';
+  const n = Number(today.slice(0, 4)) - since;
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  const word = mod10 === 1 && mod100 !== 11 ? 'год' : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? 'года' : 'лет';
+  return `стаж ${n} ${word}`;
+}
+
+/** ФИО врача, по клику — карточка: специализация, стаж, описание (замечания 2–3). */
+export function DoctorName({ doctor, today, strong = true, full }: { doctor: Employee | undefined; today: string; strong?: boolean; full?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  const wrap = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: globalThis.MouseEvent) => {
+      if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: globalThis.KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+  if (!doctor) return <span>—</span>;
+  return (
+    <span className={s.doctorWrap} ref={wrap}>
+      <button
+        type="button"
+        className={cx(s.doctorBtn, strong && s.doctorStrong)}
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((v) => !v);
+        }}
+      >
+        {full ? doctor.fullName : doctor.shortName}
+      </button>
+      {open && (
+        <span id={panelId} role="dialog" aria-label={`Врач ${doctor.fullName}`} className={s.doctorPanel} onClick={(e) => e.stopPropagation()}>
+          <b className={s.doctorPanelName}>{doctor.fullName}</b>
+          <span className={s.doctorPanelMeta}>
+            {doctor.specialty} · {experienceText(doctor.practiceSince, today)}
+            {doctor.practiceSince ? ` (с ${doctor.practiceSince} г.)` : ''}
+          </span>
+          {doctor.bio && <span>{doctor.bio}</span>}
+        </span>
+      )}
+    </span>
+  );
+}

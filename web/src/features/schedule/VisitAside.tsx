@@ -3,15 +3,17 @@ import { Link, useNavigate } from 'react-router';
 import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import { CANCEL_REASONS, type AppointmentView } from '../../data/contract';
-import { useOperationalMutation, usePatientSummary } from '../../data/queries';
+import { useDirectory, useOperationalMutation, usePatientSummary } from '../../data/queries';
 import { canTransition } from '../../domain/appointment';
 import { formatKop } from '../../domain/money';
 import { ageOn, hhmm } from '../../domain/time';
-import { Badge, Button, Card, LinkButton, MedicalBanner, SelectField, useToast } from '../../ui';
+import type { Employee } from '../../domain/types';
+import { Badge, Button, Callout, Card, DoctorName, experienceText, LinkButton, MarkerChips, MedicalBanner, SelectField, useToast } from '../../ui';
 import { PaymentBadge, StatusBadge } from '../shared/AppointmentBadges';
 import s from './schedule.module.css';
 
-export function VisitAside({ appt, roomName, doctorName }: { appt: AppointmentView; roomName: string; doctorName: string }) {
+export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; roomName: string; doctor: Employee | undefined }) {
+  const markerDefs = useDirectory().data?.markers ?? [];
   const { can, today, now } = useSession();
   const navigate = useNavigate();
   const toast = useToast();
@@ -46,8 +48,18 @@ export function VisitAside({ appt, roomName, doctorName }: { appt: AppointmentVi
   return (
     <Card accent aria-label="Выбранный визит">
       <div className={s.visitMeta}>
-        {roomName} · {hhmm(appt.start)}–{hhmm(appt.end)} · {doctorName}
+        {roomName} · {hhmm(appt.start)}–{hhmm(appt.end)}
         {appt.closedAt && ` · приём закрыт ${hhmm(appt.closedAt)}`}
+      </div>
+      <div className={s.asideDoctor}>
+        <span className={s.visitMeta}>Врач</span>
+        <DoctorName doctor={doctor} today={today} />
+        {doctor && (
+          <span className={s.visitMeta}>
+            {doctor.specialty}, {experienceText(doctor.practiceSince, today)}
+          </span>
+        )}
+        {doctor?.bio && <span className={s.rules}>{doctor.bio}</span>}
       </div>
       <Link to={`/patients/${appt.patientId}`} className={s.patientLink}>
         {appt.patientFullName}
@@ -56,6 +68,12 @@ export function VisitAside({ appt, roomName, doctorName }: { appt: AppointmentVi
         {appt.patientPhone} · {ageOn(appt.patientBirthDate, today)} лет
       </div>
       <MedicalBanner hasAlert={appt.hasMedicalAlert} alerts={summary.data?.patient.medicalAlerts ?? []} note={can('patient.medical.view') ? undefined : 'подробности видит врач'} />
+      <MarkerChips codes={appt.markers.filter((m) => !['medical', 'debt', 'first'].includes(m))} defs={markerDefs} />
+      {appt.activeComplaint && (
+        <Callout tone={appt.activeComplaint.urgency === 'acute' ? 'danger' : 'warn'} title={appt.activeComplaint.urgency === 'acute' ? 'Острая боль' : 'Жалоба'}>
+          <span>{appt.activeComplaint.text}</span>
+        </Callout>
+      )}
       <div className={s.badges}>
         <StatusBadge status={appt.status} />
         <PaymentBadge status={appt.status} payment={appt.payment} />

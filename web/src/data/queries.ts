@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
+import type { ScheduleFilter } from './contract';
 
 /** Ключи запросов в одном месте: инвалидация после мутаций не должна расходиться со списком запросов. */
 export const qk = {
@@ -20,6 +21,9 @@ export const qk = {
   recalls: ['recalls'] as const,
   reminderSettings: ['reminder-settings'] as const,
   notificationLog: ['notification-log'] as const,
+  range: (from: string, to: string) => ['range', from, to] as const,
+  load: (from: string, to: string, f: ScheduleFilter) => ['load', from, to, f.doctorId ?? '', f.specialty ?? '', f.roomId ?? ''] as const,
+  waitlist: ['waitlist'] as const,
 };
 
 /** После любой операции с визитом, пациентом или деньгами пересчитываются все зависимые экраны. */
@@ -37,6 +41,9 @@ const OPERATIONAL_KEYS = [
   'payment',
   'receipts-of',
   'recalls',
+  'range',
+  'load',
+  'waitlist',
 ];
 
 export function useInvalidateOperational() {
@@ -72,3 +79,8 @@ export function useOperationalMutation<TArgs, TResult>(fn: (args: TArgs) => Prom
   const invalidate = useInvalidateOperational();
   return useMutation({ mutationFn: fn, onSuccess: () => invalidate() });
 }
+export const useRange = (from: string, to: string, enabled = true) =>
+  useQuery({ queryKey: qk.range(from, to), queryFn: () => api.range(from, to), enabled, refetchInterval: 30_000 });
+export const useLoad = (from: string, to: string, filter: ScheduleFilter, enabled = true) =>
+  useQuery({ queryKey: qk.load(from, to, filter), queryFn: () => api.load(from, to, filter), enabled });
+export const useWaitlist = (enabled = true) => useQuery({ queryKey: qk.waitlist, queryFn: api.waitlist, enabled });

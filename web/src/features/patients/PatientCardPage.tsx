@@ -3,11 +3,11 @@ import { Link, useParams } from 'react-router';
 import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import type { PatientSummary } from '../../data/contract';
-import { useOperationalMutation, usePatientSummary, usePlansOf, useReceiptsOf, useTimeline } from '../../data/queries';
+import { useDirectory, useOperationalMutation, usePatientSummary, usePlansOf, useReceiptsOf, useTimeline } from '../../data/queries';
 import { docLabel } from '../../domain/consents';
 import { formatKop } from '../../domain/money';
 import { ageOn, formatDate, formatDayMonth, hhmm } from '../../domain/time';
-import type { DocumentKind, TimelineEvent } from '../../domain/types';
+import type { ComplaintUrgency, DocumentKind, MarkerCode, TimelineEvent } from '../../domain/types';
 import {
   Badge,
   Button,
@@ -16,7 +16,10 @@ import {
   ErrorState,
   LinkButton,
   Loading,
+  MarkerChips,
   MedicalBanner,
+  TextArea,
+  TextField,
   numClass,
   Segmented,
   TabPanel,
@@ -39,6 +42,7 @@ export function PatientCardPage() {
   const summary = usePatientSummary(patientId);
   const { can, today } = useSession();
   const [tab, setTab] = useState<Tab>('history');
+  const markerDefs = useDirectory().data?.markers ?? [];
 
   if (summary.isLoading) return <Loading />;
   if (summary.error || !summary.data) return <ErrorState error={summary.error} />;
@@ -65,6 +69,9 @@ export function PatientCardPage() {
           <div className={s.muted}>
             Источник: {patient.source || '—'} · Пациент с {formatDate(patient.createdAt)} · Напоминания:{' '}
             {patient.reminderChannel ? (patient.reminderChannel === 'telegram' ? 'Telegram' : 'SMS') : 'нет согласия'}
+          </div>
+          <div className={s.headMarkers}>
+            <MarkerChips codes={summary.data.markers.filter((m) => m !== 'medical')} defs={markerDefs} />
           </div>
         </div>
         <div className={s.balance}>
@@ -109,6 +116,8 @@ export function PatientCardPage() {
           {tab === 'payments' && <Payments patientId={patient.id} />}
         </TabPanel>
         <aside className={s.aside}>
+          <Complaints summary={summary.data} />
+          <Markers summary={summary.data} />
           <Card>
             <h2>Ближайшие визиты</h2>
             {summary.data.upcoming.length === 0 && <span className={s.muted}>Нет.</span>}
@@ -319,5 +328,206 @@ function Payments({ patientId }: { patientId: string }) {
         ))}
       </tbody>
     </Table>
+  );
+}
+
+/** Жалобы при обращении (замечание 4): активные сверху, закрытые — история. */
+function Complaints({ summary }: { summary: PatientSummary }) {
+  const { can } = useSession();
+  const toast = useToast();
+  const p = summary.patient;
+  const [text, setText] = useState('');
+  const [urgency, setUrgency] = useState<ComplaintUrgency>('routine');
+  const [adding, setAdding] = useState(false);
+  const [closing, setClosing] = useState<string | null>(null);
+  const [reason, setReason] = useState('');
+  const add = useOperationalMutation((a: { text: string; urgency: ComplaintUrgency }) => api.addComplaint(p.id, a.text, a.urgency));
+  const resolve = useOperationalMutation((a: { id: string; reason: string }) => api.resolveComplaint(p.id, a.id, a.reason));
+  const canAdd = can('appointment.create') || can('patient.medical.view');
+  const active = p.complaints.filter((c) => c.status === 'active');
+  const resolved = p.complaints.filter((c) => c.status === 'resolved');
+
+  return (
+    <Card aria-labelledby="complaints-title">
+      <h2 id="complaints-title">Жалобы</h2>
+      <div className={s.complaints}>
+        {active.length === 0 && <span className={s.muted}>Активных жалоб нет.</span>}
+        {active.map((c) => (
+          <div key={c.id} className={`${s.complaint} ${c.urgency === 'acute' ? s.complaintAcute : ''}`}>
+            <Badge tone={c.urgency === 'acute' ? 'danger' : 'warn'}>{c.urgency === 'acute' ? 'Острая боль' : 'Жалоба'}</Badge>
+            <span>{c.text}</span>
+            <span className={s.muted}>
+              {formatDate(c.createdAt)} · {c.createdBy}
+              {c.appointmentId ? ' · закроется с приёмом' : ''}
+            </span>
+            {canAdd &&
+              (closing === c.id ? (
+                <div className={s.complaintActions}>
+                  <TextField label="Почему закрываете" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Например: прошло само, пациент отказался" />
+                  <Button
+                    onClick={() =>
+                      resolve.mutate(
+                        { id: c.id, reason },
+                        {
+                          onSuccess: () => {
+                            setClosing(null);
+                            setReason('');
+                            toast.notify('Жалоба закрыта.');
+                          },
+                          onError: toast.fail,
+                        },
+                      )
+                    }
+                    disabled={!reason.trim() || resolve.isPending}
+                  >
+                    Закрыть
+                  </Button>
+                  <Button variant="ghost" onClick={() => setClosing(null)}>
+                    Отмена
+                  </Button>
+                </div>
+              ) : (
+                <Button variant="ghost" onClick={() => setClosing(c.id)}>
+                  Закрыть жалобу
+                </Button>
+              ))}
+          </div>
+        ))}
+        {canAdd &&
+          (adding ? (
+            <div className={s.complaints}>
+              <TextArea label="Жалоба со слов пациента" rows={2} value={text} onChange={(e) => setText(e.target.value)} />
+              <Segmented
+                legend="Срочность"
+                value={urgency}
+                onChange={setUrgency}
+                options={[
+                  { value: 'routine', label: 'Обычная' },
+                  { value: 'acute', label: 'Острая боль' },
+                ]}
+              />
+              <div className={s.complaintActions}>
+                <Button
+                  variant="primary"
+                  disabled={!text.trim() || add.isPending}
+                  onClick={() =>
+                    add.mutate(
+                      { text, urgency },
+                      {
+                        onSuccess: () => {
+                          setAdding(false);
+                          setText('');
+                          setUrgency('routine');
+                          toast.notify('Жалоба добавлена. Пациент выделен в расписании и списке.');
+                        },
+                        onError: toast.fail,
+                      },
+                    )
+                  }
+                >
+                  Сохранить
+                </Button>
+                <Button variant="ghost" onClick={() => setAdding(false)}>
+                  Отмена
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <Button onClick={() => setAdding(true)}>+ Добавить жалобу</Button>
+          ))}
+        {resolved.length > 0 && (
+          <details>
+            <summary>Закрытые ({resolved.length})</summary>
+            <div className={s.complaints}>
+              {resolved.map((c) => (
+                <div key={c.id} className={`${s.complaint} ${s.complaintResolved}`}>
+                  <span>{c.text}</span>
+                  <span>
+                    {formatDate(c.createdAt)} → {c.resolvedAt ? formatDate(c.resolvedAt) : '—'} · {c.resolveReason}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+/** Маркеры (замечание 6): системные только показываем, ручные — из справочника. */
+function Markers({ summary }: { summary: PatientSummary }) {
+  const { can } = useSession();
+  const toast = useToast();
+  const defs = useDirectory().data?.markers ?? [];
+  const p = summary.patient;
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<MarkerCode[]>(p.markers);
+  const save = useOperationalMutation((codes: MarkerCode[]) => api.setMarkers(p.id, codes));
+  const manual = defs.filter((d) => !d.system);
+  const system = summary.markers.filter((m) => defs.find((d) => d.code === m)?.system && m !== 'medical');
+
+  return (
+    <Card aria-labelledby="markers-title">
+      <h2 id="markers-title">Маркеры</h2>
+      {system.length > 0 && (
+        <span>
+          <span className={s.muted}>Ставит система: </span>
+          <MarkerChips codes={system} defs={defs} />
+        </span>
+      )}
+      {editing ? (
+        <>
+          <fieldset className={s.markerEdit}>
+            <legend className="visually-hidden">Ручные маркеры</legend>
+            {manual.map((d) => (
+              <label key={d.code}>
+                <input
+                  type="checkbox"
+                  checked={draft.includes(d.code)}
+                  onChange={(e) => setDraft((x) => (e.target.checked ? [...x, d.code] : x.filter((c) => c !== d.code)))}
+                />
+                {d.label}
+              </label>
+            ))}
+          </fieldset>
+          <div className={s.complaintActions}>
+            <Button
+              variant="primary"
+              disabled={save.isPending}
+              onClick={() =>
+                save.mutate(draft, {
+                  onSuccess: () => {
+                    setEditing(false);
+                    toast.notify('Маркеры сохранены.');
+                  },
+                  onError: toast.fail,
+                })
+              }
+            >
+              Сохранить
+            </Button>
+            <Button variant="ghost" onClick={() => setEditing(false)}>
+              Отмена
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          {p.markers.length > 0 ? <MarkerChips codes={p.markers} defs={defs} /> : <span className={s.muted}>Ручных маркеров нет.</span>}
+          {can('patient.edit') && (
+            <Button
+              onClick={() => {
+                setDraft(p.markers);
+                setEditing(true);
+              }}
+            >
+              Изменить маркеры
+            </Button>
+          )}
+        </>
+      )}
+      <span className={s.muted}>Только из справочника. Оценочные метки о пациенте не ведём: пациент вправе запросить свои данные.</span>
+    </Card>
   );
 }

@@ -53,6 +53,72 @@ export interface Employee {
   fullName: string;
   shortName: string;
   specialty: string;
+  /** Год начала практики: стаж считается от него и не устаревает. */
+  practiceSince?: number;
+  /** Короткое описание врача для администратора, до 300 знаков. */
+  bio?: string;
+}
+
+/** Маркер пациента. Системные ставит сервер, ручные — сотрудник из справочника. */
+export type MarkerCode =
+  | 'first'
+  | 'debt'
+  | 'medical'
+  | 'child'
+  | 'complaint'
+  | 'complaint_acute'
+  | 'vip'
+  | 'staff'
+  | 'mobility'
+  | 'anxious'
+  | 'no_calls';
+
+export interface MarkerDef {
+  code: MarkerCode;
+  label: string;
+  /** Короткая подпись для ячейки сетки. */
+  short: string;
+  tone: 'neutral' | 'info' | 'ok' | 'warn' | 'danger' | 'teal' | 'purple';
+  system: boolean;
+}
+
+export type ComplaintUrgency = 'acute' | 'routine';
+
+/** Жалоба при обращении (со слов пациента), не путать с полем дневника врача. */
+export interface Complaint {
+  id: string;
+  text: string;
+  urgency: ComplaintUrgency;
+  status: 'active' | 'resolved';
+  createdAt: Iso;
+  createdBy: string;
+  appointmentId?: string;
+  resolvedAt?: Iso;
+  resolveReason?: string;
+}
+
+export interface WaitlistEntry {
+  id: string;
+  patientId: string;
+  specialty: string;
+  /** Пусто — «любой врач специализации». */
+  doctorId?: string;
+  periodFrom: string;
+  periodTo: string;
+  complaint?: string;
+  urgency?: ComplaintUrgency;
+  note?: string;
+  status: 'waiting' | 'booked' | 'removed';
+  createdAt: Iso;
+  createdBy: string;
+  appointmentId?: string;
+}
+
+/** Обязательный текст, который оператор озвучивает после записи. */
+export interface BookingScript {
+  version: number;
+  text: string;
+  firstVisitText: string;
 }
 
 export interface Shift {
@@ -123,6 +189,9 @@ export interface Patient {
   medicalAlerts: string[];
   reminderChannel: ReminderChannel | null;
   documents: PatientDocument[];
+  /** Ручные маркеры из справочника. Системные считает сервер. */
+  markers: MarkerCode[];
+  complaints: Complaint[];
   /** Аванс на лицевом счёте. Долг считается из начислений. */
   advanceKop: Kop;
 }

@@ -1,8 +1,9 @@
-import type { MouseEvent } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import type { AppointmentView } from '../../data/contract';
 import { PAYMENT_LABEL, STATUS_LABEL } from '../../domain/appointment';
 import { clinicParts, hhmm } from '../../domain/time';
-import type { Employee, Room, RoomBlock, Shift } from '../../domain/types';
+import type { MarkerDef, RoomBlock } from '../../domain/types';
+import { MarkerChips } from '../../ui';
 import s from './schedule.module.css';
 
 export const DAY_START_MIN = 9 * 60;
@@ -13,16 +14,39 @@ const PX_PER_MIN = 16 / 15;
 const y = (iso: string) => (clinicParts(iso).minuteOfDay - DAY_START_MIN) * PX_PER_MIN;
 const h = (start: string, end: string) => (clinicParts(end).minuteOfDay - clinicParts(start).minuteOfDay) * PX_PER_MIN;
 
-interface Props {
-  rooms: Room[];
-  employees: Employee[];
+/** Полоса смены внутри колонки: в режиме «Кабинеты» подписана врачом, в режиме «Врачи» — кабинетом. */
+export interface ShiftBand {
+  start: string;
+  end: string;
+  label: ReactNode;
+}
+
+/**
+ * Колонка сетки. Одна и та же сетка рисует день по кабинетам, день по врачам и неделю
+ * (колонка = день), поэтому колонка не знает, что она такое: ей дают визиты, смены и блоки.
+ */
+export interface GridColumn {
+  key: string;
+  title: ReactNode;
+  meta?: ReactNode;
   appointments: AppointmentView[];
-  shifts: Shift[];
+  bands: ShiftBand[];
   blocks: RoomBlock[];
-  selectedId?: string;
+  /** Клик по пустому месту: минута дня. Нет обработчика — колонка только для чтения. */
+  onEmpty?: (minuteOfDay: number) => void;
+  /** Подсветить колонку (сегодня в недельном виде). */
+  highlight?: boolean;
   nowIso?: string;
+}
+
+interface Props {
+  columns: GridColumn[];
+  markers: MarkerDef[];
+  selectedId?: string;
   onSelect: (id: string) => void;
-  onEmptySlot: (roomId: string, minuteOfDay: number) => void;
+  /** Узкие колонки (неделя): без услуги, только время и пациент. */
+  dense?: boolean;
+  label: string;
 }
 
 function visitClass(a: AppointmentView) {
@@ -30,37 +54,29 @@ function visitClass(a: AppointmentView) {
   return s[`st_${a.status}`];
 }
 
-export function ScheduleGrid({ rooms, employees, appointments, shifts, blocks, selectedId, nowIso, onSelect, onEmptySlot }: Props) {
+export function ScheduleGrid({ columns, markers, selectedId, onSelect, dense, label }: Props) {
   const hours: number[] = [];
   for (let m = DAY_START_MIN; m <= DAY_END_MIN - 60; m += 60) hours.push(m);
   const heightPx = (DAY_END_MIN - DAY_START_MIN) * PX_PER_MIN;
-  const nowY = nowIso ? y(nowIso) : null;
-  const doctor = (id: string) => employees.find((e) => e.id === id)?.shortName ?? '';
-  const cols = `56px repeat(${rooms.length}, minmax(220px, 1fr))`;
+  const cols = `56px repeat(${Math.max(columns.length, 1)}, minmax(${dense ? 120 : 200}px, 1fr))`;
 
-  const handleColumnClick = (e: MouseEvent<HTMLDivElement>, roomId: string) => {
-    if (e.target !== e.currentTarget) return;
+  const handleColumnClick = (e: MouseEvent<HTMLDivElement>, col: GridColumn) => {
+    if (e.target !== e.currentTarget || !col.onEmpty) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    const minute = DAY_START_MIN + Math.floor((e.clientY - rect.top) / PX_PER_MIN / 15) * 15;
-    onEmptySlot(roomId, minute);
+    col.onEmpty(DAY_START_MIN + Math.floor((e.clientY - rect.top) / PX_PER_MIN / 15) * 15);
   };
 
   return (
-    <div className={s.gridWrap}>
+    <div className={s.gridWrap} aria-label={label} role="region">
       <div className={s.gridHead} style={{ gridTemplateColumns: cols }}>
         <div />
-        {rooms.map((r) => (
-          <div key={r.id} className={s.roomHead}>
-            <div className={s.roomName}>{r.name}</div>
-            <div className={s.roomMeta}>
-              {shifts
-                .filter((x) => x.roomId === r.id)
-                .sort((a, b) => a.start.localeCompare(b.start))
-                .map((x) => `${clinicParts(x.start).hh}–${clinicParts(x.end).hh} ${doctor(x.doctorId)}`)
-                .join(' · ') || 'Нет смен'}
-            </div>
+        {columns.map((c) => (
+          <div key={c.key} className={`${s.roomHead} ${c.highlight ? s.colToday : ''}`}>
+            <div className={s.roomName}>{c.title}</div>
+            {c.meta && <div className={s.roomMeta}>{c.meta}</div>}
           </div>
         ))}
+        {columns.length === 0 && <div className={s.roomHead}>Под выбранный фильтр смен нет</div>}
       </div>
       <div className={s.gridBody} style={{ gridTemplateColumns: cols }}>
         <div className={s.hours} style={{ height: heightPx }} aria-hidden="true">
@@ -70,35 +86,50 @@ export function ScheduleGrid({ rooms, employees, appointments, shifts, blocks, s
             </div>
           ))}
         </div>
-        {rooms.map((r) => {
-          const list = appointments.filter((a) => a.roomId === r.id).sort((a, b) => a.start.localeCompare(b.start));
+        {columns.map((col) => {
+          const list = [...col.appointments].sort((a, b) => a.start.localeCompare(b.start));
+          const nowY = col.nowIso ? y(col.nowIso) : null;
           return (
             <div
-              key={r.id}
-              className={s.column}
+              key={col.key}
+              className={`${s.column} ${col.onEmpty ? '' : s.columnReadonly}`}
               style={{ height: heightPx }}
-              onClick={(e) => handleColumnClick(e, r.id)}
+              onClick={(e) => handleColumnClick(e, col)}
               role="list"
-              aria-label={`${r.name}: визиты`}
+              aria-label={`${typeof col.title === 'string' ? col.title : col.key}: визиты`}
             >
-              {blocks
-                .filter((b) => b.roomId === r.id)
-                .map((b) => (
-                  <div key={b.start} className={s.block} style={{ top: y(b.start), height: h(b.start, b.end) }}>
-                    {b.reason}
-                  </div>
-                ))}
+              {col.bands.map((b) => (
+                <div key={b.start} className={s.band} style={{ top: y(b.start), height: h(b.start, b.end) }} aria-hidden="true">
+                  <span className={s.bandLabel}>{b.label}</span>
+                </div>
+              ))}
+              {col.blocks.map((b) => (
+                <div key={`${b.roomId}-${b.start}`} className={s.block} style={{ top: y(b.start), height: h(b.start, b.end) }}>
+                  {b.reason}
+                </div>
+              ))}
               {list.map((a) => {
                 const payment = a.status === 'completed' && a.payment !== 'none' ? `, ${PAYMENT_LABEL[a.payment].toLowerCase()}` : '';
                 const flag = a.cancelRequestedAt ? ', запрос на отмену' : '';
+                const complaint = a.activeComplaint ? (a.activeComplaint.urgency === 'acute' ? ', острая боль' : ', есть жалоба') : '';
                 const heightPx = Math.max(h(a.start, a.end) - 2, 14);
+                const chips = a.markers.filter((m) => m !== 'medical');
                 return (
                   <div role="listitem" key={a.id} className={s.visitSlot} style={{ top: y(a.start) + 1, height: heightPx }}>
                     <button
                       type="button"
-                      className={[s.visit, visitClass(a), heightPx < 30 && s.compact, a.cancelRequestedAt && s.cancelReq, selectedId === a.id && s.selected].filter(Boolean).join(' ')}
+                      className={[
+                        s.visit,
+                        visitClass(a),
+                        (heightPx < 30 || dense) && s.compact,
+                        a.cancelRequestedAt && s.cancelReq,
+                        a.activeComplaint?.urgency === 'acute' && s.acute,
+                        selectedId === a.id && s.selected,
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
                       aria-pressed={selectedId === a.id}
-                      aria-label={`${hhmm(a.start)}–${hhmm(a.end)} ${a.patientShortName}, ${a.title}. ${STATUS_LABEL[a.status]}${payment}${flag}`}
+                      aria-label={`${hhmm(a.start)}–${hhmm(a.end)} ${a.patientShortName}, ${a.title}. ${STATUS_LABEL[a.status]}${payment}${flag}${complaint}`}
                       onClick={() => onSelect(a.id)}
                     >
                       <span className={s.visitTitle}>
@@ -108,7 +139,9 @@ export function ScheduleGrid({ rooms, employees, appointments, shifts, blocks, s
                             !
                           </span>
                         )}
+                        {heightPx >= 30 && !dense && <MarkerChips codes={chips} defs={markers} max={3} compact />}
                       </span>
+                      {(heightPx < 30 || dense) && chips.length > 0 && <MarkerChips codes={chips} defs={markers} max={1} compact />}
                       <span className={s.visitSvc}>{a.cancelRequestedAt ? `Запрос на отмену · ${a.title}` : a.title}</span>
                     </button>
                   </div>

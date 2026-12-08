@@ -17,6 +17,7 @@ const PaymentPage = lazy(() => import('../features/payment/PaymentPage').then((m
 const PlanPage = lazy(() => import('../features/plan/PlanPage').then((m) => ({ default: m.PlanPage })));
 const RemindersPage = lazy(() => import('../features/reminders/RemindersPage').then((m) => ({ default: m.RemindersPage })));
 const SchedulePage = lazy(() => import('../features/schedule/SchedulePage').then((m) => ({ default: m.SchedulePage })));
+const WaitlistPage = lazy(() => import('../features/waitlist/WaitlistPage').then((m) => ({ default: m.WaitlistPage })));
 const VisitPage = lazy(() => import('../features/visit/VisitPage').then((m) => ({ default: m.VisitPage })));
 
 /** Клиент прячет недоступные экраны; сервер всё равно проверяет право на каждом запросе. */
@@ -47,6 +48,7 @@ const routes: RouteObject[] = [
       { path: 'plans/:planId', element: g('plan.view', <PlanPage />) },
       { path: 'cashbox', element: g('payment.create', <CashboxPage />) },
       { path: 'payment/:appointmentId', element: g('payment.create', <PaymentPage />) },
+      { path: 'waitlist', element: g('appointment.create', <WaitlistPage />) },
       { path: 'recalls', element: g('appointment.manage', <RecallsPage />) },
       { path: 'settings/reminders', element: g('settings.notifications', <RemindersPage />) },
       {
