@@ -1,0 +1,47 @@
+name: Demo → GitHub Pages
+
+# Публикует демо-стенд веб-клиента (pnpm --filter @minimis/web build:demo) на GitHub Pages.
+# Данные демо вымышленные (web/src/data/mock), бэкенд не нужен.
+# Когда появится основная ветка, замените список веток на неё.
+on:
+  push:
+    branches: [claude/project-thread-aj6igf]
+    paths: ['web/**', 'packages/**', 'pnpm-lock.yaml', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @minimis/web build:demo
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist-demo
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
