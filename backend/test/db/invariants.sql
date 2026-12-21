@@ -90,4 +90,28 @@ DO $$ DECLARE n int; BEGIN
   RAISE NOTICE 'OK 8: patient search by part of name';
 END $$;
 
+-- 9. Составные услуги: состав без цены, пустой строки быть не может, снимок в плане независим от прейскуранта
+INSERT INTO service_category (id, name) VALUES ('00000000-0000-0000-0000-0000000000f1', 'Кариес');
+INSERT INTO service (id, clinic_id, category_id, code, name) VALUES
+  ('00000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000f1', 'К-005', 'Лечение кариеса «под ключ»');
+INSERT INTO service_component (service_id, position, name) VALUES
+  ('00000000-0000-0000-0000-0000000000f2', 1, 'Анестезия'),
+  ('00000000-0000-0000-0000-0000000000f2', 2, 'Пломба');
+DO $$ BEGIN
+  INSERT INTO service_component (service_id, position, name) VALUES ('00000000-0000-0000-0000-0000000000f2', 3, '  ');
+  RAISE EXCEPTION 'FAIL: empty component accepted';
+EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 9a: empty component rejected';
+END $$;
+DO $$ DECLARE plan uuid; stage uuid; inc text[]; BEGIN
+  SELECT id INTO plan FROM treatment_plan WHERE patient_id = '00000000-0000-0000-0000-0000000000e1';
+  INSERT INTO treatment_plan_stage (plan_id, position, title) VALUES (plan, 99, 'Этап') RETURNING id INTO stage;
+  INSERT INTO treatment_plan_item (stage_id, service_id, tooth, unit_price_kop, includes)
+    SELECT stage, '00000000-0000-0000-0000-0000000000f2', 26, 550000, array_agg(name ORDER BY position)
+    FROM service_component WHERE service_id = '00000000-0000-0000-0000-0000000000f2';
+  UPDATE service_component SET name = 'Изменено в прейскуранте' WHERE position = 1;
+  SELECT includes INTO inc FROM treatment_plan_item WHERE stage_id = stage;
+  IF inc <> ARRAY['Анестезия', 'Пломба'] THEN RAISE EXCEPTION 'FAIL: plan snapshot changed: %', inc; END IF;
+  RAISE NOTICE 'OK 9b: plan item keeps composition snapshot';
+END $$;
+
 ROLLBACK;

@@ -18,6 +18,7 @@ import type {
   NotificationLogEntry,
   Patient,
   PatientDocument,
+  PlanItem,
   RecallTask,
   Receipt,
   ReminderSettings,
@@ -28,6 +29,7 @@ import type {
   Shift,
   TreatmentPlan,
 } from '../../domain/types';
+import { complexServices } from './catalog';
 
 export const DEMO_TODAY = '2027-02-08';
 export const DEMO_NOW = clinicIso(DEMO_TODAY, 11 * 60 + 55);
@@ -118,7 +120,14 @@ export const services: Service[] = [
   { id: 's-prep', code: 'A16.07.004.1', name: 'Препарирование под коронку', durationMin: 90, priceKop: rub(8000), idsKind: 'ortho' },
   { id: 's-crown', code: 'A16.07.004', name: 'Коронка металлокерамическая', durationMin: 60, priceKop: rub(21500), idsKind: 'ortho' },
   { id: 's-crown-try', code: 'A16.07.004.2', name: 'Коронка, примерка', durationMin: 60, priceKop: rub(0), idsKind: 'ortho' },
+  ...complexServices,
 ];
+
+/** Позиция плана из составной услуги: имя, цена и состав фиксируются снимком на момент добавления. */
+const planItemOf = (id: string, stage: string, tooth: string, serviceId: string): PlanItem => {
+  const svc = services.find((x) => x.id === serviceId)!;
+  return { id, stage, tooth, serviceId, name: svc.name, includes: svc.includes && [...svc.includes], priceKop: svc.priceKop, state: 'planned', paidKop: 0 };
+};
 
 const allSigned = (date: string, extra: PatientDocument[] = []): PatientDocument[] => [
   { kind: 'contract', signedAt: at(date, '10:00'), scanAttached: true },
@@ -439,6 +448,7 @@ const rendered = (
   patientId,
   serviceId,
   name: services.find((s) => s.id === serviceId)!.name,
+  includes: services.find((s) => s.id === serviceId)!.includes?.slice(),
   tooth,
   qty: 1,
   priceKop: rub(priceRub),
@@ -457,7 +467,7 @@ export const renderedServices: RenderedService[] = [
   rendered(byPatientDate('p-smirnova', '2027-02-05'), 'p-smirnova', 's-endo1', '46', 7400, 5000, at('2027-02-05', '12:05'), 'Из плана № 12, цена плана от 03.02', { creditedAt: at('2027-02-05', '12:10') }),
   rendered(byPatientDate('p-smirnova', DEMO_TODAY), 'p-smirnova', 's-endo2', '46', 7900, 0, today('11:52'), 'Из плана № 12, цена плана от 03.02'),
   rendered(byPatientDate('p-smirnova', DEMO_TODAY), 'p-smirnova', 's-anest', undefined, 1600, 0, today('11:52'), 'Вне плана, по прейскуранту; пациент согласился в 11:10 (отметил врач)'),
-  rendered(byPatientDate('p-kuznetsov', DEMO_TODAY), 'p-kuznetsov', 's-caries', '36', 5500, 5500, today('09:44'), 'По прейскуранту'),
+  rendered(byPatientDate('p-kuznetsov', DEMO_TODAY), 'p-kuznetsov', 'k-05', '36', 5500, 5500, today('09:44'), 'По прейскуранту'),
   rendered(byPatientDate('p-morozova', DEMO_TODAY), 'p-morozova', 's-caries', '24', 5500, 5500, today('10:47'), 'По прейскуранту'),
   rendered(byPatientDate('p-morozova', DEMO_TODAY), 'p-morozova', 's-caries', '25', 5500, 5500, today('10:47'), 'По прейскуранту'),
   rendered(byPatientDate('p-grigoriev', DEMO_TODAY), 'p-grigoriev', 's-hyg', undefined, 6000, 6000, today('10:02'), 'По прейскуранту'),
@@ -495,8 +505,8 @@ export const plans: TreatmentPlan[] = [
       { id: 'pi-1', stage: 'Этап 1. Терапия', tooth: '46', serviceId: 's-endo1', name: 'Эндодонтическое лечение, 1-е посещение', priceKop: rub(7400), state: 'done', doneAt: at('2027-02-05', '12:05'), paidKop: 0 },
       { id: 'pi-2', stage: 'Этап 1. Терапия', tooth: '46', serviceId: 's-endo2', name: 'Эндодонтическое лечение, 2-е посещение', priceKop: rub(7900), state: 'done', doneAt: today('11:52'), paidKop: 0 },
       { id: 'pi-3', stage: 'Этап 1. Терапия', tooth: '46', serviceId: 's-restore', name: 'Восстановление коронковой части', priceKop: rub(6200), state: 'planned', paidKop: 0 },
-      { id: 'pi-4', stage: 'Этап 1. Терапия', tooth: '26', serviceId: 's-caries', name: 'Лечение кариеса, пломба', priceKop: rub(5500), state: 'planned', paidKop: 0 },
-      { id: 'pi-5', stage: 'Этап 2. Ортопедия', tooth: '46', serviceId: 's-crown', name: 'Коронка металлокерамическая', priceKop: rub(21500), state: 'planned', paidKop: 0 },
+      planItemOf('pi-4', 'Этап 1. Терапия', '26', 'k-05'),
+      planItemOf('pi-5', 'Этап 2. Ортопедия', '46', 'k-20'),
     ],
   },
 ];

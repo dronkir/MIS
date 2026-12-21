@@ -4,10 +4,12 @@ import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import { useDirectory, useOperationalMutation, usePatientSummary, usePlan } from '../../data/queries';
 import { formatKop } from '../../domain/money';
+import { groupByCategory } from '../../domain/services';
 import { formatDate } from '../../domain/time';
 import type { PlanItem, PlanStatus } from '../../domain/types';
 import { isSigned } from '../../domain/consents';
 import { Badge, Button, Callout, Card, controlClass, ErrorState, Kpi, Loading, MedicalBanner, numClass, PageHeader, Steps, Table, useToast } from '../../ui';
+import { IncludesList, IncludesToggle, printOnlyClass } from '../shared/ServiceIncludes';
 import s from './plan.module.css';
 
 const STATUS_STEPS: { key: PlanStatus; label: string }[] = [
@@ -25,6 +27,7 @@ export function PlanPage() {
   const summary = usePatientSummary(plan.data?.patientId);
   const dir = useDirectory();
   const [add, setAdd] = useState({ serviceId: '', tooth: '', stage: '' });
+  const [open, setOpen] = useState<Set<string>>(new Set());
   const addItem = useOperationalMutation(() => api.addPlanItem(planId, add.stage || plan.data!.stages[0], add.serviceId, add.tooth));
 
   if (plan.isLoading || summary.isLoading || dir.isLoading) return <Loading />;
@@ -40,6 +43,16 @@ export function PlanPage() {
   const debt = done.reduce((n, i) => n + Math.max(0, i.priceKop - i.paidKop), 0);
   const editable = can('plan.edit') && p.status !== 'completed' && p.status !== 'cancelled';
   const current = STATUS_STEPS.findIndex((x) => x.key === p.status);
+  const composite = p.items.filter((i) => (i.includes?.length ?? 0) > 0);
+  const allOpen = composite.length > 0 && composite.every((i) => open.has(i.id));
+  const toggle = (id: string) =>
+    setOpen((o) => {
+      const n = new Set(o);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const addSvc = dir.data.services.find((x) => x.id === add.serviceId);
 
   const doneLabel = (i: PlanItem) => {
     if (i.state === 'done') return <Badge tone="ok">Выполнено {i.doneAt ? formatDate(i.doneAt) : ''}</Badge>;
@@ -64,7 +77,7 @@ export function PlanPage() {
         }
         actions={
           <>
-            <Button onClick={() => window.print()}>Печать плана и сметы</Button>
+            <Button className="no-print" onClick={() => window.print()}>Печать плана и сметы</Button>
             {editable && <Button variant="danger" onClick={() => toast.notify('Отмена плана требует причины и подтверждения — экран в следующем раунде.')}>Отменить план</Button>}
           </>
         }
@@ -85,11 +98,19 @@ export function PlanPage() {
         <Kpi label="Долг по выполненному" value={formatKop(debt)} tone={debt > 0 ? 'warn' : undefined} />
       </div>
 
+      {composite.length > 0 && (
+        <div className={`${s.tableTools} no-print`}>
+          <Button variant="ghost" onClick={() => setOpen(allOpen ? new Set() : new Set(composite.map((i) => i.id)))}>
+            {allOpen ? 'Свернуть состав услуг' : 'Раскрыть состав всех услуг'}
+          </Button>
+        </div>
+      )}
       <Table caption={`План лечения № ${p.number}: услуги по этапам`}>
         <thead>
           <tr>
             <th>Зуб</th>
             <th>Услуга</th>
+            <th className={printOnlyClass}>Что входит в услугу</th>
             <th className={numClass}>Цена</th>
             <th>Выполнение</th>
             <th>Оплата</th>
@@ -99,71 +120,93 @@ export function PlanPage() {
           {p.stages.map((stage) => (
             <Fragment key={stage}>
               <tr className={s.stage}>
-                <th colSpan={5} scope="rowgroup">
+                <th colSpan={6} scope="rowgroup">
                   {stage}
                 </th>
               </tr>
               {p.items
                 .filter((i) => i.stage === stage)
-                .map((i) => (
-                  <tr key={i.id}>
-                    <td>{i.tooth}</td>
-                    <td>{i.name}</td>
-                    <td className={numClass}>{formatKop(i.priceKop)}</td>
-                    <td>{doneLabel(i)}</td>
-                    <td>{payLabel(i)}</td>
-                  </tr>
-                ))}
+                .map((i) => {
+                  const listId = `inc-${i.id}`;
+                  return (
+                    <tr key={i.id}>
+                      <td>{i.tooth}</td>
+                      <td>
+                        {i.name}
+                        <IncludesToggle items={i.includes} open={open.has(i.id)} controls={listId} onToggle={() => toggle(i.id)} serviceName={i.name} />
+                        {open.has(i.id) && <IncludesList id={listId} items={i.includes} className="no-print" />}
+                      </td>
+                      <td className={printOnlyClass}>
+                        <IncludesList items={i.includes} />
+                      </td>
+                      <td className={numClass}>{formatKop(i.priceKop)}</td>
+                      <td>{doneLabel(i)}</td>
+                      <td>{payLabel(i)}</td>
+                    </tr>
+                  );
+                })}
             </Fragment>
           ))}
         </tbody>
       </Table>
 
       {editable ? (
-        <Card aria-labelledby="add-title">
-          <h2 id="add-title">Добавить услугу в план</h2>
-          <div className={s.addRow}>
-            <label>
-              <span className="visually-hidden">Этап</span>
-              <select className={controlClass} value={add.stage} onChange={(e) => setAdd((a) => ({ ...a, stage: e.target.value }))}>
-                {p.stages.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              <span className="visually-hidden">Зуб</span>
-              <input className={controlClass} placeholder="Зуб" inputMode="numeric" value={add.tooth} onChange={(e) => setAdd((a) => ({ ...a, tooth: e.target.value }))} />
-            </label>
-            <label className={s.grow}>
-              <span className="visually-hidden">Услуга</span>
-              <select className={controlClass} value={add.serviceId} onChange={(e) => setAdd((a) => ({ ...a, serviceId: e.target.value }))}>
-                <option value="">Услуга из прейскуранта…</option>
-                {dir.data.services.map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.name} · {formatKop(x.priceKop)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Button
-              disabled={!add.serviceId || addItem.isPending}
-              onClick={() =>
-                addItem.mutate(undefined, {
-                  onSuccess: () => {
-                    setAdd({ serviceId: '', tooth: '', stage: '' });
-                    toast.notify('Услуга добавлена. План ждёт повторного согласования с пациентом.');
-                  },
-                  onError: toast.fail,
-                })
-              }
-            >
-              Добавить
-            </Button>
-          </div>
-        </Card>
+        <div className="no-print">
+          <Card aria-labelledby="add-title">
+            <h2 id="add-title">Добавить услугу в план</h2>
+            <div className={s.addRow}>
+              <label>
+                <span className="visually-hidden">Этап</span>
+                <select className={controlClass} value={add.stage} onChange={(e) => setAdd((a) => ({ ...a, stage: e.target.value }))}>
+                  {p.stages.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span className="visually-hidden">Зуб</span>
+                <input className={controlClass} placeholder="Зуб" inputMode="numeric" value={add.tooth} onChange={(e) => setAdd((a) => ({ ...a, tooth: e.target.value }))} />
+              </label>
+              <label className={s.grow}>
+                <span className="visually-hidden">Услуга</span>
+                <select className={controlClass} value={add.serviceId} onChange={(e) => setAdd((a) => ({ ...a, serviceId: e.target.value }))}>
+                  <option value="">Услуга из прейскуранта…</option>
+                  {groupByCategory(dir.data.services).map(([category, list]) => (
+                    <optgroup key={category} label={category}>
+                      {list.map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.name} · {formatKop(x.priceKop)}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </label>
+              <Button
+                disabled={!add.serviceId || addItem.isPending}
+                onClick={() =>
+                  addItem.mutate(undefined, {
+                    onSuccess: () => {
+                      setAdd({ serviceId: '', tooth: '', stage: '' });
+                      toast.notify('Услуга добавлена. План ждёт повторного согласования с пациентом.');
+                    },
+                    onError: toast.fail,
+                  })
+                }
+              >
+                Добавить
+              </Button>
+            </div>
+            {addSvc?.includes && addSvc.includes.length > 0 && (
+              <div className={s.preview}>
+                <span className={s.muted}>Добавится одной позицией за {formatKop(addSvc.priceKop)}. Что входит:</span>
+                <IncludesList items={addSvc.includes} />
+              </div>
+            )}
+          </Card>
+        </div>
       ) : (
         <p className={s.muted}>Администратор видит план только для просмотра и печати. Один активный план на пациента: новый можно начать только после завершения или отмены текущего.</p>
       )}

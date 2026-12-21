@@ -6,11 +6,13 @@ import type { CloseEncounterInput, EncounterView } from '../../data/contract';
 import { useDirectory, useEncounter, useOperationalMutation, usePatientSummary } from '../../data/queries';
 import { IDS_LABEL, isSigned } from '../../domain/consents';
 import { formatKop } from '../../domain/money';
+import { groupByCategory } from '../../domain/services';
 import { ageOn, formatDate, hhmm } from '../../domain/time';
 import type { Diagnosis, Encounter, Patient, Service, ToothStatus } from '../../domain/types';
 import { Badge, Button, Callout, Card, controlClass, ErrorState, LinkButton, Loading, MedicalBanner, PageHeader, SelectField, TextArea, useToast } from '../../ui';
 import { StatusBadge } from '../shared/AppointmentBadges';
 import { DentalChart } from './DentalChart';
+import { IncludesList, IncludesToggle } from '../shared/ServiceIncludes';
 import s from './visit.module.css';
 
 type DraftService = CloseEncounterInput['services'][number] & { key: string };
@@ -76,6 +78,14 @@ function VisitEditor({
   const [draft, setDraft] = useState<DraftService[]>([]);
   const [addKey, setAddKey] = useState('');
   const [closeErrors, setCloseErrors] = useState<string[]>([]);
+  const [openIncludes, setOpenIncludes] = useState<Set<string>>(new Set());
+  const toggleIncludes = (key: string) =>
+    setOpenIncludes((o) => {
+      const n = new Set(o);
+      if (n.has(key)) n.delete(key);
+      else n.add(key);
+      return n;
+    });
 
   const hasIds = (svc: Service) => isSigned(patient, `ids_${svc.idsKind}`) || Boolean(a.emergencyReason);
   const planItems = (view.activePlan?.items ?? []).filter((i) => i.state !== 'done' && !draft.some((d) => d.planItemId === i.id));
@@ -88,13 +98,13 @@ function VisitEditor({
       if (!hasIds(svc)) return;
       setDraft((d) => [
         ...d,
-        { key, serviceId: svc.id, name: item.name, tooth: item.tooth, qty: 1, priceKop: item.priceKop, source: 'plan', sourceNote: `Из плана № ${view.activePlan!.number}, по цене плана`, planItemId: item.id },
+        { key, serviceId: svc.id, name: item.name, tooth: item.tooth, qty: 1, priceKop: item.priceKop, includes: item.includes, source: 'plan', sourceNote: `Из плана № ${view.activePlan!.number}, по цене плана`, planItemId: item.id },
       ]);
     } else {
       const svc = services.find((x) => x.id === key.slice(4))!;
       setDraft((d) => [
         ...d,
-        { key: `${key}:${d.length}`, serviceId: svc.id, name: svc.name, tooth: svc.durationMin > 0 ? String(selectedTooth) : undefined, qty: 1, priceKop: svc.priceKop, source: 'pricelist', sourceNote: 'Вне плана, по прейскуранту' },
+        { key: `${key}:${d.length}`, serviceId: svc.id, name: svc.name, tooth: svc.durationMin > 0 ? String(selectedTooth) : undefined, qty: 1, priceKop: svc.priceKop, includes: svc.includes, source: 'pricelist', sourceNote: 'Вне плана, по прейскуранту' },
       ]);
     }
     setAddKey('');
@@ -158,6 +168,7 @@ function VisitEditor({
           <>
             <LinkButton to={`/patients/${a.patientId}`}>Карточка</LinkButton>
             {view.activePlan && <LinkButton to={`/plans/${view.activePlan.id}`}>План лечения</LinkButton>}
+            <Button className="no-print" onClick={() => window.print()}>Печать услуг приёма</Button>
           </>
         }
       />
@@ -221,14 +232,16 @@ function VisitEditor({
                         })}
                       </optgroup>
                     )}
-                    <optgroup label="Прейскурант">
-                      {services.map((x) => (
-                        <option key={x.id} value={`svc:${x.id}`} disabled={!hasIds(x)}>
-                          {x.code} · {x.name} · {formatKop(x.priceKop)}
-                          {!hasIds(x) ? ` — нет ИДС: ${IDS_LABEL[x.idsKind]}` : ''}
-                        </option>
-                      ))}
-                    </optgroup>
+                    {groupByCategory(services).map(([category, list]) => (
+                      <optgroup key={category} label={`Прейскурант: ${category}`}>
+                        {list.map((x) => (
+                          <option key={x.id} value={`svc:${x.id}`} disabled={!hasIds(x)}>
+                            {x.code} · {x.name} · {formatKop(x.priceKop)}
+                            {!hasIds(x) ? ` — нет ИДС: ${IDS_LABEL[x.idsKind]}` : ''}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
                   </select>
                 </label>
               </div>
@@ -236,24 +249,57 @@ function VisitEditor({
             {shownServices.length === 0 ? (
               <span className={s.muted}>Услуг пока нет.</span>
             ) : (
-              <ul className={s.services}>
-                {shownServices.map((x, i) => (
-                  <li key={'key' in x ? x.key : x.id ?? i} className={s.service}>
-                    <span className={s.tooth2}>{x.tooth ?? '—'}</span>
-                    <span className={s.grow}>
-                      {x.name}
-                      <span className={s.muted}>{x.sourceNote}</span>
-                    </span>
-                    <span>× {x.qty}</span>
-                    <span className={s.price}>{formatKop(x.priceKop * x.qty)}</span>
-                    {editable && (
-                      <Button variant="ghost" aria-label={`Убрать: ${x.name}`} onClick={() => setDraft((d) => d.filter((_, j) => j !== i))}>
-                        ×
-                      </Button>
-                    )}
-                  </li>
-                ))}
-              </ul>
+              <>
+                <ul className={`${s.services} no-print`}>
+                  {shownServices.map((x, i) => {
+                    const rowKey = 'key' in x ? x.key : (x.id ?? String(i));
+                    const listId = `inc-${rowKey}`;
+                    return (
+                      <li key={rowKey} className={s.service}>
+                        <span className={s.tooth2}>{x.tooth ?? '—'}</span>
+                        <span className={s.grow}>
+                          {x.name}
+                          <span className={s.muted}>{x.sourceNote}</span>
+                          <IncludesToggle items={x.includes} open={openIncludes.has(rowKey)} controls={listId} onToggle={() => toggleIncludes(rowKey)} serviceName={x.name} />
+                          {openIncludes.has(rowKey) && <IncludesList id={listId} items={x.includes} />}
+                        </span>
+                        <span>× {x.qty}</span>
+                        <span className={s.price}>{formatKop(x.priceKop * x.qty)}</span>
+                        {editable && (
+                          <Button variant="ghost" aria-label={`Убрать: ${x.name}`} onClick={() => setDraft((d) => d.filter((_, j) => j !== i))}>
+                            ×
+                          </Button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                <table className={s.printTable}>
+                  <caption>Услуги приёма</caption>
+                  <thead>
+                    <tr>
+                      <th>Зуб</th>
+                      <th>Услуга</th>
+                      <th>Что входит в услугу</th>
+                      <th>Кол-во</th>
+                      <th>Сумма</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {shownServices.map((x, i) => (
+                      <tr key={'key' in x ? x.key : (x.id ?? i)}>
+                        <td>{x.tooth ?? '—'}</td>
+                        <td>{x.name}</td>
+                        <td>
+                          <IncludesList items={x.includes} />
+                        </td>
+                        <td>{x.qty}</td>
+                        <td>{formatKop(x.priceKop * x.qty)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
             )}
             {view.activePlan?.items
               .filter((i) => i.state !== 'done')

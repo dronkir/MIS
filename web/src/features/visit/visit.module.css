@@ -197,7 +197,7 @@
 .service {
   display: flex;
   gap: 12px;
-  align-items: center;
+  align-items: flex-start;
   padding: 8px 0;
   border-bottom: 1px solid var(--c-divider);
 }
@@ -292,4 +292,29 @@
   flex-wrap: wrap;
   gap: 8px;
   justify-content: flex-end;
+}
+
+/* ---------- Печать услуг приёма: состав «под ключ» отдельным столбцом ---------- */
+.printTable {
+  display: none;
+}
+@media print {
+  .printTable {
+    display: table;
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10pt;
+  }
+  .printTable caption {
+    text-align: left;
+    font-weight: 700;
+    padding-bottom: 4px;
+  }
+  .printTable th,
+  .printTable td {
+    border: 1px solid #999;
+    padding: 4px 6px;
+    vertical-align: top;
+    text-align: left;
+  }
 }

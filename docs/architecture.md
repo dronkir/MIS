@@ -157,7 +157,7 @@ infra/           docker-compose, Caddy, резервное копировани�
 | `/patients/{id}/dental-charts` | GET, POST; `/compare?a=&b=` | ЗФ-01…03 |
 | `/icd10?q=` | GET | ДНВ-03 |
 | `/plans` | CRUD, POST `/{id}/agree` | ПЛН-01…03 |
-| `/services`, `/services/{id}/prices`, `/services/import` | CRUD, POST (Excel) | ПРС-01…03 |
+| `/services`, `/services/{id}/prices`, `/services/{id}/components`, `/services/import` | CRUD, POST (Excel) | ПРС-01…03, составные услуги |
 | `/payments`, `/refunds`, `/discounts` | POST | КСС-01, 02, 06 |
 | `/cash-shifts/open`, `/close`, `/x-report` | POST | КСС-05 |
 | `/fiscal/receipts?status=` | GET, POST `/{id}/retry`, `/{id}/correction` | КСС-07 |
@@ -190,7 +190,7 @@ Telegram на этапе 1 работает через **long polling** из `wo
 
 ## 5. Модель данных
 
-Источник истины — `backend/migrations/0001_init.sql` (49 таблиц и 1 представление, проверено на PostgreSQL 16, тесты инвариантов в `backend/test/db/invariants.sql`). Ниже — ключевые решения, а не перечень полей.
+Источник истины — `backend/migrations/*.sql` (0001: 49 таблиц и 1 представление; 0002: состав услуг; проверено на PostgreSQL 16, тесты инвариантов в `backend/test/db/invariants.sql`). Ниже — ключевые решения, а не перечень полей.
 
 ### 5.1. Ключевые решения
 
@@ -204,6 +204,7 @@ Telegram на этапе 1 работает через **long polling** из `wo
 | Зубная формула | снимок на приём: `dental_chart` + `dental_chart_tooth(tooth FDI, status, details jsonb)` | ЗФ-01…04 |
 | Поверхности/пародонт позже | `details jsonb` — добавление без миграции | ЗФ-04 |
 | Цена с даты | `service_price(service_id, valid_from)`; цена в плане фиксируется в `treatment_plan_item.unit_price_kop` | ПРС-02, ПЛН-03 |
+| Составные услуги «под ключ» | В план и приём добавляется услуга одной строкой и одной ценой; состав — `service_component` (без цены), снимок `includes text[]` в `treatment_plan_item` и `rendered_service`. На экране — раскрытие «Что входит», при печати сметы и услуг приёма — отдельный столбец «Что входит в услугу». В чеке АТОЛ — одна позиция на услугу | решение владельца 21.12.2026 |
 | Деньги | `rendered_service` (начисление) → `payment` + `payment_tender` (смешанная оплата) + `payment_allocation` (разнесение) | КСС-01 |
 | Долг/аванс | `ledger_entry` (неизменяемый журнал проводок), баланс = сумма; представление `patient_balance` | КСС-02, 03 |
 | Чек | `fiscal_receipt.id` = uuid задания в ДТО АТОЛ → повтор не пробьёт второй чек; статусы `pending/sent/done/error/needs_correction/corrected` | КСС-04, 07 |

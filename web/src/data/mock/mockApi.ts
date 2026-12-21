@@ -637,13 +637,13 @@ export const mockApi: MiniMisApi = {
     else db.encounters.push(saved);
 
     for (const s of services) {
-      db.rendered.push({ ...s, id: nextId('rs'), appointmentId, patientId: p.id, paidKop: 0, renderedAt: fx.DEMO_NOW });
-      if (s.planItemId) {
-        const item = db.plans.flatMap((x) => x.items).find((x) => x.id === s.planItemId);
-        if (item) {
-          item.state = 'done';
-          item.doneAt = fx.DEMO_NOW;
-        }
+      const item = s.planItemId ? db.plans.flatMap((x) => x.items).find((x) => x.id === s.planItemId) : undefined;
+      // Состав — снимок с сервера, а не из запроса клиента: из позиции плана (как цена) или из прейскуранта.
+      const includes = clone(item ? item.includes : fx.services.find((x) => x.id === s.serviceId)?.includes);
+      db.rendered.push({ ...s, includes, id: nextId('rs'), appointmentId, patientId: p.id, paidKop: 0, renderedAt: fx.DEMO_NOW });
+      if (item) {
+        item.state = 'done';
+        item.doneAt = fx.DEMO_NOW;
       }
     }
     db.charts.push({ id: nextId('ch'), patientId: p.id, appointmentId, takenAt: fx.DEMO_NOW, teeth: clone(teeth) });
@@ -683,7 +683,7 @@ export const mockApi: MiniMisApi = {
     require('plan.edit');
     const plan = db.plans.find((p) => p.id === planId)!;
     const s = fx.services.find((x) => x.id === serviceId)!;
-    plan.items.push({ id: nextId('pi'), stage, tooth, serviceId, name: s.name, priceKop: s.priceKop, state: 'planned', paidKop: 0 });
+    plan.items.push({ id: nextId('pi'), stage, tooth, serviceId, name: s.name, includes: s.includes && [...s.includes], priceKop: s.priceKop, state: 'planned', paidKop: 0 });
     // ПЛН-03: новая позиция по текущей цене требует повторного согласования.
     plan.status = 'draft';
     return delay(undefined);
