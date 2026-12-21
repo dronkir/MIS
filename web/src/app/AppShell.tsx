@@ -15,10 +15,14 @@ interface NavItem {
   /** Пункт только для рабочих мест врача и ассистента. */
   clinical?: boolean;
   badge?: 'recalls' | 'waitlist';
+  /** Скрыть пункт, если у роли есть это право (у неё другой пункт на тот же экран). */
+  hideIf?: Permission;
 }
 
 const NAV: NavItem[] = [
   { to: '/my-day', label: 'Мои приёмы', permission: 'doctor.day', clinical: true },
+  // Врач и ассистент видят журнал записи только для чтения: записывает и переносит администратор.
+  { to: '/schedule', label: 'Журнал записи', permission: 'schedule.view', clinical: true, hideIf: 'appointment.create' },
   { to: '/schedule', label: 'Расписание', permission: 'appointment.create' },
   { to: '/patients', label: 'Пациенты', permission: 'patient.view' },
   { to: '/waitlist', label: 'Лист ожидания', permission: 'appointment.create', badge: 'waitlist' },
@@ -34,7 +38,7 @@ export function AppShell() {
   const status = useClinicStatus();
   const recalls = useRecalls();
   const waitlist = useWaitlist(can('appointment.create'));
-  const items = NAV.filter((i) => can(i.permission));
+  const items = NAV.filter((i) => can(i.permission) && !(i.hideIf && can(i.hideIf)));
 
   return (
     <div className={s.shell}>
@@ -45,7 +49,7 @@ export function AppShell() {
         <div className={s.logo}>МиниМис</div>
         <ul className={s.navList}>
           {items.map((i) => (
-            <li key={i.to}>
+            <li key={i.label}>
               <NavLink to={i.to} className={({ isActive }) => (isActive ? `${s.navLink} ${s.active}` : s.navLink)}>
                 {i.label}
                 {i.badge === 'recalls' && (recalls.data?.length ?? 0) > 0 && (

@@ -15,7 +15,7 @@ import s from './doctorDay.module.css';
 import { HealthBanner } from '../shared/HealthBanner';
 
 export function DoctorDayPage() {
-  const { user, today } = useSession();
+  const { user, today, can } = useSession();
   const doctorId = user.doctorId ?? '';
   const day = useDoctorDay(doctorId, today);
   const dir = useDirectory();
@@ -30,7 +30,15 @@ export function DoctorDayPage() {
 
   return (
     <>
-      <PageHeader title={`Мои приёмы: ${formatDay(today).toLowerCase()}`} meta={<span className={s.muted}>{doctor?.shortName}</span>} />
+      <PageHeader title={`Мои приёмы: ${formatDay(today).toLowerCase()}`} meta={<span className={s.muted}>{doctor?.shortName}</span>}
+        actions={
+          can('schedule.view') && (
+            <LinkButton to="/schedule?view=week" variant="ghost">
+              Журнал записи на неделю ›
+            </LinkButton>
+          )
+        }
+      />
       <div className={s.layout}>
         <section aria-label="Список приёмов" className={s.list}>
           {visits.length === 0 && <Empty>Сегодня приёмов нет.</Empty>}
