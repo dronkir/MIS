@@ -105,23 +105,23 @@ function VisitEditor({
     });
 
   const hasIds = (svc: Service) => isSigned(patient, `ids_${svc.idsKind}`) || Boolean(a.emergencyReason);
-  const planItems = (view.activePlan?.items ?? []).filter((i) => i.state !== 'done' && !draft.some((d) => d.planItemId === i.id));
+  const planItems = (view.plan?.items ?? []).filter((i) => i.state !== 'done' && !draft.some((d) => d.planItemId === i.id));
 
   const addService = (key: string) => {
     if (!key) return;
     if (key.startsWith('plan:')) {
-      const item = view.activePlan!.items.find((i) => i.id === key.slice(5))!;
+      const item = view.plan!.items.find((i) => i.id === key.slice(5))!;
       const svc = services.find((x) => x.id === item.serviceId)!;
       if (!hasIds(svc)) return;
       setDraft((d) => [
         ...d,
-        { key, serviceId: svc.id, name: item.name, tooth: item.tooth, qty: 1, priceKop: item.priceKop, includes: item.includes, source: 'plan', sourceNote: `Из плана № ${view.activePlan!.number}, по цене плана`, planItemId: item.id },
+        { key, serviceId: svc.id, name: item.name, tooth: item.tooth, qty: 1, priceKop: item.priceKop, includes: item.includes, source: 'plan', sourceNote: `Из плана № ${view.plan!.number}, по цене плана`, planItemId: item.id },
       ]);
     } else {
       const svc = services.find((x) => x.id === key.slice(4))!;
       setDraft((d) => [
         ...d,
-        { key: `${key}:${d.length}`, serviceId: svc.id, name: svc.name, tooth: svc.durationMin > 0 ? String(selectedTooth) : undefined, qty: 1, priceKop: svc.priceKop, includes: svc.includes, source: 'pricelist', sourceNote: 'Вне плана, по прейскуранту' },
+        { key: `${key}:${d.length}`, serviceId: svc.id, name: svc.name, tooth: svc.durationMin > 0 ? String(selectedTooth) : undefined, qty: 1, priceKop: svc.priceKop, includes: svc.includes, source: 'pricelist', sourceNote: view.plan ? `Сверх плана: при закрытии добавится в план № ${view.plan.number} по прейскуранту` : 'Вне плана, по прейскуранту' },
       ]);
     }
     setAddKey('');
@@ -166,7 +166,7 @@ function VisitEditor({
   const signIds = useOperationalMutation((kind: IdsKind) => api.markDocument(patient.id, `ids_${kind}`, 'sign'));
   const idsSources = [
     ...shownServices,
-    ...(view.activePlan?.items ?? []).filter((i) => i.state !== 'done'),
+    ...(view.plan?.items ?? []).filter((i) => i.state !== 'done'),
     ...a.serviceIds.map((id) => ({ serviceId: id, name: services.find((x) => x.id === id)?.name ?? '', tooth: undefined })),
   ];
   const neededKinds = new Set(idsSources.map((x) => services.find((v) => v.id === x.serviceId)?.idsKind).filter(Boolean) as IdsKind[]);
@@ -207,11 +207,25 @@ function VisitEditor({
         actions={
           <>
             <LinkButton to={`/patients/${a.patientId}`}>Карточка</LinkButton>
-            {view.activePlan && <LinkButton to={`/plans/${view.activePlan.id}`}>План лечения</LinkButton>}
+            {view.plan && <LinkButton to={`/plans/${view.plan.id}${editable ? `?visit=${a.id}` : ''}`}>План № {view.plan.number}</LinkButton>}
             <Button className="no-print" onClick={() => window.print()}>Печать услуг приёма</Button>
           </>
         }
       />
+      {view.plan ? (
+        <span className={s.muted}>
+          Лечение: план № {view.plan.number} «{view.plan.title}»
+        </span>
+      ) : (
+        a.status !== 'booked' && a.status !== 'confirmed' && a.status !== 'arrived' && <span className={s.muted}>Приём без плана лечения (до правила «сначала план»).</span>
+      )}
+      {editable && view.plan?.status === 'draft' && (
+        <Callout tone="warn" title={`План № ${view.plan.number} не согласован`}>
+          {view.plan.items.length === 0
+            ? 'Острая боль: окажите помощь, план соберётся из оказанных услуг при закрытии. Дальнейшее лечение согласуйте с пациентом по смете.'
+            : 'Смета не подписана пациентом. Оказывайте только то, на что пациент согласился сейчас (например, консультацию), и согласуйте план.'}
+        </Callout>
+      )}
       {!editable && (
         <Callout tone="info">
           {a.status === 'completed'
@@ -260,7 +274,7 @@ function VisitEditor({
                   <select className={controlClass} value={addKey} onChange={(e) => addService(e.target.value)}>
                     <option value="">Добавить услугу (зуб {selectedTooth})…</option>
                     {planItems.length > 0 && (
-                      <optgroup label={`Из плана № ${view.activePlan!.number}`}>
+                      <optgroup label={`Из плана № ${view.plan!.number}`}>
                         {planItems.map((i) => {
                           const svc = services.find((x) => x.id === i.serviceId)!;
                           return (
@@ -341,7 +355,7 @@ function VisitEditor({
                 </table>
               </>
             )}
-            {view.activePlan?.items
+            {view.plan?.items
               .filter((i) => i.state !== 'done')
               .map((i) => services.find((x) => x.id === i.serviceId)!)
               .filter((svc, idx, arr) => !hasIds(svc) && arr.indexOf(svc) === idx)

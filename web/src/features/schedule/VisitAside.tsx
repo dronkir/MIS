@@ -40,7 +40,8 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
     );
 
   const debt = summary.data?.debtKop ?? 0;
-  const plan = summary.data?.activePlan;
+  const plans = summary.data?.activePlans ?? [];
+  const plan = plans.find((x) => x.id === appt.planId);
   const visitStarted = new Date(appt.start) <= new Date(now);
   const canArrive = canTransition(appt.status, 'arrived', can);
   // Первичный пациент или не хватает документов — сначала «Оформление прихода» (К-2).
@@ -82,10 +83,12 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
         {appt.firstVisit && <Badge tone="teal">Первый визит</Badge>}
         {debt > 0 && <Badge tone="warn">Долг {formatKop(debt)}</Badge>}
         {(summary.data?.advanceKop ?? 0) > 0 && <Badge tone="teal">Аванс {formatKop(summary.data!.advanceKop)}</Badge>}
-        {plan && (
+        {plan ? (
           <Badge tone="info">
-            План: {plan.doneCount} из {plan.itemCount}
+            План № {plan.number} «{plan.title}»: {plan.doneCount} из {plan.itemCount}
           </Badge>
+        ) : (
+          plans.length > 0 && <Badge tone="info">Незавершённых лечений: {plans.length}</Badge>
         )}
       </div>
       <div>{appt.title}</div>

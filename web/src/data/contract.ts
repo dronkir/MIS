@@ -97,6 +97,8 @@ export interface DayGrid {
 export interface PlanBrief {
   id: string;
   number: number;
+  title: string;
+  doctorId: string;
   status: TreatmentPlan['status'];
   doneCount: number;
   itemCount: number;
@@ -110,7 +112,8 @@ export interface PatientSummary {
   hasMedicalAlert: boolean;
   debtKop: Kop;
   advanceKop: Kop;
-  activePlan?: PlanBrief;
+  /** Незавершённые лечения: черновик, согласован, в работе. У пациента их может быть несколько (ПЛН-01 в ред. 21.12). */
+  activePlans: PlanBrief[];
   upcoming: AppointmentView[];
 }
 
@@ -147,6 +150,8 @@ export interface NewAppointmentInput {
   complaint?: { text: string; urgency: ComplaintUrgency };
   /** Запись из листа ожидания: строка листа закрывается этим визитом. */
   waitlistId?: string;
+  /** Запись в рамках лечения (позиция плана выбрана при записи): врачу при «Начать приём» план предложится сам. */
+  planId?: string;
 }
 
 export interface WaitlistItem extends WaitlistEntry {
@@ -228,7 +233,22 @@ export interface EncounterView {
   services: RenderedService[];
   charts: DentalChart[];
   medicalAlerts: string[];
-  activePlan?: TreatmentPlan;
+  /** План лечения, в рамках которого идёт этот приём. Нет только у приёмов до правила «сначала план» (демо-история). */
+  plan?: TreatmentPlan;
+}
+
+/**
+ * Выбор лечения при «Начать приём» (ПЛН-05, решение владельца 21.12.2026).
+ * plan — продолжаем лечение по существующему плану;
+ * new  — новое лечение: создаётся план-черновик, и первый шаг приёма — его формирование.
+ *        urgent: острая боль, помощь сразу, план собирается из оказанного при закрытии приёма.
+ */
+export type VisitTreatment = { kind: 'plan'; planId: string } | { kind: 'new'; title: string; urgent?: boolean };
+
+export interface StartVisitResult {
+  planId: string;
+  /** Куда вести врача: на формирование плана или сразу в приём. */
+  next: 'plan' | 'visit';
 }
 
 export interface CloseEncounterInput {
@@ -269,7 +289,7 @@ export interface MiniMisApi {
   sendHealthFormLink(patientId: string): Promise<void>; // POST /patients/{id}/health-form/link (SMS/Telegram через шлюз)
 
   doctorDay(doctorId: string, date: string): Promise<AppointmentView[]>; // GET /schedule/grid?doctorId=
-  startVisit(appointmentId: string, emergencyReason?: string): Promise<void>; // POST /appointments/{id}/status in_chair
+  startVisit(appointmentId: string, treatment: VisitTreatment, emergencyReason?: string): Promise<StartVisitResult>; // POST /appointments/{id}/start {planId | newPlan}
   encounter(appointmentId: string): Promise<EncounterView>; // GET /encounters/{id}
   saveDraft(appointmentId: string, encounter: Encounter): Promise<Iso>; // PUT /encounters/{id}
   closeEncounter(input: CloseEncounterInput): Promise<void>; // POST /encounters/{id}/close
@@ -277,6 +297,8 @@ export interface MiniMisApi {
   plan(id: string): Promise<TreatmentPlan>; // GET /plans/{id}
   plansOf(patientId: string): Promise<TreatmentPlan[]>; // GET /plans?patientId=
   addPlanItem(planId: string, stage: string, serviceId: string, tooth: string): Promise<void>; // PATCH /plans/{id}
+  addPlanStage(planId: string, title: string): Promise<void>; // PATCH /plans/{id}
+  agreePlan(planId: string): Promise<void>; // POST /plans/{id}/agree
 
   toPay(): Promise<ToPayItem[]>; // GET /appointments?status=completed&unpaid=true
   paymentContext(appointmentId: string): Promise<PaymentContext>;

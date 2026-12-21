@@ -21,12 +21,12 @@ describe('Сквозной сценарий первичного пациент�
     await api.setStatus(lebedev, 'arrived', before.version);
 
     // Администратор не ставит «В кресле».
-    await expect(api.startVisit(lebedev)).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    await expect(api.startVisit(lebedev, { kind: 'new', title: 'Консультация' })).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
 
     as('doctor', 'Орлова Т. А.');
-    await expect(api.startVisit(lebedev)).rejects.toMatchObject({ code: 'CONSENTS_MISSING' });
+    await expect(api.startVisit(lebedev, { kind: 'new', title: 'Консультация' })).rejects.toMatchObject({ code: 'CONSENTS_MISSING' });
     await api.markDocument(before.patientId, 'ids_therapy', 'sign');
-    await api.startVisit(lebedev);
+    await api.startVisit(lebedev, { kind: 'new', title: 'Консультация' });
 
     const enc = await api.encounter(lebedev);
     await expect(

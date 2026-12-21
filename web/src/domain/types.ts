@@ -232,6 +232,8 @@ export interface Appointment {
   startedAt?: Iso;
   closedAt?: Iso;
   emergencyReason?: string;
+  /** Лечение (план), в рамках которого идёт визит. Выбирается при «Начать приём»; при записи — заранее, если известно. */
+  planId?: string;
   cancelReason?: string;
   /** РАС-06: история переносов с причиной. */
   reschedules?: { at: Iso; fromStart: Iso; toStart: Iso; reason: string }[];
@@ -302,11 +304,15 @@ export interface PlanItem {
   state: 'planned' | 'in_progress' | 'done';
   doneAt?: Iso;
   paidKop: Kop;
+  /** Добавлено врачом на приёме сверх согласованной сметы (ПЛН-05): нужна подпись пациента под изменением. */
+  addedOnVisit?: { appointmentId: string; at: Iso };
 }
 
 export interface TreatmentPlan {
   id: string;
   number: number;
+  /** Название лечения, как его выбирают при начале приёма: «Лечение и протезирование 46», «Острая боль 36». */
+  title: string;
   patientId: string;
   doctorId: string;
   createdAt: Iso;

@@ -33,3 +33,18 @@
 .preview {
   margin-top: 8px;
 }
+.visitStep {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.stageRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+.stageRow .grow {
+  flex: 1;
+}

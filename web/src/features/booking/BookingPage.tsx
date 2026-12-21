@@ -113,8 +113,10 @@ export function BookingPage() {
   const start = clinicIso(date, minute);
 
   const services = dir.data?.services ?? [];
-  const activePlan = plans.data?.find((p) => p.status === 'agreed' || p.status === 'in_progress');
-  const planItems = activePlan?.items.filter((i) => i.state === 'planned') ?? [];
+  // ПЛН-05: у пациента может быть несколько лечений — позиции каждого плана своей группой.
+  const activePlans = (plans.data ?? []).filter((p) => ['draft', 'agreed', 'in_progress'].includes(p.status));
+  const planItems = activePlans.flatMap((p) => p.items.filter((i) => i.state === 'planned'));
+  const planOfItem = (itemId: string) => activePlans.find((p) => p.items.some((i) => i.id === itemId));
 
   const chosen = useMemo(() => {
     if (serviceKey.startsWith('plan:')) {
@@ -201,6 +203,7 @@ export function BookingPage() {
         source,
         complaint: complaint.trim() ? { text: complaint, urgency } : undefined,
         waitlistId: fromWaitlist?.id,
+        planId: serviceKey.startsWith('plan:') ? planOfItem(serviceKey.slice(5))?.id : undefined,
       },
       { onSuccess: (a) => showScript(a.id, a.firstVisit), onError: toast.fail },
     );
@@ -311,15 +314,19 @@ export function BookingPage() {
               hint="Длительность подставится сама, её можно поправить."
             >
               <option value="">— выберите —</option>
-              {planItems.length > 0 && (
-                <optgroup label={`Активный план № ${activePlan!.number}`}>
-                  {planItems.map((i) => (
-                    <option key={i.id} value={`plan:${i.id}`}>
-                      {i.tooth} · {i.name} · {formatKop(i.priceKop)} (цена плана)
-                    </option>
-                  ))}
-                </optgroup>
-              )}
+              {activePlans
+                .filter((p) => p.items.some((i) => i.state === 'planned'))
+                .map((p) => (
+                  <optgroup key={p.id} label={`План № ${p.number} · ${p.title}`}>
+                    {p.items
+                      .filter((i) => i.state === 'planned')
+                      .map((i) => (
+                        <option key={i.id} value={`plan:${i.id}`}>
+                          {i.tooth} · {i.name} · {formatKop(i.priceKop)} (цена плана)
+                        </option>
+                      ))}
+                  </optgroup>
+                ))}
               <optgroup label="Прейскурант">
                 {services
                   .filter((x) => x.durationMin > 0)
@@ -462,12 +469,12 @@ function PatientBrief({ patientId }: { patientId: string }) {
       <div className={s.badges}>
         {data.debtKop > 0 && <Badge tone="warn">Долг {formatKop(data.debtKop)}</Badge>}
         {data.advanceKop > 0 && <Badge tone="teal">Аванс {formatKop(data.advanceKop)}</Badge>}
-        {data.activePlan && (
-          <Badge tone="info">
-            План № {data.activePlan.number}: {data.activePlan.doneCount} из {data.activePlan.itemCount}
+        {data.activePlans.map((pl) => (
+          <Badge key={pl.id} tone="info">
+            План № {pl.number} «{pl.title}»: {pl.doneCount} из {pl.itemCount}
           </Badge>
-        )}
-        {data.debtKop === 0 && data.advanceKop === 0 && !data.activePlan && <span className={s.muted}>Долгов и активного плана нет.</span>}
+        ))}
+        {data.debtKop === 0 && data.advanceKop === 0 && data.activePlans.length === 0 && <span className={s.muted}>Долгов и незавершённых лечений нет.</span>}
       </div>
       {data.upcoming.length > 0 ? (
         <Callout tone="warn" title="Уже записан">
