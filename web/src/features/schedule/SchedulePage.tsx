@@ -53,14 +53,20 @@ const byStart = (a: { start: string }, b: { start: string }) =>
   a.start.localeCompare(b.start);
 
 export function SchedulePage() {
-  const { today, now, can } = useSession();
+  const { today, now, can, user } = useSession();
+  /** Врач и ассистент: журнал записи только для чтения, по умолчанию свои колонки. */
+  const readOnly = !can("appointment.create");
+  const ownDoctorId = readOnly ? (user.doctorId ?? "") : "";
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const date = params.get("date") ?? today;
   const view = (params.get("view") as View | null) ?? "day";
-  const group = (params.get("group") as Group | null) ?? "room";
+  const group =
+    (params.get("group") as Group | null) ?? (ownDoctorId ? "doctor" : "room");
   const specialty = params.get("spec") ?? "";
-  const doctorParam = params.get("doctor") ?? "";
+  // «all» — явный выбор «Все врачи», когда по умолчанию стоит свой врач.
+  const rawDoctor = params.get("doctor") ?? ownDoctorId;
+  const doctorParam = rawDoctor === "all" ? "" : rawDoctor;
   const [selectedId, setSelectedId] = useState<string | undefined>(
     params.get("visit") ?? undefined,
   );
@@ -104,6 +110,24 @@ export function SchedulePage() {
 
   const kpi = useMemo(() => {
     if (!day.data || !dir.data) return [];
+    if (readOnly) {
+      // Врачу загрузка кабинетов клиники ни к чему: считаем по выбранному врачу (по умолчанию — по себе).
+      const mine = (id: string) => !doctorId || id === doctorId;
+      const shiftMin = day.data.shifts
+        .filter((x) => mine(x.doctorId))
+        .reduce((n, x) => n + durationMin(x.start, x.end), 0);
+      const active = day.data.appointments.filter(
+        (a) => mine(a.doctorId) && holdsSlot(a),
+      );
+      const busy = active.reduce((n, a) => n + durationMin(a.start, a.end), 0);
+      const came = active.filter((a) =>
+        ["arrived", "in_chair", "completed"].includes(a.status),
+      ).length;
+      return [
+        { label: "Визитов за день", value: `${active.length} · пришли ${came}` },
+        { label: "Свободно в сменах", value: formatDuration(Math.max(0, shiftMin - busy)) },
+      ];
+    }
     const byRoom = dir.data.rooms.map((r) => {
       const shiftMin = day.data.shifts
         .filter((x) => x.roomId === r.id)
@@ -127,7 +151,7 @@ export function SchedulePage() {
       { label: "Визитов за день", value: `${active.length} · пришли ${came}` },
       { label: "Свободно в сменах", value: formatDuration(free) },
     ];
-  }, [day.data, dir.data]);
+  }, [day.data, dir.data, readOnly, doctorId]);
 
   if (dir.isLoading || day.isLoading)
     return <Loading what="Загружаю расписание" />;
@@ -184,7 +208,7 @@ export function SchedulePage() {
   return (
     <>
       <div className={s.toolbar}>
-        <h1>Расписание</h1>
+        <h1>{readOnly ? "Журнал записи" : "Расписание"}</h1>
         <div className={s.dayNav} role="group" aria-label="Выбор периода">
           <Button
             className={s.iconBtn}
@@ -258,7 +282,9 @@ export function SchedulePage() {
             legend="Колонки"
             hideLegend
             value={group}
-            onChange={(v) => setParam({ group: v === "room" ? "" : v })}
+            onChange={(v) =>
+              setParam({ group: v === (ownDoctorId ? "doctor" : "room") ? "" : v })
+            }
             options={[
               { value: "room", label: "По кабинетам" },
               { value: "doctor", label: "По врачам" },
@@ -274,7 +300,10 @@ export function SchedulePage() {
               const keep =
                 !spec ||
                 employees.find((x) => x.id === doctorParam)?.specialty === spec;
-              setParam({ spec, doctor: keep ? doctorParam : "" });
+              setParam({
+                spec,
+                doctor: keep ? (params.get("doctor") ?? "") : ownDoctorId ? "all" : "",
+              });
             }}
           >
             <option value="">Все</option>
@@ -288,23 +317,35 @@ export function SchedulePage() {
         <label className={s.doctorFilter}>
           Врач
           <select
-            value={view === "week" ? weekDoctorId : doctorParam}
-            onChange={(e) => setParam({ doctor: e.target.value })}
+            value={view === "week" ? weekDoctorId : doctorParam || "all"}
+            onChange={(e) => {
+              const v = e.target.value;
+              // Значение по умолчанию не пишем в адрес: свой врач у врача, «Все» у администратора.
+              const isDefault = ownDoctorId ? v === ownDoctorId : v === "all";
+              setParam({ doctor: isDefault ? "" : v });
+            }}
           >
             {view !== "week" && (
-              <option value="">
+              <option value="all">
                 {specialty ? `Все: ${specialty}` : "Все врачи"}
               </option>
             )}
             {doctorsInSpec.map((e) => (
               <option key={e.id} value={e.id}>
                 {e.shortName}, {e.specialty}
+                {e.id === ownDoctorId ? " (я)" : ""}
               </option>
             ))}
           </select>
         </label>
         {view === "week" && (
           <span className={s.rules}>Неделя показывается по одному врачу.</span>
+        )}
+        {readOnly && (
+          <span className={s.rules}>
+            Только просмотр. Записать, перенести или отменить визит может
+            администратор.
+          </span>
         )}
       </div>
 
@@ -358,6 +399,7 @@ export function SchedulePage() {
                       today,
                       date === today ? now : undefined,
                       book,
+                      readOnly,
                     )
                   : doctorColumns(
                       day.data,
@@ -367,6 +409,7 @@ export function SchedulePage() {
                       today,
                       date === today ? now : undefined,
                       bookDoctor,
+                      readOnly,
                     )
               }
               markers={markers}
@@ -408,7 +451,10 @@ export function SchedulePage() {
                     blocks: [],
                     highlight: g.date === today,
                     nowIso: g.date === today ? now : undefined,
-                    onEmpty: sh.length ? bookDoctor(sh, g.date) : undefined,
+                    onEmpty:
+                      sh.length && !readOnly
+                        ? bookDoctor(sh, g.date)
+                        : undefined,
                   };
                 })}
               markers={markers}
@@ -429,11 +475,12 @@ export function SchedulePage() {
               />
             ) : (
               <p className={s.rules}>
-                Выберите визит в сетке, чтобы увидеть детали. Клик по пустому
-                месту в сетке открывает новую запись на это время.
+                {readOnly
+                  ? "Выберите визит в сетке, чтобы увидеть детали."
+                  : "Выберите визит в сетке, чтобы увидеть детали. Клик по пустому месту в сетке открывает новую запись на это время."}
               </p>
             )}
-            {view === "day" && (
+            {view === "day" && !readOnly && (
               <ActionList
                 appointments={day.data.appointments}
                 roomName={roomName}
@@ -484,6 +531,7 @@ function roomColumns(
   today: string,
   nowIso: string | undefined,
   book: (roomId: string, d: string, minute: number) => void,
+  readOnly: boolean,
 ): GridColumn[] {
   return rooms.map((r) => {
     const sh = g.shifts.filter((x) => x.roomId === r.id).sort(byStart);
@@ -516,7 +564,9 @@ function roomColumns(
         })),
       blocks: g.blocks.filter((b) => b.roomId === r.id),
       nowIso,
-      onEmpty: (minute: number) => book(r.id, g.date, minute),
+      onEmpty: readOnly
+        ? undefined
+        : (minute: number) => book(r.id, g.date, minute),
     };
   });
 }
@@ -529,6 +579,7 @@ function doctorColumns(
   today: string,
   nowIso: string | undefined,
   bookDoctor: (sh: Shift[], d: string) => (minute: number) => void,
+  readOnly: boolean,
 ): GridColumn[] {
   return employees
     .filter((e) => doctorOk(e.id) && g.shifts.some((x) => x.doctorId === e.id))
@@ -546,7 +597,7 @@ function doctorColumns(
         })),
         blocks: [],
         nowIso,
-        onEmpty: bookDoctor(sh, g.date),
+        onEmpty: readOnly ? undefined : bookDoctor(sh, g.date),
       };
     });
 }
