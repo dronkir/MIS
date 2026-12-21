@@ -545,7 +545,7 @@ function PatientPicker({ selectedId, onSelect }: { selectedId: string; onSelect:
         type="search"
         value={q}
         onChange={(e) => setQ(e.target.value)}
-        placeholder="Например: 916 12 или Ковал"
+        placeholder="Например: 000-77 или Ковал"
         autoFocus
       />
       <div role="radiogroup" aria-label="Найденные пациенты" className={s.results}>

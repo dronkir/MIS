@@ -1,18 +1,18 @@
 /**
  * Маски ввода (замечание 10 от 08.12).
- * Телефон: только российские номера, вид «+7 916 123-45-67» — в нём же номер хранится
+ * Телефон: только российские номера, вид «+7 900 000-12-34» — в нём же номер хранится
  * в демо-данных. Дата рождения: «ДД.ММ.ГГГГ», не в будущем, не старше 120 лет.
  */
 import { ageOn, parseRuDate } from './time';
 
-/** Десять цифр номера после кода страны. Понимает «8 916…», «+7(916)…», «916…». */
+/** Десять цифр номера после кода страны. Понимает «8 900…», «+7(900)…», «900…». */
 export function phoneDigits(raw: string): string {
   let d = raw.replace(/\D/g, '');
   if (d.length > 0 && (d[0] === '7' || d[0] === '8')) d = d.slice(1);
   return d.slice(0, 10);
 }
 
-/** Применяет маску на каждом вводе: «+7 916 123-45-67». Пустой ввод — пустая строка. */
+/** Применяет маску на каждом вводе: «+7 900 000-12-34». Пустой ввод — пустая строка. */
 export function maskPhone(raw: string): string {
   const d = phoneDigits(raw);
   if (!raw.trim() || (d.length === 0 && !/[78+]/.test(raw))) return '';
@@ -31,7 +31,7 @@ export function isCompletePhone(value: string): boolean {
 /** Ошибка для поля телефона или null. */
 export function phoneError(value: string): string | null {
   if (!value.trim()) return 'Укажите телефон';
-  if (!isCompletePhone(value)) return 'Телефон: 10 цифр после +7, например +7 916 123-45-67';
+  if (!isCompletePhone(value)) return 'Телефон: 10 цифр после +7, например +7 900 000-12-34';
   if (!/^9/.test(phoneDigits(value)) && !/^[348]/.test(phoneDigits(value))) return 'Проверьте код: российский номер начинается с 3, 4, 8 или 9';
   return null;
 }
