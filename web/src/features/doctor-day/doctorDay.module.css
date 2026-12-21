@@ -104,3 +104,10 @@
   font-size: 13px;
   color: var(--c-text-2);
 }
+
+.gateActions {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
