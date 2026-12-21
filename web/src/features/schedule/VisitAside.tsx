@@ -15,7 +15,8 @@ import { HealthBanner } from '../shared/HealthBanner';
 
 export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; roomName: string; doctor: Employee | undefined }) {
   const markerDefs = useDirectory().data?.markers ?? [];
-  const { can, today, now } = useSession();
+  const { can, today, now, user } = useSession();
+  const ownVisit = !!user.doctorId && user.doctorId === appt.doctorId;
   const navigate = useNavigate();
   const toast = useToast();
   const summary = usePatientSummary(appt.patientId);
@@ -145,12 +146,25 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
         </div>
       )}
 
+      {/* Журнал записи у врача: из своего визита — сразу к приёму. */}
+      {ownVisit && can('patient.medical.view') && ['in_chair', 'completed'].includes(appt.status) && (
+        <LinkButton to={`/visits/${appt.id}`} variant="primary" block>
+          {appt.status === 'in_chair' ? 'Продолжить приём' : 'Открыть запись приёма'}
+        </LinkButton>
+      )}
+      {ownVisit && can('doctor.day') && appt.status === 'arrived' && appt.start.slice(0, 10) === today && (
+        <LinkButton to="/my-day" variant="primary" block>
+          К приёму в «Мои приёмы»
+        </LinkButton>
+      )}
+
       {can('appointment.create') && (
         <LinkButton to={`/booking?patient=${appt.patientId}`} block>
           Записать снова
         </LinkButton>
       )}
 
+      {!can('appointment.manage') && <p className={s.rules}>Перенести или отменить визит может администратор.</p>}
       <p className={s.rules}>
         Администратор ставит «Пришёл» (через оформление прихода у первичных) и «Не пришёл». «В кресле» ставит врач или ассистент кнопкой «Начать приём», «Завершён» — закрытие приёма.
       </p>
