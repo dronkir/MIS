@@ -152,6 +152,7 @@ infra/           docker-compose, Caddy, резервное копировани�
 | `/patients?q=` | GET (поиск), POST, PATCH | ПАЦ-01, 02 |
 | `/patients/{id}/timeline` | GET — визиты, оплаты, планы, документы | ПАЦ-06 |
 | `/patients/{id}/alerts`, `/documents`, `/files` | CRUD | ПАЦ-03…05, 07 |
+| `/patients/{id}/health-form` (+ `/confirm`, `/link`) | PUT, POST | Анкета здоровья: заполняет пациент онлайн по ссылке или врач на приёме; проблемы (ответы «да»/«не знаю») пересчитываются в медпредупреждения; чтение и запись — в журнал действий |
 | `/encounters/{id}` | GET, PUT (черновик), POST `/close`, POST `/versions` | ДНВ-01…04 |
 | `/encounters/{id}/services` | POST, DELETE | ДНВ-05 |
 | `/patients/{id}/dental-charts` | GET, POST; `/compare?a=&b=` | ЗФ-01…03 |
@@ -175,7 +176,7 @@ infra/           docker-compose, Caddy, резервное копировани�
 |---|---|
 | 1 | `GET/POST /confirm/{token}` — подтвердить или запросить отмену визита по ссылке из SMS (НПМ-03) |
 | 1 | `POST /webhooks/sms/{provider}` — входящие ответы «1»/«2» и статусы доставки (подпись провайдера проверяется) |
-| 3 | `/auth/otp` (вход по коду из SMS), `/me/appointments`, `/slots`, `/me/plan`, `/me/documents`, `/kiosk/check-in` |
+| 3 | `/auth/otp` (вход по коду из SMS), `/me/appointments`, `/slots`, `/me/plan`, `/me/documents`, `/me/health-form`, `/kiosk/check-in` |
 
 Telegram на этапе 1 работает через **long polling** из `worker` — входящих подключений не требует.
 

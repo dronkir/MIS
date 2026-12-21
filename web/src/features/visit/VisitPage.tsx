@@ -9,11 +9,12 @@ import { formatKop } from '../../domain/money';
 import { groupByCategory } from '../../domain/services';
 import { ageOn, formatDate, hhmm } from '../../domain/time';
 import type { Diagnosis, Encounter, Patient, Service, ToothStatus } from '../../domain/types';
-import { Badge, Button, Callout, Card, controlClass, ErrorState, LinkButton, Loading, MedicalBanner, PageHeader, SelectField, TextArea, useToast } from '../../ui';
+import { Badge, Button, Callout, Card, controlClass, ErrorState, LinkButton, Loading, PageHeader, SelectField, TextArea, useToast } from '../../ui';
 import { StatusBadge } from '../shared/AppointmentBadges';
 import { DentalChart } from './DentalChart';
 import { IncludesList, IncludesToggle } from '../shared/ServiceIncludes';
 import s from './visit.module.css';
+import { HealthBanner } from '../shared/HealthBanner';
 
 type DraftService = CloseEncounterInput['services'][number] & { key: string };
 
@@ -145,7 +146,7 @@ function VisitEditor({
 
   return (
     <div className={s.page}>
-      <MedicalBanner hasAlert={view.medicalAlerts.length > 0} alerts={view.medicalAlerts} />
+      <HealthBanner patientId={a.patientId} hasAlert={view.medicalAlerts.length > 0} alerts={view.medicalAlerts} sticky />
       {editable && unblockedKinds.length > 0 && (
         <span className={s.muted}>Нет ИДС на: {unblockedKinds.map((k) => IDS_LABEL[k]).join(', ')}. Такие услуги нельзя добавить в оказанные.</span>
       )}
