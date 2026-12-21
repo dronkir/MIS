@@ -42,7 +42,7 @@ describe('ПЛН-05: приём начинается с выбора лечен�
     await expect(api.startVisit(v.id, { kind: 'new', title: ' ' })).rejects.toMatchObject({ code: 'VALIDATION' });
   });
 
-  it('в рамках лечения: сразу приём, услуги из плана, сверх плана — позицией этого плана', async () => {
+  it('в рамках лечения: оказать можно только подписанные позиции плана; сверх плана — через подпись изменения', async () => {
     const v = await sokolovVisit();
     const r = await api.startVisit(v.id, { kind: 'plan', planId: 'plan-13' });
     expect(r).toEqual({ planId: 'plan-13', next: 'visit' });
@@ -50,35 +50,36 @@ describe('ПЛН-05: приём начинается с выбора лечен�
     const enc = await api.encounter(v.id);
     expect(enc.plan?.number).toBe(13);
     const item = enc.plan!.items.find((i) => i.id === 'pi-13-1')!;
+    const encounter = { ...enc.encounter, treatment: 'Эндо', diagnoses: [{ code: 'K04.0', name: 'Пульпит', tooth: '26' }] };
+    const fromPlan = { serviceId: item.serviceId, name: item.name, tooth: '26', qty: 1, priceKop: 1, source: 'plan' as const, sourceNote: '', planItemId: item.id };
+    const anest = { serviceId: 's-anest', name: 'Анестезия (артикаин)', qty: 1, priceKop: 160_000, source: 'pricelist' as const, sourceNote: '' };
 
-    // Услуга из чужого плана не принимается.
-    await expect(
-      api.closeEncounter({
-        appointmentId: v.id,
-        encounter: { ...enc.encounter, treatment: 'Эндо', diagnoses: [{ code: 'K04.0', name: 'Пульпит', tooth: '26' }] },
-        services: [{ serviceId: 's-endo1', name: 'x', qty: 1, priceKop: 1, source: 'plan', sourceNote: '', planItemId: 'pi-1' }],
-        teeth: {},
-      }),
-    ).rejects.toMatchObject({ code: 'VALIDATION' });
+    // Позиция чужого плана и услуга не из плана не принимаются.
+    await expect(api.closeEncounter({ appointmentId: v.id, encounter, services: [{ ...fromPlan, planItemId: 'pi-1' }] })).rejects.toMatchObject({ code: 'NOT_IN_PLAN' });
+    await expect(api.closeEncounter({ appointmentId: v.id, encounter, services: [fromPlan, anest] })).rejects.toMatchObject({ code: 'NOT_IN_PLAN' });
 
-    await api.closeEncounter({
-      appointmentId: v.id,
-      encounter: { ...enc.encounter, treatment: 'Эндо', diagnoses: [{ code: 'K04.0', name: 'Пульпит', tooth: '26' }] },
-      services: [
-        { serviceId: item.serviceId, name: item.name, tooth: '26', qty: 1, priceKop: item.priceKop, source: 'plan', sourceNote: '', planItemId: item.id },
-        { serviceId: 's-anest', name: 'Анестезия (артикаин)', qty: 1, priceKop: 160_000, source: 'pricelist', sourceNote: '' },
-      ],
-      teeth: {},
-    });
-
-    const plan = await api.plan('plan-13');
-    expect(plan.status).toBe('in_progress');
+    // Быстрое изменение плана в приёме: позиция ждёт подписи, остальной план работает.
+    await api.addPlanItem('plan-13', 'Этап 1. Эндодонтия', 's-anest', '26', v.id);
+    let plan = await api.plan('plan-13');
     const extra = plan.items.find((i) => i.serviceId === 's-anest')!;
-    expect(extra.state).toBe('done');
-    expect(extra.stage).toBe('Добавлено на приёме');
+    expect(extra.pendingSince).toBeDefined();
     expect(extra.addedOnVisit?.appointmentId).toBe(v.id);
+    expect(plan.status).toBe('agreed');
+    await expect(api.closeEncounter({ appointmentId: v.id, encounter, services: [fromPlan, { ...anest, planItemId: extra.id }] })).rejects.toMatchObject({ code: 'PLAN_NOT_AGREED' });
+
+    await api.agreePlan('plan-13');
+    await api.closeEncounter({ appointmentId: v.id, encounter, services: [fromPlan, { ...anest, planItemId: extra.id }] });
+
+    plan = await api.plan('plan-13');
+    expect(plan.status).toBe('in_progress');
+    const doneExtra = plan.items.find((i) => i.id === extra.id)!;
+    expect(doneExtra.state).toBe('done');
+    expect(doneExtra.pendingSince).toBeUndefined();
     const closed = await api.encounter(v.id);
-    expect(closed.services.every((x) => x.planItemId)).toBe(true);
+    // Цена — из плана, а не из запроса клиента.
+    expect(closed.services.find((x) => x.planItemId === item.id)?.priceKop).toBe(item.priceKop);
+    // Формула приёма — снимок текущей формулы, в приёме не правится.
+    expect(closed.charts.some((c) => c.appointmentId === v.id)).toBe(true);
   });
 
   it('новое лечение: первый шаг — план из услуг записи, затем согласование', async () => {
@@ -98,7 +99,7 @@ describe('ПЛН-05: приём начинается с выбора лечен�
 });
 
 describe('ПЛН-05: острая боль', () => {
-  it('помощь сразу, план собирается из оказанного без пометки «сверх сметы»', async () => {
+  it('острая боль: пустой план, услуга — через быстрое изменение и подпись пациента', async () => {
     as('admin');
     const a = await api.appointment('a7'); // Волкова, 12:30
     await api.markDocument(a.patientId, 'contract', 'sign');
@@ -110,16 +111,28 @@ describe('ПЛН-05: острая боль', () => {
     expect((await api.plan(r.planId)).items).toHaveLength(0);
 
     const enc = await api.encounter('a7');
-    await api.closeEncounter({
-      appointmentId: 'a7',
-      encounter: { ...enc.encounter, treatment: 'Вскрытие полости', diagnoses: [{ code: 'K04.0', name: 'Пульпит', tooth: '11' }] },
-      services: [{ serviceId: 's-anest', name: 'Анестезия (артикаин)', qty: 1, priceKop: 160_000, source: 'pricelist', sourceNote: '' }],
-      teeth: {},
-    });
-    const plan = await api.plan(r.planId);
-    expect(plan.items).toHaveLength(1);
-    expect(plan.items[0]).toMatchObject({ stage: 'Неотложная помощь', state: 'done' });
-    expect(plan.items[0].addedOnVisit).toBeUndefined();
+    const encounter = { ...enc.encounter, treatment: 'Вскрытие полости', diagnoses: [{ code: 'K04.0', name: 'Пульпит', tooth: '11' }] };
+    await api.addPlanItem(r.planId, '', 's-anest', '11', 'a7');
+    const item = (await api.plan(r.planId)).items[0];
+    expect(item.stage).toBe('Неотложная помощь');
+    const svc = { serviceId: 's-anest', name: item.name, qty: 1, priceKop: item.priceKop, source: 'plan' as const, sourceNote: '', planItemId: item.id };
+    await expect(api.closeEncounter({ appointmentId: 'a7', encounter, services: [svc] })).rejects.toMatchObject({ code: 'PLAN_NOT_AGREED' });
+    await api.agreePlan(r.planId);
+    await api.closeEncounter({ appointmentId: 'a7', encounter, services: [svc] });
+    expect((await api.plan(r.planId)).items[0].state).toBe('done');
+  });
+});
+
+describe('ЗФ-05: формула заполняется в плане', () => {
+  it('сохраняется снимком плана; в идущем приёме — снимком приёма', async () => {
+    as('doctor', 'Орлова Т. А.');
+    await api.saveChart({ patientId: 'p-smirnova', planId: 'plan-12', teeth: { 46: 'Pt', 26: 'C', 36: 'I' } });
+    const charts = await api.chartsOf('p-smirnova');
+    expect(charts[0]).toMatchObject({ planId: 'plan-12', teeth: { 36: 'I' } });
+    expect(charts[0].appointmentId).toBeUndefined();
+    await expect(api.saveChart({ patientId: 'p-sokolov', planId: 'plan-12', teeth: {} })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    as('admin');
+    await expect(api.saveChart({ patientId: 'p-smirnova', planId: 'plan-12', teeth: {} })).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
   });
 });
 

@@ -255,7 +255,6 @@ export interface CloseEncounterInput {
   appointmentId: string;
   encounter: Encounter;
   services: Omit<RenderedService, 'id' | 'paidKop' | 'renderedAt' | 'patientId' | 'appointmentId'>[];
-  teeth: Partial<Record<number, ToothStatus>>;
 }
 
 export interface MiniMisApi {
@@ -296,9 +295,13 @@ export interface MiniMisApi {
 
   plan(id: string): Promise<TreatmentPlan>; // GET /plans/{id}
   plansOf(patientId: string): Promise<TreatmentPlan[]>; // GET /plans?patientId=
-  addPlanItem(planId: string, stage: string, serviceId: string, tooth: string): Promise<void>; // PATCH /plans/{id}
+  /** appointmentId — добавлено на приёме (быстрое изменение плана); после согласования позиция ждёт подписи пациента. */
+  addPlanItem(planId: string, stage: string, serviceId: string, tooth: string, appointmentId?: string): Promise<void>; // PATCH /plans/{id}
   addPlanStage(planId: string, title: string): Promise<void>; // PATCH /plans/{id}
-  agreePlan(planId: string): Promise<void>; // POST /plans/{id}/agree
+  agreePlan(planId: string): Promise<void>; // POST /plans/{id}/agree — подпись сметы или изменения
+  chartsOf(patientId: string): Promise<DentalChart[]>; // GET /patients/{id}/dental-charts
+  /** ЗФ-05: формула правится в плане лечения. В идущем приёме снимок привязывается и к приёму. */
+  saveChart(input: { patientId: string; planId: string; appointmentId?: string; teeth: Partial<Record<number, ToothStatus>> }): Promise<void>; // POST /dental-charts
 
   toPay(): Promise<ToPayItem[]>; // GET /appointments?status=completed&unpaid=true
   paymentContext(appointmentId: string): Promise<PaymentContext>;

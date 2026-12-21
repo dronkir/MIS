@@ -26,17 +26,19 @@ describe('Сквозной сценарий первичного пациент�
     as('doctor', 'Орлова Т. А.');
     await expect(api.startVisit(lebedev, { kind: 'new', title: 'Консультация' })).rejects.toMatchObject({ code: 'CONSENTS_MISSING' });
     await api.markDocument(before.patientId, 'ids_therapy', 'sign');
-    await api.startVisit(lebedev, { kind: 'new', title: 'Консультация' });
+    const { planId } = await api.startVisit(lebedev, { kind: 'new', title: 'Консультация' });
+    // ПЛН-06: консультация из записи уже в плане; оказать её можно после подписи пациента.
+    await api.agreePlan(planId);
+    const consultItem = (await api.plan(planId)).items[0];
 
     const enc = await api.encounter(lebedev);
     await expect(
-      api.closeEncounter({ appointmentId: lebedev, encounter: enc.encounter, services: [], teeth: {} }),
+      api.closeEncounter({ appointmentId: lebedev, encounter: enc.encounter, services: [] }),
     ).rejects.toMatchObject({ code: 'VALIDATION' });
     await api.closeEncounter({
       appointmentId: lebedev,
       encounter: { ...enc.encounter, treatment: 'Осмотр', diagnoses: [{ code: 'Z01.2', name: 'Обследование' }] },
-      services: [{ serviceId: 's-consult', name: 'Консультация и осмотр', qty: 1, priceKop: 150_000, source: 'pricelist', sourceNote: '' }],
-      teeth: {},
+      services: [{ serviceId: 's-consult', name: 'Консультация и осмотр', qty: 1, priceKop: 150_000, source: 'plan', sourceNote: '', planItemId: consultItem.id }],
     });
 
     as('admin');
@@ -73,7 +75,7 @@ describe('Сквозной сценарий первичного пациент�
     const enc = await api.encounter('a16');
     await expect(api.saveDraft('a16', enc.encounter)).rejects.toMatchObject({ code: 'NOT_TREATING_DOCTOR' });
     await expect(
-      api.closeEncounter({ appointmentId: 'a16', encounter: { ...enc.encounter, diagnoses: [{ code: 'Z01.2', name: 'x' }] }, services: [], teeth: {} }),
+      api.closeEncounter({ appointmentId: 'a16', encounter: { ...enc.encounter, diagnoses: [{ code: 'Z01.2', name: 'x' }] }, services: [] }),
     ).rejects.toMatchObject({ code: 'NOT_TREATING_DOCTOR' });
   });
 
