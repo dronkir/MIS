@@ -261,7 +261,7 @@ export interface MiniMisApi {
   waitlist(): Promise<WaitlistItem[]>; // GET /waitlist
   addToWaitlist(input: NewWaitlistInput): Promise<WaitlistEntry>; // POST /waitlist
   removeFromWaitlist(id: string, reason: string): Promise<void>; // POST /waitlist/{id}/remove
-  markDocument(patientId: string, kind: DocumentKind, action: 'sign' | 'scan' | 'handover'): Promise<void>; // POST /patients/{id}/documents
+  markDocument(patientId: string, kind: DocumentKind, action: 'sign' | 'scan'): Promise<void>; // POST /patients/{id}/documents
 
   doctorDay(doctorId: string, date: string): Promise<AppointmentView[]>; // GET /schedule/grid?doctorId=
   startVisit(appointmentId: string, emergencyReason?: string): Promise<void>; // POST /appointments/{id}/status in_chair

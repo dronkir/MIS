@@ -36,7 +36,7 @@ import {
 import s from './booking.module.css';
 
 const DURATIONS = ['15', '30', '45', '60', '90', 'other'] as const;
-const SOURCES = ['Звонок', 'Мессенджер', 'Сайт', 'Лично'] as const;
+const SOURCES = ['Звонок', 'Сайт', 'Мобильное приложение', 'Лично'] as const;
 const TIMES: number[] = [];
 for (let m = 9 * 60; m < 22 * 60; m += 15) TIMES.push(m);
 
@@ -64,7 +64,8 @@ export function BookingPage() {
   const waitlist = useWaitlist(Boolean(waitlistId));
   const fromWaitlist = waitlist.data?.find((w) => w.id === waitlistId);
   const [complaint, setComplaint] = useState('');
-  const [urgency, setUrgency] = useState<ComplaintUrgency>('routine');
+  // Срочность в форме записи не спрашиваем; если запись из листа ожидания с острой болью — отметка сохраняется.
+  const urgency: ComplaintUrgency = fromWaitlist?.urgency ?? 'routine';
   const [script, setScript] = useState<{ appointmentId: string; lines: string[]; version: number } | null>(null);
   const [scriptRead, setScriptRead] = useState(false);
 
@@ -73,7 +74,6 @@ export function BookingPage() {
     if (!fromWaitlist) return;
     setPatientId(fromWaitlist.patientId);
     if (fromWaitlist.complaint) setComplaint(fromWaitlist.complaint);
-    if (fromWaitlist.urgency) setUrgency(fromWaitlist.urgency);
   }, [fromWaitlist]);
 
   // Перенос: подставляем всё из исходной записи один раз.
@@ -348,25 +348,14 @@ export function BookingPage() {
             )}
             {!rescheduleId && <Segmented legend="Источник обращения" value={source} onChange={setSource} options={SOURCES.map((x) => ({ value: x, label: x }))} />}
             {!rescheduleId && (
-              <div className={s.complaintRow}>
-                <TextArea
-                  label="Жалоба со слов пациента"
-                  rows={2}
-                  value={complaint}
-                  onChange={(e) => setComplaint(e.target.value)}
-                  placeholder="Например: болит зуб справа внизу, ночью"
-                  hint="Необязательно. Врач увидит её в дневнике приёма; жалоба закроется вместе с приёмом."
-                />
-                <Segmented
-                  legend="Срочность"
-                  value={urgency}
-                  onChange={setUrgency}
-                  options={[
-                    { value: 'routine', label: 'Обычная' },
-                    { value: 'acute', label: 'Острая боль' },
-                  ]}
-                />
-              </div>
+              <TextArea
+                label="Жалоба со слов пациента"
+                rows={2}
+                value={complaint}
+                onChange={(e) => setComplaint(e.target.value)}
+                placeholder="Например: болит зуб справа внизу, ночью"
+                hint="Необязательно. Врач увидит её в дневнике приёма; жалоба закроется вместе с приёмом."
+              />
             )}
             {check && check.problems.length > 0 && (
               <Callout tone="danger" role="alert" title="Так записать нельзя">
