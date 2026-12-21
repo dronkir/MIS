@@ -3,6 +3,8 @@ import { createBrowserRouter, createMemoryRouter, Navigate, type RouteObject } f
 import type { Permission } from '../domain/types';
 import { Forbidden, NotFound, PlaceholderPage } from '../features/misc/StubPages';
 import { AppShell } from './AppShell';
+import { installChunkReloadHandler, takePathBeforeReload } from './chunkReload';
+import { RouteError } from './RouteError';
 import { useSession } from './session';
 
 // TL-3: экраны грузятся по требованию, чтобы стартовый бандл не тянул весь клиент.
@@ -36,30 +38,37 @@ const g = (permission: Permission, el: ReactNode) => <Guard permission={permissi
 const routes: RouteObject[] = [
   {
     element: <AppShell />,
+    errorElement: <RouteError />,
     children: [
-      { index: true, element: <Home /> },
-      { path: 'schedule', element: g('schedule.view', <SchedulePage />) },
-      { path: 'booking', element: g('appointment.create', <BookingPage />) },
-      { path: 'arrival/:appointmentId', element: g('appointment.manage', <ArrivalPage />) },
-      { path: 'patients', element: g('patient.view', <PatientsPage />) },
-      { path: 'patients/:patientId', element: g('patient.view', <PatientCardPage />) },
-      { path: 'my-day', element: g('doctor.day', <DoctorDayPage />) },
-      { path: 'visits/:appointmentId', element: g('patient.medical.view', <VisitPage />) },
-      { path: 'plans/:planId', element: g('plan.view', <PlanPage />) },
-      { path: 'cashbox', element: g('payment.create', <CashboxPage />) },
-      { path: 'payment/:appointmentId', element: g('payment.create', <PaymentPage />) },
-      { path: 'waitlist', element: g('appointment.create', <WaitlistPage />) },
-      { path: 'recalls', element: g('appointment.manage', <RecallsPage />) },
-      { path: 'settings/reminders', element: g('settings.notifications', <RemindersPage />) },
       {
-        path: 'reports',
-        element: <PlaceholderPage title="Отчёты" text="Отчёты ОТЧ-01…06 — следующий раунд дизайна (см. «Следующий раунд» на холсте макетов)." />,
+        // Ошибка экрана показывается внутри каркаса: меню остаётся, можно уйти на другой экран.
+        errorElement: <RouteError />,
+        children: [
+          { index: true, element: <Home /> },
+          { path: 'schedule', element: g('schedule.view', <SchedulePage />) },
+          { path: 'booking', element: g('appointment.create', <BookingPage />) },
+          { path: 'arrival/:appointmentId', element: g('appointment.manage', <ArrivalPage />) },
+          { path: 'patients', element: g('patient.view', <PatientsPage />) },
+          { path: 'patients/:patientId', element: g('patient.view', <PatientCardPage />) },
+          { path: 'my-day', element: g('doctor.day', <DoctorDayPage />) },
+          { path: 'visits/:appointmentId', element: g('patient.medical.view', <VisitPage />) },
+          { path: 'plans/:planId', element: g('plan.view', <PlanPage />) },
+          { path: 'cashbox', element: g('payment.create', <CashboxPage />) },
+          { path: 'payment/:appointmentId', element: g('payment.create', <PaymentPage />) },
+          { path: 'waitlist', element: g('appointment.create', <WaitlistPage />) },
+          { path: 'recalls', element: g('appointment.manage', <RecallsPage />) },
+          { path: 'settings/reminders', element: g('settings.notifications', <RemindersPage />) },
+          {
+            path: 'reports',
+            element: <PlaceholderPage title="Отчёты" text="Отчёты ОТЧ-01…06 — следующий раунд дизайна (см. «Следующий раунд» на холсте макетов)." />,
+          },
+          {
+            path: 'templates',
+            element: <PlaceholderPage title="Мои шаблоны" text="Редактор шаблонов дневника (ДНВ-02) — следующий раунд дизайна. Сейчас шаблоны вставляются из меню «Мои шаблоны» на экране приёма." />,
+          },
+          { path: '*', element: <NotFound /> },
+        ],
       },
-      {
-        path: 'templates',
-        element: <PlaceholderPage title="Мои шаблоны" text="Редактор шаблонов дневника (ДНВ-02) — следующий раунд дизайна. Сейчас шаблоны вставляются из меню «Мои шаблоны» на экране приёма." />,
-      },
-      { path: '*', element: <NotFound /> },
     ],
   },
 ];
@@ -68,4 +77,9 @@ const routes: RouteObject[] = [
  * Демо-стенд публикуется как статическая страница в песочнице без адресной строки:
  * там маршрутизация в памяти (VITE_ROUTER=memory). В бою — обычные URL.
  */
-export const router = import.meta.env.VITE_ROUTER === 'memory' ? createMemoryRouter(routes) : createBrowserRouter(routes);
+export const router =
+  import.meta.env.VITE_ROUTER === 'memory'
+    ? createMemoryRouter(routes, { initialEntries: [takePathBeforeReload() ?? '/'] })
+    : createBrowserRouter(routes);
+
+installChunkReloadHandler(() => router.state.location.pathname);
