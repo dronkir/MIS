@@ -548,7 +548,6 @@ export const mockApi: MiniMisApi = {
       doc.signedBy = kind.startsWith('ids_') ? viewer.name : 'Администратор';
     }
     if (action === 'scan') doc.scanAttached = true;
-    if (action === 'handover') doc.handedToAssistant = true;
     if (kind === 'reminders_consent' && action === 'sign' && !p.reminderChannel) p.reminderChannel = 'sms';
     return delay(undefined);
   },
