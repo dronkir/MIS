@@ -52,7 +52,7 @@ export function ArrivalPage() {
   }, [patient, form]);
 
   const save = useOperationalMutation((patch: Partial<Patient>) => api.updatePatient(appt.data!.patientId, patch));
-  const mark = useOperationalMutation((a: { kind: DocumentKind; action: 'sign' | 'scan' | 'handover' }) => api.markDocument(appt.data!.patientId, a.kind, a.action));
+  const mark = useOperationalMutation((a: { kind: DocumentKind; action: 'sign' | 'scan' }) => api.markDocument(appt.data!.patientId, a.kind, a.action));
   const arrive = useOperationalMutation(() => api.setStatus(appointmentId, 'arrived', appt.data!.version));
 
   if (appt.isLoading || summary.isLoading || dir.isLoading || !form) {
@@ -239,17 +239,11 @@ export function ArrivalPage() {
               <li className={s.doc}>
                 <span className={s.docName}>
                   <b>Анкета здоровья</b>
-                  <span className={s.muted}>Пациент заполняет на бумаге, в систему вносит ассистент.</span>
+                  <span className={s.muted}>Пациент заполняет онлайн до визита или у врача на приёме. Администратор её не выдаёт.</span>
                 </span>
-                <Badge>До приёма</Badge>
-                <Badge tone={healthForm?.signedAt ? 'ok' : 'neutral'}>{healthForm?.signedAt ? 'Внесена' : healthForm?.handedToAssistant ? 'Отдана ассистенту' : 'Не выдана'}</Badge>
-                {!healthForm?.handedToAssistant && !healthForm?.signedAt ? (
-                  <Button variant="ghost" disabled={mark.isPending} onClick={() => mark.mutate({ kind: 'health_form', action: 'handover' }, { onError: toast.fail })}>
-                    Отдать ассистенту
-                  </Button>
-                ) : (
-                  <span />
-                )}
+                <Badge>До осмотра</Badge>
+                <Badge tone={healthForm?.signedAt ? 'ok' : 'neutral'}>{healthForm?.signedAt ? 'Заполнена' : 'Онлайн или у врача'}</Badge>
+                <span />
               </li>
             </ul>
             <span className={s.muted}>

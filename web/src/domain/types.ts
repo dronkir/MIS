@@ -172,8 +172,6 @@ export interface PatientDocument {
   /** Кто отметил подписание (для ИДС — врач). */
   signedBy?: string;
   scanAttached: boolean;
-  /** Анкета здоровья: отдана ассистенту на внесение. */
-  handedToAssistant?: boolean;
 }
 
 export type ReminderChannel = 'telegram' | 'sms';
