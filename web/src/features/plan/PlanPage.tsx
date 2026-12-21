@@ -8,9 +8,10 @@ import { groupByCategory } from '../../domain/services';
 import { formatDate } from '../../domain/time';
 import type { PlanItem, PlanStatus } from '../../domain/types';
 import { isSigned } from '../../domain/consents';
-import { Badge, Button, Callout, Card, controlClass, ErrorState, Kpi, Loading, MedicalBanner, numClass, PageHeader, Steps, Table, useToast } from '../../ui';
+import { Badge, Button, Callout, Card, controlClass, ErrorState, Kpi, Loading, numClass, PageHeader, Steps, Table, useToast } from '../../ui';
 import { IncludesList, IncludesToggle, printOnlyClass } from '../shared/ServiceIncludes';
 import s from './plan.module.css';
+import { HealthBanner } from '../shared/HealthBanner';
 
 const STATUS_STEPS: { key: PlanStatus; label: string }[] = [
   { key: 'draft', label: 'Черновик' },
@@ -66,7 +67,7 @@ export function PlanPage() {
 
   return (
     <>
-      <MedicalBanner hasAlert={summary.data.hasMedicalAlert} alerts={patient.medicalAlerts} />
+      <HealthBanner patientId={p.patientId} hasAlert={summary.data.hasMedicalAlert} alerts={patient.medicalAlerts} />
       <PageHeader
         back={{ to: `/patients/${p.patientId}`, label: `${patient.lastName} ${patient.firstName[0]}. ${patient.middleName[0] ?? ''}.` }}
         title={`План лечения № ${p.number}`}

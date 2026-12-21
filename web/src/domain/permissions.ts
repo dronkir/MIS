@@ -24,6 +24,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, Permission[]> = {
     'encounter.edit',
     'plan.view',
     'plan.edit',
+    'health_form.edit',
   ],
   assistant: ['schedule.view', 'doctor.day', 'appointment.start', 'patient.view', 'patient.medical.view', 'plan.view'],
   manager: [
