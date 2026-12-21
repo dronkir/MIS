@@ -2,6 +2,7 @@
  * Демо-данные. Все люди, телефоны и документы вымышлены (правило репозитория:
  * реальных ПДн в коде и тестах нет). Дата «сегодня» в демо — 08.02.2027, 11:55.
  */
+import { formWith, syncHealthForm } from '../../domain/healthForm';
 import { addDays, clinicIso } from '../../domain/time';
 import type {
   BookingScript,
@@ -133,7 +134,6 @@ const allSigned = (date: string, extra: PatientDocument[] = []): PatientDocument
   { kind: 'contract', signedAt: at(date, '10:00'), scanAttached: true },
   { kind: 'pd_consent', signedAt: at(date, '10:00'), scanAttached: true },
   { kind: 'reminders_consent', signedAt: at(date, '10:00'), scanAttached: true },
-  { kind: 'health_form', signedAt: at(date, '10:00'), scanAttached: true },
   ...extra,
 ];
 const ids = (kind: PatientDocument['kind'], date: string): PatientDocument => ({
@@ -168,6 +168,7 @@ const simple = (
   medicalAlerts: [],
   reminderChannel: 'sms',
   documents: allSigned('2027-01-20', extraIds.map((k) => ids(k, '2027-01-20'))),
+  healthForm: formWith({}, { filledAt: at('2027-01-20', '10:10'), source: 'doctor', filledBy: 'врач' }),
   advanceKop: 0,
 });
 
@@ -189,13 +190,17 @@ export const patients: Patient[] = [
     email: '',
     markers: [],
     complaints: [],
-    medicalAlerts: ['Аллергия: лидокаин', 'Гипертония'],
+    medicalAlerts: [],
+    // Заполнила онлайн по ссылке из SMS, врач подтвердил на первом приёме.
+    healthForm: formWith(
+      { allergy_anesthetic: 'лидокаин', hypertension: true },
+      { filledAt: at('2027-02-02', '20:15'), source: 'patient_online', filledBy: 'пациент', confirmedAt: at('2027-02-03', '12:00'), confirmedBy: 'Орлова Т. А.' },
+    ),
     reminderChannel: 'telegram',
     documents: [
       { kind: 'contract', signedAt: at('2027-02-03', '11:55'), scanAttached: true },
       { kind: 'pd_consent', signedAt: at('2027-02-03', '11:55'), scanAttached: true },
       { kind: 'reminders_consent', signedAt: at('2027-02-03', '11:55'), scanAttached: true },
-      { kind: 'health_form', signedAt: at('2027-02-03', '12:00'), scanAttached: true },
       { kind: 'ids_therapy', signedAt: at('2027-02-03', '12:02'), signedBy: 'Орлова Т. А.', scanAttached: true },
       { kind: 'ids_endo', signedAt: at('2027-02-05', '11:02'), signedBy: 'Орлова Т. А.', scanAttached: true },
     ],
@@ -233,6 +238,8 @@ export const patients: Patient[] = [
     markers: [],
     complaints: [],
     medicalAlerts: [],
+    // Заполнила онлайн накануне визита, врач ещё не подтвердил.
+    healthForm: formWith({}, { filledAt: at('2027-02-07', '21:40'), source: 'patient_online', filledBy: 'пациент' }),
     reminderChannel: 'sms',
     documents: allSigned('2027-01-15', [ids('ids_therapy', '2027-01-15')]),
     advanceKop: rub(5000),
@@ -250,12 +257,20 @@ export const patients: Patient[] = [
     createdAt: at('2027-01-16', '10:00'),
     markers: [],
     complaints: [],
-    medicalAlerts: ['Сахарный диабет 2 типа'],
+    medicalAlerts: [],
+    // Анкете больше года: врач перепроверяет с пациентом.
+    healthForm: formWith({ diabetes: '2 типа, метформин' }, { filledAt: at('2025-11-10', '10:00'), source: 'doctor', filledBy: 'Орлова Т. А.' }),
     reminderChannel: 'sms',
     documents: allSigned('2027-01-16', [ids('ids_therapy', '2027-01-16')]),
     advanceKop: 0,
   },
-  { ...simple('p-andreeva', 'Андреева', 'Ольга', 'Николаевна', 'Ж', '1979-11-02', ['ids_therapy', 'ids_surgery']), medicalAlerts: ['Принимает антикоагулянты'] },
+  { ...simple('p-andreeva', 'Андреева', 'Ольга', 'Николаевна', 'Ж', '1979-11-02', ['ids_therapy', 'ids_surgery']),
+    healthForm: formWith(
+      { anticoagulants: 'варфарин' },
+      { filledAt: at('2027-01-20', '10:10'), source: 'doctor', filledBy: 'Орлова Т. А.' },
+      ['bisphosphonates'],
+    ),
+  },
   simple('p-kuznetsov', 'Кузнецов', 'Алексей', 'Ильич', 'М', '1988-01-30'),
   simple('p-morozova', 'Морозова', 'Ирина', 'Олеговна', 'Ж', '1995-04-18'),
   simple('p-volkova', 'Волкова', 'Наталья', 'Андреевна', 'Ж', '1983-08-09'),
@@ -273,6 +288,10 @@ export const patients: Patient[] = [
   simple('p-borisov', 'Борисов', 'Евгений', 'Дмитриевич', 'М', '1978-04-04', ['ids_therapy', 'ids_endo']),
   simple('p-ershov', 'Ершов', 'Илья', 'Сергеевич', 'М', '1989-11-11'),
 ];
+
+/** Медпредупреждения и статус документа «Анкета здоровья» считаются из самой анкеты, как на сервере. */
+for (const p of patients) syncHealthForm(p);
+
 // Медведева отказалась от рассылок.
 patients.find((p) => p.id === 'p-medvedeva')!.reminderChannel = null;
 

@@ -53,6 +53,7 @@ export function ArrivalPage() {
 
   const save = useOperationalMutation((patch: Partial<Patient>) => api.updatePatient(appt.data!.patientId, patch));
   const mark = useOperationalMutation((a: { kind: DocumentKind; action: 'sign' | 'scan' }) => api.markDocument(appt.data!.patientId, a.kind, a.action));
+  const sendLink = useOperationalMutation(() => api.sendHealthFormLink(appt.data!.patientId));
   const arrive = useOperationalMutation(() => api.setStatus(appointmentId, 'arrived', appt.data!.version));
 
   if (appt.isLoading || summary.isLoading || dir.isLoading || !form) {
@@ -239,11 +240,28 @@ export function ArrivalPage() {
               <li className={s.doc}>
                 <span className={s.docName}>
                   <b>Анкета здоровья</b>
-                  <span className={s.muted}>Пациент заполняет онлайн до визита или у врача на приёме. Администратор её не выдаёт.</span>
+                  <span className={s.muted}>
+                    Пациент заполняет онлайн по ссылке до визита или врач вместе с пациентом на приёме. Ответы администратору не видны.
+                  </span>
                 </span>
                 <Badge>До осмотра</Badge>
-                <Badge tone={healthForm?.signedAt ? 'ok' : 'neutral'}>{healthForm?.signedAt ? 'Заполнена' : 'Онлайн или у врача'}</Badge>
-                <span />
+                <Badge tone={healthForm?.signedAt ? 'ok' : 'neutral'}>{healthForm?.signedAt ? `Заполнена ${formatDate(healthForm.signedAt)}` : 'Не заполнена'}</Badge>
+                {!healthForm?.signedAt && patient.reminderChannel ? (
+                  <Button
+                    variant="ghost"
+                    disabled={sendLink.isPending}
+                    onClick={() =>
+                      sendLink.mutate(undefined, {
+                        onSuccess: () => toast.notify('Ссылка на анкету отправлена. Если пациент не успеет, анкету заполнит врач.'),
+                        onError: toast.fail,
+                      })
+                    }
+                  >
+                    Отправить ссылку
+                  </Button>
+                ) : (
+                  <span />
+                )}
               </li>
             </ul>
             <span className={s.muted}>

@@ -24,7 +24,6 @@ import {
   PhoneField,
   TextArea,
   Loading,
-  MedicalBanner,
   PageHeader,
   Segmented,
   SelectField,
@@ -34,6 +33,7 @@ import {
   useToast,
 } from '../../ui';
 import s from './booking.module.css';
+import { HealthBanner } from '../shared/HealthBanner';
 
 const DURATIONS = ['15', '30', '45', '60', '90', 'other'] as const;
 const SOURCES = ['Звонок', 'Сайт', 'Мобильное приложение', 'Лично'] as const;
@@ -448,7 +448,7 @@ function PatientBrief({ patientId }: { patientId: string }) {
   return (
     <Card aria-label="Сводка по пациенту">
       <h2>Что важно знать</h2>
-      <MedicalBanner hasAlert={data.hasMedicalAlert} alerts={data.patient.medicalAlerts} />
+      <HealthBanner patientId={patientId} hasAlert={data.hasMedicalAlert} alerts={data.patient.medicalAlerts} />
       <MarkerChips codes={data.markers.filter((m) => m !== 'medical')} defs={markerDefs} />
       {data.patient.complaints
         .filter((c) => c.status === 'active')

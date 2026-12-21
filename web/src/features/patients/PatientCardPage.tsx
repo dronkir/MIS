@@ -17,7 +17,6 @@ import {
   LinkButton,
   Loading,
   MarkerChips,
-  MedicalBanner,
   TextArea,
   TextField,
   numClass,
@@ -30,6 +29,7 @@ import {
 } from '../../ui';
 import { StatusBadge } from '../shared/AppointmentBadges';
 import s from './patient.module.css';
+import { HealthBanner } from '../shared/HealthBanner';
 
 type Tab = 'history' | 'data' | 'docs' | 'plans' | 'payments';
 type Filter = 'all' | TimelineEvent['type'];
@@ -53,7 +53,8 @@ export function PatientCardPage() {
       <nav aria-label="Навигация" className={s.crumbs}>
         <Link to="/patients">‹ Пациенты</Link>
       </nav>
-      <MedicalBanner
+      <HealthBanner
+        patientId={patient.id}
         hasAlert={summary.data.hasMedicalAlert}
         alerts={patient.medicalAlerts}
         note={can('patient.medical.view') ? undefined : 'Текст видят врач и ассистент. Администратор видит только сам факт.'}

@@ -1,3 +1,5 @@
+import type { HealthForm } from './healthForm';
+
 /**
  * Доменные типы веб-клиента.
  *
@@ -41,7 +43,9 @@ export type Permission =
   | 'refund.create'
   | 'discount.approve'
   | 'settings.notifications'
-  | 'doctor.day';
+  | 'doctor.day'
+  /** Заполнить или подтвердить анкету здоровья с пациентом: только врач (решение 21.12). */
+  | 'health_form.edit';
 
 export interface Room {
   id: string;
@@ -194,8 +198,13 @@ export interface Patient {
   email?: string;
   inn?: string;
   representative?: { fullName: string; document: string };
-  /** Текст медпредупреждений. Отдаётся API только при праве patient.medical.view. */
+  /**
+   * Текст медпредупреждений = проблемы из анкеты здоровья (ответы «да» и «не знаю»).
+   * Отдаётся API только при праве patient.medical.view.
+   */
   medicalAlerts: string[];
+  /** Анкета здоровья. Отдаётся только при праве patient.medical.view; статус для остальных — в documents. */
+  healthForm?: HealthForm;
   reminderChannel: ReminderChannel | null;
   documents: PatientDocument[];
   /** Ручные маркеры из справочника. Системные считает сервер. */

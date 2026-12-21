@@ -8,9 +8,10 @@ import { canTransition } from '../../domain/appointment';
 import { formatKop } from '../../domain/money';
 import { ageOn, hhmm } from '../../domain/time';
 import type { Employee } from '../../domain/types';
-import { Badge, Button, Callout, Card, DoctorName, experienceText, LinkButton, MarkerChips, MedicalBanner, SelectField, useToast } from '../../ui';
+import { Badge, Button, Callout, Card, DoctorName, experienceText, LinkButton, MarkerChips, SelectField, useToast } from '../../ui';
 import { PaymentBadge, StatusBadge } from '../shared/AppointmentBadges';
 import s from './schedule.module.css';
+import { HealthBanner } from '../shared/HealthBanner';
 
 export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; roomName: string; doctor: Employee | undefined }) {
   const markerDefs = useDirectory().data?.markers ?? [];
@@ -67,7 +68,7 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
       <div>
         {appt.patientPhone} · {ageOn(appt.patientBirthDate, today)} лет
       </div>
-      <MedicalBanner hasAlert={appt.hasMedicalAlert} alerts={summary.data?.patient.medicalAlerts ?? []} note={can('patient.medical.view') ? undefined : 'подробности видит врач'} />
+      <HealthBanner patientId={appt.patientId} hasAlert={appt.hasMedicalAlert} alerts={summary.data?.patient.medicalAlerts ?? []} note={can('patient.medical.view') ? undefined : 'подробности видит врач'} />
       <MarkerChips codes={appt.markers.filter((m) => !['medical', 'debt', 'first'].includes(m))} defs={markerDefs} />
       {appt.activeComplaint && (
         <Callout tone={appt.activeComplaint.urgency === 'acute' ? 'danger' : 'warn'} title={appt.activeComplaint.urgency === 'acute' ? 'Острая боль' : 'Жалоба'}>

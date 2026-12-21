@@ -7,9 +7,10 @@ import { useDirectory, useDoctorDay, useOperationalMutation, usePatientSummary }
 import { startGate } from '../../domain/consents';
 import { formatDay, hhmm } from '../../domain/time';
 import type { DocumentKind } from '../../domain/types';
-import { Badge, Button, Callout, Card, Empty, ErrorState, LinkButton, Loading, MedicalBanner, PageHeader, TextArea, useToast } from '../../ui';
+import { Badge, Button, Callout, Card, Empty, ErrorState, LinkButton, Loading, PageHeader, TextArea, useToast } from '../../ui';
 import { StatusBadge } from '../shared/AppointmentBadges';
 import s from './doctorDay.module.css';
+import { HealthBanner } from '../shared/HealthBanner';
 
 export function DoctorDayPage() {
   const { user, today } = useSession();
@@ -104,7 +105,7 @@ function VisitPanel({ visit }: { visit: AppointmentView }) {
           {visit.arrivedAt && ` · пришёл ${hhmm(visit.arrivedAt)}`}
         </span>
         <h2>{visit.patientFullName}</h2>
-        <MedicalBanner hasAlert={summary.data.hasMedicalAlert} alerts={patient.medicalAlerts} />
+        <HealthBanner patientId={patient.id} hasAlert={summary.data.hasMedicalAlert} alerts={patient.medicalAlerts} />
         <StatusBadge status={visit.status} />
 
         {visit.status === 'arrived' && (
