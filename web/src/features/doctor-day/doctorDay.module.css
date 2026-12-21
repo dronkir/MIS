@@ -164,3 +164,9 @@
   width: 20px;
   height: 20px;
 }
+.gateActions {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}

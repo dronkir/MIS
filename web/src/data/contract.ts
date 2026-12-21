@@ -5,6 +5,7 @@
  * без изменений в страницах.
  */
 import type { PaymentState } from '../domain/appointment';
+import type { HealthAnswers } from '../domain/healthForm';
 import type { Tender } from '../domain/fiscal';
 import type {
   BookingScript,
@@ -149,6 +150,8 @@ export interface NewAppointmentInput {
   complaint?: { text: string; urgency: ComplaintUrgency };
   /** Запись из листа ожидания: строка листа закрывается этим визитом. */
   waitlistId?: string;
+  /** Запись в рамках лечения (позиция плана выбрана при записи): врачу при «Начать приём» план предложится сам. */
+  planId?: string;
 }
 
 export interface WaitlistItem extends WaitlistEntry {
@@ -279,7 +282,11 @@ export interface MiniMisApi {
   waitlist(): Promise<WaitlistItem[]>; // GET /waitlist
   addToWaitlist(input: NewWaitlistInput): Promise<WaitlistEntry>; // POST /waitlist
   removeFromWaitlist(id: string, reason: string): Promise<void>; // POST /waitlist/{id}/remove
-  markDocument(patientId: string, kind: DocumentKind, action: 'sign' | 'scan' | 'handover'): Promise<void>; // POST /patients/{id}/documents
+  markDocument(patientId: string, kind: DocumentKind, action: 'sign' | 'scan'): Promise<void>; // POST /patients/{id}/documents
+  /** Анкета здоровья: читается в составе карточки (patient.healthForm), пишет только врач. */
+  saveHealthForm(patientId: string, answers: HealthAnswers): Promise<void>; // PUT /patients/{id}/health-form
+  confirmHealthForm(patientId: string): Promise<void>; // POST /patients/{id}/health-form/confirm
+  sendHealthFormLink(patientId: string): Promise<void>; // POST /patients/{id}/health-form/link (SMS/Telegram через шлюз)
 
   doctorDay(doctorId: string, date: string): Promise<AppointmentView[]>; // GET /schedule/grid?doctorId=
   startVisit(appointmentId: string, treatment: VisitTreatment, emergencyReason?: string): Promise<StartVisitResult>; // POST /appointments/{id}/start {planId | newPlan}

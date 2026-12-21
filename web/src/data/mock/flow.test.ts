@@ -57,7 +57,7 @@ describe('Сквозной сценарий первичного пациент�
     expect(s.hasMedicalAlert).toBe(true);
     expect(s.patient.medicalAlerts).toEqual([]);
     as('doctor');
-    expect((await api.patientSummary('p-smirnova')).patient.medicalAlerts).toContain('Аллергия: лидокаин');
+    expect((await api.patientSummary('p-smirnova')).patient.medicalAlerts).toContain('Аллергия на анестетик: лидокаин');
   });
 
   it('устаревшая версия записи отклоняется (оптимистическая блокировка)', async () => {

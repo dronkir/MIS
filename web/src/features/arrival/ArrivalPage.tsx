@@ -52,7 +52,8 @@ export function ArrivalPage() {
   }, [patient, form]);
 
   const save = useOperationalMutation((patch: Partial<Patient>) => api.updatePatient(appt.data!.patientId, patch));
-  const mark = useOperationalMutation((a: { kind: DocumentKind; action: 'sign' | 'scan' | 'handover' }) => api.markDocument(appt.data!.patientId, a.kind, a.action));
+  const mark = useOperationalMutation((a: { kind: DocumentKind; action: 'sign' | 'scan' }) => api.markDocument(appt.data!.patientId, a.kind, a.action));
+  const sendLink = useOperationalMutation(() => api.sendHealthFormLink(appt.data!.patientId));
   const arrive = useOperationalMutation(() => api.setStatus(appointmentId, 'arrived', appt.data!.version));
 
   if (appt.isLoading || summary.isLoading || dir.isLoading || !form) {
@@ -239,13 +240,24 @@ export function ArrivalPage() {
               <li className={s.doc}>
                 <span className={s.docName}>
                   <b>Анкета здоровья</b>
-                  <span className={s.muted}>Пациент заполняет на бумаге, в систему вносит ассистент.</span>
+                  <span className={s.muted}>
+                    Пациент заполняет онлайн по ссылке до визита или врач вместе с пациентом на приёме. Ответы администратору не видны.
+                  </span>
                 </span>
-                <Badge>До приёма</Badge>
-                <Badge tone={healthForm?.signedAt ? 'ok' : 'neutral'}>{healthForm?.signedAt ? 'Внесена' : healthForm?.handedToAssistant ? 'Отдана ассистенту' : 'Не выдана'}</Badge>
-                {!healthForm?.handedToAssistant && !healthForm?.signedAt ? (
-                  <Button variant="ghost" disabled={mark.isPending} onClick={() => mark.mutate({ kind: 'health_form', action: 'handover' }, { onError: toast.fail })}>
-                    Отдать ассистенту
+                <Badge>До осмотра</Badge>
+                <Badge tone={healthForm?.signedAt ? 'ok' : 'neutral'}>{healthForm?.signedAt ? `Заполнена ${formatDate(healthForm.signedAt)}` : 'Не заполнена'}</Badge>
+                {!healthForm?.signedAt && patient.reminderChannel ? (
+                  <Button
+                    variant="ghost"
+                    disabled={sendLink.isPending}
+                    onClick={() =>
+                      sendLink.mutate(undefined, {
+                        onSuccess: () => toast.notify('Ссылка на анкету отправлена. Если пациент не успеет, анкету заполнит врач.'),
+                        onError: toast.fail,
+                      })
+                    }
+                  >
+                    Отправить ссылку
                   </Button>
                 ) : (
                   <span />

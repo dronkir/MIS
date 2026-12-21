@@ -7,6 +7,7 @@
 import { holdsSlot, paymentState } from '../../domain/appointment';
 import { adminDocsReady, idsKindsFor, IDS_LABEL, isSigned, startGate } from '../../domain/consents';
 import { applyPercentDiscount, planPayment } from '../../domain/fiscal';
+import { questionsFor, syncHealthForm, validateAnswers } from '../../domain/healthForm';
 import { checkSlot } from '../../domain/schedule';
 import { addDays, addMinutes, ageOn, clinicParts, durationMin, formatDate, hhmm } from '../../domain/time';
 import type {
@@ -156,7 +157,7 @@ function planBrief(planId: string): PlanBrief {
 }
 
 function stripMedical(p: Patient): Patient {
-  return can('patient.medical.view') ? clone(p) : { ...clone(p), medicalAlerts: [] };
+  return can('patient.medical.view') ? clone(p) : { ...clone(p), medicalAlerts: [], healthForm: undefined };
 }
 
 function upsertDoc(p: Patient, kind: PatientDocument['kind']): PatientDocument {
@@ -282,6 +283,7 @@ export const mockApi: MiniMisApi = {
       serviceIds: input.serviceIds,
       source: input.source,
       firstVisit,
+      planId: input.planId && db.plans.some((x) => x.id === input.planId && x.patientId === p.id) ? input.planId : undefined,
       version: 1,
     };
     db.appointments.push(a);
@@ -557,8 +559,46 @@ export const mockApi: MiniMisApi = {
       doc.signedBy = kind.startsWith('ids_') ? viewer.name : 'Администратор';
     }
     if (action === 'scan') doc.scanAttached = true;
-    if (action === 'handover') doc.handedToAssistant = true;
     if (kind === 'reminders_consent' && action === 'sign' && !p.reminderChannel) p.reminderChannel = 'sms';
+    return delay(undefined);
+  },
+
+  async saveHealthForm(patientId, answers) {
+    require('health_form.edit');
+    const p = patientById(patientId);
+    const errors = validateAnswers(answers, p.sex);
+    if (Object.keys(errors).length > 0) {
+      throw new ApiError('VALIDATION', 'Ответьте на все вопросы анкеты и уточните ответы «да».', errors);
+    }
+    const allowed = new Set(questionsFor(p.sex).map((q) => q.id));
+    const clean = Object.fromEntries(Object.entries(answers).filter(([k]) => allowed.has(k as never)));
+    // Врач заполняет вместе с пациентом: ответы сразу считаются подтверждёнными.
+    p.healthForm = { answers: clone(clean), filledAt: fx.DEMO_NOW, source: 'doctor', filledBy: viewer.name, confirmedAt: fx.DEMO_NOW, confirmedBy: viewer.name };
+    syncHealthForm(p);
+    audit('health_form.save', `${shortName(p)}: проблем ${p.medicalAlerts.length}`);
+    return delay(undefined);
+  },
+
+  async confirmHealthForm(patientId) {
+    require('health_form.edit');
+    const p = patientById(patientId);
+    if (!p.healthForm) throw new ApiError('NOT_FOUND', 'Анкета здоровья ещё не заполнена.');
+    p.healthForm.confirmedAt = fx.DEMO_NOW;
+    p.healthForm.confirmedBy = viewer.name;
+    audit('health_form.confirm', shortName(p));
+    return delay(undefined);
+  },
+
+  async sendHealthFormLink(patientId) {
+    require('patient.edit');
+    const p = patientById(patientId);
+    // Сам факт сообщения от клиники — врачебная тайна: без согласия на напоминания ссылку не шлём.
+    if (!p.reminderChannel) {
+      throw new ApiError('NO_CONSENT', 'Нет согласия на SMS/Telegram. Анкету заполнит врач на приёме.');
+    }
+    // Шлюз недоступен — сообщение ждёт в очереди, как напоминания.
+    db.log.unshift({ id: nextId('n'), at: fx.DEMO_NOW, patientName: shortName(p), kind: 'Ссылка на анкету здоровья', channel: p.reminderChannel, status: 'delivered' });
+    audit('health_form.link', shortName(p));
     return delay(undefined);
   },
 

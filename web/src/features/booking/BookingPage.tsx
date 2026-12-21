@@ -24,7 +24,6 @@ import {
   PhoneField,
   TextArea,
   Loading,
-  MedicalBanner,
   PageHeader,
   Segmented,
   SelectField,
@@ -34,9 +33,10 @@ import {
   useToast,
 } from '../../ui';
 import s from './booking.module.css';
+import { HealthBanner } from '../shared/HealthBanner';
 
 const DURATIONS = ['15', '30', '45', '60', '90', 'other'] as const;
-const SOURCES = ['Звонок', 'Мессенджер', 'Сайт', 'Лично'] as const;
+const SOURCES = ['Звонок', 'Сайт', 'Мобильное приложение', 'Лично'] as const;
 const TIMES: number[] = [];
 for (let m = 9 * 60; m < 22 * 60; m += 15) TIMES.push(m);
 
@@ -64,7 +64,8 @@ export function BookingPage() {
   const waitlist = useWaitlist(Boolean(waitlistId));
   const fromWaitlist = waitlist.data?.find((w) => w.id === waitlistId);
   const [complaint, setComplaint] = useState('');
-  const [urgency, setUrgency] = useState<ComplaintUrgency>('routine');
+  // Срочность в форме записи не спрашиваем; если запись из листа ожидания с острой болью — отметка сохраняется.
+  const urgency: ComplaintUrgency = fromWaitlist?.urgency ?? 'routine';
   const [script, setScript] = useState<{ appointmentId: string; lines: string[]; version: number } | null>(null);
   const [scriptRead, setScriptRead] = useState(false);
 
@@ -73,7 +74,6 @@ export function BookingPage() {
     if (!fromWaitlist) return;
     setPatientId(fromWaitlist.patientId);
     if (fromWaitlist.complaint) setComplaint(fromWaitlist.complaint);
-    if (fromWaitlist.urgency) setUrgency(fromWaitlist.urgency);
   }, [fromWaitlist]);
 
   // Перенос: подставляем всё из исходной записи один раз.
@@ -113,8 +113,10 @@ export function BookingPage() {
   const start = clinicIso(date, minute);
 
   const services = dir.data?.services ?? [];
-  const activePlan = plans.data?.find((p) => p.status === 'agreed' || p.status === 'in_progress');
-  const planItems = activePlan?.items.filter((i) => i.state === 'planned') ?? [];
+  // ПЛН-05: у пациента может быть несколько лечений — позиции каждого плана своей группой.
+  const activePlans = (plans.data ?? []).filter((p) => ['draft', 'agreed', 'in_progress'].includes(p.status));
+  const planItems = activePlans.flatMap((p) => p.items.filter((i) => i.state === 'planned'));
+  const planOfItem = (itemId: string) => activePlans.find((p) => p.items.some((i) => i.id === itemId));
 
   const chosen = useMemo(() => {
     if (serviceKey.startsWith('plan:')) {
@@ -201,6 +203,7 @@ export function BookingPage() {
         source,
         complaint: complaint.trim() ? { text: complaint, urgency } : undefined,
         waitlistId: fromWaitlist?.id,
+        planId: serviceKey.startsWith('plan:') ? planOfItem(serviceKey.slice(5))?.id : undefined,
       },
       { onSuccess: (a) => showScript(a.id, a.firstVisit), onError: toast.fail },
     );
@@ -311,15 +314,19 @@ export function BookingPage() {
               hint="Длительность подставится сама, её можно поправить."
             >
               <option value="">— выберите —</option>
-              {planItems.length > 0 && (
-                <optgroup label={`Активный план № ${activePlan!.number}`}>
-                  {planItems.map((i) => (
-                    <option key={i.id} value={`plan:${i.id}`}>
-                      {i.tooth} · {i.name} · {formatKop(i.priceKop)} (цена плана)
-                    </option>
-                  ))}
-                </optgroup>
-              )}
+              {activePlans
+                .filter((p) => p.items.some((i) => i.state === 'planned'))
+                .map((p) => (
+                  <optgroup key={p.id} label={`План № ${p.number} · ${p.title}`}>
+                    {p.items
+                      .filter((i) => i.state === 'planned')
+                      .map((i) => (
+                        <option key={i.id} value={`plan:${i.id}`}>
+                          {i.tooth} · {i.name} · {formatKop(i.priceKop)} (цена плана)
+                        </option>
+                      ))}
+                  </optgroup>
+                ))}
               <optgroup label="Прейскурант">
                 {services
                   .filter((x) => x.durationMin > 0)
@@ -348,25 +355,14 @@ export function BookingPage() {
             )}
             {!rescheduleId && <Segmented legend="Источник обращения" value={source} onChange={setSource} options={SOURCES.map((x) => ({ value: x, label: x }))} />}
             {!rescheduleId && (
-              <div className={s.complaintRow}>
-                <TextArea
-                  label="Жалоба со слов пациента"
-                  rows={2}
-                  value={complaint}
-                  onChange={(e) => setComplaint(e.target.value)}
-                  placeholder="Например: болит зуб справа внизу, ночью"
-                  hint="Необязательно. Врач увидит её в дневнике приёма; жалоба закроется вместе с приёмом."
-                />
-                <Segmented
-                  legend="Срочность"
-                  value={urgency}
-                  onChange={setUrgency}
-                  options={[
-                    { value: 'routine', label: 'Обычная' },
-                    { value: 'acute', label: 'Острая боль' },
-                  ]}
-                />
-              </div>
+              <TextArea
+                label="Жалоба со слов пациента"
+                rows={2}
+                value={complaint}
+                onChange={(e) => setComplaint(e.target.value)}
+                placeholder="Например: болит зуб справа внизу, ночью"
+                hint="Необязательно. Врач увидит её в дневнике приёма; жалоба закроется вместе с приёмом."
+              />
             )}
             {check && check.problems.length > 0 && (
               <Callout tone="danger" role="alert" title="Так записать нельзя">
@@ -459,7 +455,7 @@ function PatientBrief({ patientId }: { patientId: string }) {
   return (
     <Card aria-label="Сводка по пациенту">
       <h2>Что важно знать</h2>
-      <MedicalBanner hasAlert={data.hasMedicalAlert} alerts={data.patient.medicalAlerts} />
+      <HealthBanner patientId={patientId} hasAlert={data.hasMedicalAlert} alerts={data.patient.medicalAlerts} />
       <MarkerChips codes={data.markers.filter((m) => m !== 'medical')} defs={markerDefs} />
       {data.patient.complaints
         .filter((c) => c.status === 'active')

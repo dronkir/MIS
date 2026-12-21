@@ -4,16 +4,18 @@ import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import type { CloseEncounterInput, EncounterView } from '../../data/contract';
 import { useDirectory, useEncounter, useOperationalMutation, usePatientSummary } from '../../data/queries';
-import { IDS_LABEL, isSigned } from '../../domain/consents';
+import { findDoc, IDS_LABEL, isSigned } from '../../domain/consents';
 import { formatKop } from '../../domain/money';
 import { groupByCategory } from '../../domain/services';
-import { ageOn, formatDate, hhmm } from '../../domain/time';
-import type { Diagnosis, Encounter, Patient, Service, ToothStatus } from '../../domain/types';
-import { Badge, Button, Callout, Card, controlClass, ErrorState, LinkButton, Loading, MedicalBanner, PageHeader, SelectField, TextArea, useToast } from '../../ui';
+import { ageOn, clinicParts, formatDate, hhmm } from '../../domain/time';
+import type { Diagnosis, Employee, Encounter, IdsKind, Patient, Service, ToothStatus } from '../../domain/types';
+import { Badge, Button, Callout, Card, controlClass, ErrorState, LinkButton, Loading, PageHeader, SelectField, TextArea, useToast } from '../../ui';
 import { StatusBadge } from '../shared/AppointmentBadges';
 import { DentalChart } from './DentalChart';
 import { IncludesList, IncludesToggle } from '../shared/ServiceIncludes';
+import { collectIdsInterventions, useIdsPrint } from '../shared/IdsPrint';
 import s from './visit.module.css';
+import { HealthBanner } from '../shared/HealthBanner';
 
 type DraftService = CloseEncounterInput['services'][number] & { key: string };
 
@@ -41,7 +43,18 @@ export function VisitPage() {
   const dir = useDirectory();
   if (enc.isLoading || dir.isLoading || summary.isLoading) return <Loading what="Открываю приём" />;
   if (enc.error || !enc.data || !dir.data || !summary.data) return <ErrorState error={enc.error ?? summary.error ?? dir.error} />;
-  return <VisitEditor key={enc.data.appointment.version} view={enc.data} patient={summary.data.patient} services={dir.data.services} icd10={dir.data.icd10} snippets={dir.data.diarySnippets} />;
+  return (
+    <VisitEditor
+      key={enc.data.appointment.version}
+      view={enc.data}
+      patient={summary.data.patient}
+      services={dir.data.services}
+      icd10={dir.data.icd10}
+      snippets={dir.data.diarySnippets}
+      doctor={dir.data.employees.find((e) => e.id === enc.data!.appointment.doctorId)}
+      clinicAddress={dir.data.clinicAddress}
+    />
+  );
 }
 
 function VisitEditor({
@@ -50,8 +63,12 @@ function VisitEditor({
   services,
   icd10,
   snippets,
+  doctor,
+  clinicAddress,
 }: {
   view: EncounterView;
+  doctor?: Employee;
+  clinicAddress: string;
   patient: Patient;
   services: Service[];
   icd10: Diagnosis[];
@@ -143,9 +160,32 @@ function VisitEditor({
   const setField = (k: keyof Encounter, v: string) => setEncounter((e) => ({ ...e, [k]: v }));
   const unblockedKinds = [...new Set(services.filter((x) => !hasIds(x)).map((x) => x.idsKind))];
 
+  // Печать ИДС из приёма: врач печатает бланк, разъясняет, пациент подписывает,
+  // врач отмечает подписание — и услуги этого вида сразу можно добавить в оказанные.
+  const idsPrint = useIdsPrint();
+  const signIds = useOperationalMutation((kind: IdsKind) => api.markDocument(patient.id, `ids_${kind}`, 'sign'));
+  const idsSources = [
+    ...shownServices,
+    ...(view.plan?.items ?? []).filter((i) => i.state !== 'done'),
+    ...a.serviceIds.map((id) => ({ serviceId: id, name: services.find((x) => x.id === id)?.name ?? '', tooth: undefined })),
+  ];
+  const neededKinds = new Set(idsSources.map((x) => services.find((v) => v.id === x.serviceId)?.idsKind).filter(Boolean) as IdsKind[]);
+  const allKinds = Object.keys(IDS_LABEL) as IdsKind[];
+  const idsRows = [...allKinds.filter((k) => neededKinds.has(k)), ...allKinds.filter((k) => !neededKinds.has(k))];
+  const printIds = (kind: IdsKind) =>
+    idsPrint.print({
+      kind,
+      patient,
+      doctorName: doctor?.fullName ?? user.name,
+      date: clinicParts(a.start).date,
+      clinicAddress,
+      interventions: collectIdsInterventions(kind, idsSources, services),
+    });
+
   return (
     <div className={s.page}>
-      <MedicalBanner hasAlert={view.medicalAlerts.length > 0} alerts={view.medicalAlerts} />
+      {idsPrint.portal}
+      <HealthBanner patientId={a.patientId} hasAlert={view.medicalAlerts.length > 0} alerts={view.medicalAlerts} sticky />
       {editable && unblockedKinds.length > 0 && (
         <span className={s.muted}>Нет ИДС на: {unblockedKinds.map((k) => IDS_LABEL[k]).join(', ')}. Такие услуги нельзя добавить в оказанные.</span>
       )}
@@ -321,13 +361,55 @@ function VisitEditor({
               .filter((svc, idx, arr) => !hasIds(svc) && arr.indexOf(svc) === idx)
               .map((svc) => (
                 <Callout key={svc.id} tone="danger">
-                  {svc.name} (план): нельзя добавить — нет ИДС на {IDS_LABEL[svc.idsKind]}.
+                  {svc.name} (план): нельзя добавить — нет ИДС на {IDS_LABEL[svc.idsKind]}. Распечатайте его в блоке «Согласия (ИДС)».
                 </Callout>
               ))}
             <div className={s.total}>
               <span>{editable ? 'Итого: уйдёт администратору в «К оплате» при закрытии приёма' : 'Итого'}</span>
               <b>{formatKop(total)}</b>
             </div>
+          </Card>
+
+          <Card aria-labelledby="ids-title" className="no-print">
+            <div className={s.head}>
+              <h2 id="ids-title">Согласия (ИДС)</h2>
+            </div>
+            <span className={s.muted}>
+              Бланк заполняется данными пациента и услугами этого вида из приёма и плана. Сначала разъяснение и подпись, затем отметка.
+            </span>
+            <ul className={s.idsList}>
+              {idsRows.map((k) => {
+                const doc = findDoc(patient, `ids_${k}`);
+                const needed = neededKinds.has(k);
+                return (
+                  <li key={k} className={s.idsRow}>
+                    <span className={s.grow}>
+                      <b>ИДС: {IDS_LABEL[k]}</b>
+                      {needed && !doc?.signedAt && <span className={s.muted}>Нужно для услуг приёма или плана</span>}
+                    </span>
+                    <Badge tone={doc?.signedAt ? 'ok' : needed ? 'danger' : 'neutral'}>
+                      {doc?.signedAt ? `Подписано ${formatDate(doc.signedAt)}` : 'Не подписано'}
+                    </Badge>
+                    <Button onClick={() => printIds(k)}>Печать ИДС</Button>
+                    {editable && !doc?.signedAt && can('consent.ids.sign') ? (
+                      <Button
+                        disabled={signIds.isPending}
+                        onClick={() =>
+                          signIds.mutate(k, {
+                            onError: toast.fail,
+                            onSuccess: () => toast.notify(`ИДС на ${IDS_LABEL[k]} отмечено. Услуги этого вида можно добавить в оказанные.`),
+                          })
+                        }
+                      >
+                        Разъяснил, подписано
+                      </Button>
+                    ) : (
+                      <span />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
           </Card>
         </section>
 
