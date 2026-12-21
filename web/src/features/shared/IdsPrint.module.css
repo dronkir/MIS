@@ -1,0 +1,73 @@
+/* Бланк ИДС виден только при печати и только когда печатается именно он. */
+.printRoot {
+  display: none;
+}
+
+@media print {
+  :global(body[data-print='ids']) > :global(#root) {
+    display: none !important;
+  }
+  :global(body[data-print='ids']) .printRoot {
+    display: block;
+  }
+}
+
+.sheet {
+  font-family: 'Times New Roman', serif;
+  font-size: 11pt;
+  line-height: 1.35;
+  color: #000;
+}
+.draft {
+  font-size: 8pt;
+  color: #555;
+  text-align: right;
+  margin: 0 0 8pt;
+}
+.title {
+  font-size: 13pt;
+  text-align: center;
+  margin: 0 0 10pt;
+}
+.title span {
+  font-size: 11pt;
+  font-weight: 400;
+}
+.h2 {
+  font-size: 11pt;
+  margin: 10pt 0 4pt;
+}
+.fields {
+  display: grid;
+  grid-template-columns: 45mm 1fr;
+  gap: 2pt 8pt;
+  margin: 0;
+}
+.fields dt {
+  font-weight: 600;
+}
+.fields dd {
+  margin: 0;
+}
+.list {
+  margin: 0;
+  padding-left: 16pt;
+}
+.placeholder {
+  border: 1px dashed #777;
+  padding: 6pt;
+  font-style: italic;
+}
+.signs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18pt 16pt;
+  margin-top: 22pt;
+  font-size: 9pt;
+}
+.line {
+  display: block;
+  border-bottom: 1px solid #000;
+  height: 14pt;
+  margin-bottom: 2pt;
+}

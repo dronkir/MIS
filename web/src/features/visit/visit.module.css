@@ -318,3 +318,22 @@
     text-align: left;
   }
 }
+
+/* ---------- Согласия (ИДС): печать и отметка из приёма ---------- */
+.idsList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.idsRow {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
+  align-items: center;
+  gap: 8px;
+}
+.idsRow .grow {
+  display: flex;
+  flex-direction: column;
+}

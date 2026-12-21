@@ -5,10 +5,11 @@ import { api } from '../../data/api';
 import type { AppointmentView } from '../../data/contract';
 import { useDirectory, useDoctorDay, useOperationalMutation, usePatientSummary } from '../../data/queries';
 import { startGate } from '../../domain/consents';
-import { formatDay, hhmm } from '../../domain/time';
-import type { DocumentKind } from '../../domain/types';
+import { clinicParts, formatDay, hhmm } from '../../domain/time';
+import type { DocumentKind, IdsKind } from '../../domain/types';
 import { Badge, Button, Callout, Card, Empty, ErrorState, LinkButton, Loading, MedicalBanner, PageHeader, TextArea, useToast } from '../../ui';
 import { StatusBadge } from '../shared/AppointmentBadges';
+import { collectIdsInterventions, useIdsPrint } from '../shared/IdsPrint';
 import s from './doctorDay.module.css';
 
 export function DoctorDayPage() {
@@ -73,7 +74,8 @@ export function DoctorDayPage() {
 }
 
 function VisitPanel({ visit }: { visit: AppointmentView }) {
-  const { can } = useSession();
+  const { can, user } = useSession();
+  const idsPrint = useIdsPrint();
   const navigate = useNavigate();
   const toast = useToast();
   const dir = useDirectory();
@@ -87,6 +89,22 @@ function VisitPanel({ visit }: { visit: AppointmentView }) {
   if (!summary.data || !dir.data) return <Loading />;
   const patient = summary.data.patient;
   const gate = startGate(patient, dir.data.services.filter((x) => visit.serviceIds.includes(x.id)));
+  const services = dir.data.services;
+  const clinicAddress = dir.data.clinicAddress;
+  const doctorName = dir.data.employees.find((e) => e.id === visit.doctorId)?.fullName ?? user.name;
+  const printIds = (kind: IdsKind) =>
+    idsPrint.print({
+      kind,
+      patient,
+      doctorName,
+      date: clinicParts(visit.start).date,
+      clinicAddress,
+      interventions: collectIdsInterventions(
+        kind,
+        visit.serviceIds.map((id) => ({ serviceId: id, name: services.find((x) => x.id === id)?.name ?? '' })),
+        services,
+      ),
+    });
   const blocked = gate.some((g) => !g.ok);
   const adminMissing = gate.filter((g) => !g.ok && g.owner === 'admin');
 
@@ -98,6 +116,7 @@ function VisitPanel({ visit }: { visit: AppointmentView }) {
 
   return (
     <>
+      {idsPrint.portal}
       <Card accent aria-label="Выбранный приём">
         <span className={s.muted}>
           {hhmm(visit.start)} · {visit.title}
@@ -116,9 +135,12 @@ function VisitPanel({ visit }: { visit: AppointmentView }) {
                   {g.ok ? (
                     <Badge tone="ok">Есть</Badge>
                   ) : g.owner === 'doctor' && can('consent.ids.sign') ? (
-                    <Button disabled={sign.isPending} onClick={() => sign.mutate(g.key as DocumentKind, { onError: toast.fail, onSuccess: () => toast.notify('ИДС отмечено как подписанное после разъяснения.') })}>
-                      Разъяснил, подписано
-                    </Button>
+                    <span className={s.gateActions}>
+                      <Button onClick={() => printIds(g.key.slice(4) as IdsKind)}>Печать ИДС</Button>
+                      <Button disabled={sign.isPending} onClick={() => sign.mutate(g.key as DocumentKind, { onError: toast.fail, onSuccess: () => toast.notify('ИДС отмечено как подписанное после разъяснения.') })}>
+                        Разъяснил, подписано
+                      </Button>
+                    </span>
                   ) : (
                     <Badge tone="danger">Нет</Badge>
                   )}
