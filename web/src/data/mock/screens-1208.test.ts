@@ -39,7 +39,6 @@ describe('Замечания 08.12: жалобы, маркеры, лист ож�
       appointmentId: a.id,
       encounter: { ...enc.encounter, treatment: 'Осмотр', diagnoses: [{ code: 'K02.1', name: 'Кариес дентина' }] },
       services: [],
-      teeth: {},
     });
     as('admin');
     const after = await api.patientSummary('p-fedorov');

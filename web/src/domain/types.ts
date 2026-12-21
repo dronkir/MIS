@@ -304,8 +304,10 @@ export interface PlanItem {
   state: 'planned' | 'in_progress' | 'done';
   doneAt?: Iso;
   paidKop: Kop;
-  /** Добавлено врачом на приёме сверх согласованной сметы (ПЛН-05): нужна подпись пациента под изменением. */
+  /** Добавлено врачом на приёме (быстрое изменение плана, ПЛН-06). */
   addedOnVisit?: { appointmentId: string; at: Iso };
+  /** Позиция добавлена после согласования плана и ждёт подписи пациента под изменением. Оказать её нельзя (ПЛН-06). */
+  pendingSince?: Iso;
 }
 
 export interface TreatmentPlan {
@@ -328,6 +330,8 @@ export interface DentalChart {
   id: string;
   patientId: string;
   appointmentId?: string;
+  /** ЗФ-05: формула заполняется в плане лечения; снимок привязан к плану. */
+  planId?: string;
   takenAt: Iso;
   teeth: Partial<Record<number, ToothStatus>>;
 }

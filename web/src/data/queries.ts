@@ -15,6 +15,7 @@ export const qk = {
   encounter: (id: string) => ['encounter', id] as const,
   plan: (id: string) => ['plan', id] as const,
   plansOf: (patientId: string) => ['plans-of', patientId] as const,
+  chartsOf: (patientId: string) => ['charts-of', patientId] as const,
   toPay: ['to-pay'] as const,
   payment: (id: string) => ['payment', id] as const,
   receiptsOf: (id: string) => ['receipts-of', id] as const,
@@ -37,6 +38,7 @@ const OPERATIONAL_KEYS = [
   'encounter',
   'plan',
   'plans-of',
+  'charts-of',
   'to-pay',
   'payment',
   'receipts-of',
@@ -64,6 +66,8 @@ export const useDoctorDay = (doctorId: string, date: string) =>
   useQuery({ queryKey: qk.doctorDay(doctorId, date), queryFn: () => api.doctorDay(doctorId, date), refetchInterval: 15_000 });
 export const useEncounter = (id: string) => useQuery({ queryKey: qk.encounter(id), queryFn: () => api.encounter(id) });
 export const usePlan = (id: string) => useQuery({ queryKey: qk.plan(id), queryFn: () => api.plan(id) });
+export const useChartsOf = (patientId: string | undefined) =>
+  useQuery({ queryKey: qk.chartsOf(patientId ?? ''), queryFn: () => api.chartsOf(patientId!), enabled: Boolean(patientId) });
 export const usePlansOf = (patientId: string, enabled = true) =>
   useQuery({ queryKey: qk.plansOf(patientId), queryFn: () => api.plansOf(patientId), enabled });
 export const useToPay = () => useQuery({ queryKey: qk.toPay, queryFn: api.toPay, refetchInterval: 15_000 });

@@ -29,7 +29,9 @@ describe('Составные услуги «под ключ» (файл клин
     const item = after.items.at(-1)!;
     expect(item).toMatchObject({ serviceId: pulpitis.id, name: pulpitis.name, priceKop: pulpitis.priceKop, tooth: '36' });
     expect(item.includes).toEqual(pulpitis.includes);
-    expect(after.status).toBe('draft');
+    // ПЛН-06: план подписан — новая позиция ждёт подписи изменения, остальной план в работе.
+    expect(item.pendingSince).toBeDefined();
+    expect(after.status).toBe('in_progress');
 
     // Правка состава в прейскуранте не меняет уже добавленную позицию.
     pulpitis.includes!.push('Новая строка прейскуранта');
@@ -46,15 +48,17 @@ describe('Составные услуги «под ключ» (файл клин
     await api.setStatus(lebedev, 'arrived', a.version);
     as('doctor', 'Орлова Т. А.');
     await api.markDocument(a.patientId, 'ids_therapy', 'sign');
-    await api.startVisit(lebedev, { kind: 'new', title: 'Консультация' });
+    const { planId } = await api.startVisit(lebedev, { kind: 'new', title: 'Консультация' });
 
     const consult = complexServices.find((x) => x.id === 'k-01')!;
+    await api.addPlanItem(planId, '', consult.id, '', lebedev);
+    await api.agreePlan(planId);
+    const item = (await api.plan(planId)).items.find((i) => i.serviceId === consult.id)!;
     const enc = await api.encounter(lebedev);
     await api.closeEncounter({
       appointmentId: lebedev,
       encounter: { ...enc.encounter, treatment: 'Осмотр', diagnoses: [{ code: 'Z01.2', name: 'Обследование' }] },
-      services: [{ serviceId: consult.id, name: consult.name, qty: 1, priceKop: consult.priceKop, source: 'pricelist', sourceNote: '', includes: ['подделка с клиента'] }],
-      teeth: {},
+      services: [{ serviceId: consult.id, name: consult.name, qty: 1, priceKop: 1, source: 'plan', sourceNote: '', planItemId: item.id, includes: ['подделка с клиента'] }],
     });
     const closed = await api.encounter(lebedev);
     expect(closed.services).toHaveLength(1);

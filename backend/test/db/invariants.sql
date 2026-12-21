@@ -151,4 +151,27 @@ DO $$ DECLARE appt uuid; enc uuid; plan uuid; other_item uuid; BEGIN
 EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 10c: rendered service only from encounter plan';
 END $$;
 
+-- 11. ПЛН-06: оказать можно только согласованную позицию плана приёма; экстренный приём — исключение
+DO $$ DECLARE enc uuid; item uuid; BEGIN
+  SELECT id INTO enc FROM encounter WHERE plan_id = (SELECT id FROM treatment_plan WHERE title = 'Лечение 26') LIMIT 1;
+  IF enc IS NULL THEN
+    INSERT INTO encounter (clinic_id, appointment_id, patient_id, doctor_id, plan_id)
+      VALUES ('00000000-0000-0000-0000-0000000000c1', (SELECT id FROM appointment LIMIT 1), '00000000-0000-0000-0000-0000000000e1',
+              '00000000-0000-0000-0000-0000000000d1', (SELECT id FROM treatment_plan WHERE title = 'Лечение 26'))
+      RETURNING id INTO enc;
+  END IF;
+  SELECT it.id INTO item FROM treatment_plan_item it JOIN treatment_plan_stage st ON st.id = it.stage_id
+   WHERE st.plan_id = (SELECT id FROM treatment_plan WHERE title = 'Лечение 26') LIMIT 1;
+  BEGIN
+    INSERT INTO rendered_service (clinic_id, encounter_id, patient_id, doctor_id, service_id, plan_item_id, unit_price_kop)
+      VALUES ('00000000-0000-0000-0000-0000000000c1', enc, '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000f2', item, 550000);
+    RAISE EXCEPTION 'FAIL: unagreed plan item rendered';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 11a: unagreed plan item rejected';
+  END;
+  UPDATE treatment_plan_item SET agreed_at = now() WHERE id = item;
+  INSERT INTO rendered_service (clinic_id, encounter_id, patient_id, doctor_id, service_id, plan_item_id, unit_price_kop)
+    VALUES ('00000000-0000-0000-0000-0000000000c1', enc, '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000f2', item, 550000);
+  RAISE NOTICE 'OK 11b: agreed plan item rendered';
+END $$;
+
 ROLLBACK;

@@ -8,10 +8,12 @@ interface Props {
   selected: number;
   onSelect: (tooth: number) => void;
   onSetStatus?: (status: ToothStatus) => void;
+  /** Зубы с невыполненными позициями плана лечения: рамка и пометка «в плане». */
+  marked?: number[];
 }
 
 /** ЗФ-01: зубная формула FDI. Каждый зуб — кнопка ≥ 44 px, статус подписан текстом, а не только цветом. */
-export function DentalChart({ teeth, compareWith, selected, onSelect, onSetStatus }: Props) {
+export function DentalChart({ teeth, compareWith, selected, onSelect, onSetStatus, marked = [] }: Props) {
   const statusOf = (n: number): ToothStatus => teeth[n] ?? 'H';
   const changed = (n: number) => compareWith !== undefined && (compareWith[n] ?? 'H') !== statusOf(n);
 
@@ -19,12 +21,13 @@ export function DentalChart({ teeth, compareWith, selected, onSelect, onSetStatu
     const st = statusOf(n);
     const meta = TOOTH_STATUS[st];
     const diff = changed(n);
-    const label = `Зуб ${n}: ${meta.name}${diff ? `, было: ${TOOTH_STATUS[compareWith![n] ?? 'H'].name}` : ''}`;
+    const inPlan = marked.includes(n);
+    const label = `Зуб ${n}: ${meta.name}${diff ? `, было: ${TOOTH_STATUS[compareWith![n] ?? 'H'].name}` : ''}${inPlan ? ', есть в плане лечения' : ''}`;
     return (
       <button
         key={n}
         type="button"
-        className={[s.tooth, s[`t_${st}`], selected === n && s.toothSelected, diff && s.toothChanged, (n === 11 || n === 41) && s.midline].filter(Boolean).join(' ')}
+        className={[s.tooth, s[`t_${st}`], selected === n && s.toothSelected, diff && s.toothChanged, inPlan && s.toothPlanned, (n === 11 || n === 41) && s.midline].filter(Boolean).join(' ')}
         aria-label={label}
         aria-pressed={selected === n}
         onClick={() => onSelect(n)}

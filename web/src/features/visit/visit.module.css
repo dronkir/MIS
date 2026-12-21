@@ -337,3 +337,29 @@
   display: flex;
   flex-direction: column;
 }
+/* ЗФ-05: зуб с невыполненной позицией плана. Не только цвет: в aria-label — «есть в плане лечения». */
+.toothPlanned {
+  box-shadow: inset 0 -5px 0 var(--c-teal);
+}
+/* ПЛН-06: быстрое изменение плана в приёме. */
+.quickPlan {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px dashed var(--c-border);
+  border-radius: 10px;
+}
+.quickPlan summary {
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 32px;
+}
+.quickSign {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+  padding: 8px;
+  background: var(--c-warn-bg);
+  border-radius: 8px;
+}

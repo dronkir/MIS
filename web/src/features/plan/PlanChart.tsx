@@ -1,0 +1,81 @@
+import { useState } from 'react';
+import { api } from '../../data/api';
+import { useChartsOf, useOperationalMutation } from '../../data/queries';
+import { plannedTeeth } from '../../domain/plan';
+import { formatDate } from '../../domain/time';
+import type { ToothStatus, TreatmentPlan } from '../../domain/types';
+import { Button, Card, Loading, useToast } from '../../ui';
+import { DentalChart } from '../visit/DentalChart';
+import s from './plan.module.css';
+
+/**
+ * ЗФ-05 (решение владельца 21.12.2026): зубная формула заполняется на этапе плана лечения.
+ * Выбранный зуб подставляется в «Добавить услугу в план». В приёме формула только для просмотра.
+ */
+export function PlanChart({
+  plan,
+  visitId,
+  editable,
+  tooth,
+  onTooth,
+}: {
+  plan: TreatmentPlan;
+  visitId?: string;
+  editable: boolean;
+  tooth: number;
+  onTooth: (n: number) => void;
+}) {
+  const toast = useToast();
+  const charts = useChartsOf(plan.patientId);
+  const [teeth, setTeeth] = useState<Partial<Record<number, ToothStatus>> | null>(null);
+  const save = useOperationalMutation(() => api.saveChart({ patientId: plan.patientId, planId: plan.id, appointmentId: visitId, teeth: teeth ?? {} }));
+
+  if (charts.isLoading) return <Loading what="Загружаю формулу" />;
+  const last = charts.data?.[0];
+  const shown = teeth ?? last?.teeth ?? {};
+  const dirty = teeth !== null;
+
+  return (
+    <Card aria-labelledby="plan-chart-title" className="no-print">
+      <div className={s.chartHead}>
+        <h2 id="plan-chart-title">Зубная формула (FDI)</h2>
+        <span className={s.muted}>{last ? `Последний снимок ${formatDate(last.takenAt)}` : 'Формула ещё не заполнялась'}</span>
+      </div>
+      <DentalChart
+        teeth={shown}
+        selected={tooth}
+        onSelect={onTooth}
+        marked={plannedTeeth(plan)}
+        onSetStatus={editable ? (st) => setTeeth({ ...shown, [tooth]: st }) : undefined}
+      />
+      <span className={s.muted}>
+        Выберите зуб — он подставится в «Добавить услугу в план». Зелёная полоса — зубы с невыполненными позициями плана.
+        {visitId ? ' Сохранённая формула попадёт в запись этого приёма.' : ''}
+      </span>
+      {editable && (
+        <div className={s.visitStep}>
+          <Button
+            variant="primary"
+            disabled={!dirty || save.isPending}
+            onClick={() =>
+              save.mutate(undefined, {
+                onSuccess: () => {
+                  setTeeth(null);
+                  toast.notify('Формула сохранена.');
+                },
+                onError: toast.fail,
+              })
+            }
+          >
+            Сохранить формулу
+          </Button>
+          {dirty && (
+            <Button variant="ghost" onClick={() => setTeeth(null)}>
+              Отменить изменения
+            </Button>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
