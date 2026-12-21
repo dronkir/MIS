@@ -146,6 +146,17 @@ export interface Service {
   durationMin: number;
   priceKop: Kop;
   idsKind: IdsKind;
+  /** Раздел прейскуранта («Пульпит», «Коронки (Премиум)»). */
+  category?: string;
+  /** Кратко для пациента (приложение, терминал): «Диагностика, анестезия, пломба». */
+  summary?: string;
+  /**
+   * Состав услуги «под ключ». Услуга добавляется в план и приём целиком одной строкой
+   * и одной ценой; состав только раскрывается на экране и печатается отдельным столбцом.
+   */
+  includes?: string[];
+  /** Клиническая подсказка врачу (каналы, степень загрязнения). В печать не идёт. */
+  doctorNote?: string;
 }
 
 export type DocumentKind =
@@ -232,6 +243,8 @@ export interface RenderedService {
   priceKop: Kop;
   source: 'plan' | 'pricelist';
   sourceNote: string;
+  /** Состав услуги на момент добавления (снимок, как и цена): печать не меняется при правке прейскуранта. */
+  includes?: string[];
   planItemId?: string;
   renderedAt: Iso;
   paidKop: Kop;
@@ -276,6 +289,8 @@ export interface PlanItem {
   tooth: string;
   serviceId: string;
   name: string;
+  /** Состав услуги на момент добавления (снимок, как и цена): печать не меняется при правке прейскуранта. */
+  includes?: string[];
   priceKop: Kop;
   state: 'planned' | 'in_progress' | 'done';
   doneAt?: Iso;
