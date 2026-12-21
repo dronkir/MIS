@@ -46,7 +46,7 @@ describe('Составные услуги «под ключ» (файл клин
     await api.setStatus(lebedev, 'arrived', a.version);
     as('doctor', 'Орлова Т. А.');
     await api.markDocument(a.patientId, 'ids_therapy', 'sign');
-    await api.startVisit(lebedev);
+    await api.startVisit(lebedev, { kind: 'new', title: 'Консультация' });
 
     const consult = complexServices.find((x) => x.id === 'k-01')!;
     const enc = await api.encounter(lebedev);

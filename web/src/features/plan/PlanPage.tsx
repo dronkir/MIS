@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react';
-import { useParams } from 'react-router';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import { useDirectory, useOperationalMutation, usePatientSummary, usePlan } from '../../data/queries';
@@ -8,7 +8,7 @@ import { groupByCategory } from '../../domain/services';
 import { formatDate } from '../../domain/time';
 import type { PlanItem, PlanStatus } from '../../domain/types';
 import { isSigned } from '../../domain/consents';
-import { Badge, Button, Callout, Card, controlClass, ErrorState, Kpi, Loading, MedicalBanner, numClass, PageHeader, Steps, Table, useToast } from '../../ui';
+import { Badge, Button, Callout, Card, controlClass, ErrorState, Kpi, LinkButton, Loading, MedicalBanner, numClass, PageHeader, Steps, Table, useToast } from '../../ui';
 import { IncludesList, IncludesToggle, printOnlyClass } from '../shared/ServiceIncludes';
 import s from './plan.module.css';
 
@@ -21,6 +21,10 @@ const STATUS_STEPS: { key: PlanStatus; label: string }[] = [
 
 export function PlanPage() {
   const { planId = '' } = useParams();
+  // ПЛН-05: план открыт как первый шаг начатого приёма («Новое лечение»).
+  const [search] = useSearchParams();
+  const visitId = search.get('visit') ?? undefined;
+  const navigate = useNavigate();
   const { can } = useSession();
   const toast = useToast();
   const plan = usePlan(planId);
@@ -28,7 +32,10 @@ export function PlanPage() {
   const dir = useDirectory();
   const [add, setAdd] = useState({ serviceId: '', tooth: '', stage: '' });
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const [newStage, setNewStage] = useState('');
   const addItem = useOperationalMutation(() => api.addPlanItem(planId, add.stage || plan.data!.stages[0], add.serviceId, add.tooth));
+  const addStage = useOperationalMutation((title: string) => api.addPlanStage(planId, title));
+  const agree = useOperationalMutation(() => api.agreePlan(planId));
 
   if (plan.isLoading || summary.isLoading || dir.isLoading) return <Loading />;
   if (plan.error || !plan.data || !summary.data || !dir.data) return <ErrorState error={plan.error ?? summary.error} />;
@@ -69,7 +76,7 @@ export function PlanPage() {
       <MedicalBanner hasAlert={summary.data.hasMedicalAlert} alerts={patient.medicalAlerts} />
       <PageHeader
         back={{ to: `/patients/${p.patientId}`, label: `${patient.lastName} ${patient.firstName[0]}. ${patient.middleName[0] ?? ''}.` }}
-        title={`План лечения № ${p.number}`}
+        title={`План лечения № ${p.number} · ${p.title}`}
         meta={
           <span className={s.muted}>
             Врач: {doctor?.shortName} · создан {formatDate(p.createdAt)}
@@ -78,17 +85,63 @@ export function PlanPage() {
         actions={
           <>
             <Button className="no-print" onClick={() => window.print()}>Печать плана и сметы</Button>
+            {editable && p.status === 'draft' && !visitId && (
+              <Button
+                variant="primary"
+                className="no-print"
+                disabled={agree.isPending || p.items.length === 0}
+                onClick={() => agree.mutate(undefined, { onSuccess: () => toast.notify('План согласован: цены зафиксированы.'), onError: toast.fail })}
+              >
+                Пациент подписал смету
+              </Button>
+            )}
             {editable && <Button variant="danger" onClick={() => toast.notify('Отмена плана требует причины и подтверждения — экран в следующем раунде.')}>Отменить план</Button>}
           </>
         }
       />
+      {visitId && (
+        <Card accent aria-label="Шаг приёма" className="no-print">
+          <b>Шаг 1 из 2: план лечения. Приём уже идёт.</b>
+          <span className={s.muted}>
+            Внесите этапы и услуги, распечатайте смету и отметьте подпись пациента. Затем переходите к приёму: оказанные услуги будут браться из этого плана.
+            Пациент отказался от лечения — переходите к приёму без согласования, оплачивается только оказанное (консультация).
+          </span>
+          <div className={s.visitStep}>
+            {p.status === 'draft' && can('plan.edit') && (
+              <Button
+                variant="primary"
+                size="lg"
+                disabled={agree.isPending || p.items.length === 0}
+                onClick={() =>
+                  agree.mutate(undefined, {
+                    onSuccess: () => navigate(`/visits/${visitId}`),
+                    onError: toast.fail,
+                  })
+                }
+              >
+                Пациент подписал смету, к приёму
+              </Button>
+            )}
+            <LinkButton to={`/visits/${visitId}`} size="lg" variant={p.status === 'draft' ? undefined : 'primary'}>
+              {p.status === 'draft' ? 'К приёму без согласования' : 'Шаг 2: к приёму'}
+            </LinkButton>
+          </div>
+        </Card>
+      )}
       <Steps label="Статус плана" steps={STATUS_STEPS.map((x) => x.label)} current={current} />
+      {p.items.some((i) => i.addedOnVisit) && (
+        <Callout tone="warn" title="Есть услуги сверх согласованной сметы">
+          Врач добавил их на приёме. Распечатайте обновлённую смету и получите подпись пациента под изменением.
+        </Callout>
+      )}
       {p.agreedAt && p.status !== 'draft' ? (
         <Callout tone="info">
           Цены зафиксированы при согласовании {formatDate(p.agreedAt)}. Изменение прейскуранта на этот план не влияет. Новые услуги добавляются по текущей цене и требуют повторного согласования (ПЛН-03).
         </Callout>
       ) : (
-        <Callout tone="warn">План изменён и ждёт согласования с пациентом: распечатайте смету и получите подпись.</Callout>
+        <Callout tone="warn">
+          {p.agreedAt ? 'План изменён и ждёт согласования с пациентом' : 'Новый план ещё не согласован с пациентом'}: распечатайте смету и получите подпись.
+        </Callout>
       )}
 
       <div className={s.kpis}>
@@ -133,6 +186,12 @@ export function PlanPage() {
                       <td>{i.tooth}</td>
                       <td>
                         {i.name}
+                        {i.addedOnVisit && (
+                          <>
+                            {' '}
+                            <Badge tone="warn">Сверх сметы, {formatDate(i.addedOnVisit.at)}</Badge>
+                          </>
+                        )}
                         <IncludesToggle items={i.includes} open={open.has(i.id)} controls={listId} onToggle={() => toggle(i.id)} serviceName={i.name} />
                         {open.has(i.id) && <IncludesList id={listId} items={i.includes} className="no-print" />}
                       </td>
@@ -199,6 +258,26 @@ export function PlanPage() {
                 Добавить
               </Button>
             </div>
+            <div className={s.stageRow}>
+              <label className={s.grow}>
+                <span className="visually-hidden">Новый этап</span>
+                <input className={controlClass} placeholder="Новый этап, например «Этап 2. Ортопедия»" value={newStage} onChange={(e) => setNewStage(e.target.value)} />
+              </label>
+              <Button
+                disabled={!newStage.trim() || addStage.isPending}
+                onClick={() =>
+                  addStage.mutate(newStage, {
+                    onSuccess: () => {
+                      setAdd((a) => ({ ...a, stage: newStage.trim() }));
+                      setNewStage('');
+                    },
+                    onError: toast.fail,
+                  })
+                }
+              >
+                Добавить этап
+              </Button>
+            </div>
             {addSvc?.includes && addSvc.includes.length > 0 && (
               <div className={s.preview}>
                 <span className={s.muted}>Добавится одной позицией за {formatKop(addSvc.priceKop)}. Что входит:</span>
@@ -208,7 +287,7 @@ export function PlanPage() {
           </Card>
         </div>
       ) : (
-        <p className={s.muted}>Администратор видит план только для просмотра и печати. Один активный план на пациента: новый можно начать только после завершения или отмены текущего.</p>
+        <p className={s.muted}>Администратор видит план только для просмотра и печати. У пациента может быть несколько незавершённых лечений; новое начинается кнопкой «Начать приём» → «Новое лечение».</p>
       )}
     </>
   );

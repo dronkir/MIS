@@ -473,12 +473,12 @@ function PatientBrief({ patientId }: { patientId: string }) {
       <div className={s.badges}>
         {data.debtKop > 0 && <Badge tone="warn">Долг {formatKop(data.debtKop)}</Badge>}
         {data.advanceKop > 0 && <Badge tone="teal">Аванс {formatKop(data.advanceKop)}</Badge>}
-        {data.activePlan && (
-          <Badge tone="info">
-            План № {data.activePlan.number}: {data.activePlan.doneCount} из {data.activePlan.itemCount}
+        {data.activePlans.map((pl) => (
+          <Badge key={pl.id} tone="info">
+            План № {pl.number} «{pl.title}»: {pl.doneCount} из {pl.itemCount}
           </Badge>
-        )}
-        {data.debtKop === 0 && data.advanceKop === 0 && !data.activePlan && <span className={s.muted}>Долгов и активного плана нет.</span>}
+        ))}
+        {data.debtKop === 0 && data.advanceKop === 0 && data.activePlans.length === 0 && <span className={s.muted}>Долгов и незавершённых лечений нет.</span>}
       </div>
       {data.upcoming.length > 0 ? (
         <Callout tone="warn" title="Уже записан">

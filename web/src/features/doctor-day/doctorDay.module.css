@@ -104,3 +104,63 @@
   font-size: 13px;
   color: var(--c-text-2);
 }
+/* ПЛН-05: выбор лечения перед «Начать приём». Крупные зоны нажатия для планшета. */
+.treatment {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 0;
+  border: 0;
+}
+.treatment legend {
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.option {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  min-height: 56px;
+  padding: 10px 12px;
+  border: 1px solid var(--c-border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.option input {
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+}
+.optionOn {
+  border-color: var(--c-primary);
+  box-shadow: 0 0 0 2px var(--c-primary);
+}
+.optionBody {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.optionBadges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.newPlan {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 32px;
+}
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 14px;
+  min-height: 44px;
+}
+.check input {
+  width: 20px;
+  height: 20px;
+}

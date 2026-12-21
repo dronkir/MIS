@@ -130,16 +130,20 @@ export function PatientCardPage() {
               </div>
             ))}
           </Card>
-          {summary.data.activePlan && (
+          {summary.data.activePlans.length > 0 && (
             <Card>
-              <h2>Активный план лечения</h2>
-              <span>
-                № {summary.data.activePlan.number} · выполнено {summary.data.activePlan.doneCount} из {summary.data.activePlan.itemCount}
-              </span>
-              <span className={s.muted}>
-                Итого {formatKop(summary.data.activePlan.totalKop)} · оплачено {formatKop(summary.data.activePlan.paidKop)}
-              </span>
-              <Link to={`/plans/${summary.data.activePlan.id}`}>Открыть план</Link>
+              <h2>{summary.data.activePlans.length > 1 ? `Незавершённые лечения: ${summary.data.activePlans.length}` : 'Незавершённое лечение'}</h2>
+              {summary.data.activePlans.map((pl) => (
+                <div key={pl.id}>
+                  <Link to={`/plans/${pl.id}`}>
+                    № {pl.number} · {pl.title}
+                  </Link>
+                  <span className={s.muted}>
+                    {' '}
+                    · выполнено {pl.doneCount} из {pl.itemCount} · итого {formatKop(pl.totalKop)}, оплачено {formatKop(pl.paidKop)}
+                  </span>
+                </div>
+              ))}
             </Card>
           )}
           <p className={s.muted}>Каждое открытие карточки пишется в журнал действий (АДМ-03).</p>
@@ -285,7 +289,9 @@ function Plans({ patientId }: { patientId: string }) {
         {plans.data.map((p) => (
           <tr key={p.id}>
             <td>
-              <Link to={`/plans/${p.id}`}>№ {p.number}</Link>
+              <Link to={`/plans/${p.id}`}>
+                № {p.number} · {p.title}
+              </Link>
             </td>
             <td>{formatDate(p.createdAt)}</td>
             <td>{{ draft: 'Черновик', agreed: 'Согласован', in_progress: 'В работе', completed: 'Завершён', cancelled: 'Отменён' }[p.status]}</td>

@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useSession } from '../../app/session';
 import { api } from '../../data/api';
-import type { AppointmentView } from '../../data/contract';
+import type { AppointmentView, VisitTreatment } from '../../data/contract';
 import { useDirectory, useDoctorDay, useOperationalMutation, usePatientSummary } from '../../data/queries';
 import { startGate } from '../../domain/consents';
 import { formatDay, hhmm } from '../../domain/time';
 import type { DocumentKind } from '../../domain/types';
 import { Badge, Button, Callout, Card, Empty, ErrorState, LinkButton, Loading, MedicalBanner, PageHeader, TextArea, useToast } from '../../ui';
 import { StatusBadge } from '../shared/AppointmentBadges';
+import { defaultPick, toVisitTreatment, TreatmentChoice, type NewTreatmentDraft, type TreatmentPick } from './TreatmentChoice';
 import s from './doctorDay.module.css';
 
 export function DoctorDayPage() {
@@ -80,21 +81,50 @@ function VisitPanel({ visit }: { visit: AppointmentView }) {
   const summary = usePatientSummary(visit.patientId);
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState('');
+  const [picked, setPicked] = useState<TreatmentPick | null>(null);
+  const [draft, setDraft] = useState<NewTreatmentDraft>({ title: visit.title.replace(/\s*·\s*первый визит/i, ''), urgent: false });
+  const [titleError, setTitleError] = useState('');
 
   const sign = useOperationalMutation((kind: DocumentKind) => api.markDocument(visit.patientId, kind, 'sign'));
-  const start = useOperationalMutation((emergency?: string) => api.startVisit(visit.id, emergency));
+  const start = useOperationalMutation(({ treatment, emergency }: { treatment: VisitTreatment; emergency?: string }) => api.startVisit(visit.id, treatment, emergency));
 
   if (!summary.data || !dir.data) return <Loading />;
+  const plans = summary.data.activePlans;
+  // null — врач ещё не трогал выбор: показываем предложенный по правилам ПЛН-05.
+  const pick = picked === null ? defaultPick(plans, visit.planId, visit.doctorId) : picked;
+  const chosen = pick?.kind === 'plan' ? plans.find((x) => x.id === pick.planId) : undefined;
   const patient = summary.data.patient;
   const gate = startGate(patient, dir.data.services.filter((x) => visit.serviceIds.includes(x.id)));
   const blocked = gate.some((g) => !g.ok);
   const adminMissing = gate.filter((g) => !g.ok && g.owner === 'admin');
 
-  const go = (emergency?: string) =>
-    start.mutate(emergency, {
-      onSuccess: () => navigate(`/visits/${visit.id}`),
-      onError: toast.fail,
-    });
+  const go = (emergency?: string) => {
+    let treatment = toVisitTreatment(pick, draft);
+    // Экстренный приём без выбора — новое лечение «Экстренная помощь», план по итогам.
+    if (!treatment && emergency) treatment = { kind: 'new', title: 'Экстренная помощь', urgent: true };
+    if (!treatment) {
+      toast.notify('Выберите лечение: продолжить один из планов или начать новое.');
+      return;
+    }
+    if (treatment.kind === 'new' && treatment.title.trim().length < 3) {
+      setTitleError('Назовите лечение: например, «Лечение 36» или «Острая боль 46».');
+      return;
+    }
+    start.mutate(
+      { treatment, emergency },
+      {
+        onSuccess: (r) => navigate(r.next === 'plan' ? `/plans/${r.planId}?visit=${visit.id}` : `/visits/${visit.id}`),
+        onError: toast.fail,
+      },
+    );
+  };
+  const startLabel = !pick
+    ? 'Выберите лечение'
+    : pick.kind === 'plan'
+      ? `Начать приём по плану № ${chosen?.number ?? ''}`
+      : draft.urgent
+        ? 'Начать приём: острая боль'
+        : 'Начать: сформировать план лечения';
 
   return (
     <>
@@ -134,8 +164,24 @@ function VisitPanel({ visit }: { visit: AppointmentView }) {
                     : 'ИДС отмечает врач после разъяснения.'}
               </Callout>
             )}
-            <Button variant="primary" size="lg" block disabled={blocked || start.isPending || !can('appointment.start')} onClick={() => go()}>
-              Начать приём
+            {!blocked && (
+              <TreatmentChoice
+                plans={plans}
+                employees={dir.data.employees}
+                visitDoctorId={visit.doctorId}
+                linkedPlanId={visit.planId}
+                pick={pick}
+                onPick={setPicked}
+                draft={draft}
+                onDraft={(d) => {
+                  setDraft(d);
+                  setTitleError('');
+                }}
+                titleError={titleError}
+              />
+            )}
+            <Button variant="primary" size="lg" block disabled={blocked || !pick || start.isPending || !can('appointment.start')} onClick={() => go()}>
+              {blocked ? 'Начать приём' : startLabel}
             </Button>
             {adminMissing.length > 0 && (
               <Button block onClick={() => toast.notify('Администратор получил напоминание оформить документы.')}>
@@ -196,6 +242,10 @@ function GateRules() {
         <li>Согласие на обработку ПДн.</li>
         <li>ИДС на вид вмешательства этого визита. Услуги другого вида без ИДС нельзя добавить в оказанные.</li>
       </ol>
+      <b>Лечение</b>
+      <span className={s.muted}>
+        Приём всегда идёт в рамках плана лечения. Продолжаете начатое — выберите план. Новое лечение — сначала формируете план и смету, затем переходите к приёму. При острой боли помощь сразу, план собирается из оказанного.
+      </span>
       <span className={s.muted}>«Начать приём» ставит статус «В кресле». Нажать может врач или ассистент, администратор этот статус не ставит.</span>
     </Card>
   );

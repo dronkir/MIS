@@ -73,14 +73,16 @@ EXCEPTION WHEN raise_exception THEN
   RAISE NOTICE 'OK 6: patient physical delete forbidden';
 END $$;
 
--- 7. ПЛН-01: второй активный план — ошибка
-INSERT INTO treatment_plan (clinic_id, patient_id, doctor_id) VALUES
-  ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000d1');
+-- 7. ПЛН-05: у пациента может быть несколько незавершённых лечений; название обязательно
+INSERT INTO treatment_plan (clinic_id, patient_id, doctor_id, title) VALUES
+  ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000d1', 'Лечение 26');
+INSERT INTO treatment_plan (id, clinic_id, patient_id, doctor_id, title) VALUES
+  ('00000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000d2', 'Протезирование 16');
 DO $$ BEGIN
-  INSERT INTO treatment_plan (clinic_id, patient_id, doctor_id) VALUES
-    ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000d1');
-  RAISE EXCEPTION 'FAIL: second active plan accepted';
-EXCEPTION WHEN unique_violation THEN RAISE NOTICE 'OK 7: one active plan per patient';
+  INSERT INTO treatment_plan (clinic_id, patient_id, doctor_id, title) VALUES
+    ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000d1', '  ');
+  RAISE EXCEPTION 'FAIL: plan without title accepted';
+EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 7: several active plans, title required';
 END $$;
 
 -- 8. ПАЦ-02: триграммный поиск использует индекс-выражение
@@ -103,7 +105,7 @@ DO $$ BEGIN
 EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 9a: empty component rejected';
 END $$;
 DO $$ DECLARE plan uuid; stage uuid; inc text[]; BEGIN
-  SELECT id INTO plan FROM treatment_plan WHERE patient_id = '00000000-0000-0000-0000-0000000000e1';
+  SELECT id INTO plan FROM treatment_plan WHERE patient_id = '00000000-0000-0000-0000-0000000000e1' AND title = 'Лечение 26';
   INSERT INTO treatment_plan_stage (plan_id, position, title) VALUES (plan, 99, 'Этап') RETURNING id INTO stage;
   INSERT INTO treatment_plan_item (stage_id, service_id, tooth, unit_price_kop, includes)
     SELECT stage, '00000000-0000-0000-0000-0000000000f2', 26, 550000, array_agg(name ORDER BY position)
@@ -112,6 +114,41 @@ DO $$ DECLARE plan uuid; stage uuid; inc text[]; BEGIN
   SELECT includes INTO inc FROM treatment_plan_item WHERE stage_id = stage;
   IF inc <> ARRAY['Анестезия', 'Пломба'] THEN RAISE EXCEPTION 'FAIL: plan snapshot changed: %', inc; END IF;
   RAISE NOTICE 'OK 9b: plan item keeps composition snapshot';
+END $$;
+
+-- 10. ПЛН-05: приём без плана и с планом другого пациента невозможен; услуга — только из плана приёма
+DO $$ DECLARE appt uuid; BEGIN
+  SELECT id INTO appt FROM appointment LIMIT 1;
+  INSERT INTO encounter (clinic_id, appointment_id, patient_id, doctor_id)
+    VALUES ('00000000-0000-0000-0000-0000000000c1', appt, '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000d1');
+  RAISE EXCEPTION 'FAIL: encounter without plan accepted';
+EXCEPTION WHEN not_null_violation THEN RAISE NOTICE 'OK 10a: encounter requires plan';
+END $$;
+DO $$ DECLARE appt uuid; plan uuid; BEGIN
+  INSERT INTO treatment_plan (clinic_id, patient_id, doctor_id, title)
+    VALUES ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-0000000000d1', 'Чужой план')
+    RETURNING id INTO plan;
+  SELECT id INTO appt FROM appointment LIMIT 1;
+  INSERT INTO encounter (clinic_id, appointment_id, patient_id, doctor_id, plan_id)
+    VALUES ('00000000-0000-0000-0000-0000000000c1', appt, '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000d1', plan);
+  RAISE EXCEPTION 'FAIL: plan of another patient accepted';
+EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 10b: encounter plan belongs to the patient';
+END $$;
+DO $$ DECLARE appt uuid; enc uuid; plan uuid; other_item uuid; BEGIN
+  SELECT id INTO appt FROM appointment LIMIT 1;
+  SELECT id INTO plan FROM treatment_plan WHERE title = 'Лечение 26';
+  INSERT INTO encounter (clinic_id, appointment_id, patient_id, doctor_id, plan_id)
+    VALUES ('00000000-0000-0000-0000-0000000000c1', appt, '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000d1', plan)
+    RETURNING id INTO enc;
+  -- позиция из второго плана того же пациента
+  INSERT INTO treatment_plan_stage (plan_id, position, title) VALUES ('00000000-0000-0000-0000-0000000000b2', 1, 'Ортопедия');
+  INSERT INTO treatment_plan_item (stage_id, service_id, unit_price_kop)
+    VALUES ((SELECT id FROM treatment_plan_stage WHERE plan_id = '00000000-0000-0000-0000-0000000000b2'), '00000000-0000-0000-0000-0000000000f2', 100)
+    RETURNING id INTO other_item;
+  INSERT INTO rendered_service (clinic_id, encounter_id, patient_id, doctor_id, service_id, plan_item_id, unit_price_kop)
+    VALUES ('00000000-0000-0000-0000-0000000000c1', enc, '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000f2', other_item, 100);
+  RAISE EXCEPTION 'FAIL: service from another plan accepted';
+EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 10c: rendered service only from encounter plan';
 END $$;
 
 ROLLBACK;

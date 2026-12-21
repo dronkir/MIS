@@ -19,6 +19,7 @@ import type {
   Receipt,
   RenderedService,
   TimelineEvent,
+  TreatmentPlan,
 } from '../../domain/types';
 import { ApiError, type AppointmentView, type ComplaintBrief, type MiniMisApi, type PlanBrief, type WaitlistItem } from '../contract';
 import * as fx from './fixtures';
@@ -132,11 +133,20 @@ function debtOf(patientId: string, exceptAppointmentId?: string) {
 }
 const isToday = (iso: string) => clinicParts(iso).date === fx.DEMO_TODAY;
 
+const ACTIVE_PLAN: TreatmentPlan['status'][] = ['draft', 'agreed', 'in_progress'];
+/** Незавершённые лечения пациента, свежие сверху. */
+const activePlansOf = (patientId: string) =>
+  db.plans.filter((x) => x.patientId === patientId && ACTIVE_PLAN.includes(x.status)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+const URGENT_STAGE = 'Неотложная помощь';
+const ADDED_STAGE = 'Добавлено на приёме';
+
 function planBrief(planId: string): PlanBrief {
   const plan = db.plans.find((p) => p.id === planId)!;
   return {
     id: plan.id,
     number: plan.number,
+    title: plan.title,
+    doctorId: plan.doctorId,
     status: plan.status,
     doneCount: plan.items.filter((i) => i.state === 'done').length,
     itemCount: plan.items.length,
@@ -349,14 +359,13 @@ export const mockApi: MiniMisApi = {
   async patientSummary(id) {
     require('patient.view');
     const p = patientById(id);
-    const plan = db.plans.find((x) => x.patientId === id && ['agreed', 'in_progress', 'draft'].includes(x.status));
     return delay({
       patient: stripMedical(p),
       markers: markersOf(p),
       hasMedicalAlert: p.medicalAlerts.length > 0,
       debtKop: debtOf(id),
       advanceKop: p.advanceKop,
-      activePlan: plan ? planBrief(plan.id) : undefined,
+      activePlans: activePlansOf(id).map((x) => planBrief(x.id)),
       upcoming: db.appointments
         .filter((a) => a.patientId === id && new Date(a.start) >= new Date(fx.DEMO_NOW) && holdsSlot(a) && a.status !== 'completed')
         .sort((a, b) => a.start.localeCompare(b.start))
@@ -407,7 +416,7 @@ export const mockApi: MiniMisApi = {
         id: `pl-${plan.id}`,
         at: plan.agreedAt!,
         type: 'plan',
-        text: `План лечения № ${plan.number} согласован с пациентом`,
+        text: `План лечения № ${plan.number} «${plan.title}» согласован с пациентом`,
         who: employeeName(plan.doctorId),
         amountKop: plan.items.reduce((s, i) => s + i.priceKop, 0),
       });
@@ -563,21 +572,60 @@ export const mockApi: MiniMisApi = {
     );
   },
 
-  async startVisit(appointmentId, emergencyReason) {
+  async startVisit(appointmentId, treatment, emergencyReason) {
     require('appointment.start');
     const a = apptById(appointmentId);
     requireOwnVisit(a);
     if (a.status !== 'arrived') throw new ApiError('INVALID_STATUS', 'Начать приём можно только после отметки «Пришёл».');
     const p = patientById(a.patientId);
     const gate = startGate(p, fx.services.filter((s) => a.serviceIds.includes(s.id)));
-    if (gate.some((g) => !g.ok) && !emergencyReason?.trim()) {
+    const emergency = emergencyReason?.trim() || undefined;
+    if (gate.some((g) => !g.ok) && !emergency) {
       throw new ApiError('CONSENTS_MISSING', `Нет документов: ${gate.filter((g) => !g.ok).map((g) => g.label).join(', ')}.`);
     }
+
+    // ПЛН-05: приём всегда идёт в рамках лечения — выбранного плана или нового.
+    let plan: TreatmentPlan;
+    let next: 'plan' | 'visit';
+    if (treatment.kind === 'plan') {
+      const found = db.plans.find((x) => x.id === treatment.planId);
+      if (!found || found.patientId !== p.id) throw new ApiError('NOT_FOUND', 'План не найден у этого пациента.');
+      if (!ACTIVE_PLAN.includes(found.status)) throw new ApiError('PLAN_CLOSED', `План № ${found.number} ${found.status === 'completed' ? 'завершён' : 'отменён'}: начните новое лечение.`);
+      plan = found;
+      next = 'visit';
+    } else {
+      const title = treatment.title.trim();
+      if (title.length < 3) throw new ApiError('VALIDATION', 'Назовите лечение: например, «Лечение 36» или «Острая боль».');
+      const fast = Boolean(treatment.urgent || emergency);
+      // Услуги из записи становятся первыми позициями плана: консультация, «Эндо 26» и т. п.
+      const stage = fast ? URGENT_STAGE : 'Этап 1';
+      plan = {
+        id: nextId('plan-'),
+        number: Math.max(0, ...db.plans.map((x) => x.number)) + 1,
+        title,
+        patientId: p.id,
+        doctorId: a.doctorId,
+        createdAt: fx.DEMO_NOW,
+        status: 'draft',
+        stages: [stage],
+        items: fast
+          ? []
+          : a.serviceIds.map((sid) => {
+              const svc = fx.services.find((x) => x.id === sid)!;
+              return { id: nextId('pi'), stage, tooth: '', serviceId: svc.id, name: svc.name, includes: svc.includes && [...svc.includes], priceKop: svc.priceKop, state: 'planned' as const, paidKop: 0 };
+            }),
+      };
+      db.plans.push(plan);
+      // Острая боль и экстренный приём: помощь сразу, план собирается из оказанного при закрытии.
+      next = fast ? 'visit' : 'plan';
+    }
+    a.planId = plan.id;
     a.status = 'in_chair';
     a.startedAt = fx.DEMO_NOW;
-    a.emergencyReason = emergencyReason?.trim() || undefined;
+    a.emergencyReason = emergency;
     a.version += 1;
-    return delay(undefined);
+    db.audit.push({ at: fx.DEMO_NOW, who: viewer.name, action: 'visit.start', details: `${a.id}: ${treatment.kind === 'plan' ? 'в рамках' : 'новое лечение,'} план № ${plan.number}` });
+    return delay({ planId: plan.id, next });
   },
 
   async encounter(appointmentId) {
@@ -598,14 +646,14 @@ export const mockApi: MiniMisApi = {
         recallWeeks: null,
         versions: 0,
       } satisfies Encounter);
-    const plan = db.plans.find((x) => x.patientId === p.id && ['agreed', 'in_progress'].includes(x.status));
+    const plan = a.planId ? db.plans.find((x) => x.id === a.planId) : undefined;
     return delay({
       appointment: view(a),
       encounter: clone(enc),
       services: clone(db.rendered.filter((r) => r.appointmentId === appointmentId)),
       charts: clone(db.charts.filter((c) => c.patientId === p.id).sort((x, y) => y.takenAt.localeCompare(x.takenAt))),
       medicalAlerts: clone(p.medicalAlerts),
-      activePlan: plan ? clone(plan) : undefined,
+      plan: plan ? clone(plan) : undefined,
     });
   },
 
@@ -636,7 +684,33 @@ export const mockApi: MiniMisApi = {
     if (i >= 0) db.encounters[i] = saved;
     else db.encounters.push(saved);
 
-    for (const s of services) {
+    const plan = a.planId ? db.plans.find((x) => x.id === a.planId) : undefined;
+    if (!plan) throw new ApiError('NO_PLAN', 'Приём не привязан к лечению: начните его заново с выбором плана.');
+    const foreign = services.filter((s) => s.planItemId && !plan.items.some((i) => i.id === s.planItemId));
+    if (foreign.length > 0) throw new ApiError('VALIDATION', `Услуги из другого плана: ${foreign.map((s) => s.name).join(', ')}. Приём идёт по плану № ${plan.number}.`);
+
+    for (const s of clone(services)) {
+      // ПЛН-05: услуга сверх плана сразу становится позицией этого плана, чтобы смета и факт сходились.
+      if (!s.planItemId) {
+        const svc = fx.services.find((x) => x.id === s.serviceId)!;
+        const fast = plan.stages.includes(URGENT_STAGE) && plan.status === 'draft';
+        const stage = fast ? URGENT_STAGE : ADDED_STAGE;
+        if (!plan.stages.includes(stage)) plan.stages.push(stage);
+        const id = nextId('pi');
+        plan.items.push({
+          id,
+          stage,
+          tooth: s.tooth ?? '',
+          serviceId: svc.id,
+          name: svc.name,
+          includes: svc.includes && [...svc.includes],
+          priceKop: s.priceKop,
+          state: 'planned',
+          paidKop: 0,
+          addedOnVisit: fast ? undefined : { appointmentId: a.id, at: fx.DEMO_NOW },
+        });
+        s.planItemId = id;
+      }
       const item = s.planItemId ? db.plans.flatMap((x) => x.items).find((x) => x.id === s.planItemId) : undefined;
       // Состав — снимок с сервера, а не из запроса клиента: из позиции плана (как цена) или из прейскуранта.
       const includes = clone(item ? item.includes : fx.services.find((x) => x.id === s.serviceId)?.includes);
@@ -646,6 +720,7 @@ export const mockApi: MiniMisApi = {
         item.doneAt = fx.DEMO_NOW;
       }
     }
+    if (plan.status === 'agreed' && plan.items.some((i) => i.state === 'done')) plan.status = 'in_progress';
     db.charts.push({ id: nextId('ch'), patientId: p.id, appointmentId, takenAt: fx.DEMO_NOW, teeth: clone(teeth) });
     if (encounter.recallWeeks) {
       const due = addMinutes(fx.DEMO_NOW, encounter.recallWeeks * 7 * 24 * 60);
@@ -683,9 +758,32 @@ export const mockApi: MiniMisApi = {
     require('plan.edit');
     const plan = db.plans.find((p) => p.id === planId)!;
     const s = fx.services.find((x) => x.id === serviceId)!;
+    if (!ACTIVE_PLAN.includes(plan.status)) throw new ApiError('PLAN_CLOSED', 'План закрыт для изменений.');
     plan.items.push({ id: nextId('pi'), stage, tooth, serviceId, name: s.name, includes: s.includes && [...s.includes], priceKop: s.priceKop, state: 'planned', paidKop: 0 });
     // ПЛН-03: новая позиция по текущей цене требует повторного согласования.
     plan.status = 'draft';
+    return delay(undefined);
+  },
+
+  async addPlanStage(planId, title) {
+    require('plan.edit');
+    const plan = db.plans.find((p) => p.id === planId);
+    if (!plan) throw new ApiError('NOT_FOUND', 'План не найден.');
+    const t = title.trim();
+    if (!t) throw new ApiError('VALIDATION', 'Назовите этап.');
+    if (!plan.stages.includes(t)) plan.stages.push(t);
+    return delay(undefined);
+  },
+
+  async agreePlan(planId) {
+    require('plan.edit');
+    const plan = db.plans.find((p) => p.id === planId);
+    if (!plan) throw new ApiError('NOT_FOUND', 'План не найден.');
+    if (plan.status !== 'draft') throw new ApiError('INVALID_STATUS', 'Согласовать можно только черновик плана.');
+    if (plan.items.length === 0) throw new ApiError('VALIDATION', 'В плане нет услуг: добавьте хотя бы одну.');
+    plan.agreedAt = fx.DEMO_NOW;
+    plan.status = plan.items.some((i) => i.state === 'done') ? 'in_progress' : 'agreed';
+    for (const i of plan.items) delete i.addedOnVisit;
     return delay(undefined);
   },
 

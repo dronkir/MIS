@@ -32,7 +32,7 @@ describe('Замечания 08.12: жалобы, маркеры, лист ож�
     await api.setStatus(a.id, 'arrived', v.version);
 
     as('doctor', 'Орлова Т. А.');
-    await api.startVisit(a.id);
+    await api.startVisit(a.id, { kind: 'new', title: 'Острая боль', urgent: true });
     const enc = await api.encounter(a.id);
     expect(enc.encounter.complaints).toBe('Острая боль справа');
     await api.closeEncounter({
