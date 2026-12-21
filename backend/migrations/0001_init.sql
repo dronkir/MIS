@@ -158,7 +158,7 @@ CREATE TABLE employee_absence (
 -- =====================================================================
 CREATE TABLE lead_source (
     id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    code        text NOT NULL UNIQUE,          -- call, messenger, site, walk_in, kiosk, mobile
+    code        text NOT NULL UNIQUE,          -- call, site, mobile, walk_in (см. 0003)
     name        text NOT NULL,
     is_active   boolean NOT NULL DEFAULT true
 );

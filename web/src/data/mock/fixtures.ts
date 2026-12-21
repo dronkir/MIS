@@ -228,7 +228,7 @@ export const patients: Patient[] = [
     birthDate: '1991-03-12',
     phone: '+7 900 000-77-01',
     cardNo: '000098',
-    source: 'Мессенджер',
+    source: 'Мобильное приложение',
     createdAt: at('2027-01-15', '10:00'),
     markers: [],
     complaints: [],
