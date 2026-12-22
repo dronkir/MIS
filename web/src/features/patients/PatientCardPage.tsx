@@ -7,7 +7,7 @@ import { useDirectory, useOperationalMutation, usePatientSummary, usePlansOf, us
 import { docLabel } from '../../domain/consents';
 import { formatKop } from '../../domain/money';
 import { ageOn, formatDate, formatDayMonth, hhmm } from '../../domain/time';
-import type { ComplaintUrgency, DocumentKind, MarkerCode, TimelineEvent } from '../../domain/types';
+import type { DocumentKind, MarkerCode, TimelineEvent } from '../../domain/types';
 import {
   Badge,
   Button,
@@ -344,11 +344,10 @@ function Complaints({ summary }: { summary: PatientSummary }) {
   const toast = useToast();
   const p = summary.patient;
   const [text, setText] = useState('');
-  const [urgency, setUrgency] = useState<ComplaintUrgency>('routine');
   const [adding, setAdding] = useState(false);
   const [closing, setClosing] = useState<string | null>(null);
   const [reason, setReason] = useState('');
-  const add = useOperationalMutation((a: { text: string; urgency: ComplaintUrgency }) => api.addComplaint(p.id, a.text, a.urgency));
+  const add = useOperationalMutation((a: { text: string }) => api.addComplaint(p.id, a.text));
   const resolve = useOperationalMutation((a: { id: string; reason: string }) => api.resolveComplaint(p.id, a.id, a.reason));
   const canAdd = can('appointment.create') || can('patient.medical.view');
   const active = p.complaints.filter((c) => c.status === 'active');
@@ -360,8 +359,8 @@ function Complaints({ summary }: { summary: PatientSummary }) {
       <div className={s.complaints}>
         {active.length === 0 && <span className={s.muted}>Активных жалоб нет.</span>}
         {active.map((c) => (
-          <div key={c.id} className={`${s.complaint} ${c.urgency === 'acute' ? s.complaintAcute : ''}`}>
-            <Badge tone={c.urgency === 'acute' ? 'danger' : 'warn'}>{c.urgency === 'acute' ? 'Острая боль' : 'Жалоба'}</Badge>
+          <div key={c.id} className={s.complaint}>
+            <Badge tone="warn">Жалоба</Badge>
             <span>{c.text}</span>
             <span className={s.muted}>
               {formatDate(c.createdAt)} · {c.createdBy}
@@ -404,27 +403,17 @@ function Complaints({ summary }: { summary: PatientSummary }) {
           (adding ? (
             <div className={s.complaints}>
               <TextArea label="Жалоба со слов пациента" rows={2} value={text} onChange={(e) => setText(e.target.value)} />
-              <Segmented
-                legend="Срочность"
-                value={urgency}
-                onChange={setUrgency}
-                options={[
-                  { value: 'routine', label: 'Обычная' },
-                  { value: 'acute', label: 'Острая боль' },
-                ]}
-              />
               <div className={s.complaintActions}>
                 <Button
                   variant="primary"
                   disabled={!text.trim() || add.isPending}
                   onClick={() =>
                     add.mutate(
-                      { text, urgency },
+                      { text },
                       {
                         onSuccess: () => {
                           setAdding(false);
                           setText('');
-                          setUrgency('routine');
                           toast.notify('Жалоба добавлена. Пациент выделен в расписании и списке.');
                         },
                         onError: toast.fail,

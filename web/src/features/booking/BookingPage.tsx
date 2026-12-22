@@ -6,7 +6,6 @@ import { ApiError, RESCHEDULE_REASONS } from '../../data/contract';
 import { useAppointment, useDay, useDirectory, useOperationalMutation, usePatients, usePatientSummary, usePlansOf, useWaitlist } from '../../data/queries';
 import { checkBirthDate, phoneError } from '../../domain/masks';
 import { renderScript } from '../../domain/script';
-import type { ComplaintUrgency } from '../../domain/types';
 import { formatKop } from '../../domain/money';
 import { checkSlot, nextFreeSlots } from '../../domain/schedule';
 import { clinicIso, clinicParts, durationMin, formatDate, formatDay, formatDayMonth, hhmm } from '../../domain/time';
@@ -64,8 +63,6 @@ export function BookingPage() {
   const waitlist = useWaitlist(Boolean(waitlistId));
   const fromWaitlist = waitlist.data?.find((w) => w.id === waitlistId);
   const [complaint, setComplaint] = useState('');
-  // Срочность в форме записи не спрашиваем; если запись из листа ожидания с острой болью — отметка сохраняется.
-  const urgency: ComplaintUrgency = fromWaitlist?.urgency ?? 'routine';
   const [script, setScript] = useState<{ appointmentId: string; lines: string[]; version: number } | null>(null);
   const [scriptRead, setScriptRead] = useState(false);
 
@@ -201,7 +198,7 @@ export function BookingPage() {
         serviceIds: [chosen!.serviceId],
         title: chosen!.title,
         source,
-        complaint: complaint.trim() ? { text: complaint, urgency } : undefined,
+        complaint: complaint.trim() ? { text: complaint } : undefined,
         waitlistId: fromWaitlist?.id,
         planId: serviceKey.startsWith('plan:') ? planOfItem(serviceKey.slice(5))?.id : undefined,
       },
@@ -460,7 +457,7 @@ function PatientBrief({ patientId }: { patientId: string }) {
       {data.patient.complaints
         .filter((c) => c.status === 'active')
         .map((c) => (
-          <Callout key={c.id} tone={c.urgency === 'acute' ? 'danger' : 'warn'} title={c.urgency === 'acute' ? 'Острая боль' : 'Активная жалоба'}>
+          <Callout key={c.id} tone="warn" title="Активная жалоба">
             <span>
               {c.text} · {formatDate(c.createdAt)}
             </span>

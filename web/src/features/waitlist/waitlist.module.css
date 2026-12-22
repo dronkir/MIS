@@ -14,12 +14,6 @@
   color: var(--c-text-2);
   text-transform: capitalize;
 }
-.rowAcute td {
-  background: var(--c-danger-bg);
-}
-.rowAcute td:first-child {
-  box-shadow: inset 4px 0 0 var(--c-danger);
-}
 .actions {
   display: flex;
   flex-direction: column;
