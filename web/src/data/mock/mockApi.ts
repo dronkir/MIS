@@ -85,19 +85,17 @@ const dueOf = (r: RenderedService) => r.priceKop * r.qty - r.paidKop;
 
 const audit = (action: string, details: string) => db.audit.push({ at: fx.DEMO_NOW, who: viewer.name, action, details });
 
-/** Самая важная активная жалоба: острая важнее, свежая важнее. */
+/** Самая свежая активная жалоба. */
 function activeComplaint(p: Patient): ComplaintBrief | undefined {
-  const c = p.complaints
-    .filter((x) => x.status === 'active')
-    .sort((x, y) => (x.urgency === y.urgency ? y.createdAt.localeCompare(x.createdAt) : x.urgency === 'acute' ? -1 : 1))[0];
-  return c ? { text: c.text, urgency: c.urgency } : undefined;
+  const c = p.complaints.filter((x) => x.status === 'active').sort((x, y) => y.createdAt.localeCompare(x.createdAt))[0];
+  return c ? { text: c.text } : undefined;
 }
 
 /** Системные маркеры считает сервер; ручные хранятся у пациента. Порядок — по важности. */
 function markersOf(p: Patient): MarkerCode[] {
   const sys: MarkerCode[] = [];
   const c = activeComplaint(p);
-  if (c) sys.push(c.urgency === 'acute' ? 'complaint_acute' : 'complaint');
+  if (c) sys.push('complaint');
   if (p.medicalAlerts.length > 0) sys.push('medical');
   // Первичный = договор ещё не подписан: ему нужно «Оформление прихода».
   if (!isSigned(p, 'contract')) sys.push('first');
@@ -292,7 +290,6 @@ export const mockApi: MiniMisApi = {
       p.complaints.push({
         id: nextId('c'),
         text: input.complaint.text.trim(),
-        urgency: input.complaint.urgency,
         status: 'active',
         createdAt: fx.DEMO_NOW,
         createdBy: viewer.name,
@@ -353,9 +350,7 @@ export const mockApi: MiniMisApi = {
         cardNo: p.cardNo,
         markers: markersOf(p),
         activeComplaint: activeComplaint(p),
-      }))
-      // Острая боль — наверх, чтобы администратор не пропустил (замечание 5).
-      .sort((x, y) => Number(y.activeComplaint?.urgency === 'acute') - Number(x.activeComplaint?.urgency === 'acute'));
+      }));
     return delay(list);
   },
 
@@ -487,12 +482,12 @@ export const mockApi: MiniMisApi = {
     return delay(undefined);
   },
 
-  async addComplaint(patientId, text, urgency) {
+  async addComplaint(patientId, text) {
     require('patient.view');
     if (!can('appointment.create') && !can('patient.medical.view')) throw new ApiError('PERMISSION_DENIED', 'Недостаточно прав для этого действия.');
     const p = patientById(patientId);
     if (!text.trim()) throw new ApiError('VALIDATION', 'Опишите жалобу.');
-    const c = { id: nextId('c'), text: text.trim(), urgency, status: 'active' as const, createdAt: fx.DEMO_NOW, createdBy: viewer.name };
+    const c = { id: nextId('c'), text: text.trim(), status: 'active' as const, createdAt: fx.DEMO_NOW, createdBy: viewer.name };
     p.complaints.push(c);
     audit('complaint.created', `пациент ${p.id}`);
     return delay(clone(c));
@@ -513,14 +508,13 @@ export const mockApi: MiniMisApi = {
 
   async waitlist() {
     require('appointment.create');
-    const rank = (u?: string) => (u === 'acute' ? 0 : 1);
     const items: WaitlistItem[] = db.waitlist
       .filter((w) => w.status === 'waiting')
       .map((w) => {
         const p = patientById(w.patientId);
         return { ...clone(w), patientName: fullName(p), patientPhone: p.phone, doctorName: w.doctorId ? employeeName(w.doctorId) : undefined, markers: markersOf(p) };
       })
-      .sort((x, y) => rank(x.urgency) - rank(y.urgency) || x.periodFrom.localeCompare(y.periodFrom) || x.createdAt.localeCompare(y.createdAt));
+      .sort((x, y) => x.periodFrom.localeCompare(y.periodFrom) || x.createdAt.localeCompare(y.createdAt));
     return delay(items);
   },
 

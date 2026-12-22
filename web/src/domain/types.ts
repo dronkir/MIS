@@ -70,7 +70,6 @@ export type MarkerCode =
   | 'medical'
   | 'child'
   | 'complaint'
-  | 'complaint_acute'
   | 'vip'
   | 'staff'
   | 'mobility'
@@ -86,13 +85,10 @@ export interface MarkerDef {
   system: boolean;
 }
 
-export type ComplaintUrgency = 'acute' | 'routine';
-
 /** Жалоба при обращении (со слов пациента), не путать с полем дневника врача. */
 export interface Complaint {
   id: string;
   text: string;
-  urgency: ComplaintUrgency;
   status: 'active' | 'resolved';
   createdAt: Iso;
   createdBy: string;
@@ -110,7 +106,6 @@ export interface WaitlistEntry {
   periodFrom: string;
   periodTo: string;
   complaint?: string;
-  urgency?: ComplaintUrgency;
   note?: string;
   status: 'waiting' | 'booked' | 'removed';
   createdAt: Iso;

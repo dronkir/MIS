@@ -10,7 +10,6 @@ import type { Tender } from '../domain/fiscal';
 import type {
   BookingScript,
   Complaint,
-  ComplaintUrgency,
   MarkerCode,
   MarkerDef,
   WaitlistEntry,
@@ -66,7 +65,6 @@ export interface Directory {
 /** Короткая сводка активной жалобы: сетка и списки показывают метку, текст — карточка. */
 export interface ComplaintBrief {
   text: string;
-  urgency: ComplaintUrgency;
 }
 
 export interface AppointmentView extends Appointment {
@@ -147,7 +145,7 @@ export interface NewAppointmentInput {
   title: string;
   source: string;
   /** Жалоба со слов пациента; создаёт активную жалобу, привязанную к визиту. */
-  complaint?: { text: string; urgency: ComplaintUrgency };
+  complaint?: { text: string };
   /** Запись из листа ожидания: строка листа закрывается этим визитом. */
   waitlistId?: string;
   /** Запись в рамках лечения (позиция плана выбрана при записи): врачу при «Начать приём» план предложится сам. */
@@ -168,7 +166,6 @@ export interface NewWaitlistInput {
   periodFrom: string;
   periodTo: string;
   complaint?: string;
-  urgency?: ComplaintUrgency;
   note?: string;
 }
 
@@ -276,7 +273,7 @@ export interface MiniMisApi {
   createPatient(input: NewPatientInput): Promise<Patient>; // POST /patients
   updatePatient(id: string, patch: Partial<Patient>): Promise<void>; // PATCH /patients/{id}
   setMarkers(patientId: string, markers: MarkerCode[]): Promise<void>; // PUT /patients/{id}/markers
-  addComplaint(patientId: string, text: string, urgency: ComplaintUrgency): Promise<Complaint>; // POST /patients/{id}/complaints
+  addComplaint(patientId: string, text: string): Promise<Complaint>; // POST /patients/{id}/complaints
   resolveComplaint(patientId: string, complaintId: string, reason: string): Promise<void>; // POST /patients/{id}/complaints/{cid}/resolve
   waitlist(): Promise<WaitlistItem[]>; // GET /waitlist
   addToWaitlist(input: NewWaitlistInput): Promise<WaitlistEntry>; // POST /waitlist

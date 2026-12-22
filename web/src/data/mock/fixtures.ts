@@ -300,7 +300,7 @@ const patch = (id: string, f: (p: Patient) => void) => f(patients.find((p) => p.
 patch('p-smirnova', (p) => {
   p.markers = ['anxious'];
   p.complaints = [
-    { id: 'c-1', text: 'Ноет зуб справа внизу, реагирует на холодное', urgency: 'routine', status: 'active', createdAt: at('2027-02-03', '11:40'), createdBy: 'Иванова А.' },
+    { id: 'c-1', text: 'Ноет зуб справа внизу, реагирует на холодное', status: 'active', createdAt: at('2027-02-03', '11:40'), createdBy: 'Иванова А.' },
   ];
 });
 patch('p-kovalev', (p) => {
@@ -309,24 +309,23 @@ patch('p-kovalev', (p) => {
 patch('p-andreeva', (p) => {
   p.markers = ['mobility', 'no_calls'];
   p.complaints = [
-    { id: 'c-2', text: 'Острая боль, отёк щеки слева со вчерашнего вечера', urgency: 'acute', status: 'active', createdAt: today('08:40'), createdBy: 'Иванова А.' },
+    { id: 'c-2', text: 'Острая боль, отёк щеки слева со вчерашнего вечера', status: 'active', createdAt: today('08:40'), createdBy: 'Иванова А.' },
   ];
 });
 patch('p-kuznetsov', (p) => {
   p.complaints = [
-    { id: 'c-3', text: 'Выпала пломба', urgency: 'routine', status: 'active', createdAt: at('2027-02-06', '17:10'), createdBy: 'Иванова А.' },
-    { id: 'c-4', text: 'Кровоточат дёсны', urgency: 'routine', status: 'resolved', createdAt: at('2026-11-02', '10:00'), createdBy: 'Иванова А.', resolvedAt: at('2026-11-10', '12:00'), resolveReason: 'Закрыта приёмом' },
+    { id: 'c-3', text: 'Выпала пломба', status: 'active', createdAt: at('2027-02-06', '17:10'), createdBy: 'Иванова А.' },
+    { id: 'c-4', text: 'Кровоточат дёсны', status: 'resolved', createdAt: at('2026-11-02', '10:00'), createdBy: 'Иванова А.', resolvedAt: at('2026-11-10', '12:00'), resolveReason: 'Закрыта приёмом' },
   ];
 });
 patch('p-popova', (p) => {
   p.markers = ['staff'];
 });
 patch('p-pavlov', (p) => {
-  p.complaints = [{ id: 'c-5', text: 'Сломался зуб, острый край режет язык', urgency: 'acute', status: 'active', createdAt: today('09:15'), createdBy: 'Иванова А.' }];
+  p.complaints = [{ id: 'c-5', text: 'Сломался зуб, острый край режет язык', status: 'active', createdAt: today('09:15'), createdBy: 'Иванова А.' }];
 });
 
 export const markers: MarkerDef[] = [
-  { code: 'complaint_acute', label: 'Острая боль', short: 'Боль', tone: 'danger', system: true },
   { code: 'complaint', label: 'Активная жалоба', short: 'Жалоба', tone: 'warn', system: true },
   { code: 'medical', label: 'Медпредупреждение', short: '!', tone: 'danger', system: true },
   { code: 'first', label: 'Первичный пациент', short: 'Перв.', tone: 'teal', system: true },
@@ -360,7 +359,7 @@ export const waitlist: WaitlistEntry[] = [
     periodFrom: DEMO_TODAY,
     periodTo: addDays(DEMO_TODAY, 7),
     complaint: 'Консультация по имплантации',
-    urgency: 'routine',
+   
     note: 'Удобно после 18:00',
     status: 'waiting',
     createdAt: at('2027-02-05', '16:20'),
@@ -373,7 +372,7 @@ export const waitlist: WaitlistEntry[] = [
     periodFrom: DEMO_TODAY,
     periodTo: addDays(DEMO_TODAY, 2),
     complaint: 'Сломался зуб, острый край режет язык',
-    urgency: 'acute',
+   
     note: 'Любой хирург, готов прийти по звонку за 30 минут',
     status: 'waiting',
     createdAt: today('09:15'),

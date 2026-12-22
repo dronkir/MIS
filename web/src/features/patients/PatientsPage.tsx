@@ -43,7 +43,7 @@ export function PatientsPage() {
       ) : rows.length === 0 ? (
         <Empty>Никого не нашли.</Empty>
       ) : (
-        <Table caption="Результаты поиска пациентов. Пациенты с острой болью — в начале списка.">
+        <Table caption="Результаты поиска пациентов.">
           <thead>
             <tr>
               <th>ФИО</th>
@@ -57,7 +57,7 @@ export function PatientsPage() {
           </thead>
           <tbody>
             {rows.map((p) => (
-              <tr key={p.id} className={p.activeComplaint ? (p.activeComplaint.urgency === 'acute' ? s.rowAcute : s.rowComplaint) : undefined}>
+              <tr key={p.id} className={p.activeComplaint ? s.rowComplaint : undefined}>
                 <td>
                   <Link to={`/patients/${p.id}`} className={s.nameLink}>
                     {p.fullName}
@@ -66,7 +66,7 @@ export function PatientsPage() {
                 <td className={s.complaintCell}>
                   {p.activeComplaint ? (
                     <>
-                      <Badge tone={p.activeComplaint.urgency === 'acute' ? 'danger' : 'warn'}>{p.activeComplaint.urgency === 'acute' ? 'Острая боль' : 'Жалоба'}</Badge>{' '}
+                      <Badge tone="warn">Жалоба</Badge>{' '}
                       {p.activeComplaint.text}
                     </>
                   ) : (
@@ -74,7 +74,7 @@ export function PatientsPage() {
                   )}
                 </td>
                 <td>
-                  <MarkerChips codes={p.markers.filter((m) => !['complaint', 'complaint_acute', 'debt'].includes(m))} defs={markerDefs} max={3} compact />
+                  <MarkerChips codes={p.markers.filter((m) => !['complaint', 'debt'].includes(m))} defs={markerDefs} max={3} compact />
                 </td>
                 <td className={s.nowrap}>{p.phone}</td>
                 <td>{formatDate(p.birthDate)}</td>

@@ -19,14 +19,14 @@ describe('Замечания 08.12: жалобы, маркеры, лист ож�
       serviceIds: ['s-consult'],
       title: 'Консультация и осмотр',
       source: 'Звонок',
-      complaint: { text: 'Острая боль справа', urgency: 'acute' },
+      complaint: { text: 'Острая боль справа' },
     });
     const v = await api.appointment(a.id);
-    expect(v.activeComplaint).toEqual({ text: 'Острая боль справа', urgency: 'acute' });
-    expect(v.markers[0]).toBe('complaint_acute');
+    expect(v.activeComplaint).toEqual({ text: 'Острая боль справа' });
+    expect(v.markers[0]).toBe('complaint');
 
     const list = await api.searchPatients('');
-    expect(list[0].activeComplaint?.urgency).toBe('acute');
+    expect(list.find((x) => x.id === 'p-fedorov')?.activeComplaint?.text).toBe('Острая боль справа');
 
     await api.acknowledgeScript(a.id, 1);
     await api.setStatus(a.id, 'arrived', v.version);
@@ -43,7 +43,7 @@ describe('Замечания 08.12: жалобы, маркеры, лист ож�
     as('admin');
     const after = await api.patientSummary('p-fedorov');
     expect(after.patient.complaints.find((c) => c.text === 'Острая боль справа')?.status).toBe('resolved');
-    expect(after.markers).not.toContain('complaint_acute');
+    expect(after.markers).not.toContain('complaint');
   });
 
   it('системный маркер вручную не ставится, ручной — ставится', async () => {
@@ -55,10 +55,11 @@ describe('Замечания 08.12: жалобы, маркеры, лист ож�
     await expect(api.setMarkers('p-titov', [])).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
   });
 
-  it('лист ожидания: острая боль первой, специализация обязательна, запись закрывает строку', async () => {
+  it('лист ожидания: по началу периода, специализация обязательна, запись закрывает строку', async () => {
     as('admin');
     const wl = await api.waitlist();
-    expect(wl[0].urgency).toBe('acute');
+    expect(wl.map((w) => w.periodFrom)).toEqual([...wl.map((w) => w.periodFrom)].sort());
+    expect(wl[0]).not.toHaveProperty('urgency');
     expect(wl.find((w) => w.id === 'w-1')?.doctorName).toBe('Новиков Д. Р.');
     await expect(
       api.addToWaitlist({ patientId: 'p-zaitsev', specialty: 'хирург', doctorId: 'd-orlova', periodFrom: DEMO_TODAY, periodTo: DEMO_TODAY }),
