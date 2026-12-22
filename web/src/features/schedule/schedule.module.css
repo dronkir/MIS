@@ -360,13 +360,6 @@
 .columnReadonly {
   cursor: default;
 }
-/* Замечание 5: острая боль заметна и без цвета статуса — двойная красная рамка слева. */
-.acute {
-  box-shadow: inset 3px 0 0 var(--c-danger);
-}
-.acute.selected {
-  box-shadow: inset 3px 0 0 var(--c-danger), 0 0 0 2px var(--c-primary);
-}
 
 .viewSwitch {
   display: flex;

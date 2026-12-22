@@ -103,12 +103,6 @@
   align-items: center;
   min-height: 36px;
 }
-.rowAcute td {
-  background: var(--c-danger-bg);
-}
-.rowAcute td:first-child {
-  box-shadow: inset 4px 0 0 var(--c-danger);
-}
 .rowComplaint td {
   background: var(--c-attention-bg);
 }
@@ -134,10 +128,6 @@
   border-radius: var(--radius);
   border-left: 4px solid var(--c-attention);
   background: var(--c-attention-bg);
-}
-.complaintAcute {
-  border-left-color: var(--c-danger);
-  background: var(--c-danger-bg);
 }
 .complaintResolved {
   border-left-color: var(--c-border-strong);
