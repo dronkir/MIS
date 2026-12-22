@@ -60,7 +60,7 @@ const can = (p: Permission) => viewer.permissions.includes(p);
 const require = (p: Permission) => {
   if (!can(p)) throw new ApiError('PERMISSION_DENIED', 'Недостаточно прав для этого действия.');
 };
-/** Вести приём может только лечащий врач визита или ассистент, работающий с ним. */
+/** Вести приём может только лечащий врач визита. Ассистент только смотрит (решение 22.12). */
 const requireOwnVisit = (a: Appointment) => {
   if (viewer.doctorId !== a.doctorId) throw new ApiError('NOT_TREATING_DOCTOR', 'Это приём другого врача.');
 };
@@ -140,6 +140,7 @@ const ACTIVE_PLAN: TreatmentPlan['status'][] = ['draft', 'agreed', 'in_progress'
 const activePlansOf = (patientId: string) =>
   db.plans.filter((x) => x.patientId === patientId && ACTIVE_PLAN.includes(x.status)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 const URGENT_STAGE = 'Неотложная помощь';
+const CONSULT_STAGE = 'Консультация';
 
 function planBrief(planId: string): PlanBrief {
   const plan = db.plans.find((p) => p.id === planId)!;
@@ -722,12 +723,29 @@ export const mockApi: MiniMisApi = {
     // ПЛН-06: оказать можно только согласованную пациентом позицию плана этого приёма.
     const plan = a.planId ? db.plans.find((x) => x.id === a.planId) : undefined;
     if (!plan) throw new ApiError('NO_PLAN', 'Приём не привязан к лечению: начните его заново с выбором плана.');
-    const items = services.map((s) => ({ s, item: plan.items.find((i) => i.id === s.planItemId) }));
+    const declined = Boolean(a.treatmentDeclinedAt);
+    const isConsult = (serviceId: string) => Boolean(fx.services.find((x) => x.id === serviceId)?.consultation);
+    // ПЛН-07: пациент отказался от лечения — оказать можно только консультацию.
+    if (declined) {
+      const notConsult = services.filter((x) => !isConsult(x.serviceId));
+      if (notConsult.length > 0) throw new ApiError('TREATMENT_DECLINED', `Пациент отказался от лечения: можно только консультацию. Уберите: ${notConsult.map((x) => x.name).join(', ')}.`);
+    }
+    const items = services.map((s) => {
+      let item = plan.items.find((i) => i.id === s.planItemId);
+      // Консультация при отказе от лечения записывается в план отдельной позицией, чтобы факт сходился с планом.
+      if (!item && declined && isConsult(s.serviceId)) {
+        const svc = fx.services.find((x) => x.id === s.serviceId)!;
+        if (!plan.stages.includes(CONSULT_STAGE)) plan.stages.unshift(CONSULT_STAGE);
+        item = { id: nextId('pi'), stage: CONSULT_STAGE, tooth: '', serviceId: svc.id, name: svc.name, includes: svc.includes && [...svc.includes], priceKop: svc.priceKop, state: 'planned', paidKop: 0, addedOnVisit: { appointmentId: a.id, at: fx.DEMO_NOW } };
+        plan.items.push(item);
+      }
+      return { s, item };
+    });
     const outside = items.filter((x) => !x.item);
     if (outside.length > 0) {
       throw new ApiError('NOT_IN_PLAN', `Услуг нет в плане № ${plan.number}: ${outside.map((x) => x.s.name).join(', ')}. Добавьте их в план и получите подпись пациента.`);
     }
-    const unsigned = items.filter((x) => !isItemAgreed(plan, x.item!) && !a.emergencyReason);
+    const unsigned = items.filter((x) => !isItemAgreed(plan, x.item!) && !a.emergencyReason && !(declined && isConsult(x.item!.serviceId)));
     if (unsigned.length > 0) {
       throw new ApiError('PLAN_NOT_AGREED', `Пациент не подписал: ${unsigned.map((x) => x.item!.name).join(', ')}. Распечатайте план и отметьте подпись.`);
     }
@@ -844,6 +862,17 @@ export const mockApi: MiniMisApi = {
     for (const i of plan.items) delete i.pendingSince;
     plan.status = plan.items.some((i) => i.state === 'done') ? 'in_progress' : 'agreed';
     audit('plan.agreed', `план № ${plan.number}`);
+    return delay(undefined);
+  },
+
+  async declineTreatment(appointmentId) {
+    require('encounter.edit');
+    const a = apptById(appointmentId);
+    requireOwnVisit(a);
+    if (a.status !== 'in_chair') throw new ApiError('INVALID_STATUS', 'Отметить отказ от лечения можно только в идущем приёме.');
+    // Версию записи не трогаем: это отметка приёма, а не изменение записи, и несохранённый дневник не должен сбрасываться.
+    a.treatmentDeclinedAt ??= fx.DEMO_NOW;
+    audit('visit.treatment_declined', `${a.id}: пациент отказался от лечения, в приёме только консультация`);
     return delay(undefined);
   },
 

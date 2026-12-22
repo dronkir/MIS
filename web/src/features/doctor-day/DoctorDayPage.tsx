@@ -195,7 +195,7 @@ function VisitPanel({ visit }: { visit: AppointmentView }) {
                     : 'ИДС отмечает врач после разъяснения.'}
               </Callout>
             )}
-            {!blocked && (
+            {!blocked && can('appointment.start') && (
               <TreatmentChoice
                 plans={plans}
                 employees={dir.data.employees}
@@ -211,9 +211,13 @@ function VisitPanel({ visit }: { visit: AppointmentView }) {
                 titleError={titleError}
               />
             )}
-            <Button variant="primary" size="lg" block disabled={blocked || !pick || start.isPending || !can('appointment.start')} onClick={() => go()}>
-              {blocked ? 'Начать приём' : startLabel}
-            </Button>
+            {can('appointment.start') ? (
+              <Button variant="primary" size="lg" block disabled={blocked || !pick || start.isPending} onClick={() => go()}>
+                {blocked ? 'Начать приём' : startLabel}
+              </Button>
+            ) : (
+              <span className={s.muted}>Начинает приём, выбирает лечение и ведёт план только врач. Ассистент видит приём для подготовки.</span>
+            )}
             {adminMissing.length > 0 && (
               <Button block onClick={() => toast.notify('Администратор получил напоминание оформить документы.')}>
                 Напомнить администратору
@@ -246,7 +250,7 @@ function VisitPanel({ visit }: { visit: AppointmentView }) {
 
         {visit.status === 'in_chair' && (
           <LinkButton to={`/visits/${visit.id}`} variant="primary" size="lg" block>
-            Продолжить приём
+            {can('encounter.edit') ? 'Продолжить приём' : 'Открыть приём (просмотр)'}
           </LinkButton>
         )}
         {visit.status === 'completed' && (
@@ -275,9 +279,9 @@ function GateRules() {
       </ol>
       <b>Лечение</b>
       <span className={s.muted}>
-        Приём всегда идёт в рамках плана лечения. Продолжаете начатое — выберите план. Новое лечение — сначала формируете план и смету, затем переходите к приёму. При острой боли помощь сразу, план собирается из оказанного.
+        Приём всегда идёт в рамках плана лечения. Продолжаете начатое — выберите план. Новое лечение — сначала формируете план и смету, затем переходите к приёму. При острой боли врач добавляет услугу в план прямо в приёме, пациент подписывает. План подписывается целиком; не подписал — приём без лечения, только консультация.
       </span>
-      <span className={s.muted}>«Начать приём» ставит статус «В кресле». Нажать может врач или ассистент, администратор этот статус не ставит.</span>
+      <span className={s.muted}>«Начать приём» ставит статус «В кресле». Нажать может только врач: ассистент и администратор этот статус не ставят.</span>
     </Card>
   );
 }

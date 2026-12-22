@@ -301,6 +301,8 @@ export interface MiniMisApi {
   agreePlan(planId: string): Promise<void>; // POST /plans/{id}/agree — подпись сметы или изменения
   chartsOf(patientId: string): Promise<DentalChart[]>; // GET /patients/{id}/dental-charts
   /** ЗФ-05: формула правится в плане лечения. В идущем приёме снимок привязывается и к приёму. */
+  /** ПЛН-07: «Продолжить без лечения» — пациент отказался от лечения, в приёме только консультация. */
+  declineTreatment(appointmentId: string): Promise<void>; // POST /encounters/{id}/decline-treatment
   saveChart(input: { patientId: string; planId: string; appointmentId?: string; teeth: Partial<Record<number, ToothStatus>> }): Promise<void>; // POST /dental-charts
 
   toPay(): Promise<ToPayItem[]>; // GET /appointments?status=completed&unpaid=true

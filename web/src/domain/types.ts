@@ -161,6 +161,8 @@ export interface Service {
   includes?: string[];
   /** Клиническая подсказка врачу (каналы, степень загрязнения). В печать не идёт. */
   doctorNote?: string;
+  /** Консультация: единственное, что можно оказать, если пациент отказался от лечения (ПЛН-07). */
+  consultation?: boolean;
 }
 
 export type DocumentKind =
@@ -232,6 +234,8 @@ export interface Appointment {
   startedAt?: Iso;
   closedAt?: Iso;
   emergencyReason?: string;
+  /** ПЛН-07: врач отметил «Продолжить без лечения» — в приёме доступна только консультация. */
+  treatmentDeclinedAt?: Iso;
   /** Лечение (план), в рамках которого идёт визит. Выбирается при «Начать приём»; при записи — заранее, если известно. */
   planId?: string;
   cancelReason?: string;

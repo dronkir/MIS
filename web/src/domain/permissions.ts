@@ -26,7 +26,9 @@ export const ROLE_PERMISSIONS: Record<RoleCode, Permission[]> = {
     'plan.edit',
     'health_form.edit',
   ],
-  assistant: ['schedule.view', 'doctor.day', 'appointment.start', 'patient.view', 'patient.medical.view', 'plan.view'],
+  // Решение владельца 22.12: ассистент ничего не меняет — только смотрит. Начать приём, план, формулу,
+  // ИДС, анкету и дневник ведёт врач.
+  assistant: ['schedule.view', 'doctor.day', 'patient.view', 'patient.medical.view', 'plan.view'],
   manager: [
     'schedule.view',
     'appointment.create',
