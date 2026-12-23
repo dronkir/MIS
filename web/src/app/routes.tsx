@@ -3,6 +3,8 @@ import { createBrowserRouter, createMemoryRouter, Navigate, type RouteObject } f
 import type { Permission } from '../domain/types';
 import { Forbidden, NotFound, PlaceholderPage } from '../features/misc/StubPages';
 import { AppShell } from './AppShell';
+import { installChunkReloadHandler, takePathBeforeReload } from './chunkReload';
+import { RouteError } from './RouteError';
 import { useSession } from './session';
 
 // TL-3: экраны грузятся по требованию, чтобы стартовый бандл не тянул весь клиент.
@@ -41,6 +43,7 @@ const g = (permission: Permission, el: ReactNode) => <Guard permission={permissi
 const routes: RouteObject[] = [
   {
     element: <AppShell />,
+    errorElement: <RouteError />,
     children: [
       { index: true, element: <Home /> },
       { path: 'schedule', element: g('schedule.view', <SchedulePage />) },
@@ -70,8 +73,18 @@ const routes: RouteObject[] = [
   },
 ];
 
+/** Ошибка экрана показывается внутри каркаса: меню остаётся, можно уйти на другой экран. */
+function withScreenErrors(list: RouteObject[]): RouteObject[] {
+  return list.map((r) => (r.element && r.children ? { ...r, children: r.children.map((c) => ({ errorElement: <RouteError />, ...c }) as RouteObject) } : r));
+}
+
 /**
  * Демо-стенд публикуется как статическая страница в песочнице без адресной строки:
  * там маршрутизация в памяти (VITE_ROUTER=memory). В бою — обычные URL.
  */
-export const router = import.meta.env.VITE_ROUTER === 'memory' ? createMemoryRouter(routes) : createBrowserRouter(routes);
+export const router =
+  import.meta.env.VITE_ROUTER === 'memory'
+    ? createMemoryRouter(withScreenErrors(routes), { initialEntries: [takePathBeforeReload() ?? '/'] })
+    : createBrowserRouter(withScreenErrors(routes));
+
+installChunkReloadHandler(() => router.state.location.pathname);
