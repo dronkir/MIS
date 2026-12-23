@@ -6,7 +6,9 @@
  */
 import type { PaymentState } from '../domain/appointment';
 import type { HealthAnswers } from '../domain/healthForm';
+import type { FinAccount, FinKind, FinOperation } from '../domain/finance';
 import type { Tender } from '../domain/fiscal';
+import type { Batch, Material, MaterialOrder, StockMove, StockMoveKind, Supply, Warehouse } from '../domain/materials';
 import type {
   BookingScript,
   Complaint,
@@ -254,7 +256,89 @@ export interface CloseEncounterInput {
   services: Omit<RenderedService, 'id' | 'paidKop' | 'renderedAt' | 'patientId' | 'appointmentId'>[];
 }
 
-export interface MiniMisApi {
+/** Поставка, которую ещё не оплатили полностью. */
+export interface Payable {
+  supplyId: string;
+  supplier: string;
+  invoiceNo: string;
+  date: string;
+  totalKop: Kop;
+  dueKop: Kop;
+  /** Цены сверены с накладной: без этого оплатить нельзя. */
+  checked: boolean;
+}
+
+export interface FinanceView {
+  /** С этой даты ведётся учёт; раньше операций быть не может. */
+  startDate: string;
+  accounts: (FinAccount & { balanceKop: Kop })[];
+  operations: FinOperation[];
+  payables: Payable[];
+}
+
+export interface NewFinOperation {
+  kind: FinKind;
+  date: string;
+  accountId: string;
+  toAccountId?: string;
+  amountKop: Kop;
+  /** Перемещение: комиссия банка, удержана сверх amountKop со счёта-источника. */
+  feeKop?: Kop;
+  category?: string;
+  counterparty?: string;
+  comment?: string;
+  supplyId?: string;
+  idempotencyKey: string;
+}
+
+export interface MaterialsView {
+  materials: Material[];
+  warehouses: Warehouse[];
+  suppliers: string[];
+  batches: Batch[];
+  orders: MaterialOrder[];
+  supplies: Supply[];
+  moves: StockMove[];
+}
+
+export interface NewSupply {
+  orderId?: string;
+  supplier: string;
+  invoiceNo: string;
+  date: string;
+  warehouseId: string;
+  lines: { materialId: string; packs: number; lot: string; expiry?: string }[];
+}
+
+export interface NewStockMove {
+  kind: StockMoveKind;
+  fromId: string;
+  toId?: string;
+  reason?: string;
+  lines: { materialId: string; qty: number }[];
+}
+
+export type NewMaterial = Omit<Material, 'id' | 'packPriceKop'>;
+
+/** Финансы и материалы (ФИН, МАТ). Ничего не удаляется: ошибка исправляется отменой с причиной. */
+export interface BackofficeApi {
+  finance(): Promise<FinanceView>; // GET /finance
+  createFinOperation(input: NewFinOperation): Promise<void>; // POST /finance/operations (Idempotency-Key)
+  cancelFinOperation(id: string, reason: string): Promise<void>; // POST /finance/operations/{id}/cancel
+
+  materials(): Promise<MaterialsView>; // GET /materials
+  addMaterial(input: NewMaterial): Promise<void>; // POST /materials
+  addWarehouse(name: string): Promise<void>; // POST /warehouses
+  createOrder(input: { supplier: string; comment?: string; lines: { materialId: string; packs: number }[] }): Promise<void>; // POST /material-orders
+  decideOrder(id: string, approve: boolean, reason?: string): Promise<void>; // POST /material-orders/{id}/decision
+  cancelOrder(id: string, reason: string): Promise<void>; // POST /material-orders/{id}/cancel
+  createSupply(input: NewSupply): Promise<void>; // POST /supplies
+  checkSupplyPrices(id: string, prices: { lineId: string; packPriceKop: Kop }[]): Promise<void>; // POST /supplies/{id}/check-prices
+  cancelSupply(id: string, reason: string): Promise<void>; // POST /supplies/{id}/cancel
+  createStockMove(input: NewStockMove): Promise<void>; // POST /stock-moves
+}
+
+export interface MiniMisApi extends BackofficeApi {
   directory(): Promise<Directory>; // GET /directories/*
   clinicStatus(): Promise<ClinicStatus>; // GET /cash-shifts/current + статус шлюза
   day(date: string): Promise<DayGrid>; // GET /schedule/grid?date=
