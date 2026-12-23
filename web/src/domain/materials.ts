@@ -1,0 +1,263 @@
+import type { Iso, Kop } from './types';
+
+/**
+ * Учёт материалов (МАТ-01…05). Заказ и поставка считаются в упаковках, остатки — в единицах расхода.
+ * Цены необязательны в типах: сервер не отдаёт их без права materials.cost.view.
+ */
+export interface Material {
+  id: string;
+  name: string;
+  category: string;
+  /** Единица расхода: «карп.», «пар», «шт.». */
+  unit: string;
+  packUnit: string;
+  packSize: number;
+  /** Минимальный остаток по клинике в единицах расхода. */
+  minQty: number;
+  /** Лекарство: нужны серия, срок и выбытие в МДЛП. */
+  medicine?: boolean;
+  /** Последняя закупочная цена упаковки. */
+  packPriceKop?: Kop;
+}
+
+export interface Warehouse {
+  id: string;
+  name: string;
+}
+
+/** Остаток одной партии на одном складе. */
+export interface Batch {
+  id: string;
+  materialId: string;
+  warehouseId: string;
+  lot: string;
+  expiry?: string; // YYYY-MM-DD
+  qty: number;
+  packPriceKop?: Kop;
+  supplyLineId?: string;
+}
+
+export type OrderStatus = 'review' | 'approved' | 'partial' | 'received' | 'rejected' | 'cancelled';
+
+export const ORDER_STATUS: Record<OrderStatus, { label: string; tone: 'neutral' | 'info' | 'ok' | 'warn' | 'danger' }> = {
+  review: { label: 'На согласовании', tone: 'warn' },
+  approved: { label: 'Согласован, ждём поставку', tone: 'info' },
+  partial: { label: 'Получен частично', tone: 'info' },
+  received: { label: 'Получен', tone: 'ok' },
+  rejected: { label: 'Отклонён', tone: 'danger' },
+  cancelled: { label: 'Отменён', tone: 'neutral' },
+};
+
+export interface OrderLine {
+  materialId: string;
+  packs: number;
+  receivedPacks: number;
+  packPriceKop?: Kop;
+}
+
+export interface MaterialOrder {
+  id: string;
+  number: string;
+  supplier: string;
+  status: OrderStatus;
+  lines: OrderLine[];
+  comment?: string;
+  createdAt: Iso;
+  createdBy: string;
+  decidedAt?: Iso;
+  decidedBy?: string;
+  /** Причина отклонения или отмены. */
+  reason?: string;
+}
+
+export interface SupplyLine {
+  id: string;
+  materialId: string;
+  packs: number;
+  lot: string;
+  expiry?: string;
+  packPriceKop?: Kop;
+}
+
+/** Поступление от поставщика по накладной. */
+export interface Supply {
+  id: string;
+  number: string;
+  date: string;
+  supplier: string;
+  invoiceNo: string;
+  orderId?: string;
+  warehouseId: string;
+  lines: SupplyLine[];
+  createdBy: string;
+  createdAt: Iso;
+  /** Управляющая сверила цены с накладной. До этого поставку нельзя оплатить. */
+  pricesCheckedAt?: Iso;
+  cancelled?: { at: Iso; by: string; reason: string };
+}
+
+export type StockMoveKind = 'transfer' | 'writeoff';
+
+export const WRITEOFF_EXPIRED = 'Истёк срок годности';
+export const WRITEOFF_REASONS = ['Расход на приёмах', WRITEOFF_EXPIRED, 'Брак или бой', 'Недостача'];
+
+export interface MoveLine {
+  materialId: string;
+  qty: number;
+  /** Из каких партий взято. */
+  lots: { batchId: string; toBatchId?: string; lot: string; expiry?: string; qty: number }[];
+}
+
+export interface StockMove {
+  id: string;
+  number: string;
+  kind: StockMoveKind;
+  date: string;
+  fromId: string;
+  toId?: string;
+  reason?: string;
+  lines: MoveLine[];
+  createdBy: string;
+  createdAt: Iso;
+  cancelled?: { at: Iso; by: string; reason: string };
+}
+
+/** Строка инвентаризации: партия, сколько числилось и сколько нашли. */
+export interface CountLine {
+  batchId: string;
+  materialId: string;
+  lot: string;
+  expiry?: string;
+  expectedQty: number;
+  countedQty: number;
+  packPriceKop?: Kop;
+}
+
+export type InventoryStatus = 'review' | 'applied' | 'rejected';
+
+export const INVENTORY_STATUS: Record<InventoryStatus, { label: string; tone: 'ok' | 'warn' | 'danger' }> = {
+  review: { label: 'Ждёт проверки', tone: 'warn' },
+  applied: { label: 'Проведена', tone: 'ok' },
+  rejected: { label: 'Отклонена', tone: 'danger' },
+};
+
+export interface Inventory {
+  id: string;
+  number: string;
+  date: string;
+  warehouseId: string;
+  status: InventoryStatus;
+  lines: CountLine[];
+  createdBy: string;
+  createdAt: Iso;
+  decidedBy?: string;
+  reason?: string;
+}
+
+/** Сумма расхождений: минус — недостача. undefined, если цены скрыты правами. */
+export function inventoryDiffKop(inv: Inventory, materials: Material[]): Kop | undefined {
+  let sum = 0;
+  for (const l of inv.lines) {
+    const m = materials.find((x) => x.id === l.materialId);
+    if (!m || l.packPriceKop === undefined) return undefined;
+    sum += ((l.countedQty - l.expectedQty) * l.packPriceKop) / m.packSize;
+  }
+  return Math.round(sum);
+}
+
+/** Срок годности действует до конца указанного дня. */
+export const isExpired = (b: { expiry?: string }, today: string) => Boolean(b.expiry && b.expiry < today);
+
+/** FEFO: первым уходит то, что раньше истекает; партии без срока — последними. */
+export const byExpiry = (a: { expiry?: string }, b: { expiry?: string }) => (a.expiry ?? '9999').localeCompare(b.expiry ?? '9999');
+
+/** Подбор партий под количество. null — столько нет. */
+export function allocate(batches: Batch[], qty: number): { batch: Batch; qty: number }[] | null {
+  let left = qty;
+  const out: { batch: Batch; qty: number }[] = [];
+  for (const batch of [...batches].sort(byExpiry)) {
+    if (left <= 0) break;
+    const take = Math.min(batch.qty, left);
+    if (take > 0) out.push({ batch, qty: take });
+    left -= take;
+  }
+  return left > 0 ? null : out;
+}
+
+/** Партии склада, доступные операции: просроченное можно только списать. */
+export function availableFor(batches: Batch[], warehouseId: string, materialId: string, today: string, kind: StockMoveKind, reason?: string): Batch[] {
+  return batches.filter((b) => {
+    if (b.warehouseId !== warehouseId || b.materialId !== materialId || b.qty <= 0) return false;
+    const expired = isExpired(b, today);
+    if (kind === 'writeoff' && reason === WRITEOFF_EXPIRED) return expired;
+    if (kind === 'transfer' || reason === 'Расход на приёмах') return !expired;
+    return true;
+  });
+}
+
+export const sumQty = (list: { qty: number }[]) => list.reduce((n, x) => n + x.qty, 0);
+
+/** Стоимость остатка. undefined, если цены скрыты правами. */
+export function batchesValue(batches: Batch[], materials: Material[]): Kop | undefined {
+  let sum = 0;
+  for (const b of batches) {
+    const m = materials.find((x) => x.id === b.materialId);
+    if (!m || b.packPriceKop === undefined) return undefined;
+    sum += (b.qty * b.packPriceKop) / m.packSize;
+  }
+  return Math.round(sum);
+}
+
+export function linesTotal(lines: { packs: number; packPriceKop?: Kop }[]): Kop | undefined {
+  if (lines.some((l) => l.packPriceKop === undefined)) return undefined;
+  return lines.reduce((n, l) => n + l.packs * l.packPriceKop!, 0);
+}
+
+const OPEN_ORDER: OrderStatus[] = ['review', 'approved', 'partial'];
+
+/** Сколько единиц уже едет или ждёт согласования: чтобы не заказать дважды. */
+export function onOrderQty(orders: MaterialOrder[], m: Material): number {
+  return orders
+    .filter((o) => OPEN_ORDER.includes(o.status))
+    .flatMap((o) => o.lines)
+    .filter((l) => l.materialId === m.id)
+    .reduce((n, l) => n + Math.max(0, l.packs - l.receivedPacks) * m.packSize, 0);
+}
+
+export interface StockRow {
+  material: Material;
+  /** Годный остаток по выбранным складам. */
+  qty: number;
+  /** Годный остаток по всей клинике: с ним сравнивается минимум. */
+  clinicQty: number;
+  expiredQty: number;
+  onOrder: number;
+  low: boolean;
+  nearestExpiry?: string;
+  batches: Batch[];
+  /** Сколько упаковок заказать, чтобы вернуться к двум минимумам. */
+  suggestPacks: number;
+}
+
+export function stockRows(materials: Material[], batches: Batch[], orders: MaterialOrder[], today: string, warehouseId?: string): StockRow[] {
+  return materials.map((material) => {
+    const all = batches.filter((b) => b.materialId === material.id && b.qty > 0);
+    const shown = all.filter((b) => !warehouseId || b.warehouseId === warehouseId).sort(byExpiry);
+    const good = shown.filter((b) => !isExpired(b, today));
+    const clinicQty = sumQty(all.filter((b) => !isExpired(b, today)));
+    const onOrder = onOrderQty(orders, material);
+    const low = clinicQty < material.minQty;
+    const lack = material.minQty * 2 - clinicQty - onOrder;
+    return {
+      material,
+      qty: sumQty(good),
+      clinicQty,
+      expiredQty: sumQty(shown) - sumQty(good),
+      onOrder,
+      low,
+      nearestExpiry: good.find((b) => b.expiry)?.expiry,
+      batches: shown,
+      suggestPacks: low && lack > 0 ? Math.ceil(lack / material.packSize) : 0,
+    };
+  });
+}

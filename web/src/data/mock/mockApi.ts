@@ -24,6 +24,7 @@ import type {
   TreatmentPlan,
 } from '../../domain/types';
 import { ApiError, type AppointmentView, type ComplaintBrief, type MiniMisApi, type PlanBrief, type WaitlistItem } from '../contract';
+import { createBackofficeMock } from './backofficeMock';
 import * as fx from './fixtures';
 
 const clone = <T>(x: T): T => structuredClone(x);
@@ -169,6 +170,16 @@ function upsertDoc(p: Patient, kind: PatientDocument['kind']): PatientDocument {
 }
 
 export const mockApi: MiniMisApi = {
+  ...createBackofficeMock({
+    require,
+    can,
+    audit,
+    nextId,
+    delay,
+    who: () => viewer.name,
+    receipts: () => db.receipts,
+  }),
+
   async directory() {
     return delay({
       rooms: fx.rooms,

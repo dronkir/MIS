@@ -1,0 +1,96 @@
+.kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+.toolbarEnd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.muted {
+  display: block;
+  color: var(--c-muted);
+  font-size: 12px;
+}
+.strong {
+  font-weight: 600;
+}
+.cancelled td {
+  color: var(--c-muted);
+}
+.cancelled .strike {
+  text-decoration: line-through;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.formActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.line {
+  display: grid;
+  grid-template-columns: minmax(220px, 2fr) repeat(3, minmax(110px, 1fr)) auto;
+  gap: 10px;
+  align-items: start;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--c-divider);
+}
+.lineShort {
+  grid-template-columns: minmax(220px, 2fr) minmax(110px, 1fr) auto;
+}
+/* Кнопка строки стоит вровень с полем, а не с подписью. */
+.line > button {
+  margin-top: 23px;
+}
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lots summary {
+  cursor: pointer;
+  color: var(--c-primary);
+  font-size: 12px;
+}
+.lots li {
+  font-size: 12px;
+  color: var(--c-text-2);
+}
+@media (max-width: 760px) {
+  .line,
+  .lineShort {
+    grid-template-columns: 1fr;
+  }
+  .line > button {
+    margin-top: 0;
+  }
+}

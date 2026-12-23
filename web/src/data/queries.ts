@@ -25,6 +25,8 @@ export const qk = {
   range: (from: string, to: string) => ['range', from, to] as const,
   load: (from: string, to: string, f: ScheduleFilter) => ['load', from, to, f.doctorId ?? '', f.specialty ?? '', f.roomId ?? ''] as const,
   waitlist: ['waitlist'] as const,
+  finance: ['finance'] as const,
+  materials: ['materials'] as const,
 };
 
 /** После любой операции с визитом, пациентом или деньгами пересчитываются все зависимые экраны. */
@@ -46,6 +48,8 @@ const OPERATIONAL_KEYS = [
   'range',
   'load',
   'waitlist',
+  'finance',
+  'materials',
 ];
 
 export function useInvalidateOperational() {
@@ -88,3 +92,5 @@ export const useRange = (from: string, to: string, enabled = true) =>
 export const useLoad = (from: string, to: string, filter: ScheduleFilter, enabled = true) =>
   useQuery({ queryKey: qk.load(from, to, filter), queryFn: () => api.load(from, to, filter), enabled });
 export const useWaitlist = (enabled = true) => useQuery({ queryKey: qk.waitlist, queryFn: api.waitlist, enabled });
+export const useFinance = () => useQuery({ queryKey: qk.finance, queryFn: api.finance });
+export const useMaterials = () => useQuery({ queryKey: qk.materials, queryFn: api.materials });

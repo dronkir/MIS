@@ -508,6 +508,37 @@ export const receipts: Receipt[] = [
     tenders: [{ method: 'card', amountKop: rub(5000) }],
     status: 'done',
   },
+  // Чеки сегодняшних визитов, которые в renderedServices уже оплачены: без них финансы не сойдутся с кассой.
+  {
+    id: 'rc-43',
+    number: '0043',
+    createdAt: today('09:50'),
+    patientId: 'p-kuznetsov',
+    lines: [{ name: services.find((s) => s.id === 'k-05')!.name, amountKop: rub(5500), paidKop: rub(5500), attribute: 'Полный расчёт' }],
+    tenders: [{ method: 'cash', amountKop: rub(5500) }],
+    status: 'done',
+  },
+  {
+    id: 'rc-44',
+    number: '0044',
+    createdAt: today('10:10'),
+    patientId: 'p-grigoriev',
+    lines: [{ name: services.find((s) => s.id === 's-hyg')!.name, amountKop: rub(6000), paidKop: rub(6000), attribute: 'Полный расчёт' }],
+    tenders: [{ method: 'card', amountKop: rub(6000) }],
+    status: 'done',
+  },
+  {
+    id: 'rc-45',
+    number: '0045',
+    createdAt: today('10:55'),
+    patientId: 'p-morozova',
+    lines: [{ name: services.find((s) => s.id === 's-caries')!.name, amountKop: rub(11000), paidKop: rub(11000), attribute: 'Полный расчёт' }],
+    tenders: [
+      { method: 'card', amountKop: rub(8000) },
+      { method: 'cash', amountKop: rub(3000) },
+    ],
+    status: 'done',
+  },
 ];
 
 export const plans: TreatmentPlan[] = [
