@@ -153,3 +153,50 @@ describe('ПЛН-05: какой вариант предложить по умо�
     expect(defaultPick([brief('p1', 'd-belov')], undefined, 'd-orlova')).toBeUndefined();
   });
 });
+
+describe('ПЛН-07: продолжить без лечения', () => {
+  it('отказ от лечения: консультация без подписи, лечение — ошибка, план не подписан', async () => {
+    as('admin');
+    setMockViewer({ name: 'Белов С. И.', permissions: ROLE_PERMISSIONS.doctor, doctorId: 'd-belov' });
+    const fedorovId = (await api.doctorDay('d-belov', DEMO_TODAY)).find((v) => v.patientId === 'p-fedorov')!.id; // консультация ортопеда
+    as('admin');
+    const appt = await api.appointment(fedorovId);
+    await api.markDocument(appt.patientId, 'contract', 'sign');
+    await api.markDocument(appt.patientId, 'pd_consent', 'sign');
+    await api.setStatus(appt.id, 'arrived', appt.version);
+    setMockViewer({ name: 'Белов С. И.', permissions: ROLE_PERMISSIONS.doctor, doctorId: 'd-belov' });
+    await api.markDocument(appt.patientId, 'ids_therapy', 'sign');
+    const { planId } = await api.startVisit(appt.id, { kind: 'new', title: 'Протезирование' });
+    await api.addPlanItem(planId, 'Этап 1', 'k-05', '36');
+    const plan = await api.plan(planId);
+    const consult = plan.items.find((i) => i.serviceId === 's-consult-ortho')!;
+    const caries = plan.items.find((i) => i.serviceId === 'k-05')!;
+    const enc = await api.encounter(appt.id);
+    const encounter = { ...enc.encounter, treatment: 'Осмотр', diagnoses: [{ code: 'Z01.2', name: 'Обследование' }] };
+    const asService = (i: typeof consult) => ({ serviceId: i.serviceId, name: i.name, qty: 1, priceKop: i.priceKop, source: 'plan' as const, sourceNote: '', planItemId: i.id });
+
+    // Без подписи и без отказа — даже консультацию нельзя.
+    await expect(api.closeEncounter({ appointmentId: appt.id, encounter, services: [asService(consult)] })).rejects.toMatchObject({ code: 'PLAN_NOT_AGREED' });
+
+    await api.declineTreatment(appt.id);
+    await expect(api.closeEncounter({ appointmentId: appt.id, encounter, services: [asService(consult), asService(caries)] })).rejects.toMatchObject({ code: 'TREATMENT_DECLINED' });
+    await api.closeEncounter({ appointmentId: appt.id, encounter, services: [asService(consult)] });
+
+    const after = await api.plan(planId);
+    expect(after.agreedAt).toBeUndefined();
+    expect(after.items.find((i) => i.id === consult.id)!.state).toBe('done');
+    expect(after.items.find((i) => i.id === caries.id)!.state).toBe('planned');
+  });
+});
+
+describe('Решение 22.12: ассистент ничего не меняет', () => {
+  it('не начинает приём, не правит план, формулу, ИДС и дневник', async () => {
+    setMockViewer({ name: 'Ассистент', permissions: ROLE_PERMISSIONS.assistant, doctorId: 'd-orlova' });
+    await expect(api.startVisit('a6', { kind: 'new', title: 'Консультация' })).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    await expect(api.addPlanItem('plan-12', 'Этап 1. Терапия', 's-caries', '36')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    await expect(api.agreePlan('plan-12')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    await expect(api.saveChart({ patientId: 'p-smirnova', planId: 'plan-12', teeth: {} })).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    await expect(api.markDocument('p-smirnova', 'ids_surgery', 'sign')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    await expect(api.declineTreatment('a6')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+  });
+});

@@ -39,6 +39,7 @@ export function PlanPage() {
   const addItem = useOperationalMutation(() => api.addPlanItem(planId, add.stage || plan.data!.stages[0], add.serviceId, add.tooth, visitId));
   const addStage = useOperationalMutation((title: string) => api.addPlanStage(planId, title));
   const agree = useOperationalMutation(() => api.agreePlan(planId));
+  const decline = useOperationalMutation(() => api.declineTreatment(visitId!));
 
   if (plan.isLoading || summary.isLoading || dir.isLoading) return <Loading />;
   if (plan.error || !plan.data || !summary.data || !dir.data) return <ErrorState error={plan.error ?? summary.error} />;
@@ -108,7 +109,7 @@ export function PlanPage() {
         <Card accent aria-label="Шаг приёма" className="no-print">
           <b>Шаг 1 из 2: формула и план лечения. Приём уже идёт.</b>
           <span className={s.muted}>
-            Заполните зубную формулу, внесите этапы и услуги, распечатайте смету и отметьте подпись пациента. В приёме можно оказать только подписанные услуги плана.
+            Заполните зубную формулу, внесите этапы и услуги, распечатайте смету и отметьте подпись пациента — план подписывается целиком. В приёме можно оказать только подписанные услуги плана. Пациент не готов подписать — продолжайте без лечения: будет доступна только консультация.
           </span>
           <div className={s.visitStep}>
             {unsigned && can('plan.edit') && (
@@ -126,9 +127,20 @@ export function PlanPage() {
                 {p.agreedAt ? 'Пациент подписал изменение, к приёму' : 'Пациент подписал смету, к приёму'}
               </Button>
             )}
-            <LinkButton to={`/visits/${visitId}`} size="lg" variant={unsigned ? undefined : 'primary'}>
-              {unsigned ? 'К приёму (без подписи услуги недоступны)' : 'Шаг 2: к приёму'}
-            </LinkButton>
+            {!p.agreedAt && unsigned ? (
+              // ПЛН-07: план подписывается целиком; не подписал — приём идёт без лечения, только консультация.
+              <Button
+                size="lg"
+                disabled={decline.isPending}
+                onClick={() => decline.mutate(undefined, { onSuccess: () => navigate(`/visits/${visitId}`), onError: toast.fail })}
+              >
+                Продолжить без лечения (только консультация)
+              </Button>
+            ) : (
+              <LinkButton to={`/visits/${visitId}`} size="lg" variant={unsigned ? undefined : 'primary'}>
+                {unsigned ? 'К приёму (новые позиции недоступны до подписи)' : 'Шаг 2: к приёму'}
+              </LinkButton>
+            )}
           </div>
         </Card>
       )}

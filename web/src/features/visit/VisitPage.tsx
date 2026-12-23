@@ -109,8 +109,17 @@ function VisitEditor({
 
   const hasIds = (svc: Service) => isSigned(patient, `ids_${svc.idsKind}`) || Boolean(a.emergencyReason);
   const planItems = (view.plan?.items ?? []).filter((i) => i.state !== 'done' && !draft.some((d) => d.planItemId === i.id));
+  // ПЛН-07: «Продолжить без лечения» — доступна только консультация, подпись плана для неё не нужна.
+  const declined = Boolean(a.treatmentDeclinedAt);
+  const isConsult = (serviceId: string) => Boolean(services.find((x) => x.id === serviceId)?.consultation);
   // ПЛН-06: оказать можно только то, что пациент подписал в плане (экстренный приём — исключение).
-  const agreed = (i: (typeof planItems)[number]) => Boolean(a.emergencyReason) || isItemAgreed(view.plan!, i);
+  const agreed = (i: (typeof planItems)[number]) =>
+    declined ? isConsult(i.serviceId) : Boolean(a.emergencyReason) || isItemAgreed(view.plan!, i);
+  // Консультации прейскуранта при отказе — только тех видов, которых ещё нет среди позиций плана.
+  const extraConsults = declined
+    ? services.filter((x) => x.consultation && !planItems.some((i) => i.serviceId === x.id) && !draft.some((d) => d.serviceId === x.id))
+    : [];
+  const decline = useOperationalMutation(() => api.declineTreatment(a.id));
 
   const addService = (key: string) => {
     if (!key) return;
@@ -121,6 +130,12 @@ function VisitEditor({
       setDraft((d) => [
         ...d,
         { key, serviceId: svc.id, name: item.name, tooth: item.tooth, qty: 1, priceKop: item.priceKop, includes: item.includes, source: 'plan', sourceNote: `Из плана № ${view.plan!.number}, по цене плана`, planItemId: item.id },
+      ]);
+    } else if (key.startsWith('consult:') && declined) {
+      const svc = services.find((x) => x.id === key.slice(8))!;
+      setDraft((d) => [
+        ...d,
+        { key, serviceId: svc.id, name: svc.name, qty: 1, priceKop: svc.priceKop, includes: svc.includes, source: 'pricelist', sourceNote: `Без лечения: консультация, запишется в план № ${view.plan!.number}` },
       ]);
     }
     setAddKey('');
@@ -218,7 +233,12 @@ function VisitEditor({
       ) : (
         a.status !== 'booked' && a.status !== 'confirmed' && a.status !== 'arrived' && <span className={s.muted}>Приём без плана лечения (до правила «сначала план»).</span>
       )}
-      {editable && view.plan && !view.plan.agreedAt && !a.emergencyReason && (
+      {declined && (
+        <Callout tone="info" title="Пациент отказался от лечения">
+          Приём продолжается без лечения: оказать можно только консультацию. Отмечено в {hhmm(a.treatmentDeclinedAt!)}.
+        </Callout>
+      )}
+      {editable && view.plan && !view.plan.agreedAt && !a.emergencyReason && !declined && (
         <Callout tone="warn" title={`План № ${view.plan.number} не подписан пациентом`}>
           {view.plan.items.length === 0
             ? 'Острая боль: добавьте в план нужные услуги (блок «Изменить план» ниже), пациент подписывает — и сразу оказывайте помощь.'
@@ -279,7 +299,7 @@ function VisitEditor({
                 <label className={s.grow}>
                   <span className="visually-hidden">Добавить услугу</span>
                   <select className={controlClass} value={addKey} onChange={(e) => addService(e.target.value)}>
-                    <option value="">{planItems.length > 0 ? 'Добавить услугу из плана…' : 'В плане нет невыполненных услуг'}</option>
+                    <option value="">{planItems.length > 0 || extraConsults.length > 0 ? 'Добавить услугу из плана…' : 'В плане нет невыполненных услуг'}</option>
                     {planItems.length > 0 && (
                       <optgroup label={`План № ${view.plan!.number} «${view.plan!.title}»`}>
                         {planItems.map((i) => {
@@ -288,18 +308,49 @@ function VisitEditor({
                             <option key={i.id} value={`plan:${i.id}`} disabled={!hasIds(svc) || !agreed(i)}>
                               {i.tooth ? `${i.tooth} · ` : ''}
                               {i.name} · {formatKop(i.priceKop)}
-                              {!agreed(i) ? ' — ждёт подписи пациента' : !hasIds(svc) ? ` — нет ИДС: ${IDS_LABEL[svc.idsKind]}` : ''}
+                              {!agreed(i) ? (declined ? ' — пациент отказался от лечения' : ' — ждёт подписи пациента') : !hasIds(svc) ? ` — нет ИДС: ${IDS_LABEL[svc.idsKind]}` : ''}
                             </option>
                           );
                         })}
+                      </optgroup>
+                    )}
+                    {extraConsults.length > 0 && (
+                      <optgroup label="Консультация (без лечения)">
+                        {extraConsults.map((x) => (
+                          <option key={x.id} value={`consult:${x.id}`} disabled={!hasIds(x)}>
+                            {x.name} · {formatKop(x.priceKop)}
+                          </option>
+                        ))}
                       </optgroup>
                     )}
                   </select>
                 </label>
               </div>
             )}
-            {editable && <span className={s.muted}>Оказывать можно только услуги, согласованные с пациентом в плане лечения. Нужно что-то ещё — измените план ниже и получите подпись пациента.</span>}
-            {editable && view.plan && can('plan.edit') && <QuickPlanChange plan={view.plan} appointmentId={a.id} services={services} tooth={selectedTooth} />}
+            {editable && !declined && <span className={s.muted}>Оказывать можно только услуги, согласованные с пациентом в плане лечения. Нужно что-то ещё — измените план ниже и получите подпись пациента.</span>}
+            {editable && view.plan && can('plan.edit') && !declined && <QuickPlanChange plan={view.plan} appointmentId={a.id} services={services} tooth={selectedTooth} />}
+            {editable && view.plan && !declined && (
+              <details className={s.quickPlan}>
+                <summary>Продолжить без лечения</summary>
+                <p className={s.muted}>
+                  Пациент не подписывает план или отказался от лечения сегодня. В приёме останется только консультация; план сохранится, к нему можно вернуться позже. Отметка пишется в журнал действий.
+                </p>
+                <Button
+                  disabled={decline.isPending}
+                  onClick={() =>
+                    decline.mutate(undefined, {
+                      onSuccess: () => {
+                        setDraft((d) => d.filter((x) => isConsult(x.serviceId)));
+                        toast.notify('Приём продолжается без лечения: доступна только консультация.');
+                      },
+                      onError: toast.fail,
+                    })
+                  }
+                >
+                  Пациент отказался от лечения: только консультация
+                </Button>
+              </details>
+            )}
             {shownServices.length === 0 ? (
               <span className={s.muted}>Услуг пока нет.</span>
             ) : (

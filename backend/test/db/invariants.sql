@@ -174,4 +174,34 @@ DO $$ DECLARE enc uuid; item uuid; BEGIN
   RAISE NOTICE 'OK 11b: agreed plan item rendered';
 END $$;
 
+-- 12. ПЛН-07: «без лечения» — только консультация, она проходит без подписи плана
+DO $$ DECLARE enc uuid; plan uuid; stage uuid; cons_item uuid; treat_item uuid; usr uuid; BEGIN
+  INSERT INTO service (id, clinic_id, category_id, code, name, is_consultation) VALUES
+    ('00000000-0000-0000-0000-0000000000f3', '00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000f1', 'К-001', 'Консультация', true);
+  INSERT INTO treatment_plan (clinic_id, patient_id, doctor_id, title)
+    VALUES ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-0000000000d2', 'Отказ') RETURNING id INTO plan;
+  INSERT INTO treatment_plan_stage (plan_id, position, title) VALUES (plan, 1, 'Этап 1') RETURNING id INTO stage;
+  INSERT INTO treatment_plan_item (stage_id, service_id, unit_price_kop) VALUES (stage, '00000000-0000-0000-0000-0000000000f3', 150000) RETURNING id INTO cons_item;
+  INSERT INTO treatment_plan_item (stage_id, service_id, unit_price_kop, agreed_at) VALUES (stage, '00000000-0000-0000-0000-0000000000f2', 550000, now()) RETURNING id INTO treat_item;
+  INSERT INTO appointment (id, clinic_id, patient_id, doctor_id, room_id, period) VALUES
+    ('00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000e2',
+     '00000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-0000000000a2', '[2027-02-09 10:00+03, 2027-02-09 11:00+03)');
+  SELECT id INTO usr FROM app_user LIMIT 1;
+  IF usr IS NULL THEN
+    INSERT INTO app_user (employee_id, login, password_hash) VALUES ('00000000-0000-0000-0000-0000000000d2', 'doc-test', 'x') RETURNING id INTO usr;
+  END IF;
+  INSERT INTO encounter (clinic_id, appointment_id, patient_id, doctor_id, plan_id, treatment_declined_at, treatment_declined_by)
+    VALUES ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-0000000000e2',
+            '00000000-0000-0000-0000-0000000000d2', plan, now(), usr) RETURNING id INTO enc;
+  INSERT INTO rendered_service (clinic_id, encounter_id, patient_id, doctor_id, service_id, plan_item_id, unit_price_kop)
+    VALUES ('00000000-0000-0000-0000-0000000000c1', enc, '00000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-0000000000f3', cons_item, 150000);
+  RAISE NOTICE 'OK 12a: consultation without signature when treatment declined';
+  BEGIN
+    INSERT INTO rendered_service (clinic_id, encounter_id, patient_id, doctor_id, service_id, plan_item_id, unit_price_kop)
+      VALUES ('00000000-0000-0000-0000-0000000000c1', enc, '00000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-0000000000f2', treat_item, 550000);
+    RAISE EXCEPTION 'FAIL: treatment rendered after decline';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 12b: treatment rejected after decline';
+  END;
+END $$;
+
 ROLLBACK;

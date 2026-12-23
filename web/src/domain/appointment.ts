@@ -49,7 +49,7 @@ export const PAYMENT_LABEL: Record<PaymentState, string> = {
 
 /**
  * Переходы статусов и право, которое на них нужно (РАС-05 + правки ТЗ после ревью):
- * «Пришёл» и «Не пришёл» ставит администратор, «В кресле» — врач или ассистент
+ * «Пришёл» и «Не пришёл» ставит администратор, «В кресле» — врач
  * кнопкой «Начать приём», «Завершён» — закрытием приёма.
  */
 export const TRANSITIONS: Partial<Record<AppointmentStatus, { to: AppointmentStatus; permission: Permission }[]>> = {
