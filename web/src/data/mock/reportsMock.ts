@@ -269,7 +269,8 @@ export function createReportsMock(ctx: Ctx): ReportsApi {
         {
           title: 'По врачам',
           columns: [col('Врач', 'text'), col('План на месяц', 'money'), col('Факт', 'money'), col('Выполнено', 'percent', true), col('Должно быть к сегодня', 'money'), col('Отклонение', 'money')],
-          rows: ctx.employees().map((e) => row(e.shortName, planOf(e.id), sum(fact.get(e.id) ?? [], amount))),
+          // Уволенный остаётся в отчёте, пока у него в этом месяце есть план или выручка.
+          rows: ctx.employees().filter((e) => !e.dismissed || planOf(e.id) !== undefined || fact.has(e.id)).map((e) => row(e.shortName, planOf(e.id), sum(fact.get(e.id) ?? [], amount))),
           total: clinic,
         },
       ],

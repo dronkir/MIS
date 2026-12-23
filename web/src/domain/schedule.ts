@@ -62,6 +62,19 @@ export function checkSlot(req: SlotRequest, appointments: Appointment[], shifts:
   return { shift, problems };
 }
 
+/**
+ * Предстоящие визиты, у которых врача нет в смене в этом кабинете: заболел, ушёл в отпуск, поменялся сменой.
+ * Такой визит остаётся в записи, и его нужно перенести или отменить.
+ */
+export function visitsOutsideShift<T extends Appointment>(appointments: T[], shifts: Shift[], now: Iso): T[] {
+  return appointments.filter(
+    (a) =>
+      ['booked', 'confirmed'].includes(a.status) &&
+      new Date(a.start) > new Date(now) &&
+      !shifts.some((s) => s.doctorId === a.doctorId && s.roomId === a.roomId && new Date(s.start) <= new Date(a.start) && new Date(a.end) <= new Date(s.end)),
+  );
+}
+
 /** Ближайшие свободные окна нужной длины у того же врача начиная с заданного времени (шаг 15 минут). */
 export function nextFreeSlots(
   doctorId: string,

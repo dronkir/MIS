@@ -20,6 +20,8 @@ import type {
   Permission,
   Receipt,
   RenderedService,
+  RoomBlock,
+  Shift,
   TimelineEvent,
   TreatmentPlan,
 } from '../../domain/types';
@@ -28,10 +30,14 @@ import { createBackofficeMock } from './backofficeMock';
 import * as fx from './fixtures';
 import { allReceipts, cashShifts, history } from './history';
 import { createReportsMock } from './reportsMock';
+import { createRosterMock } from './rosterMock';
+import { createStaffMock } from './staffMock';
 
 const clone = <T>(x: T): T => structuredClone(x);
 
-const { shifts, blocks } = fx.buildShifts();
+/** Смены врачей и технические перерывы для записи. Их пересобирает график из утверждённых месяцев. */
+const shifts: Shift[] = [];
+const blocks: RoomBlock[] = [];
 const db = {
   patients: clone([...fx.patients, ...history.patients]),
   appointments: clone([...fx.appointments, ...history.appointments]),
@@ -51,7 +57,7 @@ const db = {
   seq: 1000,
 };
 
-let viewer: { name: string; doctorId?: string; permissions: Permission[] } = { name: '', permissions: [] };
+let viewer: { name: string; doctorId?: string; userId?: string; permissions: Permission[] } = { name: '', permissions: [] };
 
 /** Сессия «сервера»: в бою это cookie и /auth/me. */
 export function setMockViewer(v: typeof viewer) {
@@ -82,7 +88,7 @@ const apptById = (id: string) => {
   if (!a) throw new ApiError('NOT_FOUND', 'Визит не найден.');
   return a;
 };
-const employeeName = (id: string) => fx.employees.find((e) => e.id === id)?.shortName ?? '—';
+const employeeName = (id: string) => staff.doctors().find((e) => e.id === id)?.shortName ?? '—';
 const roomName = (id: string) => fx.rooms.find((r) => r.id === id)?.name ?? '—';
 const dueOf = (r: RenderedService) => r.priceKop * r.qty - r.paidKop;
 
@@ -171,6 +177,38 @@ function upsertDoc(p: Patient, kind: PatientDocument['kind']): PatientDocument {
   return doc;
 }
 
+const staff = createStaffMock({
+  require,
+  audit,
+  nextId,
+  delay,
+  who: () => viewer.name,
+  viewerUserId: () => viewer.userId,
+  openWork: (doctorId) => ({
+    visits: db.appointments.filter(
+      (a) => a.doctorId === doctorId && (['arrived', 'in_chair'].includes(a.status) || (['booked', 'confirmed'].includes(a.status) && new Date(a.end) > new Date(fx.DEMO_NOW))),
+    ).length,
+    waiting: db.waitlist.filter((w) => w.doctorId === doctorId && w.status === 'waiting').length,
+  }),
+  hasHistory: (doctorId) =>
+    db.appointments.some((a) => a.doctorId === doctorId) || db.plans.some((p) => p.doctorId === doctorId) || roster.isScheduledDoctor(doctorId),
+  endShifts: (employeeId) => roster.endShifts(employeeId),
+});
+
+const roster = createRosterMock({
+  require,
+  audit,
+  nextId,
+  delay,
+  who: () => viewer.name,
+  members: staff.members,
+  roomIds: fx.rooms.map((r) => r.id),
+  appointments: () => db.appointments,
+  patientName: (id) => shortName(patientById(id)),
+  shifts,
+  blocks,
+});
+
 const { stockUsage, ...backoffice } = createBackofficeMock({
   require,
   can,
@@ -182,6 +220,8 @@ const { stockUsage, ...backoffice } = createBackofficeMock({
 });
 
 export const mockApi: MiniMisApi = {
+  ...staff.api,
+  ...roster.api,
   ...backoffice,
   ...createReportsMock({
     require,
@@ -189,7 +229,7 @@ export const mockApi: MiniMisApi = {
     audit,
     delay,
     viewerDoctorId: () => viewer.doctorId,
-    employees: () => fx.employees,
+    employees: staff.doctors,
     rooms: () => fx.rooms,
     services: () => fx.services,
     shifts: () => shifts,
@@ -202,7 +242,7 @@ export const mockApi: MiniMisApi = {
   async directory() {
     return delay({
       rooms: fx.rooms,
-      employees: fx.employees,
+      employees: staff.doctors(),
       services: fx.services,
       discountPresets: fx.discountPresets,
       icd10: fx.icd10,
@@ -237,7 +277,7 @@ export const mockApi: MiniMisApi = {
     require('schedule.view');
     const doctorOk = (doctorId: string) => {
       if (filter.doctorId && doctorId !== filter.doctorId) return false;
-      if (filter.specialty && fx.employees.find((e) => e.id === doctorId)?.specialty !== filter.specialty) return false;
+      if (filter.specialty && staff.doctors().find((e) => e.id === doctorId)?.specialty !== filter.specialty) return false;
       return true;
     };
     const roomOk = (roomId: string) => !filter.roomId || roomId === filter.roomId;
@@ -555,7 +595,9 @@ export const mockApi: MiniMisApi = {
     require('appointment.create');
     patientById(input.patientId);
     if (!input.specialty) throw new ApiError('VALIDATION', 'Укажите специализацию.');
-    if (input.doctorId && fx.employees.find((e) => e.id === input.doctorId)?.specialty !== input.specialty) {
+    const doctor = staff.doctors().find((e) => e.id === input.doctorId);
+    if (doctor?.dismissed) throw new ApiError('VALIDATION', 'Этот врач больше не работает. Выберите другого.');
+    if (input.doctorId && doctor?.specialty !== input.specialty) {
       throw new ApiError('VALIDATION', 'Врач не относится к выбранной специализации.');
     }
     if (!input.periodFrom || !input.periodTo || input.periodTo < input.periodFrom) throw new ApiError('VALIDATION', 'Проверьте желаемый период.');

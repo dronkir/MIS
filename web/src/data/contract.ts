@@ -10,6 +10,8 @@ import type { FinAccount, FinKind, FinOperation } from '../domain/finance';
 import type { Report, ReportBreakdown, ReportName } from '../domain/reports';
 import type { Tender } from '../domain/fiscal';
 import type { Batch, Material, MaterialOrder, Inventory, StockMove, StockMoveKind, Supply, Warehouse } from '../domain/materials';
+import type { RosterCellInput, RosterCorrection, RosterPeriod, RosterRow } from '../domain/roster';
+import type { AccessInput, EmployeeInput, StaffEvent, StaffMember, UserAccount } from '../domain/staff';
 import type {
   BookingScript,
   Complaint,
@@ -382,7 +384,62 @@ export interface BackofficeApi {
   decideInventory(id: string, approve: boolean, reason?: string): Promise<void>; // POST /inventories/{id}/decision
 }
 
-export interface MiniMisApi extends BackofficeApi, ReportsApi {
+export interface StaffView {
+  employees: StaffMember[];
+  users: UserAccount[];
+  /** История изменений, свежие сверху. */
+  events: StaffEvent[];
+}
+
+/** Временный пароль показывается один раз: сервер хранит только хэш. */
+export interface IssuedPassword {
+  login: string;
+  password: string;
+}
+
+/** Сотрудники и пользователи (СОТ, АДМ-01). Ничего не удаляется: увольнение и блокировка обратимы. */
+export interface StaffApi {
+  staff(): Promise<StaffView>; // GET /employees + GET /users
+  createEmployee(input: EmployeeInput, access?: AccessInput): Promise<IssuedPassword | undefined>; // POST /employees
+  updateEmployee(id: string, input: EmployeeInput): Promise<void>; // PATCH /employees/{id}
+  dismissEmployee(id: string, reason: string): Promise<void>; // POST /employees/{id}/dismiss (блокирует вход, отзывает сессии)
+  rehireEmployee(id: string): Promise<void>; // POST /employees/{id}/rehire
+  createUser(employeeId: string, access: AccessInput): Promise<IssuedPassword>; // POST /users
+  updateUser(id: string, access: AccessInput): Promise<void>; // PATCH /users/{id} (смена ролей отзывает сессии)
+  resetPassword(id: string): Promise<IssuedPassword>; // POST /users/{id}/reset-password
+  setUserBlocked(id: string, blocked: boolean, reason?: string): Promise<void>; // POST /users/{id}/block | /unblock
+}
+
+export interface RosterView {
+  period: RosterPeriod;
+  rows: RosterRow[];
+  /** Изменения табеля после утверждения, свежие сверху. */
+  corrections: RosterCorrection[];
+  /** Предстоящие визиты месяца, у которых врача нет в смене. */
+  strandedVisits: { id: string; start: Iso; patientName: string; doctorName: string }[];
+}
+
+export interface RosterChange {
+  month: string;
+  employeeId: string;
+  dates: string[];
+  /** null — выходной. */
+  cell: RosterCellInput | null;
+  /** После утверждения обязательна; для «Другое» обязателен и комментарий. */
+  reason?: string;
+  comment?: string;
+  /** Управляющая видела, что записанные пациенты останутся без врача. */
+  confirmVisits?: boolean;
+}
+
+/** График работы и табель (ГРФ, РАС-02). Утверждённый месяц в черновик не возвращается. */
+export interface RosterApi {
+  roster(month: string): Promise<RosterView>; // GET /rosters/{month}
+  changeRoster(input: RosterChange): Promise<{ changed: number }>; // POST /rosters/{month}/changes
+  approveRoster(month: string, version: number): Promise<void>; // POST /rosters/{month}/approve
+}
+
+export interface MiniMisApi extends BackofficeApi, StaffApi, RosterApi, ReportsApi {
   directory(): Promise<Directory>; // GET /directories/*
   clinicStatus(): Promise<ClinicStatus>; // GET /cash-shifts/current + статус шлюза
   day(date: string): Promise<DayGrid>; // GET /schedule/grid?date=

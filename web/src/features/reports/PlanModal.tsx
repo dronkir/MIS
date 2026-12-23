@@ -16,7 +16,7 @@ export function PlanModal({ month, onClose }: { month: string; onClose: () => vo
   const error = plan.error ?? directory.error;
   return (
     <Modal open title={`План выручки: ${formatMonth(`${month}-01`)}`} onClose={onClose}>
-      {error ? <ErrorState error={error} /> : plan.data && directory.data ? <PlanForm month={month} lines={plan.data} doctors={directory.data.employees} onClose={onClose} /> : <Loading />}
+      {error ? <ErrorState error={error} /> : plan.data && directory.data ? <PlanForm month={month} lines={plan.data} doctors={directory.data.employees.filter((d) => !d.dismissed || plan.data.some((l) => l.doctorId === d.id))} onClose={onClose} /> : <Loading />}
     </Modal>
   );
 }

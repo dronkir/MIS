@@ -15,6 +15,8 @@ const PatientsPage = lazy(() => import('../features/patients/PatientsPage').then
 const CashboxPage = lazy(() => import('../features/payment/CashboxPage').then((m) => ({ default: m.CashboxPage })));
 const FinancePage = lazy(() => import('../features/finance/FinancePage').then((m) => ({ default: m.FinancePage })));
 const MaterialsPage = lazy(() => import('../features/materials/MaterialsPage').then((m) => ({ default: m.MaterialsPage })));
+const StaffPage = lazy(() => import('../features/staff/StaffPage').then((m) => ({ default: m.StaffPage })));
+const RosterPage = lazy(() => import('../features/roster/RosterPage').then((m) => ({ default: m.RosterPage })));
 const PaymentPage = lazy(() => import('../features/payment/PaymentPage').then((m) => ({ default: m.PaymentPage })));
 const PlanPage = lazy(() => import('../features/plan/PlanPage').then((m) => ({ default: m.PlanPage })));
 const RemindersPage = lazy(() => import('../features/reminders/RemindersPage').then((m) => ({ default: m.RemindersPage })));
@@ -53,6 +55,8 @@ const routes: RouteObject[] = [
       { path: 'payment/:appointmentId', element: g('payment.create', <PaymentPage />) },
       { path: 'finance/:tab?', element: g('finance.manage', <FinancePage />) },
       { path: 'materials/:tab?', element: g('materials.manage', <MaterialsPage />) },
+      { path: 'staff/:tab?', element: g('staff.manage', <StaffPage />) },
+      { path: 'roster/:month?', element: g('roster.manage', <RosterPage />) },
       { path: 'waitlist', element: g('appointment.create', <WaitlistPage />) },
       { path: 'recalls', element: g('appointment.manage', <RecallsPage />) },
       { path: 'settings/reminders', element: g('settings.notifications', <RemindersPage />) },
