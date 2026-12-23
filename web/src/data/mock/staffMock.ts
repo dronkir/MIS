@@ -33,7 +33,8 @@ interface Ctx {
   openWork: (doctorId: string) => { visits: number; waiting: number };
   /** Были ли у врача визиты, планы или смены: тогда он остаётся врачом в истории. */
   hasHistory: (doctorId: string) => boolean;
-  endShifts: (doctorId: string) => void;
+  /** Снимает смены уволенного с этой минуты. */
+  endShifts: (employeeId: string) => void;
 }
 
 const invalid = (message: string) => new ApiError('VALIDATION', message);
@@ -169,8 +170,8 @@ export function createStaffMock({ require, audit, nextId, delay, who, viewerUser
           const parts = [visits > 0 && `предстоящих визитов: ${visits}`, waiting > 0 && `в листе ожидания: ${waiting}`].filter(Boolean).join(', ');
           throw new ApiError('HAS_OPEN_WORK', `За врачом числятся пациенты (${parts}). Сначала перенесите их. Закрыть вход можно сразу, на вкладке «Пользователи».`);
         }
-        endShifts(id);
       }
+      endShifts(id);
       e.dismissedAt = DEMO_TODAY;
       e.dismissReason = reason.trim();
       if (account && !account.blocked) {
@@ -253,5 +254,5 @@ export function createStaffMock({ require, audit, nextId, delay, who, viewerUser
         ...(e.dismissedAt && { dismissed: true }),
       }));
 
-  return { api, doctors };
+  return { api, doctors, members: () => db.employees };
 }
