@@ -31,7 +31,7 @@ const NAV: NavItem[] = [
   { to: '/templates', label: 'Мои шаблоны', permission: 'encounter.edit', clinical: true },
   { to: '/finance', label: 'Финансы', permission: 'finance.manage' },
   { to: '/materials', label: 'Материалы', permission: 'materials.manage' },
-  { to: '/reports', label: 'Отчёты', permission: 'payment.create' },
+  { to: '/reports', label: 'Отчёты', permission: 'report.view' },
   { to: '/settings/reminders', label: 'Настройки', permission: 'settings.notifications' },
 ];
 
