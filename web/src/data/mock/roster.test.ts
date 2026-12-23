@@ -26,12 +26,31 @@ const book = (date: string, h: number, roomId = 'r1') =>
 const approveMarch = async () => api.approveRoster(MAR, (await api.roster(MAR)).period.version);
 
 describe('Права', () => {
-  it.each(['admin', 'doctor', 'assistant'] as const)('%s не видит и не меняет график', async (role) => {
+  it.each(['admin', 'doctor'] as const)('%s не видит и не меняет график', async (role) => {
     as(role);
     const denied = { code: 'PERMISSION_DENIED' };
     await expect(api.roster(FEB)).rejects.toMatchObject(denied);
     await expect(change({ reason: 'Болезнь' })).rejects.toMatchObject(denied);
     await expect(api.approveRoster(MAR, 1)).rejects.toMatchObject(denied);
+  });
+});
+
+describe('Ассистент', () => {
+  it('составляет черновик, но не утверждает и не меняет табель', async () => {
+    as('assistant');
+    await change({ month: MAR, dates: ['2027-03-16'], cell: work(9, 15, 'r1') });
+    expect((await row(MAR, 'd-orlova')).days['2027-03-16']).toBeDefined();
+    const denied = { code: 'PERMISSION_DENIED' };
+    await expect(approveMarch()).rejects.toMatchObject(denied);
+    await expect(change({ cell: { kind: 'sick' }, reason: 'Болезнь' })).rejects.toMatchObject(denied);
+  });
+
+  it('видит утверждённый месяц без причин изменений', async () => {
+    expect((await api.roster(FEB)).corrections.length).toBeGreaterThan(0);
+    as('assistant');
+    const view = await api.roster(FEB);
+    expect(view.rows.length).toBeGreaterThan(0);
+    expect(view.corrections).toEqual([]);
   });
 });
 

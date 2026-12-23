@@ -11,9 +11,9 @@ import { ChangeModal } from './ChangeModal';
 import s from './roster.module.css';
 import { RosterGrid } from './RosterGrid';
 
-/** ГРФ: график месяца, который после утверждения становится табелем. Только управляющая (roster.manage). */
+/** ГРФ: график месяца, который после утверждения становится табелем. Черновик ведут управляющая и ассистент, утверждает и правит табель управляющая. */
 export function RosterPage() {
-  const { today } = useSession();
+  const { today, can } = useSession();
   const params = useParams();
   const navigate = useNavigate();
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(params.month ?? '') ? params.month! : today.slice(0, 7);
@@ -29,6 +29,8 @@ export function RosterPage() {
   const view = roster.data;
   const { period } = view;
   const approved = period.status === 'approved';
+  const canManage = can('roster.manage');
+  const canChange = canManage || !approved;
   const rooms = dir.data.rooms;
   const roomName = (id: string) => rooms.find((r) => r.id === id)?.name ?? '';
   const nameOf = (id: string) => view.rows.find((r) => r.employeeId === id)?.name ?? '—';
@@ -51,18 +53,18 @@ export function RosterPage() {
             {approved ? <Badge tone="ok">Табель</Badge> : <Badge tone="warn">Черновик графика</Badge>}
           </div>
           <div className={shared.toolbarEnd}>
-            <Button onClick={() => setFilling(true)}>{approved ? 'Изменить несколько дней' : 'Заполнить дни'}</Button>
+            {canChange && <Button onClick={() => setFilling(true)}>{approved ? 'Изменить несколько дней' : 'Заполнить дни'}</Button>}
             {!approved && (
               <Button variant="primary" onClick={() => setApproving(true)}>
-                Утвердить график
+                {canManage ? 'Утвердить график' : 'Проверить график'}
               </Button>
             )}
           </div>
         </div>
         <p className={s.note}>
           {approved
-            ? `График утверждён ${formatDate(period.approvedAt!)}, ${period.approvedBy}. Любое изменение требует причины, исходный план сохраняется.`
-            : 'Пока это черновик: меняйте свободно. Запись пациентов на этот месяц откроется после утверждения.'}
+            ? `График утверждён ${formatDate(period.approvedAt!)}, ${period.approvedBy}. ${canManage ? 'Любое изменение требует причины, исходный план сохраняется.' : 'Менять табель может только управляющая.'}`
+            : `Пока это черновик: меняйте свободно. ${canManage ? '' : 'Утверждает график управляющая. '}Запись пациентов на этот месяц откроется после утверждения.`}
         </p>
 
         {view.strandedVisits.length > 0 && (
@@ -80,7 +82,7 @@ export function RosterPage() {
           </Callout>
         )}
 
-        <RosterGrid view={view} dates={monthDates(month)} today={today} rooms={rooms} onPick={(employeeId, date) => setEditing({ employeeId, date })} />
+        <RosterGrid view={view} dates={monthDates(month)} today={today} rooms={rooms} onPick={canChange ? (employeeId, date) => setEditing({ employeeId, date }) : undefined} />
 
         <section className={shared.panel} aria-labelledby="roster-totals">
           <h2 id="roster-totals" className={s.h2}>
@@ -127,7 +129,7 @@ export function RosterPage() {
           </Table>
         </section>
 
-        {approved && (
+        {approved && canManage && (
           <section className={shared.panel} aria-labelledby="roster-corrections">
             <h2 id="roster-corrections" className={s.h2}>
               Изменения после утверждения

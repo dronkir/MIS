@@ -197,6 +197,7 @@ const staff = createStaffMock({
 
 const roster = createRosterMock({
   require,
+  can,
   audit,
   nextId,
   delay,

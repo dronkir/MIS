@@ -413,7 +413,7 @@ export interface StaffApi {
 export interface RosterView {
   period: RosterPeriod;
   rows: RosterRow[];
-  /** Изменения табеля после утверждения, свежие сверху. */
+  /** Изменения табеля после утверждения, свежие сверху. Без права roster.manage список пуст: в причинах бывают личные сведения. */
   corrections: RosterCorrection[];
   /** Предстоящие визиты месяца, у которых врача нет в смене. */
   strandedVisits: { id: string; start: Iso; patientName: string; doctorName: string }[];
