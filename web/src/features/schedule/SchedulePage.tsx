@@ -74,8 +74,9 @@ export function SchedulePage() {
 
   const dir = useDirectory();
   const employees = dir.data?.employees ?? [];
-  const specialties = [...new Set(employees.map((e) => e.specialty))];
-  const doctorsInSpec = employees.filter(
+  const working = employees.filter((e) => !e.dismissed);
+  const specialties = [...new Set(working.map((e) => e.specialty))];
+  const doctorsInSpec = working.filter(
     (e) => !specialty || e.specialty === specialty,
   );
   // Неделя всегда по одному врачу: 4 врача × 7 дней на 1366 px не помещаются (НФ-01).
