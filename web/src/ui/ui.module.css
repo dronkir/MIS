@@ -186,6 +186,10 @@ textarea.control {
   resize: vertical;
   line-height: 1.45;
 }
+.control:disabled {
+  background: var(--c-surface-2);
+  color: var(--c-muted);
+}
 .control[aria-invalid='true'] {
   border-color: var(--c-danger);
 }

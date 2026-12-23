@@ -73,7 +73,7 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
       <HealthBanner patientId={appt.patientId} hasAlert={appt.hasMedicalAlert} alerts={summary.data?.patient.medicalAlerts ?? []} note={can('patient.medical.view') ? undefined : 'подробности видит врач'} />
       <MarkerChips codes={appt.markers.filter((m) => !['medical', 'debt', 'first'].includes(m))} defs={markerDefs} />
       {appt.activeComplaint && (
-        <Callout tone={appt.activeComplaint.urgency === 'acute' ? 'danger' : 'warn'} title={appt.activeComplaint.urgency === 'acute' ? 'Острая боль' : 'Жалоба'}>
+        <Callout tone="warn" title="Жалоба">
           <span>{appt.activeComplaint.text}</span>
         </Callout>
       )}
@@ -169,7 +169,7 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
 
       {!can('appointment.manage') && <p className={s.rules}>Перенести или отменить визит может администратор.</p>}
       <p className={s.rules}>
-        Администратор ставит «Пришёл» (через оформление прихода у первичных) и «Не пришёл». «В кресле» ставит врач или ассистент кнопкой «Начать приём», «Завершён» — закрытие приёма.
+        Администратор ставит «Пришёл» (через оформление прихода у первичных) и «Не пришёл». «В кресле» ставит врач кнопкой «Начать приём», «Завершён» — закрытие приёма.
       </p>
     </Card>
   );

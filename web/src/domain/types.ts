@@ -44,6 +44,12 @@ export type Permission =
   | 'discount.approve'
   | 'settings.notifications'
   | 'doctor.day'
+  /** Раздел «Финансы» целиком: только управляющая (решение 23.12). */
+  | 'finance.manage'
+  /** Раздел «Материалы»: управляющая и ассистент (решение 23.12). */
+  | 'materials.manage'
+  /** Закупочные цены, согласование заказов и сверка накладных: это уже деньги, только управляющая. */
+  | 'materials.cost.view'
   /** Заполнить или подтвердить анкету здоровья с пациентом: только врач (решение 21.12). */
   | 'health_form.edit';
 
@@ -70,7 +76,6 @@ export type MarkerCode =
   | 'medical'
   | 'child'
   | 'complaint'
-  | 'complaint_acute'
   | 'vip'
   | 'staff'
   | 'mobility'
@@ -86,13 +91,10 @@ export interface MarkerDef {
   system: boolean;
 }
 
-export type ComplaintUrgency = 'acute' | 'routine';
-
 /** Жалоба при обращении (со слов пациента), не путать с полем дневника врача. */
 export interface Complaint {
   id: string;
   text: string;
-  urgency: ComplaintUrgency;
   status: 'active' | 'resolved';
   createdAt: Iso;
   createdBy: string;
@@ -110,7 +112,6 @@ export interface WaitlistEntry {
   periodFrom: string;
   periodTo: string;
   complaint?: string;
-  urgency?: ComplaintUrgency;
   note?: string;
   status: 'waiting' | 'booked' | 'removed';
   createdAt: Iso;
@@ -161,6 +162,8 @@ export interface Service {
   includes?: string[];
   /** Клиническая подсказка врачу (каналы, степень загрязнения). В печать не идёт. */
   doctorNote?: string;
+  /** Консультация: единственное, что можно оказать, если пациент отказался от лечения (ПЛН-07). */
+  consultation?: boolean;
 }
 
 export type DocumentKind =
@@ -232,6 +235,8 @@ export interface Appointment {
   startedAt?: Iso;
   closedAt?: Iso;
   emergencyReason?: string;
+  /** ПЛН-07: врач отметил «Продолжить без лечения» — в приёме доступна только консультация. */
+  treatmentDeclinedAt?: Iso;
   /** Лечение (план), в рамках которого идёт визит. Выбирается при «Начать приём»; при записи — заранее, если известно. */
   planId?: string;
   cancelReason?: string;
@@ -304,8 +309,10 @@ export interface PlanItem {
   state: 'planned' | 'in_progress' | 'done';
   doneAt?: Iso;
   paidKop: Kop;
-  /** Добавлено врачом на приёме сверх согласованной сметы (ПЛН-05): нужна подпись пациента под изменением. */
+  /** Добавлено врачом на приёме (быстрое изменение плана, ПЛН-06). */
   addedOnVisit?: { appointmentId: string; at: Iso };
+  /** Позиция добавлена после согласования плана и ждёт подписи пациента под изменением. Оказать её нельзя (ПЛН-06). */
+  pendingSince?: Iso;
 }
 
 export interface TreatmentPlan {
@@ -328,6 +335,8 @@ export interface DentalChart {
   id: string;
   patientId: string;
   appointmentId?: string;
+  /** ЗФ-05: формула заполняется в плане лечения; снимок привязан к плану. */
+  planId?: string;
   takenAt: Iso;
   teeth: Partial<Record<number, ToothStatus>>;
 }

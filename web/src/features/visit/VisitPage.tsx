@@ -6,12 +6,13 @@ import type { CloseEncounterInput, EncounterView } from '../../data/contract';
 import { useDirectory, useEncounter, useOperationalMutation, usePatientSummary } from '../../data/queries';
 import { findDoc, IDS_LABEL, isSigned } from '../../domain/consents';
 import { formatKop } from '../../domain/money';
-import { groupByCategory } from '../../domain/services';
+import { isItemAgreed, plannedTeeth } from '../../domain/plan';
 import { ageOn, clinicParts, formatDate, hhmm } from '../../domain/time';
-import type { Diagnosis, Employee, Encounter, IdsKind, Patient, Service, ToothStatus } from '../../domain/types';
+import type { Diagnosis, Employee, Encounter, IdsKind, Patient, Service } from '../../domain/types';
 import { Badge, Button, Callout, Card, controlClass, ErrorState, LinkButton, Loading, PageHeader, SelectField, TextArea, useToast } from '../../ui';
 import { StatusBadge } from '../shared/AppointmentBadges';
 import { DentalChart } from './DentalChart';
+import { QuickPlanChange } from './QuickPlanChange';
 import { IncludesList, IncludesToggle } from '../shared/ServiceIncludes';
 import { collectIdsInterventions, useIdsPrint } from '../shared/IdsPrint';
 import s from './visit.module.css';
@@ -82,10 +83,12 @@ function VisitEditor({
   const ownVisit = user.doctorId === a.doctorId;
   const editable = a.status === 'in_chair' && can('encounter.edit') && ownVisit;
 
-  // Формула: снимок этого визита, иначе последний предыдущий — врач правит его.
+  // ЗФ-05: в приёме формула только для информации — правится она в плане лечения.
   const ownChart = view.charts.find((c) => c.appointmentId === a.id);
-  const previous = view.charts.filter((c) => c.id !== ownChart?.id);
-  const [teeth, setTeeth] = useState<Partial<Record<number, ToothStatus>>>(() => ({ ...(ownChart ?? previous[0])?.teeth }));
+  const current = ownChart ?? view.charts[0];
+  const previous = view.charts.filter((c) => c.id !== current?.id);
+  const teeth = current?.teeth ?? {};
+  const marked = plannedTeeth(view.plan);
   const [selectedTooth, setSelectedTooth] = useState(46);
   const [compareId, setCompareId] = useState('');
   const compare = previous.find((c) => c.id === compareId);
@@ -106,22 +109,33 @@ function VisitEditor({
 
   const hasIds = (svc: Service) => isSigned(patient, `ids_${svc.idsKind}`) || Boolean(a.emergencyReason);
   const planItems = (view.plan?.items ?? []).filter((i) => i.state !== 'done' && !draft.some((d) => d.planItemId === i.id));
+  // ПЛН-07: «Продолжить без лечения» — доступна только консультация, подпись плана для неё не нужна.
+  const declined = Boolean(a.treatmentDeclinedAt);
+  const isConsult = (serviceId: string) => Boolean(services.find((x) => x.id === serviceId)?.consultation);
+  // ПЛН-06: оказать можно только то, что пациент подписал в плане (экстренный приём — исключение).
+  const agreed = (i: (typeof planItems)[number]) =>
+    declined ? isConsult(i.serviceId) : Boolean(a.emergencyReason) || isItemAgreed(view.plan!, i);
+  // Консультации прейскуранта при отказе — только тех видов, которых ещё нет среди позиций плана.
+  const extraConsults = declined
+    ? services.filter((x) => x.consultation && !planItems.some((i) => i.serviceId === x.id) && !draft.some((d) => d.serviceId === x.id))
+    : [];
+  const decline = useOperationalMutation(() => api.declineTreatment(a.id));
 
   const addService = (key: string) => {
     if (!key) return;
     if (key.startsWith('plan:')) {
       const item = view.plan!.items.find((i) => i.id === key.slice(5))!;
       const svc = services.find((x) => x.id === item.serviceId)!;
-      if (!hasIds(svc)) return;
+      if (!hasIds(svc) || !agreed(item)) return;
       setDraft((d) => [
         ...d,
         { key, serviceId: svc.id, name: item.name, tooth: item.tooth, qty: 1, priceKop: item.priceKop, includes: item.includes, source: 'plan', sourceNote: `Из плана № ${view.plan!.number}, по цене плана`, planItemId: item.id },
       ]);
-    } else {
-      const svc = services.find((x) => x.id === key.slice(4))!;
+    } else if (key.startsWith('consult:') && declined) {
+      const svc = services.find((x) => x.id === key.slice(8))!;
       setDraft((d) => [
         ...d,
-        { key: `${key}:${d.length}`, serviceId: svc.id, name: svc.name, tooth: svc.durationMin > 0 ? String(selectedTooth) : undefined, qty: 1, priceKop: svc.priceKop, includes: svc.includes, source: 'pricelist', sourceNote: view.plan ? `Сверх плана: при закрытии добавится в план № ${view.plan.number} по прейскуранту` : 'Вне плана, по прейскуранту' },
+        { key, serviceId: svc.id, name: svc.name, qty: 1, priceKop: svc.priceKop, includes: svc.includes, source: 'pricelist', sourceNote: `Без лечения: консультация, запишется в план № ${view.plan!.number}` },
       ]);
     }
     setAddKey('');
@@ -138,7 +152,7 @@ function VisitEditor({
 
   const saveDraft = useOperationalMutation(() => api.saveDraft(a.id, encounter));
   const close = useOperationalMutation(() =>
-    api.closeEncounter({ appointmentId: a.id, encounter, services: draft.map(({ key: _k, ...rest }) => rest), teeth }),
+    api.closeEncounter({ appointmentId: a.id, encounter, services: draft.map(({ key: _k, ...rest }) => rest) }),
   );
 
   const onClose = () => {
@@ -219,11 +233,16 @@ function VisitEditor({
       ) : (
         a.status !== 'booked' && a.status !== 'confirmed' && a.status !== 'arrived' && <span className={s.muted}>Приём без плана лечения (до правила «сначала план»).</span>
       )}
-      {editable && view.plan?.status === 'draft' && (
-        <Callout tone="warn" title={`План № ${view.plan.number} не согласован`}>
+      {declined && (
+        <Callout tone="info" title="Пациент отказался от лечения">
+          Приём продолжается без лечения: оказать можно только консультацию. Отмечено в {hhmm(a.treatmentDeclinedAt!)}.
+        </Callout>
+      )}
+      {editable && view.plan && !view.plan.agreedAt && !a.emergencyReason && !declined && (
+        <Callout tone="warn" title={`План № ${view.plan.number} не подписан пациентом`}>
           {view.plan.items.length === 0
-            ? 'Острая боль: окажите помощь, план соберётся из оказанных услуг при закрытии. Дальнейшее лечение согласуйте с пациентом по смете.'
-            : 'Смета не подписана пациентом. Оказывайте только то, на что пациент согласился сейчас (например, консультацию), и согласуйте план.'}
+            ? 'Острая боль: добавьте в план нужные услуги (блок «Изменить план» ниже), пациент подписывает — и сразу оказывайте помощь.'
+            : 'Услуги станут доступны после подписи пациента. Распечатайте план и отметьте подпись в блоке «Изменить план» или на экране плана.'}
         </Callout>
       )}
       {!editable && (
@@ -241,6 +260,11 @@ function VisitEditor({
           <Card aria-labelledby="chart-title">
             <div className={s.head}>
               <h2 id="chart-title">Зубная формула (FDI)</h2>
+              {view.plan && editable && can('plan.edit') && (
+                <LinkButton to={`/plans/${view.plan.id}?visit=${a.id}`} variant="ghost">
+                  Изменить в плане
+                </LinkButton>
+              )}
               <label className={s.inlineLabel}>
                 Сравнить со снимком
                 <select className={controlClass} value={compareId} onChange={(e) => setCompareId(e.target.value)}>
@@ -258,8 +282,11 @@ function VisitEditor({
               compareWith={compare?.teeth}
               selected={selectedTooth}
               onSelect={setSelectedTooth}
-              onSetStatus={editable ? (st) => setTeeth((t) => ({ ...t, [selectedTooth]: st })) : undefined}
+              marked={marked}
             />
+            <span className={s.muted}>
+              {current ? `Формула от ${formatDate(current.takenAt)}. ` : 'Формула ещё не заполнена. '}Только просмотр: формула заполняется и меняется в плане лечения. Зелёная полоса внизу — зубы с невыполненными позициями плана.
+            </span>
             {compare && <span className={s.muted}>Изменившиеся с {formatDate(compare.takenAt)} зубы обведены пунктиром.</span>}
           </Card>
 
@@ -272,33 +299,57 @@ function VisitEditor({
                 <label className={s.grow}>
                   <span className="visually-hidden">Добавить услугу</span>
                   <select className={controlClass} value={addKey} onChange={(e) => addService(e.target.value)}>
-                    <option value="">Добавить услугу (зуб {selectedTooth})…</option>
+                    <option value="">{planItems.length > 0 || extraConsults.length > 0 ? 'Добавить услугу из плана…' : 'В плане нет невыполненных услуг'}</option>
                     {planItems.length > 0 && (
-                      <optgroup label={`Из плана № ${view.plan!.number}`}>
+                      <optgroup label={`План № ${view.plan!.number} «${view.plan!.title}»`}>
                         {planItems.map((i) => {
                           const svc = services.find((x) => x.id === i.serviceId)!;
                           return (
-                            <option key={i.id} value={`plan:${i.id}`} disabled={!hasIds(svc)}>
-                              {i.tooth} · {i.name} · {formatKop(i.priceKop)}
-                              {!hasIds(svc) ? ` — нет ИДС: ${IDS_LABEL[svc.idsKind]}` : ''}
+                            <option key={i.id} value={`plan:${i.id}`} disabled={!hasIds(svc) || !agreed(i)}>
+                              {i.tooth ? `${i.tooth} · ` : ''}
+                              {i.name} · {formatKop(i.priceKop)}
+                              {!agreed(i) ? (declined ? ' — пациент отказался от лечения' : ' — ждёт подписи пациента') : !hasIds(svc) ? ` — нет ИДС: ${IDS_LABEL[svc.idsKind]}` : ''}
                             </option>
                           );
                         })}
                       </optgroup>
                     )}
-                    {groupByCategory(services).map(([category, list]) => (
-                      <optgroup key={category} label={`Прейскурант: ${category}`}>
-                        {list.map((x) => (
-                          <option key={x.id} value={`svc:${x.id}`} disabled={!hasIds(x)}>
-                            {x.code} · {x.name} · {formatKop(x.priceKop)}
-                            {!hasIds(x) ? ` — нет ИДС: ${IDS_LABEL[x.idsKind]}` : ''}
+                    {extraConsults.length > 0 && (
+                      <optgroup label="Консультация (без лечения)">
+                        {extraConsults.map((x) => (
+                          <option key={x.id} value={`consult:${x.id}`} disabled={!hasIds(x)}>
+                            {x.name} · {formatKop(x.priceKop)}
                           </option>
                         ))}
                       </optgroup>
-                    ))}
+                    )}
                   </select>
                 </label>
               </div>
+            )}
+            {editable && !declined && <span className={s.muted}>Оказывать можно только услуги, согласованные с пациентом в плане лечения. Нужно что-то ещё — измените план ниже и получите подпись пациента.</span>}
+            {editable && view.plan && can('plan.edit') && !declined && <QuickPlanChange plan={view.plan} appointmentId={a.id} services={services} tooth={selectedTooth} />}
+            {editable && view.plan && !declined && (
+              <details className={s.quickPlan}>
+                <summary>Продолжить без лечения</summary>
+                <p className={s.muted}>
+                  Пациент не подписывает план или отказался от лечения сегодня. В приёме останется только консультация; план сохранится, к нему можно вернуться позже. Отметка пишется в журнал действий.
+                </p>
+                <Button
+                  disabled={decline.isPending}
+                  onClick={() =>
+                    decline.mutate(undefined, {
+                      onSuccess: () => {
+                        setDraft((d) => d.filter((x) => isConsult(x.serviceId)));
+                        toast.notify('Приём продолжается без лечения: доступна только консультация.');
+                      },
+                      onError: toast.fail,
+                    })
+                  }
+                >
+                  Пациент отказался от лечения: только консультация
+                </Button>
+              </details>
             )}
             {shownServices.length === 0 ? (
               <span className={s.muted}>Услуг пока нет.</span>

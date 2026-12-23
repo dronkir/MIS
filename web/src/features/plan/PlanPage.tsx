@@ -9,6 +9,8 @@ import { formatDate } from '../../domain/time';
 import type { PlanItem, PlanStatus } from '../../domain/types';
 import { isSigned } from '../../domain/consents';
 import { Badge, Button, Callout, Card, controlClass, ErrorState, Kpi, LinkButton, Loading, numClass, PageHeader, Steps, Table, useToast } from '../../ui';
+import { hasUnsigned } from '../../domain/plan';
+import { PlanChart } from './PlanChart';
 import { IncludesList, IncludesToggle, printOnlyClass } from '../shared/ServiceIncludes';
 import s from './plan.module.css';
 import { HealthBanner } from '../shared/HealthBanner';
@@ -34,9 +36,10 @@ export function PlanPage() {
   const [add, setAdd] = useState({ serviceId: '', tooth: '', stage: '' });
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [newStage, setNewStage] = useState('');
-  const addItem = useOperationalMutation(() => api.addPlanItem(planId, add.stage || plan.data!.stages[0], add.serviceId, add.tooth));
+  const addItem = useOperationalMutation(() => api.addPlanItem(planId, add.stage || plan.data!.stages[0], add.serviceId, add.tooth, visitId));
   const addStage = useOperationalMutation((title: string) => api.addPlanStage(planId, title));
   const agree = useOperationalMutation(() => api.agreePlan(planId));
+  const decline = useOperationalMutation(() => api.declineTreatment(visitId!));
 
   if (plan.isLoading || summary.isLoading || dir.isLoading) return <Loading />;
   if (plan.error || !plan.data || !summary.data || !dir.data) return <ErrorState error={plan.error ?? summary.error} />;
@@ -51,6 +54,8 @@ export function PlanPage() {
   const debt = done.reduce((n, i) => n + Math.max(0, i.priceKop - i.paidKop), 0);
   const editable = can('plan.edit') && p.status !== 'completed' && p.status !== 'cancelled';
   const current = STATUS_STEPS.findIndex((x) => x.key === p.status);
+  const unsigned = hasUnsigned(p) && p.items.length > 0 && editable;
+  const pending = p.agreedAt ? p.items.filter((i) => i.pendingSince) : [];
   const composite = p.items.filter((i) => (i.includes?.length ?? 0) > 0);
   const allOpen = composite.length > 0 && composite.every((i) => open.has(i.id));
   const toggle = (id: string) =>
@@ -86,14 +91,14 @@ export function PlanPage() {
         actions={
           <>
             <Button className="no-print" onClick={() => window.print()}>Печать плана и сметы</Button>
-            {editable && p.status === 'draft' && !visitId && (
+            {editable && unsigned && !visitId && (
               <Button
                 variant="primary"
                 className="no-print"
                 disabled={agree.isPending || p.items.length === 0}
-                onClick={() => agree.mutate(undefined, { onSuccess: () => toast.notify('План согласован: цены зафиксированы.'), onError: toast.fail })}
+                onClick={() => agree.mutate(undefined, { onSuccess: () => toast.notify('Подпись пациента отмечена: цены зафиксированы.'), onError: toast.fail })}
               >
-                Пациент подписал смету
+                {p.agreedAt ? 'Пациент подписал изменение' : 'Пациент подписал смету'}
               </Button>
             )}
             {editable && <Button variant="danger" onClick={() => toast.notify('Отмена плана требует причины и подтверждения — экран в следующем раунде.')}>Отменить план</Button>}
@@ -102,13 +107,12 @@ export function PlanPage() {
       />
       {visitId && (
         <Card accent aria-label="Шаг приёма" className="no-print">
-          <b>Шаг 1 из 2: план лечения. Приём уже идёт.</b>
+          <b>Шаг 1 из 2: формула и план лечения. Приём уже идёт.</b>
           <span className={s.muted}>
-            Внесите этапы и услуги, распечатайте смету и отметьте подпись пациента. Затем переходите к приёму: оказанные услуги будут браться из этого плана.
-            Пациент отказался от лечения — переходите к приёму без согласования, оплачивается только оказанное (консультация).
+            Заполните зубную формулу, внесите этапы и услуги, распечатайте смету и отметьте подпись пациента — план подписывается целиком. В приёме можно оказать только подписанные услуги плана. Пациент не готов подписать — продолжайте без лечения: будет доступна только консультация.
           </span>
           <div className={s.visitStep}>
-            {p.status === 'draft' && can('plan.edit') && (
+            {unsigned && can('plan.edit') && (
               <Button
                 variant="primary"
                 size="lg"
@@ -120,30 +124,40 @@ export function PlanPage() {
                   })
                 }
               >
-                Пациент подписал смету, к приёму
+                {p.agreedAt ? 'Пациент подписал изменение, к приёму' : 'Пациент подписал смету, к приёму'}
               </Button>
             )}
-            <LinkButton to={`/visits/${visitId}`} size="lg" variant={p.status === 'draft' ? undefined : 'primary'}>
-              {p.status === 'draft' ? 'К приёму без согласования' : 'Шаг 2: к приёму'}
-            </LinkButton>
+            {!p.agreedAt && unsigned ? (
+              // ПЛН-07: план подписывается целиком; не подписал — приём идёт без лечения, только консультация.
+              <Button
+                size="lg"
+                disabled={decline.isPending}
+                onClick={() => decline.mutate(undefined, { onSuccess: () => navigate(`/visits/${visitId}`), onError: toast.fail })}
+              >
+                Продолжить без лечения (только консультация)
+              </Button>
+            ) : (
+              <LinkButton to={`/visits/${visitId}`} size="lg" variant={unsigned ? undefined : 'primary'}>
+                {unsigned ? 'К приёму (новые позиции недоступны до подписи)' : 'Шаг 2: к приёму'}
+              </LinkButton>
+            )}
           </div>
         </Card>
       )}
       <Steps label="Статус плана" steps={STATUS_STEPS.map((x) => x.label)} current={current} />
-      {p.items.some((i) => i.addedOnVisit) && (
-        <Callout tone="warn" title="Есть услуги сверх согласованной сметы">
-          Врач добавил их на приёме. Распечатайте обновлённую смету и получите подпись пациента под изменением.
+      {pending.length > 0 && (
+        <Callout tone="warn" title="Изменение плана ждёт подписи пациента">
+          Новые позиции: {pending.map((i) => i.name).join(', ')} на {formatKop(pending.reduce((n, i) => n + i.priceKop, 0))}. До подписи их нельзя оказать; остальные позиции плана доступны.
         </Callout>
       )}
-      {p.agreedAt && p.status !== 'draft' ? (
+      {p.agreedAt ? (
         <Callout tone="info">
-          Цены зафиксированы при согласовании {formatDate(p.agreedAt)}. Изменение прейскуранта на этот план не влияет. Новые услуги добавляются по текущей цене и требуют повторного согласования (ПЛН-03).
+          Смета подписана {formatDate(p.agreedAt)}, цены зафиксированы. Изменение прейскуранта на этот план не влияет. Новые услуги добавляются по текущей цене и требуют подписи пациента под изменением (ПЛН-03, ПЛН-06).
         </Callout>
       ) : (
-        <Callout tone="warn">
-          {p.agreedAt ? 'План изменён и ждёт согласования с пациентом' : 'Новый план ещё не согласован с пациентом'}: распечатайте смету и получите подпись.
-        </Callout>
+        <Callout tone="warn">Новый план ещё не подписан пациентом: распечатайте смету и получите подпись. До подписи услуги плана в приёме недоступны.</Callout>
       )}
+      <PlanChart key={p.id} plan={p} visitId={visitId} editable={editable} tooth={Number(add.tooth) || 46} onTooth={(n) => setAdd((a) => ({ ...a, tooth: String(n) }))} />
 
       <div className={s.kpis}>
         <Kpi label="Сумма плана" value={formatKop(total)} />
@@ -187,10 +201,16 @@ export function PlanPage() {
                       <td>{i.tooth}</td>
                       <td>
                         {i.name}
+                        {i.pendingSince && (
+                          <>
+                            {' '}
+                            <Badge tone="warn">Ждёт подписи пациента</Badge>
+                          </>
+                        )}
                         {i.addedOnVisit && (
                           <>
                             {' '}
-                            <Badge tone="warn">Сверх сметы, {formatDate(i.addedOnVisit.at)}</Badge>
+                            <Badge tone="neutral">Добавлено на приёме {formatDate(i.addedOnVisit.at)}</Badge>
                           </>
                         )}
                         <IncludesToggle items={i.includes} open={open.has(i.id)} controls={listId} onToggle={() => toggle(i.id)} serviceName={i.name} />
@@ -250,7 +270,7 @@ export function PlanPage() {
                   addItem.mutate(undefined, {
                     onSuccess: () => {
                       setAdd({ serviceId: '', tooth: '', stage: '' });
-                      toast.notify('Услуга добавлена. План ждёт повторного согласования с пациентом.');
+                      toast.notify(plan.data?.agreedAt ? 'Услуга добавлена. Она ждёт подписи пациента под изменением плана.' : 'Услуга добавлена в план.');
                     },
                     onError: toast.fail,
                   })

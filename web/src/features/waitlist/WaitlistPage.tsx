@@ -5,7 +5,7 @@ import { api } from '../../data/api';
 import type { NewWaitlistInput, WaitlistItem } from '../../data/contract';
 import { useDirectory, useOperationalMutation, usePatients, useWaitlist } from '../../data/queries';
 import { addDays, formatDate } from '../../domain/time';
-import type { ComplaintUrgency, Employee, MarkerDef } from '../../domain/types';
+import type { Employee, MarkerDef } from '../../domain/types';
 import {
   Badge,
   Button,
@@ -18,7 +18,6 @@ import {
   Loading,
   MarkerChips,
   PageHeader,
-  Segmented,
   SelectField,
   Table,
   TextArea,
@@ -53,7 +52,7 @@ export function WaitlistPage() {
       {list.data.length === 0 ? (
         <Empty>В листе ожидания никого нет.</Empty>
       ) : (
-        <Table caption="Пациенты, которые ждут записи. Острая боль — в начале списка.">
+        <Table caption="Пациенты, которые ждут записи, по началу удобного периода.">
           <thead>
             <tr>
               <th>Пациент</th>
@@ -83,13 +82,13 @@ function Row({ w, doctor, markers, today }: { w: WaitlistItem; doctor: Employee 
   const remove = useOperationalMutation((a: { reason: string }) => api.removeFromWaitlist(w.id, a.reason));
   const overdue = w.periodTo < today;
   return (
-    <tr className={w.urgency === 'acute' ? s.rowAcute : undefined}>
+    <tr>
       <td>
         <Link to={`/patients/${w.patientId}`} className={s.name}>
           {w.patientName}
         </Link>
         <div className={s.muted}>{w.patientPhone}</div>
-        <MarkerChips codes={w.markers.filter((m) => !['complaint', 'complaint_acute'].includes(m))} defs={markers} max={3} compact />
+        <MarkerChips codes={w.markers.filter((m) => m !== 'complaint')} defs={markers} max={3} compact />
       </td>
       <td>
         <div className={s.doctor}>
@@ -108,7 +107,7 @@ function Row({ w, doctor, markers, today }: { w: WaitlistItem; doctor: Employee 
       <td>
         {w.complaint && (
           <div>
-            {w.urgency === 'acute' && <Badge tone="danger">Острая боль</Badge>} {w.complaint}
+            {w.complaint}
           </div>
         )}
         {w.note && <div className={s.muted}>{w.note}</div>}
@@ -157,7 +156,6 @@ function AddForm({ onDone }: { onDone: () => void }) {
   const [from, setFrom] = useState(today);
   const [to, setTo] = useState(addDays(today, 7));
   const [complaint, setComplaint] = useState('');
-  const [urgency, setUrgency] = useState<ComplaintUrgency>('routine');
   const [note, setNote] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const add = useOperationalMutation((input: NewWaitlistInput) => api.addToWaitlist(input));
@@ -181,7 +179,6 @@ function AddForm({ onDone }: { onDone: () => void }) {
         periodFrom: from,
         periodTo: to,
         complaint: complaint.trim() || undefined,
-        urgency: complaint.trim() ? urgency : undefined,
         note: note.trim() || undefined,
       },
       {
@@ -235,15 +232,6 @@ function AddForm({ onDone }: { onDone: () => void }) {
         <TextField label="Удобно с" type="date" value={from} min={today} onChange={(e) => setFrom(e.target.value)} />
         <TextField label="по" type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} />
         <TextArea label="Жалоба со слов пациента" rows={2} value={complaint} onChange={(e) => setComplaint(e.target.value)} />
-        <Segmented
-          legend="Срочность"
-          value={urgency}
-          onChange={setUrgency}
-          options={[
-            { value: 'routine', label: 'Обычная' },
-            { value: 'acute', label: 'Острая боль' },
-          ]}
-        />
         <TextField label="Комментарий" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Например: только после 18:00" />
       </div>
       {submitted && problems.length > 0 && (

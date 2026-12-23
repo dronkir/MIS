@@ -103,9 +103,9 @@ export function buildShifts(): { shifts: Shift[]; blocks: RoomBlock[] } {
 }
 
 export const services: Service[] = [
-  { id: 's-consult', code: 'A01.07.001', name: 'Консультация и осмотр', durationMin: 30, priceKop: rub(1500), idsKind: 'therapy' },
-  { id: 's-consult-surg', code: 'B01.067.001', name: 'Консультация хирурга', durationMin: 30, priceKop: rub(1500), idsKind: 'therapy' },
-  { id: 's-consult-ortho', code: 'B01.066.001', name: 'Консультация ортопеда', durationMin: 45, priceKop: rub(1500), idsKind: 'therapy' },
+  { id: 's-consult', consultation: true, code: 'A01.07.001', name: 'Консультация и осмотр', durationMin: 30, priceKop: rub(1500), idsKind: 'therapy' },
+  { id: 's-consult-surg', consultation: true, code: 'B01.067.001', name: 'Консультация хирурга', durationMin: 30, priceKop: rub(1500), idsKind: 'therapy' },
+  { id: 's-consult-ortho', consultation: true, code: 'B01.066.001', name: 'Консультация ортопеда', durationMin: 45, priceKop: rub(1500), idsKind: 'therapy' },
   { id: 's-control', code: 'B01.065.002', name: 'Контрольный осмотр', durationMin: 30, priceKop: rub(800), idsKind: 'therapy' },
   { id: 's-caries', code: 'A16.07.002', name: 'Лечение кариеса, пломба', durationMin: 45, priceKop: rub(5500), idsKind: 'therapy' },
   { id: 's-restore', code: 'A16.07.003', name: 'Восстановление коронковой части', durationMin: 45, priceKop: rub(6200), idsKind: 'therapy' },
@@ -300,7 +300,7 @@ const patch = (id: string, f: (p: Patient) => void) => f(patients.find((p) => p.
 patch('p-smirnova', (p) => {
   p.markers = ['anxious'];
   p.complaints = [
-    { id: 'c-1', text: 'Ноет зуб справа внизу, реагирует на холодное', urgency: 'routine', status: 'active', createdAt: at('2027-02-03', '11:40'), createdBy: 'Иванова А.' },
+    { id: 'c-1', text: 'Ноет зуб справа внизу, реагирует на холодное', status: 'active', createdAt: at('2027-02-03', '11:40'), createdBy: 'Иванова А.' },
   ];
 });
 patch('p-kovalev', (p) => {
@@ -309,24 +309,23 @@ patch('p-kovalev', (p) => {
 patch('p-andreeva', (p) => {
   p.markers = ['mobility', 'no_calls'];
   p.complaints = [
-    { id: 'c-2', text: 'Острая боль, отёк щеки слева со вчерашнего вечера', urgency: 'acute', status: 'active', createdAt: today('08:40'), createdBy: 'Иванова А.' },
+    { id: 'c-2', text: 'Острая боль, отёк щеки слева со вчерашнего вечера', status: 'active', createdAt: today('08:40'), createdBy: 'Иванова А.' },
   ];
 });
 patch('p-kuznetsov', (p) => {
   p.complaints = [
-    { id: 'c-3', text: 'Выпала пломба', urgency: 'routine', status: 'active', createdAt: at('2027-02-06', '17:10'), createdBy: 'Иванова А.' },
-    { id: 'c-4', text: 'Кровоточат дёсны', urgency: 'routine', status: 'resolved', createdAt: at('2026-11-02', '10:00'), createdBy: 'Иванова А.', resolvedAt: at('2026-11-10', '12:00'), resolveReason: 'Закрыта приёмом' },
+    { id: 'c-3', text: 'Выпала пломба', status: 'active', createdAt: at('2027-02-06', '17:10'), createdBy: 'Иванова А.' },
+    { id: 'c-4', text: 'Кровоточат дёсны', status: 'resolved', createdAt: at('2026-11-02', '10:00'), createdBy: 'Иванова А.', resolvedAt: at('2026-11-10', '12:00'), resolveReason: 'Закрыта приёмом' },
   ];
 });
 patch('p-popova', (p) => {
   p.markers = ['staff'];
 });
 patch('p-pavlov', (p) => {
-  p.complaints = [{ id: 'c-5', text: 'Сломался зуб, острый край режет язык', urgency: 'acute', status: 'active', createdAt: today('09:15'), createdBy: 'Иванова А.' }];
+  p.complaints = [{ id: 'c-5', text: 'Сломался зуб, острый край режет язык', status: 'active', createdAt: today('09:15'), createdBy: 'Иванова А.' }];
 });
 
 export const markers: MarkerDef[] = [
-  { code: 'complaint_acute', label: 'Острая боль', short: 'Боль', tone: 'danger', system: true },
   { code: 'complaint', label: 'Активная жалоба', short: 'Жалоба', tone: 'warn', system: true },
   { code: 'medical', label: 'Медпредупреждение', short: '!', tone: 'danger', system: true },
   { code: 'first', label: 'Первичный пациент', short: 'Перв.', tone: 'teal', system: true },
@@ -360,7 +359,7 @@ export const waitlist: WaitlistEntry[] = [
     periodFrom: DEMO_TODAY,
     periodTo: addDays(DEMO_TODAY, 7),
     complaint: 'Консультация по имплантации',
-    urgency: 'routine',
+   
     note: 'Удобно после 18:00',
     status: 'waiting',
     createdAt: at('2027-02-05', '16:20'),
@@ -373,7 +372,7 @@ export const waitlist: WaitlistEntry[] = [
     periodFrom: DEMO_TODAY,
     periodTo: addDays(DEMO_TODAY, 2),
     complaint: 'Сломался зуб, острый край режет язык',
-    urgency: 'acute',
+   
     note: 'Любой хирург, готов прийти по звонку за 30 минут',
     status: 'waiting',
     createdAt: today('09:15'),
@@ -507,6 +506,37 @@ export const receipts: Receipt[] = [
     patientId: 'p-smirnova',
     lines: [{ name: 'Эндодонтическое лечение, 1-е посещение', amountKop: rub(7400), paidKop: rub(5000), attribute: 'Частичный расчёт и кредит' }],
     tenders: [{ method: 'card', amountKop: rub(5000) }],
+    status: 'done',
+  },
+  // Чеки сегодняшних визитов, которые в renderedServices уже оплачены: без них финансы не сойдутся с кассой.
+  {
+    id: 'rc-43',
+    number: '0043',
+    createdAt: today('09:50'),
+    patientId: 'p-kuznetsov',
+    lines: [{ name: services.find((s) => s.id === 'k-05')!.name, amountKop: rub(5500), paidKop: rub(5500), attribute: 'Полный расчёт' }],
+    tenders: [{ method: 'cash', amountKop: rub(5500) }],
+    status: 'done',
+  },
+  {
+    id: 'rc-44',
+    number: '0044',
+    createdAt: today('10:10'),
+    patientId: 'p-grigoriev',
+    lines: [{ name: services.find((s) => s.id === 's-hyg')!.name, amountKop: rub(6000), paidKop: rub(6000), attribute: 'Полный расчёт' }],
+    tenders: [{ method: 'card', amountKop: rub(6000) }],
+    status: 'done',
+  },
+  {
+    id: 'rc-45',
+    number: '0045',
+    createdAt: today('10:55'),
+    patientId: 'p-morozova',
+    lines: [{ name: services.find((s) => s.id === 's-caries')!.name, amountKop: rub(11000), paidKop: rub(11000), attribute: 'Полный расчёт' }],
+    tenders: [
+      { method: 'card', amountKop: rub(8000) },
+      { method: 'cash', amountKop: rub(3000) },
+    ],
     status: 'done',
   },
 ];

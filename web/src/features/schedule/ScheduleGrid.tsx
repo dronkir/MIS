@@ -111,7 +111,7 @@ export function ScheduleGrid({ columns, markers, selectedId, onSelect, dense, la
               {list.map((a) => {
                 const payment = a.status === 'completed' && a.payment !== 'none' ? `, ${PAYMENT_LABEL[a.payment].toLowerCase()}` : '';
                 const flag = a.cancelRequestedAt ? ', запрос на отмену' : '';
-                const complaint = a.activeComplaint ? (a.activeComplaint.urgency === 'acute' ? ', острая боль' : ', есть жалоба') : '';
+                const complaint = a.activeComplaint ? ', есть жалоба' : '';
                 const heightPx = Math.max(h(a.start, a.end) - 2, 14);
                 const chips = a.markers.filter((m) => m !== 'medical');
                 return (
@@ -123,7 +123,6 @@ export function ScheduleGrid({ columns, markers, selectedId, onSelect, dense, la
                         visitClass(a),
                         (heightPx < 30 || dense) && s.compact,
                         a.cancelRequestedAt && s.cancelReq,
-                        a.activeComplaint?.urgency === 'acute' && s.acute,
                         selectedId === a.id && s.selected,
                       ]
                         .filter(Boolean)
