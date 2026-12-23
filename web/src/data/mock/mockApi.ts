@@ -20,22 +20,29 @@ import type {
   Permission,
   Receipt,
   RenderedService,
+  RoomBlock,
+  Shift,
   TimelineEvent,
   TreatmentPlan,
 } from '../../domain/types';
 import { ApiError, type AppointmentView, type ComplaintBrief, type MiniMisApi, type PlanBrief, type WaitlistItem } from '../contract';
 import { createBackofficeMock } from './backofficeMock';
 import * as fx from './fixtures';
+import { allReceipts, cashShifts, history } from './history';
+import { createReportsMock } from './reportsMock';
+import { createRosterMock } from './rosterMock';
 import { createStaffMock } from './staffMock';
 
 const clone = <T>(x: T): T => structuredClone(x);
 
-const { shifts, blocks } = fx.buildShifts();
+/** Смены врачей и технические перерывы для записи. Их пересобирает график из утверждённых месяцев. */
+const shifts: Shift[] = [];
+const blocks: RoomBlock[] = [];
 const db = {
-  patients: clone(fx.patients),
-  appointments: clone(fx.appointments),
-  rendered: clone(fx.renderedServices),
-  receipts: clone(fx.receipts),
+  patients: clone([...fx.patients, ...history.patients]),
+  appointments: clone([...fx.appointments, ...history.appointments]),
+  rendered: clone([...fx.renderedServices, ...history.rendered]),
+  receipts: clone(allReceipts),
   plans: clone(fx.plans),
   charts: clone(fx.charts),
   encounters: clone(fx.encounters),
@@ -184,27 +191,52 @@ const staff = createStaffMock({
     waiting: db.waitlist.filter((w) => w.doctorId === doctorId && w.status === 'waiting').length,
   }),
   hasHistory: (doctorId) =>
-    db.appointments.some((a) => a.doctorId === doctorId) || db.plans.some((p) => p.doctorId === doctorId) || shifts.some((s) => s.doctorId === doctorId),
-  endShifts: (doctorId) => {
-    // Прошедшие смены остаются, идущая заканчивается сейчас, будущие снимаются.
-    const now = new Date(fx.DEMO_NOW);
-    const kept = shifts
-      .filter((s) => s.doctorId !== doctorId || new Date(s.start) < now)
-      .map((s) => (s.doctorId === doctorId && new Date(s.end) > now ? { ...s, end: fx.DEMO_NOW } : s));
-    shifts.splice(0, shifts.length, ...kept);
-  },
+    db.appointments.some((a) => a.doctorId === doctorId) || db.plans.some((p) => p.doctorId === doctorId) || roster.isScheduledDoctor(doctorId),
+  endShifts: (employeeId) => roster.endShifts(employeeId),
+});
+
+const roster = createRosterMock({
+  require,
+  audit,
+  nextId,
+  delay,
+  who: () => viewer.name,
+  members: staff.members,
+  roomIds: fx.rooms.map((r) => r.id),
+  appointments: () => db.appointments,
+  patientName: (id) => shortName(patientById(id)),
+  shifts,
+  blocks,
+});
+
+const { stockUsage, ...backoffice } = createBackofficeMock({
+  require,
+  can,
+  audit,
+  nextId,
+  delay,
+  who: () => viewer.name,
+  receipts: () => db.receipts,
 });
 
 export const mockApi: MiniMisApi = {
   ...staff.api,
-  ...createBackofficeMock({
+  ...roster.api,
+  ...backoffice,
+  ...createReportsMock({
     require,
     can,
     audit,
-    nextId,
     delay,
-    who: () => viewer.name,
-    receipts: () => db.receipts,
+    viewerDoctorId: () => viewer.doctorId,
+    employees: staff.doctors,
+    rooms: () => fx.rooms,
+    services: () => fx.services,
+    shifts: () => shifts,
+    cashShifts: () => cashShifts,
+    data: () => db,
+    debtOf,
+    stockUsage,
   }),
 
   async directory() {
@@ -293,7 +325,10 @@ export const mockApi: MiniMisApi = {
   async resolveCancelRequest(id, accept) {
     require('appointment.manage');
     const a = apptById(id);
-    if (accept) a.status = 'cancelled';
+    if (accept) {
+      a.status = 'cancelled';
+      a.cancelReason = 'Просьба пациента';
+    }
     a.cancelRequestedAt = undefined;
     a.version += 1;
     return delay(undefined);

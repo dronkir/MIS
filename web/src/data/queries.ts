@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
-import type { ScheduleFilter } from './contract';
+import type { ReportQuery, ScheduleFilter } from './contract';
 
 /** Ключи запросов в одном месте: инвалидация после мутаций не должна расходиться со списком запросов. */
 export const qk = {
@@ -27,7 +27,11 @@ export const qk = {
   waitlist: ['waitlist'] as const,
   finance: ['finance'] as const,
   materials: ['materials'] as const,
+  report: (q: ReportQuery) => ['report', q] as const,
+  cashShifts: ['cash-shifts'] as const,
+  revenuePlan: (month: string) => ['revenue-plan', month] as const,
   staff: ['staff'] as const,
+  roster: (month: string) => ['roster', month] as const,
 };
 
 /** После любой операции с визитом, пациентом или деньгами пересчитываются все зависимые экраны. */
@@ -51,6 +55,10 @@ const OPERATIONAL_KEYS = [
   'waitlist',
   'finance',
   'materials',
+  'report',
+  'cash-shifts',
+  'revenue-plan',
+  'roster',
 ];
 
 export function useInvalidateOperational() {
@@ -95,7 +103,12 @@ export const useLoad = (from: string, to: string, filter: ScheduleFilter, enable
 export const useWaitlist = (enabled = true) => useQuery({ queryKey: qk.waitlist, queryFn: api.waitlist, enabled });
 export const useFinance = () => useQuery({ queryKey: qk.finance, queryFn: api.finance });
 export const useMaterials = () => useQuery({ queryKey: qk.materials, queryFn: api.materials });
+export const useReport = (q: ReportQuery) =>
+  useQuery({ queryKey: qk.report(q), queryFn: () => api.report(q), placeholderData: (prev) => (prev?.name === q.name ? prev : undefined), refetchInterval: 30_000 });
+export const useCashShifts = (enabled: boolean) => useQuery({ queryKey: qk.cashShifts, queryFn: api.cashShifts, enabled });
+export const useRevenuePlan = (month: string) => useQuery({ queryKey: qk.revenuePlan(month), queryFn: () => api.revenuePlan(month) });
 export const useStaff = () => useQuery({ queryKey: qk.staff, queryFn: api.staff });
+export const useRoster = (month: string) => useQuery({ queryKey: qk.roster(month), queryFn: () => api.roster(month) });
 
 /** Изменения сотрудников меняют и справочник врачей, который иначе живёт в кэше всю сессию. */
 export function useStaffMutation<TArgs, TResult>(fn: (args: TArgs) => Promise<TResult>) {

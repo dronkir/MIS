@@ -2,6 +2,7 @@
 import { FEE_CATEGORY, MATERIALS_CATEGORY, type FinAccount, type FinOperation } from '../../domain/finance';
 import type { Batch, Material, MaterialOrder, StockMove, Supply, SupplyLine, Warehouse } from '../../domain/materials';
 import { clinicIso } from '../../domain/time';
+import { allReceipts } from './history';
 
 const rub = (n: number) => n * 100;
 const at = (date: string, h: number, m = 0) => clinicIso(date, h * 60 + m);
@@ -29,6 +30,15 @@ const op = (n: number, kind: FinOperation['kind'], date: string, accountId: stri
   ...rest,
 });
 
+/** Карты и СБП за 01.02–05.02 уже зачислены банком за вычетом 2 % комиссии. */
+const cardsRub =
+  allReceipts
+    .filter((r) => r.createdAt >= FINANCE_START && r.createdAt < '2027-02-06')
+    .flatMap((r) => r.tenders)
+    .filter((t) => t.method !== 'cash')
+    .reduce((n, t) => n + t.amountKop, 0) / 100;
+const feeRub = Math.round(cardsRub * 0.02);
+
 export const finOperations: FinOperation[] = [
   op(1, 'income', '2027-02-01', 'acc-bank', 1500000, { category: 'Взнос собственника', comment: 'Оборотные средства на открытие' }),
   op(2, 'expense', '2027-02-01', 'acc-bank', 280000, { category: 'Аренда и коммунальные', counterparty: 'Арендодатель', comment: 'Аренда за февраль' }),
@@ -36,8 +46,8 @@ export const finOperations: FinOperation[] = [
   op(4, 'transfer', '2027-02-04', 'acc-safe', 10000, { toAccountId: 'acc-till', comment: 'Размен' }),
   op(5, 'expense', '2027-02-04', 'acc-bank', 60900, { category: MATERIALS_CATEGORY, counterparty: 'ДентаСнаб (демо)', supplyId: 'sp-1' }),
   op(6, 'expense', '2027-02-05', 'acc-safe', 4300, { category: 'Прочее', counterparty: 'Хозтовары', comment: 'Бытовая химия' }),
-  op(7, 'transfer', '2027-02-06', 'acc-transit', 4900, { toAccountId: 'acc-bank', comment: 'Зачисление эквайринга за 05.02' }),
-  op(8, 'expense', '2027-02-06', 'acc-transit', 100, { category: FEE_CATEGORY, transferId: 'fo-7' }),
+  op(7, 'transfer', '2027-02-06', 'acc-transit', cardsRub - feeRub, { toAccountId: 'acc-bank', comment: 'Зачисление эквайринга за 01.02–05.02' }),
+  op(8, 'expense', '2027-02-06', 'acc-transit', feeRub, { category: FEE_CATEGORY, transferId: 'fo-7' }),
   op(9, 'expense', '2027-02-02', 'acc-bank', 3000, { category: MATERIALS_CATEGORY, counterparty: 'МедРасходник (демо)', comment: 'Предоплата по заказу З-0001' }),
 ];
 

@@ -32,7 +32,8 @@ const NAV: NavItem[] = [
   { to: '/finance', label: 'Финансы', permission: 'finance.manage' },
   { to: '/materials', label: 'Материалы', permission: 'materials.manage' },
   { to: '/staff', label: 'Сотрудники', permission: 'staff.manage' },
-  { to: '/reports', label: 'Отчёты', permission: 'payment.create' },
+  { to: '/roster', label: 'График и табель', permission: 'roster.manage' },
+  { to: '/reports', label: 'Отчёты', permission: 'report.view' },
   { to: '/settings/reminders', label: 'Настройки', permission: 'settings.notifications' },
 ];
 

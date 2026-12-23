@@ -145,7 +145,7 @@ export function EmployeesTab({ view, onIssued, onGrant }: { view: StaffView; onI
       {dismissing && (
         <ReasonModal
           title={`Уволить: ${shortNameOf(dismissing)}?`}
-          text={`Вход сразу закроется, история останется.${dismissing.position === 'doctor' ? ' Будущие смены врача снимутся.' : ''}`}
+          text={`Вход сразу закроется, история останется. Будущие смены снимутся.`}
           action="Уволить"
           onClose={() => setDismissing(undefined)}
           run={(reason) => dismiss.mutateAsync({ id: dismissing.id, reason })}
@@ -187,7 +187,7 @@ function EmployeeForm({ view, employee, onIssued, onDone }: { view: StaffView; e
       { ...f, position: f.position, practiceSince: f.practiceSince ? Number(f.practiceSince) : undefined },
       {
         onSuccess: (issued) => {
-          toast.notify(employee ? 'Данные сотрудника сохранены.' : f.position === 'doctor' ? 'Врач добавлен. Чтобы к нему записывать, нужен график смен.' : 'Сотрудник добавлен.');
+          toast.notify(employee ? 'Данные сотрудника сохранены.' : f.position === 'doctor' ? 'Врач добавлен. Чтобы к нему записывать, поставьте смены в разделе «График и табель».' : 'Сотрудник добавлен.');
           if (issued) onIssued(issued);
           onDone();
         },
