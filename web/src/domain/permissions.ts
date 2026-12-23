@@ -13,6 +13,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, Permission[]> = {
     'patient.edit',
     'plan.view',
     'payment.create',
+    'report.view',
   ],
   doctor: [
     'schedule.view',
@@ -25,11 +26,13 @@ export const ROLE_PERMISSIONS: Record<RoleCode, Permission[]> = {
     'plan.view',
     'plan.edit',
     'health_form.edit',
+    'report.view',
+    'report.own.view',
   ],
   // Решение владельца 22.12: в расписании, приёме и карточке ассистент ничего не меняет — только смотрит. Начать приём, план, формулу,
   // ИДС, анкету и дневник ведёт врач.
   // Решение 23.12: в разделе «Материалы» ассистент работает (заказы, приёмка, перемещения), но без закупочных цен.
-  assistant: ['schedule.view', 'doctor.day', 'patient.view', 'patient.medical.view', 'plan.view', 'materials.manage'],
+  assistant: ['schedule.view', 'doctor.day', 'patient.view', 'patient.medical.view', 'plan.view', 'materials.manage', 'report.view'],
   manager: [
     'schedule.view',
     'appointment.create',
@@ -44,6 +47,8 @@ export const ROLE_PERMISSIONS: Record<RoleCode, Permission[]> = {
     'finance.manage',
     'materials.manage',
     'materials.cost.view',
+    'report.view',
+    'report.clinic.view',
     'staff.manage',
     'roster.manage',
   ],

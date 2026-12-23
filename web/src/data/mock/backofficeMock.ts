@@ -37,7 +37,19 @@ const invalid = (message: string) => new ApiError('VALIDATION', message);
 const isDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d);
 const isCount = (n: number) => Number.isInteger(n) && n > 0;
 
-export function createBackofficeMock({ require, can, audit, nextId, delay, who, receipts }: Ctx): BackofficeApi {
+/** Расход материала за период в единицах расхода; стоимость — по цене партии. */
+export interface StockUsage {
+  name: string;
+  category: string;
+  unit: string;
+  reason: string;
+  qty: number;
+  costKop: number;
+}
+/** Расхождение инвентаризации в отчёте стоит рядом с причинами списания. */
+export const COUNT_DIFF = 'Инвентаризация';
+
+export function createBackofficeMock({ require, can, audit, nextId, delay, who, receipts }: Ctx): BackofficeApi & { stockUsage: (from: string, to: string) => StockUsage[] } {
   const db = structuredClone({
     ops: bx.finOperations,
     materials: bx.materials,
@@ -158,6 +170,23 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
   };
 
   return {
+    /** Внутренний источник для отчётов: права проверяет отчёт. */
+    stockUsage(from, to) {
+      const row = (materialId: string, reason: string, qty: number, packPriceKop = 0): StockUsage => {
+        const m = material(materialId);
+        return { name: m.name, category: m.category, unit: m.unit, reason, qty, costKop: (qty * packPriceKop) / m.packSize };
+      };
+      const inPeriod = (d: { date: string }) => d.date >= from && d.date <= to;
+      return [
+        ...db.moves
+          .filter((m) => m.kind === 'writeoff' && !m.cancelled && inPeriod(m))
+          .flatMap((m) => m.lines.flatMap((l) => l.lots.map((x) => row(l.materialId, m.reason!, x.qty, db.batches.find((b) => b.id === x.batchId)?.packPriceKop)))),
+        ...inventories
+          .filter((i) => i.status === 'applied' && inPeriod(i))
+          .flatMap((i) => i.lines.filter((l) => l.countedQty !== l.expectedQty).map((l) => row(l.materialId, COUNT_DIFF, l.expectedQty - l.countedQty, l.packPriceKop))),
+      ];
+    },
+
     async finance() {
       require('finance.manage');
       const operations = allOps();

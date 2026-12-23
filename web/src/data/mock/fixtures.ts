@@ -446,6 +446,8 @@ export const appointments: Appointment[] = [
   appt('p-zaitsev', 'd-novikov', 'r2', today('16:00'), 60, 'Профгигиена', ['s-hyg'], 'booked'),
   appt('p-medvedeva', 'd-novikov', 'r2', today('17:30'), 45, 'Пломба 37', ['s-caries'], 'booked'),
   appt('p-borisov', 'd-novikov', 'r2', today('19:00'), 60, 'Эндо 15', ['s-endo1'], 'confirmed'),
+  // Январский визит Ковалёва, за который остался долг
+  { ...appt('p-kovalev', 'd-orlova', 'r1', at('2027-01-28', '13:15'), 45, 'Лечение кариеса 15', ['s-caries'], 'completed', { closedAt: at('2027-01-28', '14:00') }), id: 'a-hist-kovalev' },
   // Будущие
   appt('p-smirnova', 'd-orlova', 'r1', at('2027-02-22', '11:00'), 45, 'Восстановление 46', ['s-restore'], 'booked', { planId: 'plan-12' }),
 ];
@@ -492,13 +494,22 @@ export const renderedServices: RenderedService[] = [
   rendered(byPatientDate('p-grigoriev', DEMO_TODAY), 'p-grigoriev', 's-hyg', undefined, 6000, 6000, today('10:02'), 'По прейскуранту'),
   rendered(byPatientDate('p-andreeva', DEMO_TODAY), 'p-andreeva', 's-extract-hard', '38', 10800, 0, today('11:48'), 'По прейскуранту'),
   rendered(byPatientDate('p-andreeva', DEMO_TODAY), 'p-andreeva', 's-anest', undefined, 1600, 0, today('11:48'), 'По прейскуранту'),
-  // Долг Ковалёва за январь (визит вне демо-сетки)
+  // Долг Ковалёва за январь
   rendered('a-hist-kovalev', 'p-kovalev', 's-caries', '15', 5500, 4300, at('2027-01-28', '14:00'), 'По прейскуранту', { creditedAt: at('2027-01-28', '14:10') }),
 ];
 renderedServices.find((r) => r.serviceId === 's-endo1' && r.patientId === 'p-smirnova')!.planItemId = 'pi-1';
 renderedServices.find((r) => r.serviceId === 's-endo2' && r.patientId === 'p-smirnova')!.planItemId = 'pi-2';
 
 export const receipts: Receipt[] = [
+  {
+    id: 'rc-kovalev',
+    number: '0021',
+    createdAt: at('2027-01-28', '14:10'),
+    patientId: 'p-kovalev',
+    lines: [{ name: 'Лечение кариеса, пломба', amountKop: rub(5500), paidKop: rub(4300), attribute: 'Частичный расчёт и кредит' }],
+    tenders: [{ method: 'card', amountKop: rub(4300) }],
+    status: 'done',
+  },
   {
     id: 'rc-42',
     number: '0042',

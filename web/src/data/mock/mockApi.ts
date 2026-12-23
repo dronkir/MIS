@@ -28,6 +28,8 @@ import type {
 import { ApiError, type AppointmentView, type ComplaintBrief, type MiniMisApi, type PlanBrief, type WaitlistItem } from '../contract';
 import { createBackofficeMock } from './backofficeMock';
 import * as fx from './fixtures';
+import { allReceipts, cashShifts, history } from './history';
+import { createReportsMock } from './reportsMock';
 import { createRosterMock } from './rosterMock';
 import { createStaffMock } from './staffMock';
 
@@ -37,10 +39,10 @@ const clone = <T>(x: T): T => structuredClone(x);
 const shifts: Shift[] = [];
 const blocks: RoomBlock[] = [];
 const db = {
-  patients: clone(fx.patients),
-  appointments: clone(fx.appointments),
-  rendered: clone(fx.renderedServices),
-  receipts: clone(fx.receipts),
+  patients: clone([...fx.patients, ...history.patients]),
+  appointments: clone([...fx.appointments, ...history.appointments]),
+  rendered: clone([...fx.renderedServices, ...history.rendered]),
+  receipts: clone(allReceipts),
   plans: clone(fx.plans),
   charts: clone(fx.charts),
   encounters: clone(fx.encounters),
@@ -207,17 +209,34 @@ const roster = createRosterMock({
   blocks,
 });
 
+const { stockUsage, ...backoffice } = createBackofficeMock({
+  require,
+  can,
+  audit,
+  nextId,
+  delay,
+  who: () => viewer.name,
+  receipts: () => db.receipts,
+});
+
 export const mockApi: MiniMisApi = {
   ...staff.api,
   ...roster.api,
-  ...createBackofficeMock({
+  ...backoffice,
+  ...createReportsMock({
     require,
     can,
     audit,
-    nextId,
     delay,
-    who: () => viewer.name,
-    receipts: () => db.receipts,
+    viewerDoctorId: () => viewer.doctorId,
+    employees: staff.doctors,
+    rooms: () => fx.rooms,
+    services: () => fx.services,
+    shifts: () => shifts,
+    cashShifts: () => cashShifts,
+    data: () => db,
+    debtOf,
+    stockUsage,
   }),
 
   async directory() {
@@ -306,7 +325,10 @@ export const mockApi: MiniMisApi = {
   async resolveCancelRequest(id, accept) {
     require('appointment.manage');
     const a = apptById(id);
-    if (accept) a.status = 'cancelled';
+    if (accept) {
+      a.status = 'cancelled';
+      a.cancelReason = 'Просьба пациента';
+    }
     a.cancelRequestedAt = undefined;
     a.version += 1;
     return delay(undefined);

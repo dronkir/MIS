@@ -50,6 +50,12 @@ export type Permission =
   | 'materials.manage'
   /** Закупочные цены, согласование заказов и сверка накладных: это уже деньги, только управляющая. */
   | 'materials.cost.view'
+  /** Раздел «Отчёты»: какие отчёты внутри, решают права ниже (матрица ролей ТЗ, раздел 2). */
+  | 'report.view'
+  /** Отчёты по всей клинике: выручка, загрузка, пациенты, план и факт, прошлые кассовые смены. */
+  | 'report.clinic.view'
+  /** Врач видит только свою выработку. */
+  | 'report.own.view'
   /** Сотрудники и пользователи: создание, роли, блокировка. Только управляющая (решение 23.12). */
   | 'staff.manage'
   /** График работы и табель: составление, утверждение, изменения с причиной. Только управляющая. */
@@ -415,6 +421,22 @@ export interface ClinicStatus {
   cashShift: { open: boolean; number: number; openedAt: Iso; cashier: string } | null;
   fiscalOnline: boolean;
   gatewayOnline: boolean;
+}
+
+/** Кассовая смена (cash_shift). Одна на рабочий день. */
+export interface CashShift {
+  number: number;
+  openedAt: Iso;
+  closedAt?: Iso;
+  cashier: string;
+  /** Итоги Z-отчёта ККТ, приходят при закрытии смены. */
+  zReport?: Record<PaymentMethod, Kop>;
+}
+
+/** План выручки на месяц (revenue_plan). Без doctorId — план клиники. */
+export interface RevenuePlanLine {
+  doctorId?: string;
+  amountKop: Kop;
 }
 
 export interface DiscountPreset {

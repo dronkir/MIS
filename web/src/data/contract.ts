@@ -7,6 +7,7 @@
 import type { PaymentState } from '../domain/appointment';
 import type { HealthAnswers } from '../domain/healthForm';
 import type { FinAccount, FinKind, FinOperation } from '../domain/finance';
+import type { Report, ReportBreakdown, ReportName } from '../domain/reports';
 import type { Tender } from '../domain/fiscal';
 import type { Batch, Material, MaterialOrder, Inventory, StockMove, StockMoveKind, Supply, Warehouse } from '../domain/materials';
 import type { RosterCellInput, RosterCorrection, RosterPeriod, RosterRow } from '../domain/roster';
@@ -33,6 +34,7 @@ import type {
   RecallTask,
   Receipt,
   ReminderSettings,
+  RevenuePlanLine,
   RenderedService,
   Room,
   RoomBlock,
@@ -331,6 +333,32 @@ export interface NewStockMove {
 export type NewMaterial = Omit<Material, 'id' | 'packPriceKop'>;
 
 /** Финансы и материалы (ФИН, МАТ). Ничего не удаляется: ошибка исправляется отменой с причиной. */
+export interface ReportQuery {
+  name: ReportName;
+  /** Период включительно, YYYY-MM-DD. Для «Плана и факта» берётся месяц даты to. */
+  from: string;
+  to: string;
+  /** Только для «Выручки». */
+  by?: ReportBreakdown;
+  doctorId?: string;
+  /** Только для «Кассы за смену»; пусто — текущая смена. */
+  shift?: number;
+}
+
+export interface CashShiftBrief {
+  number: number;
+  date: string;
+  open: boolean;
+}
+
+export interface ReportsApi {
+  report(q: ReportQuery): Promise<Report>; // GET /reports/{name}?from&to
+  exportReport(q: ReportQuery): Promise<{ fileName: string; file: Blob }>; // GET /reports/{name}?from&to&format=xlsx (audit_log)
+  cashShifts(): Promise<CashShiftBrief[]>; // GET /cash-shifts
+  revenuePlan(month: string): Promise<RevenuePlanLine[]>; // GET /revenue-plans/{YYYY-MM}
+  saveRevenuePlan(month: string, lines: RevenuePlanLine[]): Promise<void>; // PUT /revenue-plans/{YYYY-MM}
+}
+
 export interface BackofficeApi {
   finance(): Promise<FinanceView>; // GET /finance
   createFinOperation(input: NewFinOperation): Promise<void>; // POST /finance/operations (Idempotency-Key)
@@ -411,7 +439,7 @@ export interface RosterApi {
   approveRoster(month: string, version: number): Promise<void>; // POST /rosters/{month}/approve
 }
 
-export interface MiniMisApi extends BackofficeApi, StaffApi, RosterApi {
+export interface MiniMisApi extends BackofficeApi, StaffApi, RosterApi, ReportsApi {
   directory(): Promise<Directory>; // GET /directories/*
   clinicStatus(): Promise<ClinicStatus>; // GET /cash-shifts/current + статус шлюза
   day(date: string): Promise<DayGrid>; // GET /schedule/grid?date=
