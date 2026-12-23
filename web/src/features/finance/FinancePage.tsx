@@ -6,8 +6,8 @@ import type { FinanceView } from '../../data/contract';
 import { useFinance, useOperationalMutation } from '../../data/queries';
 import { periodTotals, type FinKind, type FinOperation } from '../../domain/finance';
 import { formatKop } from '../../domain/money';
-import { formatDate, monthStart } from '../../domain/time';
-import { Badge, Button, Callout, Card, Empty, ErrorState, Kpi, Loading, numClass, PageHeader, TabPanel, Table, Tabs, TextField } from '../../ui';
+import { addDays, formatDate, monthStart } from '../../domain/time';
+import { Badge, Button, Callout, Card, Empty, ErrorState, Kpi, Loading, Modal, numClass, PageHeader, TabPanel, Table, Tabs, TextField, useToast } from '../../ui';
 import s from '../shared/backoffice.module.css';
 import { ReasonModal } from '../shared/ReasonModal';
 import { OperationForm } from './OperationForm';
@@ -27,6 +27,8 @@ export function FinancePage() {
   const tab: Tab = params.tab && params.tab in KIND ? (params.tab as Tab) : 'income';
   const [from, setFrom] = useState(monthStart(today));
   const [to, setTo] = useState(today);
+  const [period, setPeriod] = useState<'close' | 'reopen' | null>(null);
+  const reopen = useOperationalMutation(api.reopenPeriod);
   const [form, setForm] = useState<{ supplyId?: string } | null>(paySupplyId ? { supplyId: paySupplyId } : null);
 
   if (finance.isLoading) return <Loading />;
@@ -39,7 +41,30 @@ export function FinancePage() {
 
   return (
     <>
-      <PageHeader title="Финансы" />
+      <PageHeader
+        title="Финансы"
+        meta={view.closedThrough && <Badge tone="info">Период закрыт по {formatDate(view.closedThrough)}</Badge>}
+        actions={
+          <>
+            {view.closedThrough && (
+              <Button variant="ghost" onClick={() => setPeriod('reopen')}>
+                Открыть период
+              </Button>
+            )}
+            <Button onClick={() => setPeriod('close')}>Закрыть период</Button>
+          </>
+        }
+      />
+      {period === 'close' && <ClosePeriodModal view={view} onClose={() => setPeriod(null)} />}
+      {period === 'reopen' && (
+        <ReasonModal
+          title="Открыть закрытый период?"
+          text="Операции за эти дни снова можно будет добавить и отменить. Уже показанные кому-то итоги могут измениться."
+          action="Открыть период"
+          onClose={() => setPeriod(null)}
+          run={(reason) => reopen.mutateAsync(reason)}
+        />
+      )}
       <section aria-label="Остатки на счетах сейчас" className={s.kpis}>
         {view.accounts.map((a) => (
           <Kpi key={a.id} label={a.name} value={formatKop(a.balanceKop)} />
@@ -98,13 +123,56 @@ export function FinancePage() {
   );
 }
 
+function ClosePeriodModal({ view, onClose }: { view: FinanceView; onClose: () => void }) {
+  const toast = useToast();
+  const { today } = useSession();
+  const [through, setThrough] = useState(addDays(today, -1));
+  const close = useOperationalMutation(api.closePeriod);
+  return (
+    <Modal open title="Закрыть период" onClose={onClose}>
+      <p>Операции по выбранную дату включительно нельзя будет добавить или отменить. Ошибку исправляют текущей датой.</p>
+      <TextField label="Закрыть по *" type="date" value={through} min={view.startDate} max={addDays(today, -1)} onChange={(e) => setThrough(e.target.value)} />
+      <div className={s.formActions}>
+        <Button
+          variant="primary"
+          disabled={!through || close.isPending}
+          onClick={() =>
+            close.mutate(through, {
+              onSuccess: () => {
+                toast.notify(`Период закрыт по ${formatDate(through)}.`);
+                onClose();
+              },
+              onError: toast.fail,
+            })
+          }
+        >
+          Закрыть период
+        </Button>
+        <Button variant="ghost" onClick={onClose}>
+          Отмена
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
 function Payables({ view, onPay }: { view: FinanceView; onPay: (supplyId: string) => void }) {
   const navigate = useNavigate();
-  if (view.payables.length === 0) return null;
+  const toast = useToast();
+  const offset = useOperationalMutation(api.offsetPrepayment);
+  const due = view.payables.filter((p) => p.dueKop > 0);
+  const prepaid = (supplier: string) => view.prepayments.find((x) => x.supplier === supplier)?.leftKop ?? 0;
+  if (due.length === 0 && view.prepayments.length === 0) return null;
   return (
     <Card aria-labelledby="payables-title">
       <h2 id="payables-title">Поставки к оплате</h2>
-      <Table caption="Неоплаченные поставки материалов">
+      {view.prepayments.map((x) => (
+        <Callout key={x.supplier} tone="info">
+          Незачтённая предоплата: {x.supplier}, {formatKop(x.leftKop)}. Зачтите её, когда придёт и будет сверена поставка.
+        </Callout>
+      ))}
+      {due.length === 0 && <span className={s.muted}>Все поставки оплачены.</span>}
+      {due.length > 0 && <Table caption="Неоплаченные поставки материалов">
         <thead>
           <tr>
             <th>Поставщик</th>
@@ -117,7 +185,7 @@ function Payables({ view, onPay }: { view: FinanceView; onPay: (supplyId: string
           </tr>
         </thead>
         <tbody>
-          {view.payables.map((p) => (
+          {due.map((p) => (
             <tr key={p.supplyId}>
               <td>{p.supplier}</td>
               <td>
@@ -128,7 +196,17 @@ function Payables({ view, onPay }: { view: FinanceView; onPay: (supplyId: string
               <td>
                 <div className={s.rowActions}>
                   {p.checked ? (
-                    <Button onClick={() => onPay(p.supplyId)}>Оплатить</Button>
+                    <>
+                      {prepaid(p.supplier) > 0 && (
+                        <Button
+                          disabled={offset.isPending}
+                          onClick={() => offset.mutate(p.supplyId, { onSuccess: () => toast.notify('Предоплата зачтена.'), onError: toast.fail })}
+                        >
+                          Зачесть предоплату {formatKop(Math.min(prepaid(p.supplier), p.dueKop))}
+                        </Button>
+                      )}
+                      <Button onClick={() => onPay(p.supplyId)}>Оплатить</Button>
+                    </>
                   ) : (
                     <Button onClick={() => navigate('/materials/supplies')}>Сверить цены</Button>
                   )}
@@ -137,7 +215,7 @@ function Payables({ view, onPay }: { view: FinanceView; onPay: (supplyId: string
             </tr>
           ))}
         </tbody>
-      </Table>
+      </Table>}
     </Card>
   );
 }
@@ -183,7 +261,7 @@ function Operations({ rows, view }: { rows: FinOperation[]; view: FinanceView })
               </td>
               <td className={`${numClass} ${s.strike}`}>{formatKop(o.amountKop)}</td>
               <td>
-                {!o.auto && !o.cancelled && !o.transferId && (
+                {!o.auto && !o.cancelled && !o.transferId && !(view.closedThrough && o.date <= view.closedThrough) && (
                   <div className={s.rowActions}>
                     <Button variant="ghost" onClick={() => setCancelling(o)} aria-label={`Отменить операцию ${o.number}`}>
                       Отменить

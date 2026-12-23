@@ -105,7 +105,7 @@ export interface MoveLine {
   materialId: string;
   qty: number;
   /** Из каких партий взято. */
-  lots: { lot: string; expiry?: string; qty: number }[];
+  lots: { batchId: string; toBatchId?: string; lot: string; expiry?: string; qty: number }[];
 }
 
 export interface StockMove {
@@ -119,6 +119,50 @@ export interface StockMove {
   lines: MoveLine[];
   createdBy: string;
   createdAt: Iso;
+  cancelled?: { at: Iso; by: string; reason: string };
+}
+
+/** Строка инвентаризации: партия, сколько числилось и сколько нашли. */
+export interface CountLine {
+  batchId: string;
+  materialId: string;
+  lot: string;
+  expiry?: string;
+  expectedQty: number;
+  countedQty: number;
+  packPriceKop?: Kop;
+}
+
+export type InventoryStatus = 'review' | 'applied' | 'rejected';
+
+export const INVENTORY_STATUS: Record<InventoryStatus, { label: string; tone: 'ok' | 'warn' | 'danger' }> = {
+  review: { label: 'Ждёт проверки', tone: 'warn' },
+  applied: { label: 'Проведена', tone: 'ok' },
+  rejected: { label: 'Отклонена', tone: 'danger' },
+};
+
+export interface Inventory {
+  id: string;
+  number: string;
+  date: string;
+  warehouseId: string;
+  status: InventoryStatus;
+  lines: CountLine[];
+  createdBy: string;
+  createdAt: Iso;
+  decidedBy?: string;
+  reason?: string;
+}
+
+/** Сумма расхождений: минус — недостача. undefined, если цены скрыты правами. */
+export function inventoryDiffKop(inv: Inventory, materials: Material[]): Kop | undefined {
+  let sum = 0;
+  for (const l of inv.lines) {
+    const m = materials.find((x) => x.id === l.materialId);
+    if (!m || l.packPriceKop === undefined) return undefined;
+    sum += ((l.countedQty - l.expectedQty) * l.packPriceKop) / m.packSize;
+  }
+  return Math.round(sum);
 }
 
 /** Срок годности действует до конца указанного дня. */

@@ -38,6 +38,7 @@ export const finOperations: FinOperation[] = [
   op(6, 'expense', '2027-02-05', 'acc-safe', 4300, { category: 'Прочее', counterparty: 'Хозтовары', comment: 'Бытовая химия' }),
   op(7, 'transfer', '2027-02-06', 'acc-transit', 4900, { toAccountId: 'acc-bank', comment: 'Зачисление эквайринга за 05.02' }),
   op(8, 'expense', '2027-02-06', 'acc-transit', 100, { category: FEE_CATEGORY, transferId: 'fo-7' }),
+  op(9, 'expense', '2027-02-02', 'acc-bank', 3000, { category: MATERIALS_CATEGORY, counterparty: 'МедРасходник (демо)', comment: 'Предоплата по заказу З-0001' }),
 ];
 
 export const warehouses: Warehouse[] = [
@@ -168,16 +169,16 @@ export const materialOrders: MaterialOrder[] = [
   },
 ];
 
-const allLots = (materialId: string, lineId: string, qty: number) => {
+const allLots = (materialId: string, lineId: string, qty: number, batchId: string, toBatchId?: string) => {
   const l = supplies.flatMap((s) => s.lines).find((x) => x.id === lineId)!;
-  return { materialId, qty, lots: [{ lot: l.lot, expiry: l.expiry, qty }] };
+  return { materialId, qty, lots: [{ batchId, toBatchId, lot: l.lot, expiry: l.expiry, qty }] };
 };
 
 export const stockMoves: StockMove[] = [
-  { id: 'mv-1', number: 'М-0001', kind: 'transfer', date: '2027-02-04', fromId: 'w-main', toId: 'w-r1', lines: [allLots('m-artic', 'sl-1', 50), allLots('m-needle', 'sl-2', 100)], createdBy: ASSISTANT, createdAt: at('2027-02-04', 16) },
-  { id: 'mv-2', number: 'М-0002', kind: 'transfer', date: '2027-02-04', fromId: 'w-main', toId: 'w-r2', lines: [allLots('m-artic', 'sl-1', 50), allLots('m-needle', 'sl-2', 100)], createdBy: ASSISTANT, createdAt: at('2027-02-04', 16, 10) },
-  { id: 'mv-3', number: 'М-0003', kind: 'transfer', date: '2027-02-06', fromId: 'w-main', toId: 'w-r1', lines: [allLots('m-glove', 'sl-7', 50)], createdBy: ASSISTANT, createdAt: at('2027-02-06', 8, 40) },
-  { id: 'mv-4', number: 'М-0004', kind: 'transfer', date: '2027-02-06', fromId: 'w-main', toId: 'w-r2', lines: [allLots('m-glove', 'sl-7', 50)], createdBy: ASSISTANT, createdAt: at('2027-02-06', 8, 45) },
-  { id: 'mv-5', number: 'М-0005', kind: 'writeoff', date: '2027-02-06', fromId: 'w-r1', reason: 'Расход на приёмах', lines: [allLots('m-artic', 'sl-1', 6)], createdBy: ASSISTANT, createdAt: at('2027-02-06', 21, 30) },
-  { id: 'mv-6', number: 'М-0006', kind: 'writeoff', date: '2027-02-06', fromId: 'w-r2', reason: 'Расход на приёмах', lines: [allLots('m-glove', 'sl-7', 20)], createdBy: ASSISTANT, createdAt: at('2027-02-06', 21, 35) },
+  { id: 'mv-1', number: 'М-0001', kind: 'transfer', date: '2027-02-04', fromId: 'w-main', toId: 'w-r1', lines: [allLots('m-artic', 'sl-1', 50, 'b-1', 'b-2'), allLots('m-needle', 'sl-2', 100, 'b-4', 'b-5')], createdBy: ASSISTANT, createdAt: at('2027-02-04', 16) },
+  { id: 'mv-2', number: 'М-0002', kind: 'transfer', date: '2027-02-04', fromId: 'w-main', toId: 'w-r2', lines: [allLots('m-artic', 'sl-1', 50, 'b-1', 'b-3'), allLots('m-needle', 'sl-2', 100, 'b-4', 'b-6')], createdBy: ASSISTANT, createdAt: at('2027-02-04', 16, 10) },
+  { id: 'mv-3', number: 'М-0003', kind: 'transfer', date: '2027-02-06', fromId: 'w-main', toId: 'w-r1', lines: [allLots('m-glove', 'sl-7', 50, 'b-11', 'b-12')], createdBy: ASSISTANT, createdAt: at('2027-02-06', 8, 40) },
+  { id: 'mv-4', number: 'М-0004', kind: 'transfer', date: '2027-02-06', fromId: 'w-main', toId: 'w-r2', lines: [allLots('m-glove', 'sl-7', 50, 'b-11', 'b-13')], createdBy: ASSISTANT, createdAt: at('2027-02-06', 8, 45) },
+  { id: 'mv-5', number: 'М-0005', kind: 'writeoff', date: '2027-02-06', fromId: 'w-r1', reason: 'Расход на приёмах', lines: [allLots('m-artic', 'sl-1', 6, 'b-2')], createdBy: ASSISTANT, createdAt: at('2027-02-06', 21, 30) },
+  { id: 'mv-6', number: 'М-0006', kind: 'writeoff', date: '2027-02-06', fromId: 'w-r2', reason: 'Расход на приёмах', lines: [allLots('m-glove', 'sl-7', 20, 'b-13')], createdBy: ASSISTANT, createdAt: at('2027-02-06', 21, 35) },
 ];

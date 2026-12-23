@@ -98,7 +98,7 @@ describe('Финансы', () => {
     const total = supply.lines.reduce((n, l) => n + l.packs * 10000, 0);
     await expect(api.createFinOperation(pay({ ...op, amountKop: total + 1 }))).rejects.toMatchObject({ code: 'OVERPAY' });
     await api.createFinOperation(pay({ ...op, amountKop: total }));
-    expect((await api.finance()).payables).toEqual([]);
+    expect((await api.finance()).payables.every((p) => p.dueKop === 0)).toBe(true);
     await expect(api.checkSupplyPrices('sp-2', [])).rejects.toMatchObject({ code: 'ALREADY_PAID' });
   });
 });
@@ -167,5 +167,109 @@ describe('Материалы', () => {
     v = await api.materials();
     expect(v.orders.find((o) => o.id === 'mo-1')!.status).toBe('partial');
     expect(await qty('m-saliva', 'w-main')).toBe(300);
+  });
+});
+
+describe('Исправление ошибок и контроль', () => {
+  const takeGloves = (n: number) => api.createStockMove({ kind: 'writeoff', reason: 'Расход на приёмах', fromId: 'w-r1', lines: [{ materialId: 'm-glove', qty: n }] });
+
+  it('отмена списания возвращает остаток в ту же партию; дважды отменить нельзя', async () => {
+    await takeGloves(10);
+    expect(await qty('m-glove', 'w-r1')).toBe(40);
+    const id = (await api.materials()).moves[0].id;
+    await api.cancelStockMove(id, 'не то количество');
+    expect(await qty('m-glove', 'w-r1')).toBe(50);
+    await expect(api.cancelStockMove(id, 'ещё раз')).rejects.toMatchObject({ code: 'INVALID_STATUS' });
+  });
+
+  it('перемещение не отменить, если товар уже израсходован', async () => {
+    await takeGloves(45);
+    await expect(api.cancelStockMove('mv-3', 'ошибка')).rejects.toMatchObject({ code: 'ALREADY_USED' });
+    expect(await qty('m-glove', 'w-main')).toBe(200);
+  });
+
+  it('отмена перемещения возвращает товар на прежний склад', async () => {
+    await api.cancelStockMove('mv-3', 'не тот кабинет');
+    expect(await qty('m-glove', 'w-main')).toBe(250);
+    expect(await qty('m-glove', 'w-r1')).toBe(0);
+  });
+
+  it('ассистент отменяет только свой документ за сегодня', async () => {
+    await takeGloves(1);
+    as('assistant');
+    const foreign = (await api.materials()).moves[0].id;
+    await expect(api.cancelStockMove(foreign, 'x')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    await expect(api.cancelStockMove('mv-6', 'x')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    await takeGloves(1);
+    await api.cancelStockMove((await api.materials()).moves[0].id, 'ошибся');
+    expect(await qty('m-glove', 'w-r1')).toBe(49);
+  });
+
+  const count = async (warehouseId: string, patch: Record<string, number> = {}) =>
+    (await api.materials()).batches.filter((b) => b.warehouseId === warehouseId).map((b) => ({ batchId: b.id, countedQty: patch[b.materialId] ?? b.qty }));
+
+  it('подсчёт ассистента меняет остатки только после проверки управляющей', async () => {
+    as('assistant');
+    await api.createInventory('w-r1', await count('w-r1', { 'm-glove': 42 }));
+    expect(await qty('m-glove', 'w-r1')).toBe(50);
+    const inv = (await api.materials()).inventories[0];
+    expect(JSON.stringify(inv)).not.toContain('packPriceKop');
+    await expect(api.decideInventory(inv.id, true)).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    as('manager');
+    await api.decideInventory(inv.id, true);
+    expect(await qty('m-glove', 'w-r1')).toBe(42);
+    // Более ранний документ этого склада уже нельзя отменить: остаток подтверждён подсчётом.
+    await expect(api.cancelStockMove('mv-3', 'поздно')).rejects.toMatchObject({ code: 'ALREADY_COUNTED' });
+  });
+
+  it('если после подсчёта товар взяли, инвентаризацию провести нельзя', async () => {
+    as('assistant');
+    await api.createInventory('w-r1', await count('w-r1'));
+    await takeGloves(5);
+    as('manager');
+    const { id } = (await api.materials()).inventories[0];
+    await expect(api.decideInventory(id, true)).rejects.toMatchObject({ code: 'STOCK_CHANGED' });
+    await api.decideInventory(id, false, 'пересчитать');
+    expect(await qty('m-glove', 'w-r1')).toBe(45);
+  });
+
+  it('инвентаризация требует подсчёта каждой партии', async () => {
+    await expect(api.createInventory('w-r1', [])).rejects.toMatchObject({ code: 'VALIDATION' });
+  });
+
+  it('у материала меняется минимум, но не размер упаковки', async () => {
+    await api.updateMaterial('m-glove', { name: 'Перчатки', category: 'Расходные', minQty: 100, ...({ packSize: 1 } as object) });
+    expect((await api.materials()).materials.find((m) => m.id === 'm-glove')).toMatchObject({ name: 'Перчатки', minQty: 100, packSize: 50 });
+  });
+
+  it('в закрытом периоде нельзя добавить и отменить операцию; открыть можно с причиной', async () => {
+    await expect(api.closePeriod(TODAY)).rejects.toMatchObject({ code: 'VALIDATION' });
+    await api.closePeriod('2027-02-07');
+    await expect(api.createFinOperation(pay({ date: '2027-02-07' }))).rejects.toMatchObject({ code: 'PERIOD_CLOSED' });
+    await expect(api.cancelFinOperation('fo-6', 'ошибка')).rejects.toMatchObject({ code: 'PERIOD_CLOSED' });
+    await api.createFinOperation(pay({}));
+    await expect(api.reopenPeriod(' ')).rejects.toMatchObject({ code: 'VALIDATION' });
+    await api.reopenPeriod('нашли чек');
+    await api.cancelFinOperation('fo-6', 'ошибка');
+  });
+
+  it('предоплата зачитывается в сверенную поставку и не списывается со счёта второй раз', async () => {
+    await expect(api.offsetPrepayment('sp-2')).rejects.toMatchObject({ code: 'PRICES_NOT_CHECKED' });
+    const lines = (await api.materials()).supplies.find((x) => x.id === 'sp-2')!.lines.map((l) => ({ lineId: l.id, packPriceKop: l.packPriceKop! }));
+    await api.checkSupplyPrices('sp-2', lines);
+    const bank = await balance('acc-bank');
+    await api.offsetPrepayment('sp-2');
+    let f = await api.finance();
+    expect(f.payables.find((p) => p.supplyId === 'sp-2')).toMatchObject({ dueKop: 385000, offsetKop: 300000 });
+    expect(f.prepayments).toEqual([]);
+    expect(await balance('acc-bank')).toBe(bank);
+    await expect(api.offsetPrepayment('sp-2')).rejects.toMatchObject({ code: 'INVALID_STATUS' });
+    await api.cancelFinOperation('fo-9', 'поставщик вернул деньги');
+    f = await api.finance();
+    expect(f.payables.find((p) => p.supplyId === 'sp-2')).toMatchObject({ dueKop: 685000, offsetKop: 0 });
+  });
+
+  it('предоплата без поставщика не проводится', async () => {
+    await expect(api.createFinOperation(pay({ category: 'Материалы' }))).rejects.toMatchObject({ code: 'VALIDATION' });
   });
 });

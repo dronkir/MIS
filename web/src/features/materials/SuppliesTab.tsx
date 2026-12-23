@@ -132,11 +132,14 @@ function SupplyActions({ supply, onCheck, onPay, onCancel }: { supply: Supply; o
   const finance = useFinance();
   if (!finance.data) return null;
   const due = finance.data.payables.find((p) => p.supplyId === supply.id);
-  if (!due) return <Badge tone="ok">Оплачено</Badge>;
-  const partly = due.dueKop < due.totalKop;
+  if (!due) return null;
+  // Прямую оплату сначала отменяют в «Финансах»; зачёт предоплаты снимается сам при правке цен или отмене.
+  const partly = due.dueKop + due.offsetKop < due.totalKop;
+  const paid = due.dueKop <= 0;
   return (
     <div className={s.rowActions}>
-      {due.checked && <Button onClick={onPay}>{partly ? 'Доплатить' : 'Оплатить'}</Button>}
+      {paid && <Badge tone="ok">Оплачено</Badge>}
+      {due.checked && !paid && <Button onClick={onPay}>{partly ? 'Доплатить' : 'Оплатить'}</Button>}
       {!partly && <Button onClick={onCheck}>{due.checked ? 'Изменить цены' : 'Сверить цены'}</Button>}
       {!partly && (
         <Button variant="ghost" onClick={onCancel}>

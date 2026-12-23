@@ -5,7 +5,7 @@ import type { FinanceView } from '../../data/contract';
 import { useOperationalMutation } from '../../data/queries';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, MATERIALS_CATEGORY, type FinKind } from '../../domain/finance';
 import { formatKop, kopToInput, parseRub } from '../../domain/money';
-import { formatDate } from '../../domain/time';
+import { addDays, formatDate } from '../../domain/time';
 import { Button, Callout, Card, SelectField, TextField, useToast } from '../../ui';
 import s from '../shared/backoffice.module.css';
 
@@ -30,8 +30,9 @@ export function OperationForm({ kind, view, supplyId: initialSupply, onDone }: {
 
   const amountKop = parseRub(amount);
   const account = view.accounts.find((a) => a.id === accountId);
-  const payables = view.payables.filter((p) => p.checked);
-  const ready = amountKop > 0 && Boolean(date) && (kind === 'transfer' ? accountId !== toAccountId : Boolean(category));
+  const payables = view.payables.filter((p) => p.checked && p.dueKop > 0);
+  const prepayment = kind === 'expense' && category === MATERIALS_CATEGORY && !supplyId;
+  const ready = amountKop > 0 && Boolean(date) && (kind === 'transfer' ? accountId !== toAccountId : Boolean(category)) && !(prepayment && !counterparty.trim());
 
   const submit = () =>
     create.mutate(
@@ -63,7 +64,7 @@ export function OperationForm({ kind, view, supplyId: initialSupply, onDone }: {
     <Card accent aria-labelledby="fin-form">
       <h2 id="fin-form">{TITLE[kind]}</h2>
       <div className={s.grid}>
-        <TextField label="Дата *" type="date" value={date} min={view.startDate} max={today} onChange={(e) => setDate(e.target.value)} />
+        <TextField label="Дата *" type="date" value={date} min={view.closedThrough ? addDays(view.closedThrough, 1) : view.startDate} max={today} onChange={(e) => setDate(e.target.value)} />
         {kind !== 'transfer' && (
           <SelectField label="Статья *" value={category} onChange={(e) => setCategory(e.target.value)}>
             <option value="">— выберите —</option>
@@ -107,7 +108,20 @@ export function OperationForm({ kind, view, supplyId: initialSupply, onDone }: {
         <TextField label={kind === 'transfer' ? 'Сумма зачисления, ₽ *' : 'Сумма, ₽ *'} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
         {kind === 'transfer' && <TextField label="Комиссия банка, ₽" inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} hint="Спишется со счёта-источника сверх суммы зачисления." />}
         {kind !== 'transfer' && !(category === MATERIALS_CATEGORY && supplyId) && (
-          <TextField label={kind === 'income' ? 'От кого' : 'Кому'} value={counterparty} onChange={(e) => setCounterparty(e.target.value)} />
+          <>
+            <TextField
+              label={kind === 'income' ? 'От кого' : prepayment ? 'Поставщик *' : 'Кому'}
+              value={counterparty}
+              onChange={(e) => setCounterparty(e.target.value)}
+              list={prepayment ? 'fin-suppliers' : undefined}
+              hint={prepayment ? 'Выберите из списка: предоплата зачтётся в поставку этого поставщика.' : undefined}
+            />
+            <datalist id="fin-suppliers">
+              {view.suppliers.map((x) => (
+                <option key={x} value={x} />
+              ))}
+            </datalist>
+          </>
         )}
         <TextField label={category === 'Прочее' ? 'Комментарий *' : 'Комментарий'} value={comment} onChange={(e) => setComment(e.target.value)} />
       </div>

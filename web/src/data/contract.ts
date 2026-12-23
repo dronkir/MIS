@@ -8,7 +8,7 @@ import type { PaymentState } from '../domain/appointment';
 import type { HealthAnswers } from '../domain/healthForm';
 import type { FinAccount, FinKind, FinOperation } from '../domain/finance';
 import type { Tender } from '../domain/fiscal';
-import type { Batch, Material, MaterialOrder, StockMove, StockMoveKind, Supply, Warehouse } from '../domain/materials';
+import type { Batch, Material, MaterialOrder, Inventory, StockMove, StockMoveKind, Supply, Warehouse } from '../domain/materials';
 import type {
   BookingScript,
   Complaint,
@@ -256,7 +256,7 @@ export interface CloseEncounterInput {
   services: Omit<RenderedService, 'id' | 'paidKop' | 'renderedAt' | 'patientId' | 'appointmentId'>[];
 }
 
-/** Поставка, которую ещё не оплатили полностью. */
+/** Расчёты по поставке. dueKop = 0 — оплачена полностью. */
 export interface Payable {
   supplyId: string;
   supplier: string;
@@ -264,6 +264,8 @@ export interface Payable {
   date: string;
   totalKop: Kop;
   dueKop: Kop;
+  /** Из них закрыто зачётом предоплаты. */
+  offsetKop: Kop;
   /** Цены сверены с накладной: без этого оплатить нельзя. */
   checked: boolean;
 }
@@ -274,6 +276,11 @@ export interface FinanceView {
   accounts: (FinAccount & { balanceKop: Kop })[];
   operations: FinOperation[];
   payables: Payable[];
+  /** Предоплаты поставщикам, ещё не зачтённые поставками. */
+  prepayments: { supplier: string; leftKop: Kop }[];
+  suppliers: string[];
+  /** Период закрыт по эту дату включительно: операции в нём нельзя добавить и отменить. */
+  closedThrough?: string;
 }
 
 export interface NewFinOperation {
@@ -299,6 +306,7 @@ export interface MaterialsView {
   orders: MaterialOrder[];
   supplies: Supply[];
   moves: StockMove[];
+  inventories: Inventory[];
 }
 
 export interface NewSupply {
@@ -326,8 +334,13 @@ export interface BackofficeApi {
   createFinOperation(input: NewFinOperation): Promise<void>; // POST /finance/operations (Idempotency-Key)
   cancelFinOperation(id: string, reason: string): Promise<void>; // POST /finance/operations/{id}/cancel
 
+  offsetPrepayment(supplyId: string): Promise<void>; // POST /supplies/{id}/offset-prepayment
+  closePeriod(through: string): Promise<void>; // POST /finance/periods/close
+  reopenPeriod(reason: string): Promise<void>; // POST /finance/periods/reopen
+
   materials(): Promise<MaterialsView>; // GET /materials
   addMaterial(input: NewMaterial): Promise<void>; // POST /materials
+  updateMaterial(id: string, patch: Pick<Material, 'name' | 'category' | 'minQty' | 'medicine'>): Promise<void>; // PATCH /materials/{id}
   addWarehouse(name: string): Promise<void>; // POST /warehouses
   createOrder(input: { supplier: string; comment?: string; lines: { materialId: string; packs: number }[] }): Promise<void>; // POST /material-orders
   decideOrder(id: string, approve: boolean, reason?: string): Promise<void>; // POST /material-orders/{id}/decision
@@ -336,6 +349,9 @@ export interface BackofficeApi {
   checkSupplyPrices(id: string, prices: { lineId: string; packPriceKop: Kop }[]): Promise<void>; // POST /supplies/{id}/check-prices
   cancelSupply(id: string, reason: string): Promise<void>; // POST /supplies/{id}/cancel
   createStockMove(input: NewStockMove): Promise<void>; // POST /stock-moves
+  cancelStockMove(id: string, reason: string): Promise<void>; // POST /stock-moves/{id}/cancel
+  createInventory(warehouseId: string, counts: { batchId: string; countedQty: number }[]): Promise<void>; // POST /inventories
+  decideInventory(id: string, approve: boolean, reason?: string): Promise<void>; // POST /inventories/{id}/decision
 }
 
 export interface MiniMisApi extends BackofficeApi {
