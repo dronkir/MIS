@@ -28,6 +28,7 @@ export const qk = {
   finance: ['finance'] as const,
   materials: ['materials'] as const,
   staff: ['staff'] as const,
+  roster: (month: string) => ['roster', month] as const,
 };
 
 /** После любой операции с визитом, пациентом или деньгами пересчитываются все зависимые экраны. */
@@ -51,6 +52,7 @@ const OPERATIONAL_KEYS = [
   'waitlist',
   'finance',
   'materials',
+  'roster',
 ];
 
 export function useInvalidateOperational() {
@@ -96,6 +98,7 @@ export const useWaitlist = (enabled = true) => useQuery({ queryKey: qk.waitlist,
 export const useFinance = () => useQuery({ queryKey: qk.finance, queryFn: api.finance });
 export const useMaterials = () => useQuery({ queryKey: qk.materials, queryFn: api.materials });
 export const useStaff = () => useQuery({ queryKey: qk.staff, queryFn: api.staff });
+export const useRoster = (month: string) => useQuery({ queryKey: qk.roster(month), queryFn: () => api.roster(month) });
 
 /** Изменения сотрудников меняют и справочник врачей, который иначе живёт в кэше всю сессию. */
 export function useStaffMutation<TArgs, TResult>(fn: (args: TArgs) => Promise<TResult>) {

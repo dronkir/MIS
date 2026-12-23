@@ -447,3 +447,8 @@
   background: var(--c-surface-2);
   border-radius: var(--radius);
 }
+.stranded {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

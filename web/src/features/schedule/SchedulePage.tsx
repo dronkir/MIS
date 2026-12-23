@@ -16,15 +16,18 @@ import {
   formatDay,
   formatDuration,
   formatMonth,
+  hhmm,
   monthEnd,
   monthStart,
   weekdayMon0,
   weekStart,
   formatDayMonth,
 } from "../../domain/time";
+import { visitsOutsideShift } from "../../domain/schedule";
 import type { Employee, Room, Shift } from "../../domain/types";
 import {
   Button,
+  Callout,
   controlClass,
   DoctorName,
   ErrorState,
@@ -161,6 +164,7 @@ export function SchedulePage() {
 
   const rooms = dir.data.rooms;
   const markers = dir.data.markers;
+  const stranded = visitsOutsideShift(day.data.appointments, day.data.shifts, now);
   const doctor = (id: string) => employees.find((e) => e.id === id);
   const roomName = (id: string) => rooms.find((r) => r.id === id)?.name ?? "";
   const book = (roomId: string, d: string, minute: number) => {
@@ -265,6 +269,22 @@ export function SchedulePage() {
           )}
         </form>
       </div>
+
+      {view === "day" && !readOnly && stranded.length > 0 && (
+        <Callout tone="danger" title="Пациенты записаны, а врача нет в смене">
+          <ul className={s.stranded}>
+            {stranded.map((a) => (
+              <li key={a.id}>
+                <Button variant="ghost" onClick={() => select(a.id)}>
+                  {hhmm(a.start)} {a.patientShortName}
+                </Button>{" "}
+                врач {doctor(a.doctorId)?.shortName}
+              </li>
+            ))}
+          </ul>
+          Позвоните пациентам и перенесите или отмените визиты.
+        </Callout>
+      )}
 
       <div className={s.viewSwitch}>
         <Segmented

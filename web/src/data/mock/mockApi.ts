@@ -20,17 +20,22 @@ import type {
   Permission,
   Receipt,
   RenderedService,
+  RoomBlock,
+  Shift,
   TimelineEvent,
   TreatmentPlan,
 } from '../../domain/types';
 import { ApiError, type AppointmentView, type ComplaintBrief, type MiniMisApi, type PlanBrief, type WaitlistItem } from '../contract';
 import { createBackofficeMock } from './backofficeMock';
 import * as fx from './fixtures';
+import { createRosterMock } from './rosterMock';
 import { createStaffMock } from './staffMock';
 
 const clone = <T>(x: T): T => structuredClone(x);
 
-const { shifts, blocks } = fx.buildShifts();
+/** Смены врачей и технические перерывы для записи. Их пересобирает график из утверждённых месяцев. */
+const shifts: Shift[] = [];
+const blocks: RoomBlock[] = [];
 const db = {
   patients: clone(fx.patients),
   appointments: clone(fx.appointments),
@@ -184,19 +189,27 @@ const staff = createStaffMock({
     waiting: db.waitlist.filter((w) => w.doctorId === doctorId && w.status === 'waiting').length,
   }),
   hasHistory: (doctorId) =>
-    db.appointments.some((a) => a.doctorId === doctorId) || db.plans.some((p) => p.doctorId === doctorId) || shifts.some((s) => s.doctorId === doctorId),
-  endShifts: (doctorId) => {
-    // Прошедшие смены остаются, идущая заканчивается сейчас, будущие снимаются.
-    const now = new Date(fx.DEMO_NOW);
-    const kept = shifts
-      .filter((s) => s.doctorId !== doctorId || new Date(s.start) < now)
-      .map((s) => (s.doctorId === doctorId && new Date(s.end) > now ? { ...s, end: fx.DEMO_NOW } : s));
-    shifts.splice(0, shifts.length, ...kept);
-  },
+    db.appointments.some((a) => a.doctorId === doctorId) || db.plans.some((p) => p.doctorId === doctorId) || roster.isScheduledDoctor(doctorId),
+  endShifts: (employeeId) => roster.endShifts(employeeId),
+});
+
+const roster = createRosterMock({
+  require,
+  audit,
+  nextId,
+  delay,
+  who: () => viewer.name,
+  members: staff.members,
+  roomIds: fx.rooms.map((r) => r.id),
+  appointments: () => db.appointments,
+  patientName: (id) => shortName(patientById(id)),
+  shifts,
+  blocks,
 });
 
 export const mockApi: MiniMisApi = {
   ...staff.api,
+  ...roster.api,
   ...createBackofficeMock({
     require,
     can,
