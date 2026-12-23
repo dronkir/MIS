@@ -27,6 +27,7 @@ export const qk = {
   waitlist: ['waitlist'] as const,
   finance: ['finance'] as const,
   materials: ['materials'] as const,
+  staff: ['staff'] as const,
 };
 
 /** После любой операции с визитом, пациентом или деньгами пересчитываются все зависимые экраны. */
@@ -94,3 +95,14 @@ export const useLoad = (from: string, to: string, filter: ScheduleFilter, enable
 export const useWaitlist = (enabled = true) => useQuery({ queryKey: qk.waitlist, queryFn: api.waitlist, enabled });
 export const useFinance = () => useQuery({ queryKey: qk.finance, queryFn: api.finance });
 export const useMaterials = () => useQuery({ queryKey: qk.materials, queryFn: api.materials });
+export const useStaff = () => useQuery({ queryKey: qk.staff, queryFn: api.staff });
+
+/** Изменения сотрудников меняют и справочник врачей, который иначе живёт в кэше всю сессию. */
+export function useStaffMutation<TArgs, TResult>(fn: (args: TArgs) => Promise<TResult>) {
+  const qc = useQueryClient();
+  const invalidate = useInvalidateOperational();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: qk.staff }), qc.invalidateQueries({ queryKey: qk.directory }), invalidate()]),
+  });
+}

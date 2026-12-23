@@ -17,6 +17,7 @@ const PatientsPage = lazy(() => import('../features/patients/PatientsPage').then
 const CashboxPage = lazy(() => import('../features/payment/CashboxPage').then((m) => ({ default: m.CashboxPage })));
 const FinancePage = lazy(() => import('../features/finance/FinancePage').then((m) => ({ default: m.FinancePage })));
 const MaterialsPage = lazy(() => import('../features/materials/MaterialsPage').then((m) => ({ default: m.MaterialsPage })));
+const StaffPage = lazy(() => import('../features/staff/StaffPage').then((m) => ({ default: m.StaffPage })));
 const PaymentPage = lazy(() => import('../features/payment/PaymentPage').then((m) => ({ default: m.PaymentPage })));
 const PlanPage = lazy(() => import('../features/plan/PlanPage').then((m) => ({ default: m.PlanPage })));
 const RemindersPage = lazy(() => import('../features/reminders/RemindersPage').then((m) => ({ default: m.RemindersPage })));
@@ -42,40 +43,40 @@ const routes: RouteObject[] = [
     element: <AppShell />,
     errorElement: <RouteError />,
     children: [
+      { index: true, element: <Home /> },
+      { path: 'schedule', element: g('schedule.view', <SchedulePage />) },
+      { path: 'booking', element: g('appointment.create', <BookingPage />) },
+      { path: 'arrival/:appointmentId', element: g('appointment.manage', <ArrivalPage />) },
+      { path: 'patients', element: g('patient.view', <PatientsPage />) },
+      { path: 'patients/:patientId', element: g('patient.view', <PatientCardPage />) },
+      { path: 'my-day', element: g('doctor.day', <DoctorDayPage />) },
+      { path: 'visits/:appointmentId', element: g('patient.medical.view', <VisitPage />) },
+      { path: 'plans/:planId', element: g('plan.view', <PlanPage />) },
+      { path: 'cashbox', element: g('payment.create', <CashboxPage />) },
+      { path: 'payment/:appointmentId', element: g('payment.create', <PaymentPage />) },
+      { path: 'finance/:tab?', element: g('finance.manage', <FinancePage />) },
+      { path: 'materials/:tab?', element: g('materials.manage', <MaterialsPage />) },
+      { path: 'staff/:tab?', element: g('staff.manage', <StaffPage />) },
+      { path: 'waitlist', element: g('appointment.create', <WaitlistPage />) },
+      { path: 'recalls', element: g('appointment.manage', <RecallsPage />) },
+      { path: 'settings/reminders', element: g('settings.notifications', <RemindersPage />) },
       {
-        // Ошибка экрана показывается внутри каркаса: меню остаётся, можно уйти на другой экран.
-        errorElement: <RouteError />,
-        children: [
-          { index: true, element: <Home /> },
-          { path: 'schedule', element: g('schedule.view', <SchedulePage />) },
-          { path: 'booking', element: g('appointment.create', <BookingPage />) },
-          { path: 'arrival/:appointmentId', element: g('appointment.manage', <ArrivalPage />) },
-          { path: 'patients', element: g('patient.view', <PatientsPage />) },
-          { path: 'patients/:patientId', element: g('patient.view', <PatientCardPage />) },
-          { path: 'my-day', element: g('doctor.day', <DoctorDayPage />) },
-          { path: 'visits/:appointmentId', element: g('patient.medical.view', <VisitPage />) },
-          { path: 'plans/:planId', element: g('plan.view', <PlanPage />) },
-          { path: 'cashbox', element: g('payment.create', <CashboxPage />) },
-          { path: 'payment/:appointmentId', element: g('payment.create', <PaymentPage />) },
-          { path: 'finance/:tab?', element: g('finance.manage', <FinancePage />) },
-          { path: 'materials/:tab?', element: g('materials.manage', <MaterialsPage />) },
-          { path: 'waitlist', element: g('appointment.create', <WaitlistPage />) },
-          { path: 'recalls', element: g('appointment.manage', <RecallsPage />) },
-          { path: 'settings/reminders', element: g('settings.notifications', <RemindersPage />) },
-          {
-            path: 'reports',
-            element: <PlaceholderPage title="Отчёты" text="Отчёты ОТЧ-01…06 — следующий раунд дизайна (см. «Следующий раунд» на холсте макетов)." />,
-          },
-          {
-            path: 'templates',
-            element: <PlaceholderPage title="Мои шаблоны" text="Редактор шаблонов дневника (ДНВ-02) — следующий раунд дизайна. Сейчас шаблоны вставляются из меню «Мои шаблоны» на экране приёма." />,
-          },
-          { path: '*', element: <NotFound /> },
-        ],
+        path: 'reports',
+        element: <PlaceholderPage title="Отчёты" text="Отчёты ОТЧ-01…06 — следующий раунд дизайна (см. «Следующий раунд» на холсте макетов)." />,
       },
+      {
+        path: 'templates',
+        element: <PlaceholderPage title="Мои шаблоны" text="Редактор шаблонов дневника (ДНВ-02) — следующий раунд дизайна. Сейчас шаблоны вставляются из меню «Мои шаблоны» на экране приёма." />,
+      },
+      { path: '*', element: <NotFound /> },
     ],
   },
 ];
+
+/** Ошибка экрана показывается внутри каркаса: меню остаётся, можно уйти на другой экран. */
+function withScreenErrors(list: RouteObject[]): RouteObject[] {
+  return list.map((r) => (r.element && r.children ? { ...r, children: r.children.map((c) => ({ errorElement: <RouteError />, ...c }) as RouteObject) } : r));
+}
 
 /**
  * Демо-стенд публикуется как статическая страница в песочнице без адресной строки:
@@ -83,7 +84,7 @@ const routes: RouteObject[] = [
  */
 export const router =
   import.meta.env.VITE_ROUTER === 'memory'
-    ? createMemoryRouter(routes, { initialEntries: [takePathBeforeReload() ?? '/'] })
-    : createBrowserRouter(routes);
+    ? createMemoryRouter(withScreenErrors(routes), { initialEntries: [takePathBeforeReload() ?? '/'] })
+    : createBrowserRouter(withScreenErrors(routes));
 
 installChunkReloadHandler(() => router.state.location.pathname);

@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { setMockViewer } from '../data/mock/mockApi';
+import { MANAGER_USER_ID } from '../data/mock/staffFixtures';
 import { DEMO_NOW, DEMO_TODAY } from '../data/mock/fixtures';
 import { ROLE_LABEL, ROLE_PERMISSIONS } from '../domain/permissions';
 import type { Permission, RoleCode } from '../domain/types';
@@ -10,6 +11,8 @@ export interface SessionUser {
   name: string;
   /** Для врача — он сам, для ассистента — врач, с которым он работает в смене. */
   doctorId?: string;
+  /** Учётная запись: свою нельзя заблокировать или лишить роли управляющего. */
+  userId?: string;
   permissions: Permission[];
 }
 
@@ -17,12 +20,12 @@ const DEMO_USERS: Record<RoleCode, Omit<SessionUser, 'permissions' | 'role'>> = 
   admin: { name: 'Администратор' },
   doctor: { name: 'Орлова Т. А.', doctorId: 'd-orlova' },
   assistant: { name: 'Ассистент (с Орловой Т. А.)', doctorId: 'd-orlova' },
-  manager: { name: 'Управляющий' },
+  manager: { name: 'Управляющий', userId: MANAGER_USER_ID },
 };
 
 function buildUser(role: RoleCode): SessionUser {
   const user = { role, ...DEMO_USERS[role], permissions: ROLE_PERMISSIONS[role] };
-  setMockViewer({ name: user.name, doctorId: user.doctorId, permissions: user.permissions });
+  setMockViewer({ name: user.name, doctorId: user.doctorId, userId: user.userId, permissions: user.permissions });
   return user;
 }
 

@@ -160,7 +160,7 @@ function AddForm({ onDone }: { onDone: () => void }) {
   const [submitted, setSubmitted] = useState(false);
   const add = useOperationalMutation((input: NewWaitlistInput) => api.addToWaitlist(input));
 
-  const employees = dir.data?.employees ?? [];
+  const employees = (dir.data?.employees ?? []).filter((e) => !e.dismissed);
   const specialties = [...new Set(employees.map((e) => e.specialty))];
   const problems = [
     !patientId && 'Выберите пациента.',

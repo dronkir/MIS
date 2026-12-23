@@ -9,6 +9,7 @@ import type { HealthAnswers } from '../domain/healthForm';
 import type { FinAccount, FinKind, FinOperation } from '../domain/finance';
 import type { Tender } from '../domain/fiscal';
 import type { Batch, Material, MaterialOrder, Inventory, StockMove, StockMoveKind, Supply, Warehouse } from '../domain/materials';
+import type { AccessInput, EmployeeInput, StaffEvent, StaffMember, UserAccount } from '../domain/staff';
 import type {
   BookingScript,
   Complaint,
@@ -354,7 +355,33 @@ export interface BackofficeApi {
   decideInventory(id: string, approve: boolean, reason?: string): Promise<void>; // POST /inventories/{id}/decision
 }
 
-export interface MiniMisApi extends BackofficeApi {
+export interface StaffView {
+  employees: StaffMember[];
+  users: UserAccount[];
+  /** История изменений, свежие сверху. */
+  events: StaffEvent[];
+}
+
+/** Временный пароль показывается один раз: сервер хранит только хэш. */
+export interface IssuedPassword {
+  login: string;
+  password: string;
+}
+
+/** Сотрудники и пользователи (СОТ, АДМ-01). Ничего не удаляется: увольнение и блокировка обратимы. */
+export interface StaffApi {
+  staff(): Promise<StaffView>; // GET /employees + GET /users
+  createEmployee(input: EmployeeInput, access?: AccessInput): Promise<IssuedPassword | undefined>; // POST /employees
+  updateEmployee(id: string, input: EmployeeInput): Promise<void>; // PATCH /employees/{id}
+  dismissEmployee(id: string, reason: string): Promise<void>; // POST /employees/{id}/dismiss (блокирует вход, отзывает сессии)
+  rehireEmployee(id: string): Promise<void>; // POST /employees/{id}/rehire
+  createUser(employeeId: string, access: AccessInput): Promise<IssuedPassword>; // POST /users
+  updateUser(id: string, access: AccessInput): Promise<void>; // PATCH /users/{id} (смена ролей отзывает сессии)
+  resetPassword(id: string): Promise<IssuedPassword>; // POST /users/{id}/reset-password
+  setUserBlocked(id: string, blocked: boolean, reason?: string): Promise<void>; // POST /users/{id}/block | /unblock
+}
+
+export interface MiniMisApi extends BackofficeApi, StaffApi {
   directory(): Promise<Directory>; // GET /directories/*
   clinicStatus(): Promise<ClinicStatus>; // GET /cash-shifts/current + статус шлюза
   day(date: string): Promise<DayGrid>; // GET /schedule/grid?date=
