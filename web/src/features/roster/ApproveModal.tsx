@@ -7,19 +7,23 @@ import { formatMonth } from '../../domain/time';
 import { Button, Callout, Modal, useToast } from '../../ui';
 import shared from '../shared/backoffice.module.css';
 
+/** Проверка месяца. Утвердить может только управляющая, ассистент видит те же замечания заранее. */
 export function ApproveModal({ view, onClose }: { view: RosterView; onClose: () => void }) {
   const toast = useToast();
-  const { today } = useSession();
+  const { today, can } = useSession();
+  const canManage = can('roster.manage');
   const { month, version } = view.period;
   const approve = useOperationalMutation(() => api.approveRoster(month, version));
   const warnings = rosterWarnings(view.rows, month, today);
   const hours = view.rows.reduce((n, r) => n + rosterTotals(r, today).factMin, 0);
 
   return (
-    <Modal open title={`Утвердить график: ${formatMonth(`${month}-01`)}`} onClose={onClose}>
-      <p>Всего в графике {hoursText(hours)} ч. График станет табелем, и на этот месяц откроется запись пациентов.</p>
-      <p>Вернуть его в черновик нельзя: дальше каждое изменение вносится с причиной.</p>
-      {warnings.length > 0 && (
+    <Modal open title={`${canManage ? 'Утвердить' : 'Проверить'} график: ${formatMonth(`${month}-01`)}`} onClose={onClose}>
+      <p>Всего в графике {hoursText(hours)} ч.{canManage && ' График станет табелем, и на этот месяц откроется запись пациентов.'}</p>
+      <p>{canManage ? 'Вернуть его в черновик нельзя: дальше каждое изменение вносится с причиной.' : 'Когда график готов, попросите управляющую его утвердить.'}</p>
+      {warnings.length === 0 ? (
+        <Callout tone="ok">Замечаний нет.</Callout>
+      ) : (
         <Callout tone="warn" title="Проверьте перед утверждением">
           <ul>
             {warnings.map((w) => (
@@ -29,21 +33,23 @@ export function ApproveModal({ view, onClose }: { view: RosterView; onClose: () 
         </Callout>
       )}
       <div className={shared.formActions}>
-        <Button
-          variant="primary"
-          disabled={approve.isPending}
-          onClick={() =>
-            approve.mutate(undefined, {
-              onSuccess: () => {
-                toast.notify('График утверждён. Теперь это табель.');
-                onClose();
-              },
-              onError: toast.fail,
-            })
-          }
-        >
-          Утвердить
-        </Button>
+        {canManage && (
+          <Button
+            variant="primary"
+            disabled={approve.isPending}
+            onClick={() =>
+              approve.mutate(undefined, {
+                onSuccess: () => {
+                  toast.notify('График утверждён. Теперь это табель.');
+                  onClose();
+                },
+                onError: toast.fail,
+              })
+            }
+          >
+            Утвердить
+          </Button>
+        )}
         <Button variant="ghost" onClick={onClose}>
           Закрыть
         </Button>

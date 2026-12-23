@@ -59,7 +59,7 @@ const routes: RouteObject[] = [
       { path: 'finance/:tab?', element: g('finance.manage', <FinancePage />) },
       { path: 'materials/:tab?', element: g('materials.manage', <MaterialsPage />) },
       { path: 'staff/:tab?', element: g('staff.manage', <StaffPage />) },
-      { path: 'roster/:month?', element: g('roster.manage', <RosterPage />) },
+      { path: 'roster/:month?', element: g('roster.edit', <RosterPage />) },
       { path: 'waitlist', element: g('appointment.create', <WaitlistPage />) },
       { path: 'recalls', element: g('appointment.manage', <RecallsPage />) },
       { path: 'settings/reminders', element: g('settings.notifications', <RemindersPage />) },

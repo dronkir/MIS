@@ -26,6 +26,7 @@ import { type RosterMonth, rosterMonths } from './rosterFixtures';
 
 interface Ctx {
   require: (p: Permission) => void;
+  can: (p: Permission) => boolean;
   audit: (action: string, details: string) => void;
   nextId: (prefix: string) => string;
   delay: <T>(v: T) => Promise<T>;
@@ -43,7 +44,7 @@ const invalid = (message: string) => new ApiError('VALIDATION', message);
 const POSITION_ORDER: StaffMember['position'][] = ['doctor', 'assistant', 'admin', 'manager', 'other'];
 const BREAK = { from: 15 * 60, to: 16 * 60, reason: 'Технический перерыв, запись закрыта' };
 
-export function createRosterMock({ require, audit, nextId, delay, who, members, roomIds, appointments, patientName, shifts, blocks }: Ctx) {
+export function createRosterMock({ require, can, audit, nextId, delay, who, members, roomIds, appointments, patientName, shifts, blocks }: Ctx) {
   const months = new Map(rosterMonths().map((m) => [m.month, m]));
 
   /** Смены врача в дне: по ним открывается запись. */
@@ -122,7 +123,7 @@ export function createRosterMock({ require, audit, nextId, delay, who, members, 
 
   const api: RosterApi = {
     async roster(month) {
-      require('roster.manage');
+      require('roster.edit');
       const m = monthOf(month);
       const rows = members()
         .filter((e) => !e.dismissedAt || Object.keys(m.days[e.id] ?? {}).length > 0 || Object.keys(m.plan[e.id] ?? {}).length > 0)
@@ -144,12 +145,13 @@ export function createRosterMock({ require, audit, nextId, delay, who, members, 
           return { id: a.id, start: a.start, patientName: patientName(a.patientId), doctorName: d ? shortNameOf(d) : '—' };
         });
       const { status, approvedAt, approvedBy, version, corrections } = m;
-      return delay(structuredClone({ period: { month, status, approvedAt, approvedBy, version }, rows, corrections, strandedVisits }));
+      return delay(structuredClone({ period: { month, status, approvedAt, approvedBy, version }, rows, corrections: can('roster.manage') ? corrections : [], strandedVisits }));
     },
 
     async changeRoster({ month, employeeId, dates, cell, reason, comment, confirmVisits }) {
-      require('roster.manage');
+      require('roster.edit');
       const m = monthOf(month);
+      if (m.status === 'approved' && !can('roster.manage')) throw new ApiError('PERMISSION_DENIED', 'Месяц утверждён. Менять табель может только управляющая.');
       const e = members().find((x) => x.id === employeeId);
       if (!e) throw new ApiError('NOT_FOUND', 'Сотрудник не найден.');
       const inMonth = new Set(monthDates(month));

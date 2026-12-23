@@ -18,7 +18,8 @@ export function RosterGrid({
   dates: string[];
   today: string;
   rooms: Room[];
-  onPick: (employeeId: string, date: string) => void;
+  /** Нет — только просмотр. */
+  onPick?: (employeeId: string, date: string) => void;
 }) {
   const roomName = (id: string) => rooms.find((r) => r.id === id)?.name ?? '';
   const approved = view.period.status === 'approved';
@@ -64,8 +65,8 @@ export function RosterGrid({
                         className={[s.cell, toneOf(cell, rooms), changed && s.changed].filter(Boolean).join(' ')}
                         aria-label={text}
                         title={text}
-                        disabled={Boolean(r.dismissedAt && d > r.dismissedAt)}
-                        onClick={() => onPick(r.employeeId, d)}
+                        disabled={!onPick || Boolean(r.dismissedAt && d > r.dismissedAt)}
+                        onClick={() => onPick?.(r.employeeId, d)}
                       >
                         <CellFace cell={cell} />
                       </button>
