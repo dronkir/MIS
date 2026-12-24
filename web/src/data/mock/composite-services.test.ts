@@ -4,6 +4,7 @@ import type { RoleCode } from '../../domain/types';
 import { complexServices } from './catalog';
 import { mockApi as api, setMockViewer } from './mockApi';
 
+const agree = async (planId: string) => api.agreePlan(planId, (await api.plan(planId)).version);
 const as = (role: RoleCode, name: string = role) => setMockViewer({ name, permissions: ROLE_PERMISSIONS[role], doctorId: 'd-orlova' });
 const lebedev = 'a6'; // Лебедев, первичный, 12:00, Орлова
 
@@ -52,7 +53,7 @@ describe('Составные услуги «под ключ» (файл клин
 
     const consult = complexServices.find((x) => x.id === 'k-01')!;
     await api.addPlanItem(planId, '', consult.id, '', lebedev);
-    await api.agreePlan(planId);
+    await agree(planId);
     const item = (await api.plan(planId)).items.find((i) => i.serviceId === consult.id)!;
     const enc = await api.encounter(lebedev);
     await api.closeEncounter({

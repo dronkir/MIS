@@ -363,6 +363,9 @@ export interface PlanItem {
   name: string;
   /** Состав услуги на момент добавления (снимок, как и цена): печать не меняется при правке прейскуранта. */
   includes?: string[];
+  /** Снимок: услуга могла уйти из прейскуранта в архив, а ИДС на неё всё равно нужен. */
+  idsKind: IdsKind;
+  consultation: boolean;
   priceKop: Kop;
   state: 'planned' | 'in_progress' | 'done';
   doneAt?: Iso;
@@ -371,6 +374,25 @@ export interface PlanItem {
   addedOnVisit?: { appointmentId: string; at: Iso };
   /** Позиция добавлена после согласования плана и ждёт подписи пациента под изменением. Оказать её нельзя (ПЛН-06). */
   pendingSince?: Iso;
+}
+
+/** Подписанная версия сметы (ПЛН-03): 1 — первая подпись, дальше — подписи изменений. */
+export interface SignedEstimateBrief {
+  revision: number;
+  signedAt: Iso;
+  totalKop: Kop;
+}
+
+/** Смета ровно в том виде, в каком её подписал пациент. Не меняется никогда. */
+export interface SignedEstimate extends SignedEstimateBrief {
+  planNumber: number;
+  title: string;
+  patientId: string;
+  patientName: string;
+  doctorName: string;
+  /** Кто отметил подпись пациента. */
+  recordedBy: string;
+  stages: { title: string; items: { id: string; code: string; name: string; tooth: string; includes: string[]; priceKop: Kop }[] }[];
 }
 
 export interface TreatmentPlan {
@@ -385,6 +407,10 @@ export interface TreatmentPlan {
   status: PlanStatus;
   stages: string[];
   items: PlanItem[];
+  /** Меняется с каждой правкой состава. Печатается на смете и передаётся при подписи: подписать можно только то, что напечатали. */
+  version: number;
+  /** Подписанные версии сметы по порядку. */
+  signed: SignedEstimateBrief[];
 }
 
 export type ToothStatus = 'H' | 'C' | 'P' | 'Pt' | 'Pd' | 'Cr' | 'Vk' | 'I' | 'R' | 'O' | 'U';

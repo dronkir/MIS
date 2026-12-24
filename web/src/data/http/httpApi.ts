@@ -1,7 +1,7 @@
 import type { components, paths } from '@minimis/api-client';
 import { maskPhone } from '../../domain/masks';
-import type { Patient } from '../../domain/types';
-import { ApiError, type AuthApi, type Me, type MiniMisApi, type PricelistApi, type RosterApi, type RosterView, type StaffApi } from '../contract';
+import type { Encounter, Patient, ToothStatus } from '../../domain/types';
+import { ApiError, type AppointmentView, type AuthApi, type Me, type MiniMisApi, type PricelistApi, type RosterApi, type RosterView, type StaffApi } from '../contract';
 import { call, http } from './client';
 
 type MeDto = paths['/api/v1/auth/me']['get']['responses']['200']['content']['application/json'];
@@ -45,9 +45,9 @@ const toPatient = (p: PatientDto): Patient => ({ ...p, phone: maskPhone(p.phone)
 const patients = {
   searchPatients: async (q) => (await call(http.GET('/api/v1/patients', { params: { query: { q } } }))).map((p) => ({ ...p, phone: maskPhone(p.phone) })),
   async patientSummary(id) {
-    const s = await call(http.GET('/api/v1/patients/{id}', byId(id)));
-    // Визиты подключит блок «Запись», планы — «План и приём»: до них этих данных на сервере нет.
-    return { ...s, patient: toPatient(s.patient), activePlans: [], upcoming: [] };
+    const [s, activePlans] = await Promise.all([call(http.GET('/api/v1/patients/{id}', byId(id))), call(http.GET('/api/v1/patients/{id}/active-plans', byId(id)))]);
+    // Визиты подключит блок «Запись».
+    return { ...s, patient: toPatient(s.patient), activePlans, upcoming: [] };
   },
   timeline: (id) => call(http.GET('/api/v1/patients/{id}/timeline', byId(id))),
   createPatient: async (input) => toPatient(await call(http.POST('/api/v1/patients', { body: input }))),
@@ -105,9 +105,54 @@ const pricelist: PricelistApi = {
   importIcd10: (rows) => call(http.POST('/api/v1/directories/icd10/import', { body: { rows } })),
 };
 
+type AppointmentDto = components['schemas']['AppointmentViewDto'];
+const toVisit = (a: AppointmentDto): AppointmentView => ({ ...a, patientPhone: maskPhone(a.patientPhone) });
+const ofVisit = (appointmentId: string) => ({ params: { path: { appointmentId } } });
+/** Серверу уходит то, что ввёл врач. Названия диагнозов, цены и состав он берёт у себя. */
+const toDiary = ({ complaints, anamnesis, objective, treatment, recommendations, diagnoses, recallWeeks }: Encounter) => ({
+  complaints,
+  anamnesis,
+  objective,
+  treatment,
+  recommendations,
+  recallWeeks,
+  diagnoses: diagnoses.map(({ code, tooth }) => ({ code, tooth: tooth || undefined })),
+});
+
+const treatment = {
+  startVisit: (id, choice, emergencyReason) =>
+    call(
+      http.POST('/api/v1/appointments/{id}/start', {
+        ...byId(id),
+        body: { ...(choice.kind === 'plan' ? { planId: choice.planId } : { newPlan: { title: choice.title, urgent: choice.urgent } }), emergencyReason },
+      }),
+    ),
+  async encounter(id) {
+    const v = await call(http.GET('/api/v1/encounters/{appointmentId}', ofVisit(id)));
+    return { ...v, appointment: toVisit(v.appointment) };
+  },
+  saveDraft: async (id, encounter) => (await call(http.PUT('/api/v1/encounters/{appointmentId}', { ...ofVisit(id), body: toDiary(encounter) }))).savedAt,
+  closeEncounter: ({ appointmentId, encounter, services }) =>
+    call(
+      http.POST('/api/v1/encounters/{appointmentId}/close', {
+        ...ofVisit(appointmentId),
+        body: { ...toDiary(encounter), services: services.map(({ serviceId, planItemId }) => ({ serviceId, planItemId })) },
+      }),
+    ),
+  declineTreatment: (id) => call(http.POST('/api/v1/encounters/{appointmentId}/decline-treatment', ofVisit(id))),
+  plan: (id) => call(http.GET('/api/v1/plans/{id}', byId(id))),
+  plansOf: (patientId) => call(http.GET('/api/v1/plans', { params: { query: { patientId } } })),
+  addPlanItem: (id, stage, serviceId, tooth, appointmentId) => call(http.POST('/api/v1/plans/{id}/items', { ...byId(id), body: { stage, serviceId, tooth, appointmentId } })),
+  addPlanStage: (id, title) => call(http.POST('/api/v1/plans/{id}/stages', { ...byId(id), body: { title } })),
+  agreePlan: (id, version) => call(http.POST('/api/v1/plans/{id}/agree', { ...byId(id), body: { version } })),
+  signedEstimate: (id, revision) => call(http.GET('/api/v1/plans/{id}/signed/{revision}', { params: { path: { id, revision } } })),
+  chartsOf: (id) => call(http.GET('/api/v1/patients/{id}/dental-charts', byId(id))),
+  saveChart: (body) => call(http.POST('/api/v1/dental-charts', { body: { ...body, teeth: body.teeth as Record<string, ToothStatus> } })),
+} satisfies Partial<MiniMisApi>;
+
 /** Общий справочник экранов. Чего на сервере ещё нет, то пусто: каждый блок добавляет своё. */
 const directory: MiniMisApi['directory'] = async () => {
-  const [rooms, employees, services, icd10, cancelReasons, leadSources, markers] = await Promise.all([
+  const [rooms, employees, services, icd10, cancelReasons, leadSources, markers, diarySnippets] = await Promise.all([
     call(http.GET('/api/v1/directories/rooms')),
     call(http.GET('/api/v1/directories/doctors')),
     call(http.GET('/api/v1/directories/services')),
@@ -115,6 +160,7 @@ const directory: MiniMisApi['directory'] = async () => {
     call(http.GET('/api/v1/directories/cancel-reasons')),
     call(http.GET('/api/v1/directories/lead-sources')),
     call(http.GET('/api/v1/directories/markers')),
+    call(http.GET('/api/v1/directories/diary-snippets')),
   ]);
   const reasons = cancelReasons.filter((r) => r.active);
   return {
@@ -128,13 +174,13 @@ const directory: MiniMisApi['directory'] = async () => {
     markers,
     clinicAddress: '', // блок «Запись», как и текст для пациента
     bookingScript: { version: 0, text: '', firstVisitText: '' },
-    diarySnippets: [], // блок «План и приём»
+    diarySnippets,
     discountPresets: [], // блок «Касса»
   };
 };
 
 /** Блоки, у которых уже есть сервер. Новый блок добавляет сюда свои методы. */
-const connected: Partial<MiniMisApi> = { ...auth, ...staff, ...patients, ...roster, ...pricelist, directory };
+const connected: Partial<MiniMisApi> = { ...auth, ...staff, ...patients, ...roster, ...pricelist, ...treatment, directory };
 
 /** Остальные методы честно отвечают, что сервера ещё нет: демо-данные рядом с настоящими недопустимы. */
 export const httpApi = new Proxy(connected, {

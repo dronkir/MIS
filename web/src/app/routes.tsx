@@ -23,6 +23,7 @@ const RosterPage = lazy(() => import('../features/roster/RosterPage').then((m) =
 const PaymentPage = lazy(() => import('../features/payment/PaymentPage').then((m) => ({ default: m.PaymentPage })));
 const PricelistPage = lazy(() => import('../features/pricelist/PricelistPage').then((m) => ({ default: m.PricelistPage })));
 const PlanPage = lazy(() => import('../features/plan/PlanPage').then((m) => ({ default: m.PlanPage })));
+const SignedEstimatePage = lazy(() => import('../features/plan/SignedEstimatePage').then((m) => ({ default: m.SignedEstimatePage })));
 const RemindersPage = lazy(() => import('../features/reminders/RemindersPage').then((m) => ({ default: m.RemindersPage })));
 const ReportsPage = lazy(() => import('../features/reports/ReportsPage').then((m) => ({ default: m.ReportsPage })));
 const SchedulePage = lazy(() => import('../features/schedule/SchedulePage').then((m) => ({ default: m.SchedulePage })));
@@ -62,6 +63,7 @@ const routes: RouteObject[] = [
       { path: 'my-day', element: g('doctor.day', <DoctorDayPage />) },
       { path: 'visits/:appointmentId', element: g('patient.medical.view', <VisitPage />) },
       { path: 'plans/:planId', element: g('plan.view', <PlanPage />) },
+      { path: 'plans/:planId/signed/:revision', element: g('plan.view', <SignedEstimatePage />) },
       { path: 'cashbox', element: g('payment.create', <CashboxPage />) },
       { path: 'payment/:appointmentId', element: g('payment.create', <PaymentPage />) },
       { path: 'finance/:tab?', element: g('finance.manage', <FinancePage />) },

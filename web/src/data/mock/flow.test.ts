@@ -3,6 +3,7 @@ import { ROLE_PERMISSIONS } from '../../domain/permissions';
 import type { RoleCode } from '../../domain/types';
 import { mockApi as api, setMockViewer } from './mockApi';
 
+const agree = async (planId: string) => api.agreePlan(planId, (await api.plan(planId)).version);
 const as = (role: RoleCode, name: string = role) => setMockViewer({ name, permissions: ROLE_PERMISSIONS[role], doctorId: 'd-orlova' });
 const lebedev = 'a6'; // Лебедев, первичный, 12:00, Орлова
 
@@ -28,7 +29,7 @@ describe('Сквозной сценарий первичного пациент�
     await api.markDocument(before.patientId, 'ids_therapy', 'sign');
     const { planId } = await api.startVisit(lebedev, { kind: 'new', title: 'Консультация' });
     // ПЛН-06: консультация из записи уже в плане; оказать её можно после подписи пациента.
-    await api.agreePlan(planId);
+    await agree(planId);
     const consultItem = (await api.plan(planId)).items[0];
 
     const enc = await api.encounter(lebedev);

@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import { useDirectory, useOperationalMutation, usePatientSummary, usePlan } from '../../data/queries';
@@ -38,7 +38,7 @@ export function PlanPage() {
   const [newStage, setNewStage] = useState('');
   const addItem = useOperationalMutation(() => api.addPlanItem(planId, add.stage || plan.data!.stages[0], add.serviceId, add.tooth, visitId));
   const addStage = useOperationalMutation((title: string) => api.addPlanStage(planId, title));
-  const agree = useOperationalMutation(() => api.agreePlan(planId));
+  const agree = useOperationalMutation(() => api.agreePlan(planId, plan.data!.version));
   const decline = useOperationalMutation(() => api.declineTreatment(visitId!));
 
   if (plan.isLoading || summary.isLoading || dir.isLoading) return <Loading />;
@@ -69,8 +69,7 @@ export function PlanPage() {
 
   const doneLabel = (i: PlanItem) => {
     if (i.state === 'done') return <Badge tone="ok">Выполнено {i.doneAt ? formatDate(i.doneAt) : ''}</Badge>;
-    const svc = dir.data!.services.find((x) => x.id === i.serviceId);
-    if (svc && !isSigned(patient, `ids_${svc.idsKind}`)) return <Badge tone="danger">Нужно ИДС</Badge>;
+    if (!isSigned(patient, `ids_${i.idsKind}`)) return <Badge tone="danger">Нужно ИДС</Badge>;
     if (i.state === 'in_progress') return <Badge tone="purple">В работе</Badge>;
     return <Badge>Запланировано</Badge>;
   };
@@ -85,7 +84,7 @@ export function PlanPage() {
         title={`План лечения № ${p.number} · ${p.title}`}
         meta={
           <span className={s.muted}>
-            Врач: {doctor?.shortName} · создан {formatDate(p.createdAt)}
+            Врач: {doctor?.shortName} · создан {formatDate(p.createdAt)} · редакция {p.version}
           </span>
         }
         actions={
@@ -157,7 +156,22 @@ export function PlanPage() {
       ) : (
         <Callout tone="warn">Новый план ещё не подписан пациентом: распечатайте смету и получите подпись. До подписи услуги плана в приёме недоступны.</Callout>
       )}
-      <PlanChart key={p.id} plan={p} visitId={visitId} editable={editable} tooth={Number(add.tooth) || 46} onTooth={(n) => setAdd((a) => ({ ...a, tooth: String(n) }))} />
+      {p.signed.length > 0 && (
+        <Card aria-labelledby="signed-title" className="no-print">
+          <h2 id="signed-title">Подписанные сметы</h2>
+          <span className={s.muted}>Каждая подпись хранится отдельно в том виде, в каком смету видел пациент. Последующие правки плана её не меняют.</span>
+          <ul className={s.signedList}>
+            {p.signed.map((v) => (
+              <li key={v.revision}>
+                <Link to={`/plans/${p.id}/signed/${v.revision}`}>{v.revision === 1 ? 'Смета' : `Изменение, версия ${v.revision}`}</Link>
+                <span>{formatDate(v.signedAt)}</span>
+                <span>{formatKop(v.totalKop)}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+      {can('patient.medical.view') && <PlanChart key={p.id} plan={p} visitId={visitId} editable={editable} tooth={Number(add.tooth) || 46} onTooth={(n) => setAdd((a) => ({ ...a, tooth: String(n) }))} />}
 
       <div className={s.kpis}>
         <Kpi label="Сумма плана" value={formatKop(total)} />
@@ -229,6 +243,13 @@ export function PlanPage() {
           ))}
         </tbody>
       </Table>
+
+      <div className={s.printSign}>
+        <span>
+          План № {p.number}, редакция {p.version}, на {formatKop(total)}. С составом услуг и ценами согласен(на).
+        </span>
+        <span>Подпись пациента ____________________ Дата ______________</span>
+      </div>
 
       {editable ? (
         <div className="no-print">

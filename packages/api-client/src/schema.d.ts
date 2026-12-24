@@ -2118,6 +2118,11 @@ export interface components {
         };
         /** @enum {string} */
         PlanStatus: "draft" | "agreed" | "in_progress" | "completed" | "cancelled";
+        AddedOnVisitDto: {
+            appointmentId: string;
+            /** Format: date-time */
+            at: string;
+        };
         PlanItemDto: {
             id: string;
             stage: string;
@@ -2127,17 +2132,16 @@ export interface components {
             name: string;
             /** @description Состав на момент добавления (ПРС-04) */
             includes: string[];
+            /** @description Какой ИДС нужен: снимок, услуга могла уйти в архив */
+            idsKind: components["schemas"]["IdsKind"];
+            consultation: boolean;
             priceKop: number;
             /** @enum {string} */
             state: "planned" | "done";
             /** Format: date-time */
             doneAt?: string;
             paidKop: number;
-            addedOnVisit?: {
-                appointmentId?: string;
-                /** Format: date-time */
-                at?: string;
-            };
+            addedOnVisit?: components["schemas"]["AddedOnVisitDto"];
             /**
              * Format: date-time
              * @description Добавлена в подписанный план и ждёт подписи пациента

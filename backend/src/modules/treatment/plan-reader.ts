@@ -1,6 +1,7 @@
 import { Injectable, Module } from '@nestjs/common';
 import { ApiException, notFound } from '../../common/errors';
 import type { Db, Trx } from '../../db/database';
+import type { IdsKind } from '../pricelist/pricelist.dto';
 import { EncounterReader } from './encounter-reader';
 import { formatTeeth } from './teeth';
 import type { PlanBriefDto, PlanItemDto, PlanStatus, TreatmentPlanDto } from './treatment.dto';
@@ -91,7 +92,7 @@ export class PlanReader {
       .selectFrom('treatment_plan_item as i')
       .leftJoin('rendered_service as r', (j) => j.onRef('r.plan_item_id', '=', 'i.id').on('r.cancelled_at', 'is', null))
       .leftJoin('encounter as e', 'e.id', 'i.added_in_encounter_id')
-      .select(['i.id', 'i.plan_id', 'i.stage_id', 'i.service_id', 'i.name', 'i.teeth', 'i.includes', 'i.unit_price_kop', 'i.status', 'i.agreed_revision', 'i.is_consultation', 'i.created_at'])
+      .select(['i.id', 'i.plan_id', 'i.stage_id', 'i.service_id', 'i.name', 'i.teeth', 'i.includes', 'i.unit_price_kop', 'i.status', 'i.agreed_revision', 'i.ids_kind', 'i.is_consultation', 'i.created_at'])
       .select(['r.id as rendered_id', 'r.rendered_at', 'e.appointment_id as added_in'])
       .where('i.plan_id', 'in', ids)
       .orderBy('i.seq')
@@ -126,6 +127,8 @@ export class PlanReader {
               serviceId: i.service_id,
               name: i.name,
               includes: i.includes,
+              idsKind: i.ids_kind as IdsKind,
+              consultation: i.is_consultation,
               priceKop: i.unit_price_kop,
               state: done ? 'done' : 'planned',
               doneAt: i.rendered_at?.toISOString(),

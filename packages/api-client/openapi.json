@@ -6835,6 +6835,22 @@
           "cancelled"
         ]
       },
+      "AddedOnVisitDto": {
+        "type": "object",
+        "properties": {
+          "appointmentId": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "appointmentId",
+          "at"
+        ]
+      },
       "PlanItemDto": {
         "type": "object",
         "properties": {
@@ -6861,6 +6877,17 @@
               "type": "string"
             }
           },
+          "idsKind": {
+            "description": "Какой ИДС нужен: снимок, услуга могла уйти в архив",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IdsKind"
+              }
+            ]
+          },
+          "consultation": {
+            "type": "boolean"
+          },
           "priceKop": {
             "type": "number"
           },
@@ -6879,16 +6906,7 @@
             "type": "number"
           },
           "addedOnVisit": {
-            "type": "object",
-            "properties": {
-              "appointmentId": {
-                "type": "string"
-              },
-              "at": {
-                "type": "string",
-                "format": "date-time"
-              }
-            }
+            "$ref": "#/components/schemas/AddedOnVisitDto"
           },
           "pendingSince": {
             "type": "string",
@@ -6903,6 +6921,8 @@
           "serviceId",
           "name",
           "includes",
+          "idsKind",
+          "consultation",
           "priceKop",
           "state",
           "paidKop"

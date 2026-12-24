@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional, type ApiPropertyOptions } from '@nest
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, IsInt, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import { Trim } from '../../common/text';
+import { IDS_KINDS, type IdsKind } from '../pricelist/pricelist.dto';
 import { AppointmentViewDto } from '../schedule/schedule.dto';
 
 export const PLAN_STATUSES = ['draft', 'agreed', 'in_progress', 'completed', 'cancelled'] as const;
@@ -15,6 +16,11 @@ const TEXT_MAX = { message: 'Поле дневника: не больше 10 000
 
 // ---------------------------------------------------------------- план
 
+export class AddedOnVisitDto {
+  @ApiProperty() appointmentId!: string;
+  @ApiProperty({ format: 'date-time' }) at!: string;
+}
+
 export class PlanItemDto {
   @ApiProperty() id!: string;
   @ApiProperty() stage!: string;
@@ -22,12 +28,13 @@ export class PlanItemDto {
   @ApiProperty() serviceId!: string;
   @ApiProperty() name!: string;
   @ApiProperty({ type: [String], description: 'Состав на момент добавления (ПРС-04)' }) includes!: string[];
+  @ApiProperty({ enum: IDS_KINDS, enumName: 'IdsKind', description: 'Какой ИДС нужен: снимок, услуга могла уйти в архив' }) idsKind!: IdsKind;
+  @ApiProperty() consultation!: boolean;
   @ApiProperty() priceKop!: number;
   @ApiProperty({ enum: ['planned', 'done'] }) state!: 'planned' | 'done';
   @ApiPropertyOptional({ format: 'date-time' }) doneAt?: string;
   @ApiProperty() paidKop!: number;
-  @ApiPropertyOptional({ type: 'object', properties: { appointmentId: { type: 'string' }, at: { type: 'string', format: 'date-time' } }, required: ['appointmentId', 'at'] })
-  addedOnVisit?: { appointmentId: string; at: string };
+  @ApiPropertyOptional({ type: AddedOnVisitDto }) addedOnVisit?: AddedOnVisitDto;
   @ApiPropertyOptional({ format: 'date-time', description: 'Добавлена в подписанный план и ждёт подписи пациента' }) pendingSince?: string;
 }
 
