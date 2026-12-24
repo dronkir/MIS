@@ -1,9 +1,9 @@
-import { readSheet } from 'read-excel-file/node';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ROLE_PERMISSIONS } from '../../domain/permissions';
 import type { ServiceInput } from '../../domain/pricelist';
-import { type FileCell, parsePricelist, pricelistSheet } from '../../domain/pricelistFile';
+import { parsePricelist, pricelistSheet } from '../../domain/pricelistFile';
 import type { RoleCode } from '../../domain/types';
+import { readSheet } from '../spreadsheet';
 import { xlsxBytes } from '../xlsx';
 import { DEMO_TODAY } from './fixtures';
 import { mockApi as api, setMockViewer } from './mockApi';
@@ -70,7 +70,7 @@ describe('Прейскурант (ПРС)', () => {
   it('скачанный прейскурант загружается обратно без изменений', async () => {
     const view = await api.pricelist();
     const bytes = xlsxBytes(pricelistSheet(view.services, view.categories, '08.02.2027'));
-    const parsed = parsePricelist((await readSheet(Buffer.from(bytes))) as FileCell[][]);
+    const parsed = parsePricelist(await readSheet(new File([bytes], 'Прейскурант.xlsx')));
     expect(parsed.problems).toEqual([]);
     expect(parsed.rows).toHaveLength(view.services.filter((s) => s.state !== 'archived').length);
     const r = await load(parsed.rows, true);
