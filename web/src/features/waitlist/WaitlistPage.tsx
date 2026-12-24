@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import type { NewWaitlistInput, WaitlistItem } from '../../data/contract';
@@ -18,6 +18,7 @@ import {
   Loading,
   MarkerChips,
   PageHeader,
+  Segmented,
   SelectField,
   Table,
   TextArea,
@@ -25,6 +26,7 @@ import {
   useDebounced,
   useToast,
 } from '../../ui';
+import { parseWaitlistSort, sortWaitlist, WAITLIST_SORTS, type WaitlistSort } from './sort';
 import s from './waitlist.module.css';
 
 /** Лист ожидания (замечание 1, новое требование РАС-09). */
@@ -33,6 +35,14 @@ export function WaitlistPage() {
   const dir = useDirectory();
   const { today } = useSession();
   const [adding, setAdding] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const sort = parseWaitlistSort(params.get('sort'));
+  const setSort = (v: WaitlistSort) => {
+    const next = new URLSearchParams(params);
+    if (v === 'date') next.delete('sort');
+    else next.set('sort', v);
+    setParams(next, { replace: true });
+  };
 
   if (list.isLoading || dir.isLoading) return <Loading what="Загружаю лист ожидания" />;
   if (list.error || dir.error || !list.data || !dir.data) return <ErrorState error={list.error ?? dir.error} />;
@@ -52,24 +62,27 @@ export function WaitlistPage() {
       {list.data.length === 0 ? (
         <Empty>В листе ожидания никого нет.</Empty>
       ) : (
-        <Table caption="Пациенты, которые ждут записи, по началу удобного периода.">
-          <thead>
-            <tr>
-              <th>Пациент</th>
-              <th>К кому записать</th>
-              <th>Когда удобно</th>
-              <th>Жалоба и комментарий</th>
-              <th>
-                <span className="visually-hidden">Действия</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.data.map((w) => (
-              <Row key={w.id} w={w} doctor={employees.find((e) => e.id === w.doctorId)} markers={dir.data!.markers} today={today} />
-            ))}
-          </tbody>
-        </Table>
+        <>
+          <Segmented legend="Сортировка" options={WAITLIST_SORTS} value={sort} onChange={setSort} />
+          <Table caption={`Пациенты, которые ждут записи, ${WAITLIST_SORTS.find((o) => o.value === sort)!.caption}.`}>
+            <thead>
+              <tr>
+                <th>Пациент</th>
+                <th>К кому записать</th>
+                <th>Когда удобно</th>
+                <th>Жалоба и комментарий</th>
+                <th>
+                  <span className="visually-hidden">Действия</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {sortWaitlist(list.data, sort).map((w) => (
+                <Row key={w.id} w={w} doctor={employees.find((e) => e.id === w.doctorId)} markers={dir.data!.markers} today={today} />
+              ))}
+            </tbody>
+          </Table>
+        </>
       )}
     </>
   );
