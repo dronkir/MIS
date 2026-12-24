@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
-import type { ReportQuery, ScheduleFilter } from './contract';
+import type { FreeDaysQuery, ReportQuery, ScheduleFilter } from './contract';
 
 /** Ключи запросов в одном месте: инвалидация после мутаций не должна расходиться со списком запросов. */
 export const qk = {
@@ -25,6 +25,7 @@ export const qk = {
   notificationLog: ['notification-log'] as const,
   range: (from: string, to: string) => ['range', from, to] as const,
   load: (from: string, to: string, f: ScheduleFilter) => ['load', from, to, f.doctorId ?? '', f.specialty ?? '', f.roomId ?? ''] as const,
+  freeDays: (q: FreeDaysQuery) => ['free-days', q] as const,
   waitlist: ['waitlist'] as const,
   finance: ['finance'] as const,
   materials: ['materials'] as const,
@@ -54,6 +55,7 @@ const OPERATIONAL_KEYS = [
   'recalls',
   'range',
   'load',
+  'free-days',
   'waitlist',
   'finance',
   'materials',
@@ -71,7 +73,7 @@ export function useInvalidateOperational() {
 export const useDirectory = () => useQuery({ queryKey: qk.directory, queryFn: api.directory, staleTime: Infinity });
 export const useClinicStatus = () => useQuery({ queryKey: qk.clinicStatus, queryFn: api.clinicStatus, refetchInterval: 30_000 });
 export const useDay = (date: string) => useQuery({ queryKey: qk.day(date), queryFn: () => api.day(date), refetchInterval: 15_000 });
-export const useAppointment = (id: string) => useQuery({ queryKey: qk.appointment(id), queryFn: () => api.appointment(id) });
+export const useAppointment = (id: string, enabled = true) => useQuery({ queryKey: qk.appointment(id), queryFn: () => api.appointment(id), enabled });
 export const usePatients = (q: string) =>
   useQuery({ queryKey: qk.patients(q), queryFn: () => api.searchPatients(q), placeholderData: (prev) => prev });
 export const usePatientSummary = (id: string | undefined) =>
@@ -103,6 +105,8 @@ export const useRange = (from: string, to: string, enabled = true) =>
   useQuery({ queryKey: qk.range(from, to), queryFn: () => api.range(from, to), enabled, refetchInterval: 30_000 });
 export const useLoad = (from: string, to: string, filter: ScheduleFilter, enabled = true) =>
   useQuery({ queryKey: qk.load(from, to, filter), queryFn: () => api.load(from, to, filter), enabled });
+export const useFreeDays = (q: FreeDaysQuery, enabled = true) =>
+  useQuery({ queryKey: qk.freeDays(q), queryFn: () => api.freeDays(q), enabled, refetchInterval: 30_000 });
 export const useWaitlist = (enabled = true) => useQuery({ queryKey: qk.waitlist, queryFn: api.waitlist, enabled });
 export const useFinance = () => useQuery({ queryKey: qk.finance, queryFn: api.finance });
 export const useMaterials = () => useQuery({ queryKey: qk.materials, queryFn: api.materials });

@@ -104,8 +104,8 @@ export function buildShifts(): { shifts: Shift[]; blocks: RoomBlock[] } {
 
 export const services: Service[] = [
   { id: 's-consult', consultation: true, code: 'A01.07.001', name: 'Консультация и осмотр', durationMin: 30, priceKop: rub(1500), idsKind: 'therapy' },
-  { id: 's-consult-surg', consultation: true, code: 'B01.067.001', name: 'Консультация хирурга', durationMin: 30, priceKop: rub(1500), idsKind: 'therapy' },
-  { id: 's-consult-ortho', consultation: true, code: 'B01.066.001', name: 'Консультация ортопеда', durationMin: 45, priceKop: rub(1500), idsKind: 'therapy' },
+  { id: 's-consult-surg', consultation: true, specialty: 'хирург', code: 'B01.067.001', name: 'Консультация хирурга', durationMin: 30, priceKop: rub(1500), idsKind: 'therapy' },
+  { id: 's-consult-ortho', consultation: true, specialty: 'ортопед', code: 'B01.066.001', name: 'Консультация ортопеда', durationMin: 45, priceKop: rub(1500), idsKind: 'therapy' },
   { id: 's-control', code: 'B01.065.002', name: 'Контрольный осмотр', durationMin: 30, priceKop: rub(800), idsKind: 'therapy' },
   { id: 's-caries', code: 'A16.07.002', name: 'Лечение кариеса, пломба', durationMin: 45, priceKop: rub(5500), idsKind: 'therapy' },
   { id: 's-restore', code: 'A16.07.003', name: 'Восстановление коронковой части', durationMin: 45, priceKop: rub(6200), idsKind: 'therapy' },

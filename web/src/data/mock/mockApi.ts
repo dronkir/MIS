@@ -9,7 +9,7 @@ import { adminDocsReady, idsKindsFor, IDS_LABEL, isSigned, startGate } from '../
 import { applyPercentDiscount, planPayment } from '../../domain/fiscal';
 import { questionsFor, syncHealthForm, validateAnswers } from '../../domain/healthForm';
 import { hasUnsigned, isItemAgreed } from '../../domain/plan';
-import { checkSlot } from '../../domain/schedule';
+import { checkSlot, freeDay } from '../../domain/schedule';
 import { addDays, addMinutes, ageOn, clinicParts, durationMin, formatDate, hhmm } from '../../domain/time';
 import type {
   MarkerCode,
@@ -361,6 +361,28 @@ export const mockApi: MiniMisApi = {
     a.cancelRequestedAt = undefined;
     a.version += 1;
     return delay(undefined);
+  },
+
+  async freeDays({ from, to, durationMin, specialty, doctorId, movingId }) {
+    require('appointment.create');
+    if (!(durationMin > 0) || to < from) throw new ApiError('VALIDATION', 'Проверьте период и длительность.');
+    const moving = movingId ? apptById(movingId) : undefined;
+    const doctors = new Set(
+      staff
+        .doctors()
+        .filter((e) => !e.dismissed && (!doctorId || e.id === doctorId) && (!specialty || e.specialty === specialty))
+        .map((e) => e.id),
+    );
+    const out = [];
+    for (let date = from; date <= to; date = addDays(date, 1)) {
+      const onDay = (x: { start: string }) => x.start.startsWith(date);
+      out.push(
+        date < fx.DEMO_TODAY
+          ? { date, working: false, slots: [], capacity: 0 }
+          : freeDay(date, durationMin, fx.DEMO_NOW, db.appointments.filter(onDay), shifts.filter((x) => onDay(x) && doctors.has(x.doctorId)), blocks.filter(onDay), moving),
+      );
+    }
+    return delay(out);
   },
 
   async createAppointment(input) {

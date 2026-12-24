@@ -4,6 +4,7 @@
  * когда бэкенд отдаст эндпоинт, реализация переключается на `@minimis/api-client`
  * без изменений в страницах.
  */
+import type { FreeDay } from '../domain/schedule';
 import type { PaymentState } from '../domain/appointment';
 import type { HealthAnswers } from '../domain/healthForm';
 import type { FinAccount, FinKind, FinOperation } from '../domain/finance';
@@ -108,6 +109,16 @@ export interface PlanBrief {
   itemCount: number;
   totalKop: Kop;
   paidKop: Kop;
+}
+
+export interface FreeDaysQuery {
+  from: string;
+  to: string;
+  durationMin: number;
+  specialty?: string;
+  doctorId?: string;
+  /** Перенос: этот визит не занимает своё время, а прежнее время не предлагается. */
+  movingId?: string;
 }
 
 export interface PatientSummary {
@@ -449,6 +460,8 @@ export interface MiniMisApi extends BackofficeApi, StaffApi, RosterApi, ReportsA
   appointment(id: string): Promise<AppointmentView>; // GET /appointments/{id}
   setStatus(id: string, to: AppointmentStatus, version: number, reason?: string): Promise<void>; // POST /appointments/{id}/status
   resolveCancelRequest(id: string, accept: boolean): Promise<void>; // POST /appointments/{id}/cancel
+  /** Дни периода со свободным временем под визит нужной длины. */
+  freeDays(q: FreeDaysQuery): Promise<FreeDay[]>; // GET /schedule/free
   createAppointment(input: NewAppointmentInput): Promise<Appointment>; // POST /appointments
   reschedule(id: string, roomId: string, start: Iso, durationMin: number, version: number, reason: string): Promise<void>; // PATCH /appointments/{id}
 

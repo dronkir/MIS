@@ -1,4 +1,4 @@
-import type { Service } from './types';
+import type { IdsKind, Service } from './types';
 
 /** Раздел для услуг без категории (старые позиции прейскуранта). */
 export const OTHER_CATEGORY = 'Отдельные услуги';
@@ -24,3 +24,8 @@ export function isComposite(svc: Pick<Service, 'includes'>): boolean {
 export function includesText(includes: string[] | undefined): string {
   return (includes ?? []).join('; ');
 }
+
+const KIND_SPECIALTY: Partial<Record<IdsKind, string>> = { therapy: 'терапевт', endo: 'терапевт', ortho: 'ортопед', surgery: 'хирург' };
+
+/** Специализация, к которой обычно записывают на услугу. Гигиену проводит любой врач. Это подсказка: оператор может выбрать другую. */
+export const specialtyFor = (s: Service): string => s.specialty ?? KIND_SPECIALTY[s.idsKind] ?? '';

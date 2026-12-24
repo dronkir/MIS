@@ -10,6 +10,7 @@ import { useSession } from './session';
 // TL-3: экраны грузятся по требованию, чтобы стартовый бандл не тянул весь клиент.
 const ArrivalPage = lazy(() => import('../features/arrival/ArrivalPage').then((m) => ({ default: m.ArrivalPage })));
 const BookingPage = lazy(() => import('../features/booking/BookingPage').then((m) => ({ default: m.BookingPage })));
+const BookingWizard = lazy(() => import('../features/booking/BookingWizard').then((m) => ({ default: m.BookingWizard })));
 const DoctorDayPage = lazy(() => import('../features/doctor-day/DoctorDayPage').then((m) => ({ default: m.DoctorDayPage })));
 const RecallsPage = lazy(() => import('../features/misc/RecallsPage').then((m) => ({ default: m.RecallsPage })));
 const PatientCardPage = lazy(() => import('../features/patients/PatientCardPage').then((m) => ({ default: m.PatientCardPage })));
@@ -33,6 +34,12 @@ function Guard({ permission, children }: { permission: Permission; children: Rea
   return can(permission) ? children : <Forbidden />;
 }
 
+/** Оператор КЦ записывает по телефону пошагово. У тех, кто встречает пациентов в клинике, остаётся форма на одном экране. */
+function Booking() {
+  const { can } = useSession();
+  return can('appointment.arrive') ? <BookingPage /> : <BookingWizard />;
+}
+
 function Home() {
   const { can } = useSession();
   return <Navigate to={can('doctor.day') ? '/my-day' : '/schedule'} replace />;
@@ -47,7 +54,7 @@ const routes: RouteObject[] = [
     children: [
       { index: true, element: <Home /> },
       { path: 'schedule', element: g('schedule.view', <SchedulePage />) },
-      { path: 'booking', element: g('appointment.create', <BookingPage />) },
+      { path: 'booking', element: g('appointment.create', <Booking />) },
       { path: 'arrival/:appointmentId', element: g('appointment.arrive', <ArrivalPage />) },
       { path: 'patients', element: g('patient.view', <PatientsPage />) },
       { path: 'patients/:patientId', element: g('patient.view', <PatientCardPage />) },
