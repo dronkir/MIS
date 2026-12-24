@@ -4,7 +4,7 @@
  * и версию записи; не отдаёт текст медпредупреждений без права patient.medical.view.
  * Данные сбрасываются при перезагрузке страницы.
  */
-import { canTransition, holdsSlot, MOVABLE_STATUSES, paymentState, STATUS_LABEL, TRANSITIONS } from '../../domain/appointment';
+import { canChangeConfirmation, canTransition, holdsSlot, MOVABLE_STATUSES, paymentState, STATUS_LABEL, TRANSITIONS } from '../../domain/appointment';
 import { adminDocsReady, idsKindsFor, IDS_LABEL, isSigned, startGate } from '../../domain/consents';
 import { applyPercentDiscount, planPayment } from '../../domain/fiscal';
 import { questionsFor, syncHealthForm, validateAnswers } from '../../domain/healthForm';
@@ -146,6 +146,22 @@ function cancel(a: Appointment, reason: string) {
   a.cancelledAt = fx.DEMO_NOW;
   a.cancelRequestedAt = undefined;
   audit('appointment.cancelled', `визит ${a.id}: ${reason}`);
+}
+
+/** Визит подтвердили по телефону: запрос на отмену, если он был, этим закрыт. */
+function confirmVisit(a: Appointment) {
+  a.status = 'confirmed';
+  a.confirmedAt = fx.DEMO_NOW;
+  a.confirmedBy = viewer.name;
+  a.cancelRequestedAt = undefined;
+  audit('appointment.confirmed', `визит ${a.id}`);
+}
+
+function clearConfirmation(a: Appointment, why: string) {
+  a.status = 'booked';
+  a.confirmedAt = undefined;
+  a.confirmedBy = undefined;
+  audit('appointment.confirmation_cleared', `визит ${a.id}: ${why}`);
 }
 
 function debtOf(patientId: string, exceptAppointmentId?: string) {
@@ -341,6 +357,11 @@ export const mockApi: MiniMisApi = {
     const step = (TRANSITIONS[a.status] ?? []).find((t) => t.to === to);
     if (!step) throw new ApiError('INVALID_STATUS', `Визит уже в статусе «${STATUS_LABEL[a.status]}». Обновите расписание.`);
     if (!canTransition(a.status, to, can)) throw new ApiError('PERMISSION_DENIED', 'Недостаточно прав для этого действия.');
+    if ((to === 'confirmed' || to === 'booked') && !canChangeConfirmation(a, fx.DEMO_NOW, can)) {
+      throw new ApiError('INVALID_STATUS', 'Время визита уже наступило: отметьте «Пришёл» или «Не пришёл».');
+    }
+    if (to === 'confirmed') confirmVisit(a);
+    if (to === 'booked') clearConfirmation(a, 'отметка снята');
     if (to === 'arrived') a.arrivedAt = fx.DEMO_NOW;
     if (to === 'cancelled') {
       if (!reason) throw new ApiError('VALIDATION', 'Укажите причину отмены.');
@@ -357,6 +378,9 @@ export const mockApi: MiniMisApi = {
     if (accept) {
       a.status = 'cancelled';
       cancel(a, 'Просьба пациента');
+    } else if (canChangeConfirmation(a, fx.DEMO_NOW, can)) {
+      // «Пациент придёт» — это и есть подтверждение, второй раз звонить не нужно.
+      confirmVisit(a);
     }
     a.cancelRequestedAt = undefined;
     a.version += 1;
@@ -449,6 +473,8 @@ export const mockApi: MiniMisApi = {
     if (!reason) throw new ApiError('VALIDATION', 'Укажите причину переноса.');
     a.reschedules = [...(a.reschedules ?? []), { at: fx.DEMO_NOW, fromStart: a.start, toStart: start, reason, who: viewer.name }];
     audit('appointment.rescheduled', `визит ${a.id}: ${a.start} → ${start}, ${reason}`);
+    // Пациент подтверждал прежнее время, к новому это не относится.
+    if (a.status === 'confirmed' && a.start !== start) clearConfirmation(a, 'визит перенесён');
     a.roomId = roomId;
     a.doctorId = check.shift.doctorId;
     a.start = start;

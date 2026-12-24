@@ -314,6 +314,9 @@
   gap: 8px;
 }
 .todoLink {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   text-decoration: none;
   color: inherit;
 }

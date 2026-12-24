@@ -465,12 +465,12 @@ export const appointments: Appointment[] = [
   appt('p-kuznetsov', 'd-orlova', 'r1', today('09:00'), 45, 'Лечение кариеса 36', ['s-caries'], 'completed', { closedAt: today('09:44') }),
   appt('p-morozova', 'd-orlova', 'r1', today('09:45'), 60, 'Пломба 24, 25', ['s-caries'], 'completed', { closedAt: today('10:47') }),
   appt('p-smirnova', 'd-orlova', 'r1', today('11:00'), 45, 'Эндо 46, 2-й этап', ['s-endo2'], 'completed', { startedAt: today('11:04'), closedAt: today('11:52'), planId: 'plan-12' }),
-  appt('p-lebedev', 'd-orlova', 'r1', today('12:00'), 30, 'Консультация · первый визит', ['s-consult'], 'confirmed', { firstVisit: true, source: 'Сайт' }),
+  appt('p-lebedev', 'd-orlova', 'r1', today('12:00'), 30, 'Консультация · первый визит', ['s-consult'], 'confirmed', { firstVisit: true, source: 'Сайт', confirmedAt: at('2027-02-07', '12:04') }),
   appt('p-volkova', 'd-orlova', 'r1', today('12:30'), 60, 'Пломба 11', ['s-caries'], 'booked', { cancelRequestedAt: today('11:43') }),
   // Пришёл заранее; у него два незавершённых лечения — демо выбора плана при «Начать приём» (ПЛН-05).
   appt('p-sokolov', 'd-orlova', 'r1', today('13:45'), 75, 'Эндо 26', ['s-endo1'], 'arrived', { arrivedAt: today('11:48'), planId: 'plan-13' }),
   appt('p-popova', 'd-belov', 'r1', today('16:00'), 60, 'Коронка 16, примерка', ['s-crown-try'], 'booked'),
-  appt('p-fedorov', 'd-belov', 'r1', today('17:15'), 45, 'Консультация ортопеда', ['s-consult-ortho'], 'confirmed'),
+  appt('p-fedorov', 'd-belov', 'r1', today('17:15'), 45, 'Консультация ортопеда', ['s-consult-ortho'], 'confirmed', { confirmedAt: at('2027-02-07', '17:20') }),
   appt('p-egorova', 'd-belov', 'r1', today('18:30'), 90, 'Препарирование 14–15', ['s-prep'], 'booked'),
   appt('p-titov', 'd-belov', 'r1', today('20:30'), 45, 'Снятие слепков', ['s-impr'], 'booked'),
   // Сегодня, кабинет 2
@@ -478,10 +478,10 @@ export const appointments: Appointment[] = [
   appt('p-andreeva', 'd-zhukova', 'r2', today('10:15'), 90, 'Удаление 38', ['s-extract-hard'], 'completed', { closedAt: today('11:48') }),
   appt('p-orlov', 'd-zhukova', 'r2', today('11:45'), 15, 'Снятие швов', ['s-sutures'], 'no_show'),
   appt('p-pavlov', 'd-zhukova', 'r2', today('12:00'), 30, 'Контрольный осмотр', ['s-control'], 'in_chair', { arrivedAt: today('11:50'), startedAt: today('11:54') }),
-  appt('p-krylova', 'd-zhukova', 'r2', today('13:15'), 105, 'Имплантация 36', ['s-implant'], 'confirmed'),
+  appt('p-krylova', 'd-zhukova', 'r2', today('13:15'), 105, 'Имплантация 36', ['s-implant'], 'confirmed', { confirmedAt: at('2027-02-07', '13:31') }),
   appt('p-zaitsev', 'd-novikov', 'r2', today('16:00'), 60, 'Профгигиена', ['s-hyg'], 'booked'),
   appt('p-medvedeva', 'd-novikov', 'r2', today('17:30'), 45, 'Пломба 37', ['s-caries'], 'booked'),
-  appt('p-borisov', 'd-novikov', 'r2', today('19:00'), 60, 'Эндо 15', ['s-endo1'], 'confirmed'),
+  appt('p-borisov', 'd-novikov', 'r2', today('19:00'), 60, 'Эндо 15', ['s-endo1'], 'confirmed', { confirmedAt: at('2027-02-07', '19:12') }),
   // Январский визит Ковалёва, за который остался долг
   { ...appt('p-kovalev', 'd-orlova', 'r1', at('2027-01-28', '13:15'), 45, 'Лечение кариеса 15', ['s-caries'], 'completed', { closedAt: at('2027-01-28', '14:00') }), id: 'a-hist-kovalev' },
   // Будущие

@@ -255,6 +255,10 @@ export interface Appointment {
   createdBy?: string;
   /** Пациент ответил «2» / нажал «Отменить»: слот держится, пока администратор не решит. */
   cancelRequestedAt?: Iso;
+  /** Когда визит подтверждён. Сбрасывается при переносе на другое время. */
+  confirmedAt?: Iso;
+  /** Сотрудник, который отметил подтверждение. Пусто — пациент сам ответил на напоминание. */
+  confirmedBy?: string;
   arrivedAt?: Iso;
   startedAt?: Iso;
   closedAt?: Iso;
