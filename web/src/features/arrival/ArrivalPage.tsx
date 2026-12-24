@@ -6,9 +6,10 @@ import { useAppointment, useDirectory, useOperationalMutation, usePatientSummary
 import { docLabel, findDoc, idsKindsFor, IDS_LABEL } from '../../domain/consents';
 import { ageOn, formatDate, hhmm } from '../../domain/time';
 import { maskPhone, phoneError } from '../../domain/masks';
-import type { DocumentKind, Patient } from '../../domain/types';
+import type { DocumentKind, Patient, SubmissionField } from '../../domain/types';
 import { Badge, Button, Callout, Card, ErrorState, Loading, PageHeader, PhoneField, SelectField, Steps, TextField, useToast } from '../../ui';
 import s from './arrival.module.css';
+import { SubmissionReview } from './SubmissionReview';
 
 type Form = Pick<Patient, 'phone' | 'passport' | 'passportIssued' | 'address' | 'email' | 'inn' | 'sex'> & {
   repName: string;
@@ -53,6 +54,7 @@ export function ArrivalPage() {
 
   const save = useOperationalMutation((patch: Partial<Patient>) => api.updatePatient(appt.data!.patientId, patch));
   const mark = useOperationalMutation((a: { kind: DocumentKind; action: 'sign' | 'scan' }) => api.markDocument(appt.data!.patientId, a.kind, a.action));
+  const review = useOperationalMutation((a: { id: string; accept: SubmissionField[]; note?: string }) => api.reviewSubmission(appt.data!.patientId, a.id, a.accept, a.note));
   const sendLink = useOperationalMutation(() => api.sendHealthFormLink(appt.data!.patientId));
   const arrive = useOperationalMutation(() => api.setStatus(appointmentId, 'arrived', appt.data!.version));
 
@@ -111,6 +113,18 @@ export function ArrivalPage() {
     );
   };
 
+  const onReview = (accept: SubmissionField[], note?: string) =>
+    review.mutate(
+      { id: summary.data!.submission!.id, accept, note },
+      {
+        onSuccess: () => {
+          toast.notify(accept.length > 0 ? 'Данные пациента перенесены в карточку.' : 'Данные пациента отклонены.');
+          setForm(null);
+        },
+        onError: toast.fail,
+      },
+    );
+
   const doArrive = (withoutDocs: boolean) =>
     arrive.mutate(undefined, {
       onSuccess: () => {
@@ -140,6 +154,8 @@ export function ArrivalPage() {
 
       <div className={s.layout}>
         <div className={s.main}>
+          {/* Форма ниже собирается заново из карточки, поэтому принятые данные видны сразу. */}
+          {summary.data?.submission && <SubmissionReview key={summary.data.submission.id} patient={patient} submission={summary.data.submission} busy={review.isPending} onReview={onReview} />}
           <Card aria-labelledby="data-title">
             <div className={s.head}>
               <h2 id="data-title">1. Данные для договора</h2>

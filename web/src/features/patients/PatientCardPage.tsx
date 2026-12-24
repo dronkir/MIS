@@ -276,7 +276,7 @@ function Documents({ summary }: { summary: PatientSummary }) {
               <td>{docLabel(k)}</td>
               <td>{d?.signedAt ? <Badge tone="ok">Подписан {formatDate(d.signedAt)}{d.signedBy ? ` · ${d.signedBy}` : ''}</Badge> : <Badge tone="danger">Нет</Badge>}</td>
               <td>
-                {d?.signedAt && !d.scanAttached && can('patient.edit') ? (
+                {k !== 'health_form' && d?.signedAt && !d.scanAttached && can('patient.edit') ? (
                   <Button variant="ghost" onClick={() => mark.mutate({ kind: k }, { onError: toast.fail })}>
                     Приложить скан
                   </Button>
@@ -371,7 +371,7 @@ function Complaints({ summary }: { summary: PatientSummary }) {
   const [reason, setReason] = useState('');
   const add = useOperationalMutation((a: { text: string }) => api.addComplaint(p.id, a.text));
   const resolve = useOperationalMutation((a: { id: string; reason: string }) => api.resolveComplaint(p.id, a.id, a.reason));
-  const canAdd = can('appointment.create') || can('patient.medical.view');
+  const canAdd = can('appointment.create') || can('encounter.edit');
   const active = p.complaints.filter((c) => c.status === 'active');
   const resolved = p.complaints.filter((c) => c.status === 'resolved');
 

@@ -67,7 +67,9 @@ export function HealthBanner({
   const form = patient.healthForm;
   const problems = healthProblems(form, patient.sex);
   const status = healthFormStatus(form, today);
-  const tone = problems.some((p) => p.severity === 'critical' && !p.unsure) ? 'danger' : problems.length > 0 || status !== 'ok' ? 'warn' : 'ok';
+  // Слова врача и то, что он подтвердил раньше: новая анкета пациента этого не отменяет.
+  const extra = patient.medicalAlerts.filter((t) => !problems.some((p) => p.text === t));
+  const tone = extra.length > 0 || problems.some((p) => p.severity === 'critical' && !p.unsure) ? 'danger' : problems.length > 0 || status !== 'ok' ? 'warn' : 'ok';
   const canEdit = can('health_form.edit');
 
   return (
@@ -77,6 +79,11 @@ export function HealthBanner({
         {problems.map((p) => (
           <span key={p.id} className={cx(s.chip, p.severity === 'critical' && !p.unsure ? s.chipCritical : s.chipWarn)}>
             {p.text}
+          </span>
+        ))}
+        {extra.map((t) => (
+          <span key={t} className={cx(s.chip, s.chipCritical)}>
+            {t}
           </span>
         ))}
         {problems.length === 0 && status === 'ok' && <span className={s.okText}>По анкете проблем нет</span>}
@@ -110,7 +117,7 @@ function HealthFormDialog({ patient, status, canEdit, onClose }: { patient: Pati
   const form = patient.healthForm;
   const [mode, setMode] = useState<Mode>(!form && canEdit ? 'edit' : 'problems');
   const toast = useToast();
-  const confirm = useOperationalMutation(() => api.confirmHealthForm(patient.id));
+  const confirm = useOperationalMutation(() => api.confirmHealthForm(patient.id, form!.version));
   const problems = healthProblems(form, patient.sex);
   const questions = questionsFor(patient.sex);
 
@@ -178,6 +185,8 @@ function HealthFormDialog({ patient, status, canEdit, onClose }: { patient: Pati
         </ul>
       )}
 
+      <DoctorAlerts patient={patient} canEdit={canEdit} />
+
       <div className={s.actions}>
         {form && (
           <Button variant="ghost" onClick={() => setMode(mode === 'all' ? 'problems' : 'all')}>
@@ -207,6 +216,65 @@ function HealthFormDialog({ patient, status, canEdit, onClose }: { patient: Pati
       </div>
       {!canEdit && <span className={s.meta}>Заполнить и изменить анкету может только врач.</span>}
     </div>
+  );
+}
+
+/** ПАЦ-03: предупреждения врача. Хранятся отдельно, новая анкета их не меняет. */
+function DoctorAlerts({ patient, canEdit }: { patient: Patient; canEdit: boolean }) {
+  const toast = useToast();
+  const [text, setText] = useState('');
+  const [removing, setRemoving] = useState<{ id: string; reason: string } | null>(null);
+  const add = useOperationalMutation(() => api.addDoctorAlert(patient.id, text));
+  const remove = useOperationalMutation((a: { id: string; reason: string }) => api.removeDoctorAlert(patient.id, a.id, a.reason));
+  if (!canEdit && patient.doctorAlerts.length === 0) return null;
+
+  return (
+    <section aria-label="Предупреждения врача" className={s.dialog}>
+      <h3 className={s.h3}>Предупреждения врача ({patient.doctorAlerts.length})</h3>
+      {patient.doctorAlerts.length > 0 && (
+        <ul className={s.list}>
+          {patient.doctorAlerts.map((a) => (
+            <li key={a.id} className={s.row}>
+              <Badge tone="danger">Врач</Badge>
+              <span>
+                <b>{a.text}</b>
+                <span className={s.question}>
+                  {a.createdBy}, {formatDate(a.createdAt)}
+                </span>
+                {canEdit && removing?.id !== a.id && (
+                  <Button variant="ghost" onClick={() => setRemoving({ id: a.id, reason: '' })}>
+                    Снять
+                  </Button>
+                )}
+                {removing?.id === a.id && (
+                  <span className={s.alertForm}>
+                    <TextField label="Почему снимаете" value={removing.reason} maxLength={300} onChange={(e) => setRemoving({ id: a.id, reason: e.target.value })} />
+                    <Button
+                      disabled={!removing.reason.trim() || remove.isPending}
+                      onClick={() => remove.mutate(removing, { onSuccess: () => (setRemoving(null), toast.notify('Предупреждение снято.')), onError: toast.fail })}
+                    >
+                      Снять предупреждение
+                    </Button>
+                    <Button variant="ghost" onClick={() => setRemoving(null)}>
+                      Отмена
+                    </Button>
+                  </span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {canEdit && (
+        <span className={s.alertForm}>
+          <TextField label="Новое предупреждение" value={text} maxLength={300} onChange={(e) => setText(e.target.value)} placeholder="Например: обморок при анестезии" />
+          <Button disabled={!text.trim() || add.isPending} onClick={() => add.mutate(undefined, { onSuccess: () => (setText(''), toast.notify('Предупреждение добавлено.')), onError: toast.fail })}>
+            Добавить
+          </Button>
+        </span>
+      )}
+      <span className={s.meta}>Новая анкета эти предупреждения не меняет.</span>
+    </section>
   );
 }
 

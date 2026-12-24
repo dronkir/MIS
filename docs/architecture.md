@@ -97,7 +97,7 @@
 | `users` (роли, права) | АДМ-01, раздел 2 | `employee`, `role`, `role_permission`, `user_role` | auth |
 | `directory` (справочники) | АДМ-02 | `room`, `specialty`, `lead_source`, `cancel_reason`, `tooth_status`, `medical_alert_type`, `icd10` | — |
 | `schedule` | РАС-01…09 | `shift_template`, `doctor_shift`, `employee_absence`, `appointment`, `appointment_history` | patients, billing (баланс для РАС-08) |
-| `patients` | ПАЦ-01…07 | `patient`, `patient_alert`, `patient_document`, `file_object` | audit |
+| `patients` | ПАЦ-01…07 | `patient`, `patient_guardian`, `marker_type`, `patient_marker`, `patient_complaint`, `patient_alert`, `health_form`, `patient_document`, `patient_submission`, `file_object` | audit |
 | `medical` | ДНВ-01…07 | `encounter`, `encounter_version`, `encounter_diagnosis`, `text_snippet`, `recall_task` | dental-chart, pricing |
 | `dental-chart` | ЗФ-01…04 | `dental_chart`, `dental_chart_tooth` | — |
 | `plans` | ПЛН-01…04 | `treatment_plan*` | pricing |
@@ -151,7 +151,9 @@ infra/           docker-compose, Caddy, резервное копировани�
 | `/appointments` | POST, PATCH (перенос), POST `/{id}/status`, POST `/{id}/cancel` | РАС-03…07 |
 | `/patients?q=` | GET (поиск), POST, PATCH | ПАЦ-01, 02 |
 | `/patients/{id}/timeline` | GET — визиты, оплаты, планы, документы | ПАЦ-06 |
-| `/patients/{id}/alerts`, `/documents`, `/files` | CRUD | ПАЦ-03…05, 07 |
+| `/patients/{id}/alerts` (+ `/{aid}/remove`), `/documents`, `/markers`, `/complaints` | POST, PUT | ПАЦ-03…05. Предупреждения врача хранятся отдельно от анкеты |
+| `/patients/{id}/submissions/{sid}/review` | POST | Данные, которые пациент ввёл сам (киоск, приложение): в карточку попадают только поля, принятые администратором |
+| `/patients/{id}/files` | позже | ПАЦ-07, загрузка файлов; пока хранится только отметка «скан есть» |
 | `/patients/{id}/health-form` (+ `/confirm`, `/link`) | PUT, POST | Анкета здоровья: заполняет пациент онлайн по ссылке или врач на приёме; проблемы (ответы «да»/«не знаю») пересчитываются в медпредупреждения; чтение и запись — в журнал действий |
 | `/encounters/{id}` | GET, PUT (черновик), POST `/close`, POST `/versions` | ДНВ-01…04 |
 | `/encounters/{id}/services` | POST, DELETE | ДНВ-05 |

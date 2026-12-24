@@ -282,6 +282,32 @@ export interface FiscalReceipt {
   updated_at: Generated<Timestamp>;
 }
 
+export interface HealthForm {
+  answers: Json;
+  channel: string;
+  confirmed_at: Timestamp | null;
+  confirmed_by: string | null;
+  filled_at: Generated<Timestamp>;
+  filled_by: string | null;
+  id: Generated<string>;
+  patient_id: string;
+  questions_version: number;
+  version: number;
+}
+
+export interface HealthFormCurrent {
+  answers: Json | null;
+  channel: string | null;
+  confirmed_at: Timestamp | null;
+  confirmed_by: string | null;
+  filled_at: Timestamp | null;
+  filled_by: string | null;
+  id: string | null;
+  patient_id: string | null;
+  questions_version: number | null;
+  version: number | null;
+}
+
 export interface Icd10 {
   code: string;
   is_active: Generated<boolean>;
@@ -305,6 +331,15 @@ export interface LedgerEntry {
   patient_id: string;
   payment_id: string | null;
   rendered_service_id: string | null;
+}
+
+export interface MarkerType {
+  code: string;
+  is_system: boolean;
+  label: string;
+  short: string;
+  sort_order: number;
+  tone: string;
 }
 
 export interface MedicalAlertType {
@@ -343,6 +378,7 @@ export interface Patient {
   address: string | null;
   app_account_id: string | null;
   birth_date: string;
+  card_no: Generated<number>;
   clinic_id: string;
   comment: string | null;
   created_at: Generated<Timestamp>;
@@ -355,6 +391,9 @@ export interface Patient {
   middle_name: string | null;
   notify_channel: Generated<string>;
   notify_opt_out_at: Timestamp | null;
+  /**
+   * {"number": "45 00 000001", "issued": "кем и когда"}
+   */
   passport: Json | null;
   phone: string;
   search_text: Generated<string | null>;
@@ -366,10 +405,12 @@ export interface Patient {
 }
 
 export interface PatientAlert {
-  alert_type_id: string;
+  alert_type_id: string | null;
   created_at: Generated<Timestamp>;
   created_by: string;
+  delete_reason: string | null;
   deleted_at: Timestamp | null;
+  deleted_by: string | null;
   id: Generated<string>;
   note: string | null;
   patient_id: string;
@@ -380,6 +421,18 @@ export interface PatientBalance {
   patient_id: string | null;
 }
 
+export interface PatientComplaint {
+  appointment_id: string | null;
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  id: Generated<string>;
+  patient_id: string;
+  resolve_reason: string | null;
+  resolved_at: Timestamp | null;
+  resolved_by: string | null;
+  text: string;
+}
+
 export interface PatientDocument {
   appointment_id: string | null;
   created_at: Generated<Timestamp>;
@@ -388,11 +441,43 @@ export interface PatientDocument {
   deleted_at: Timestamp | null;
   file_id: string | null;
   id: Generated<string>;
+  ids_kind: string | null;
   kind: string;
   patient_id: string;
+  scan_marked_at: Timestamp | null;
+  scan_marked_by: string | null;
   signature_kind: Generated<string>;
-  signed_at: string | null;
+  signed_at: Timestamp | null;
   valid_until: string | null;
+}
+
+export interface PatientGuardian {
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  deleted_at: Timestamp | null;
+  document: string;
+  full_name: string;
+  id: Generated<string>;
+  patient_id: string;
+}
+
+export interface PatientMarker {
+  code: string;
+  is_system: Generated<boolean>;
+  patient_id: string;
+}
+
+export interface PatientSubmission {
+  accepted_fields: string[] | null;
+  channel: string;
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  patient_id: string;
+  payload: Json;
+  review_note: string | null;
+  reviewed_at: Timestamp | null;
+  reviewed_by: string | null;
+  status: Generated<string>;
 }
 
 export interface Payment {
@@ -621,16 +706,23 @@ export interface DB {
   encounter_version: EncounterVersion;
   file_object: FileObject;
   fiscal_receipt: FiscalReceipt;
+  health_form: HealthForm;
+  health_form_current: HealthFormCurrent;
   icd10: Icd10;
   lead_source: LeadSource;
   ledger_entry: LedgerEntry;
+  marker_type: MarkerType;
   medical_alert_type: MedicalAlertType;
   message_template: MessageTemplate;
   notification: Notification;
   patient: Patient;
   patient_alert: PatientAlert;
   patient_balance: PatientBalance;
+  patient_complaint: PatientComplaint;
   patient_document: PatientDocument;
+  patient_guardian: PatientGuardian;
+  patient_marker: PatientMarker;
+  patient_submission: PatientSubmission;
   payment: Payment;
   payment_allocation: PaymentAllocation;
   payment_tender: PaymentTender;

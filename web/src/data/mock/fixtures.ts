@@ -18,6 +18,7 @@ import type {
   Encounter,
   NotificationLogEntry,
   Patient,
+  PatientSubmission,
   PatientDocument,
   PlanItem,
   RecallTask,
@@ -166,6 +167,7 @@ const simple = (
   markers: [],
   complaints: [],
   medicalAlerts: [],
+  doctorAlerts: [],
   reminderChannel: 'sms',
   documents: allSigned('2027-01-20', extraIds.map((k) => ids(k, '2027-01-20'))),
   healthForm: formWith({}, { filledAt: at('2027-01-20', '10:10'), source: 'doctor', filledBy: 'врач' }),
@@ -191,6 +193,7 @@ export const patients: Patient[] = [
     markers: [],
     complaints: [],
     medicalAlerts: [],
+    doctorAlerts: [],
     // Заполнила онлайн по ссылке из SMS, врач подтвердил на первом приёме.
     healthForm: formWith(
       { allergy_anesthetic: 'лидокаин', hypertension: true },
@@ -220,6 +223,7 @@ export const patients: Patient[] = [
     markers: [],
     complaints: [],
     medicalAlerts: [],
+    doctorAlerts: [],
     reminderChannel: null,
     documents: [],
     advanceKop: 0,
@@ -238,6 +242,7 @@ export const patients: Patient[] = [
     markers: [],
     complaints: [],
     medicalAlerts: [],
+    doctorAlerts: [],
     // Заполнила онлайн накануне визита, врач ещё не подтвердил.
     healthForm: formWith({}, { filledAt: at('2027-02-07', '21:40'), source: 'patient_online', filledBy: 'пациент' }),
     reminderChannel: 'sms',
@@ -258,6 +263,7 @@ export const patients: Patient[] = [
     markers: [],
     complaints: [],
     medicalAlerts: [],
+    doctorAlerts: [{ id: 'al-kovalev', text: 'Обморок при анестезии', createdAt: at('2027-01-28', '13:40'), createdBy: 'Орлова Т. А.' }],
     // Анкете больше года: врач перепроверяет с пациентом.
     healthForm: formWith({ diabetes: '2 типа, метформин' }, { filledAt: at('2025-11-10', '10:00'), source: 'doctor', filledBy: 'Орлова Т. А.' }),
     reminderChannel: 'sms',
@@ -324,6 +330,16 @@ patch('p-popova', (p) => {
 patch('p-pavlov', (p) => {
   p.complaints = [{ id: 'c-5', text: 'Сломался зуб, острый край режет язык', status: 'active', createdAt: today('09:15'), createdBy: 'Иванова А.' }];
 });
+
+/** Пациент заполнил данные сам в приложении: администратор сверяет их на приходе. */
+export const submissions: Record<string, PatientSubmission> = {
+  'p-lebedev': {
+    id: 'sub-lebedev',
+    channel: 'app',
+    createdAt: at('2027-02-07', '20:30'),
+    data: { phone: '+7 900 000-00-02', passport: '45 00 000002', passportIssued: 'ГУ МВД России по г. Москве, 10.10.2012', address: 'г. Москва, ул. Примерная, д. 2, кв. 2', email: 'lebedev@example.test' },
+  },
+};
 
 export const markers: MarkerDef[] = [
   { code: 'complaint', label: 'Активная жалоба', short: 'Жалоба', tone: 'warn', system: true },

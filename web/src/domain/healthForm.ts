@@ -77,6 +77,8 @@ export interface HealthAnswer {
 export type HealthAnswers = Partial<Record<HealthQuestionId, HealthAnswer>>;
 
 export interface HealthForm {
+  /** Каждое заполнение — новая версия. Врач подтверждает ту, которую видел. */
+  version: number;
   answers: HealthAnswers;
   filledAt: Iso;
   /** patient_online — пациент по ссылке; doctor — врач вместе с пациентом на приёме. */
@@ -163,7 +165,7 @@ export function validateAnswers(answers: HealthAnswers, sex: 'М' | 'Ж' | ''): 
 /** Конструктор для демо-данных: перечисленные вопросы — «да» с уточнением, остальные — «нет». */
 export function formWith(
   yes: Partial<Record<HealthQuestionId, string | true>>,
-  meta: Omit<HealthForm, 'answers'>,
+  meta: Omit<HealthForm, 'answers' | 'version'>,
   unknown: HealthQuestionId[] = [],
 ): HealthForm {
   const answers: HealthAnswers = {};
@@ -173,7 +175,7 @@ export function formWith(
     else if (unknown.includes(q.id)) answers[q.id] = { value: 'unknown' };
     else answers[q.id] = { value: 'no' };
   }
-  return { answers, ...meta };
+  return { version: 1, answers, ...meta };
 }
 
 /**
@@ -184,10 +186,12 @@ export function syncHealthForm(p: {
   sex: 'М' | 'Ж' | '';
   healthForm?: HealthForm;
   medicalAlerts: string[];
+  doctorAlerts: { text: string }[];
   documents: { kind: string; signedAt?: Iso; signedBy?: string; scanAttached: boolean }[];
 }): void {
+  // Слова врача анкета не затирает.
+  p.medicalAlerts = [...new Set([...alertsFromForm(p.healthForm, p.sex), ...p.doctorAlerts.map((a) => a.text)])];
   if (!p.healthForm) return;
-  p.medicalAlerts = alertsFromForm(p.healthForm, p.sex);
   let doc = p.documents.find((d) => d.kind === 'health_form');
   if (!doc) {
     doc = { kind: 'health_form', scanAttached: false };

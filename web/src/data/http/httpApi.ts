@@ -1,5 +1,6 @@
-import type { paths } from '@minimis/api-client';
+import type { components, paths } from '@minimis/api-client';
 import { maskPhone } from '../../domain/masks';
+import type { Patient } from '../../domain/types';
 import { ApiError, type AuthApi, type Me, type MiniMisApi, type StaffApi } from '../contract';
 import { call, http } from './client';
 
@@ -38,8 +39,37 @@ const staff: StaffApi = {
     blocked ? call(http.POST('/api/v1/users/{id}/block', { ...byId(id), body: { reason: reason ?? '' } })) : call(http.POST('/api/v1/users/{id}/unblock', byId(id))),
 };
 
+type PatientDto = components['schemas']['PatientDto'];
+const toPatient = (p: PatientDto): Patient => ({ ...p, phone: maskPhone(p.phone) });
+
+const patients = {
+  searchPatients: async (q) => (await call(http.GET('/api/v1/patients', { params: { query: { q } } }))).map((p) => ({ ...p, phone: maskPhone(p.phone) })),
+  async patientSummary(id) {
+    const s = await call(http.GET('/api/v1/patients/{id}', byId(id)));
+    // Визиты подключит блок «Запись», планы — «План и приём»: до них этих данных на сервере нет.
+    return { ...s, patient: toPatient(s.patient), activePlans: [], upcoming: [] };
+  },
+  timeline: (id) => call(http.GET('/api/v1/patients/{id}/timeline', byId(id))),
+  createPatient: async (input) => toPatient(await call(http.POST('/api/v1/patients', { body: input }))),
+  updatePatient: (id, { lastName, firstName, middleName, birthDate, sex, phone, email, address, passport, passportIssued, inn, representative }) =>
+    call(http.PATCH('/api/v1/patients/{id}', { ...byId(id), body: { lastName, firstName, middleName, birthDate, sex, phone, email, address, passport, passportIssued, inn, representative } })),
+  setMarkers: (id, markers) => call(http.PUT('/api/v1/patients/{id}/markers', { ...byId(id), body: { markers } })),
+  addComplaint: (id, text) => call(http.POST('/api/v1/patients/{id}/complaints', { ...byId(id), body: { text } })),
+  resolveComplaint: (id, complaintId, reason) => call(http.POST('/api/v1/patients/{id}/complaints/{complaintId}/resolve', { params: { path: { id, complaintId } }, body: { reason } })),
+  async markDocument(id, kind, action) {
+    if (kind === 'health_form') throw new ApiError('VALIDATION', 'Этот документ так не отмечается.');
+    await call(http.POST('/api/v1/patients/{id}/documents', { ...byId(id), body: { kind, action } }));
+  },
+  saveHealthForm: (id, answers) => call(http.PUT('/api/v1/patients/{id}/health-form', { ...byId(id), body: { answers } })),
+  confirmHealthForm: (id, version) => call(http.POST('/api/v1/patients/{id}/health-form/confirm', { ...byId(id), body: { version } })),
+  addDoctorAlert: (id, text) => call(http.POST('/api/v1/patients/{id}/alerts', { ...byId(id), body: { text } })),
+  removeDoctorAlert: (id, alertId, reason) => call(http.POST('/api/v1/patients/{id}/alerts/{alertId}/remove', { params: { path: { id, alertId } }, body: { reason } })),
+  reviewSubmission: (id, submissionId, accept, note) =>
+    call(http.POST('/api/v1/patients/{id}/submissions/{submissionId}/review', { params: { path: { id, submissionId } }, body: { accept, note } })),
+} satisfies Partial<MiniMisApi>;
+
 /** Блоки, у которых уже есть сервер. Новый блок добавляет сюда свои методы. */
-const connected: Partial<MiniMisApi> = { ...auth, ...staff };
+const connected: Partial<MiniMisApi> = { ...auth, ...staff, ...patients };
 
 /** Остальные методы честно отвечают, что сервера ещё нет: демо-данные рядом с настоящими недопустимы. */
 export const httpApi = new Proxy(connected, {

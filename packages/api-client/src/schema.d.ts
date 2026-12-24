@@ -260,6 +260,214 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/patients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PatientsController_search"];
+        put?: never;
+        post: operations["PatientsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PatientsController_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["PatientsController_update"];
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PatientsController_timeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/markers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["PatientsController_setMarkers"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/complaints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PatientsController_addComplaint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/complaints/{complaintId}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PatientsController_resolveComplaint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PatientsController_markDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/health-form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["PatientsController_saveHealthForm"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/health-form/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PatientsController_confirmHealthForm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PatientsController_addAlert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/alerts/{alertId}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PatientsController_removeAlert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/submissions/{submissionId}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PatientsController_reviewSubmission"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/directories/markers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MarkersController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -390,6 +598,236 @@ export interface components {
             bio?: string;
             /** @description Уволен: в истории имя остаётся, записать к нему нельзя */
             dismissed: boolean;
+        };
+        HealthAnswerDto: {
+            /** @enum {string} */
+            value: "yes" | "no" | "unknown";
+            detail?: string;
+        };
+        /** @enum {string} */
+        MarkerCode: "complaint" | "medical" | "first" | "debt" | "child" | "vip" | "staff" | "mobility" | "anxious" | "no_calls";
+        ComplaintBriefDto: {
+            text: string;
+        };
+        PatientListItemDto: {
+            id: string;
+            fullName: string;
+            phone: string;
+            /** Format: date */
+            birthDate: string;
+            debtKop: number;
+            advanceKop: number;
+            cardNo: string;
+            markers: components["schemas"]["MarkerCode"][];
+            activeComplaint?: components["schemas"]["ComplaintBriefDto"];
+        };
+        NewPatientDto: {
+            lastName: string;
+            firstName: string;
+            middleName?: string;
+            phone: string;
+            /** Format: date */
+            birthDate: string;
+            /** @description Сотрудник видел предупреждение о дубле и создаёт новую карточку */
+            force?: boolean;
+        };
+        RepresentativeDto: {
+            fullName: string;
+            /** @description Паспорт и основание: родитель, опекун */
+            document: string;
+        };
+        DoctorAlertDto: {
+            id: string;
+            text: string;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: string;
+        };
+        HealthFormDto: {
+            version: number;
+            answers: {
+                [key: string]: components["schemas"]["HealthAnswerDto"];
+            };
+            /** Format: date-time */
+            filledAt: string;
+            /** @enum {string} */
+            source: "patient_online" | "doctor";
+            filledBy: string;
+            /** Format: date-time */
+            confirmedAt?: string;
+            confirmedBy?: string;
+        };
+        /** @enum {string} */
+        DocumentKind: "contract" | "pd_consent" | "reminders_consent" | "ids_therapy" | "ids_endo" | "ids_ortho" | "ids_surgery" | "ids_hygiene" | "health_form";
+        PatientDocumentDto: {
+            kind: components["schemas"]["DocumentKind"];
+            /** Format: date-time */
+            signedAt?: string;
+            signedBy?: string;
+            /** @description Сотрудник отметил, что скан есть. Самого файла в системе пока нет */
+            scanAttached: boolean;
+        };
+        ComplaintDto: {
+            id: string;
+            text: string;
+            /** @enum {string} */
+            status: "active" | "resolved";
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: string;
+            appointmentId?: string;
+            /** Format: date-time */
+            resolvedAt?: string;
+            resolveReason?: string;
+        };
+        PatientDto: {
+            id: string;
+            lastName: string;
+            firstName: string;
+            middleName: string;
+            /** Format: date */
+            birthDate: string;
+            /** @enum {string} */
+            sex: "М" | "Ж" | "";
+            phone: string;
+            cardNo: string;
+            source: string;
+            /** Format: date-time */
+            createdAt: string;
+            passport?: string;
+            passportIssued?: string;
+            address?: string;
+            email?: string;
+            inn?: string;
+            representative?: components["schemas"]["RepresentativeDto"];
+            /** @description Все действующие предупреждения: из анкеты и от врача. Пусто без patient.medical.view */
+            medicalAlerts: string[];
+            /** @description Внесены врачом, анкета их не меняет. Пусто без patient.medical.view */
+            doctorAlerts: components["schemas"]["DoctorAlertDto"][];
+            /** @description Последняя анкета. Только с patient.medical.view */
+            healthForm?: components["schemas"]["HealthFormDto"];
+            /** @enum {string|null} */
+            reminderChannel: "telegram" | "sms" | null;
+            documents: components["schemas"]["PatientDocumentDto"][];
+            /** @description Ручные маркеры */
+            markers: components["schemas"]["MarkerCode"][];
+            complaints: components["schemas"]["ComplaintDto"][];
+            advanceKop: number;
+        };
+        PatientDataDto: {
+            /** @description Российский номер в любом виде, хранится как +79001234567 */
+            phone?: string;
+            email?: string;
+            address?: string;
+            /** @description Серия и номер */
+            passport?: string;
+            /** @description Кем и когда выдан */
+            passportIssued?: string;
+            inn?: string;
+            /** @enum {string} */
+            sex?: "М" | "Ж" | "";
+            /** @description null — представитель больше не нужен */
+            representative?: components["schemas"]["RepresentativeDto"] | null;
+        };
+        SubmissionDto: {
+            id: string;
+            /** @enum {string} */
+            channel: "link" | "kiosk" | "app";
+            /** Format: date-time */
+            createdAt: string;
+            data: components["schemas"]["PatientDataDto"];
+        };
+        PatientSummaryDto: {
+            patient: components["schemas"]["PatientDto"];
+            /** @description Системные и ручные, по важности */
+            markers: components["schemas"]["MarkerCode"][];
+            /** @description Всегда false без patient.card.view */
+            hasMedicalAlert: boolean;
+            debtKop: number;
+            advanceKop: number;
+            /** @description Пациент заполнил сам, ждёт проверки. Только с patient.edit */
+            submission?: components["schemas"]["SubmissionDto"];
+        };
+        UpdatePatientDto: {
+            /** @description Российский номер в любом виде, хранится как +79001234567 */
+            phone?: string;
+            email?: string;
+            address?: string;
+            /** @description Серия и номер */
+            passport?: string;
+            /** @description Кем и когда выдан */
+            passportIssued?: string;
+            inn?: string;
+            /** @enum {string} */
+            sex?: "М" | "Ж" | "";
+            /** @description null — представитель больше не нужен */
+            representative?: components["schemas"]["RepresentativeDto"] | null;
+            lastName?: string;
+            firstName?: string;
+            middleName?: string;
+            /** Format: date */
+            birthDate?: string;
+        };
+        TimelineEventDto: {
+            id: string;
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            type: "visit" | "payment" | "plan" | "document";
+            text: string;
+            who: string;
+        };
+        MarkersInputDto: {
+            /** @description Все ручные маркеры пациента */
+            markers: components["schemas"]["MarkerCode"][];
+        };
+        ComplaintInputDto: {
+            text: string;
+        };
+        ResolveComplaintDto: {
+            reason: string;
+        };
+        /** @enum {string} */
+        SignedDocumentKind: "contract" | "pd_consent" | "reminders_consent" | "ids_therapy" | "ids_endo" | "ids_ortho" | "ids_surgery" | "ids_hygiene";
+        MarkDocumentDto: {
+            kind: components["schemas"]["SignedDocumentKind"];
+            /** @enum {string} */
+            action: "sign" | "scan";
+        };
+        HealthFormInputDto: {
+            /** @description Ответ на каждый вопрос анкеты по его коду */
+            answers: {
+                [key: string]: components["schemas"]["HealthAnswerDto"];
+            };
+        };
+        ConfirmHealthFormDto: {
+            /** @description Версия, которую врач видел на экране */
+            version: number;
+        };
+        AlertInputDto: {
+            text: string;
+        };
+        RemoveAlertDto: {
+            reason: string;
+        };
+        /**
+         * @description Поля, которые администратор сверил и принял. Остальные отклоняются
+         * @enum {string}
+         */
+        SubmissionField: "phone" | "email" | "address" | "passport" | "passportIssued" | "inn" | "sex" | "representative";
+        ReviewSubmissionDto: {
+            /** @description Поля, которые администратор сверил и принял. Остальные отклоняются */
+            accept: components["schemas"]["SubmissionField"][];
+            /** @description Обязательна, если не принято ни одно поле */
+            note?: string;
+        };
+        MarkerTypeDto: {
+            code: components["schemas"]["MarkerCode"];
+            label: string;
+            short: string;
+            /** @enum {string} */
+            tone: "neutral" | "info" | "ok" | "warn" | "danger" | "teal" | "purple";
+            system: boolean;
         };
     };
     responses: never;
@@ -959,6 +1397,536 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DoctorDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientsController_search: {
+        parameters: {
+            query?: {
+                /** @description Части ФИО или телефона */
+                q?: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Не больше 50, с активной жалобой сверху */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PatientListItemDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPatientDto"];
+            };
+        };
+        responses: {
+            /** @description Возможный дубль — 409 POSSIBLE_DUPLICATE, повтор с force создаёт карточку */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PatientDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientsController_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Состав зависит от прав. Открытие пишется в журнал действий */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PatientSummaryDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePatientDto"];
+            };
+        };
+        responses: {
+            /** @description Меняются только переданные поля */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientsController_timeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineEventDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientsController_setMarkers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkersInputDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientsController_addComplaint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComplaintInputDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComplaintDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientsController_resolveComplaint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                complaintId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveComplaintDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientsController_markDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkDocumentDto"];
+            };
+        };
+        responses: {
+            /** @description ИДС подписывает врач (consent.ids.sign), остальное — patient.edit */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientsController_saveHealthForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HealthFormInputDto"];
+            };
+        };
+        responses: {
+            /** @description Новая версия анкеты, прежние сохраняются */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientsController_confirmHealthForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmHealthFormDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientsController_addAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertInputDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DoctorAlertDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientsController_removeAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                alertId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveAlertDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientsController_reviewSubmission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                submissionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewSubmissionDto"];
+            };
+        };
+        responses: {
+            /** @description Принятые поля переносятся в карточку, остальные отклоняются */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MarkersController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarkerTypeDto"][];
                 };
             };
             401: {
