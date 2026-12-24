@@ -452,3 +452,95 @@
   padding: 0;
   list-style: none;
 }
+
+/* Неделя по всем врачам: день → колонки кабинетов. */
+.layoutWide {
+  grid-template-columns: minmax(0, 1fr);
+}
+.groupHead {
+  padding: 8px 6px 4px;
+  border-left: 2px solid var(--c-border-strong);
+  text-align: center;
+}
+.groupStart {
+  border-left: 2px solid var(--c-border-strong);
+}
+.dayLink {
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  font-weight: 700;
+  color: var(--c-primary);
+  cursor: pointer;
+}
+.dayLink:hover {
+  text-decoration: underline;
+}
+.laneHead {
+  min-width: 0;
+  padding: 4px 4px 8px 6px;
+}
+.laneHead .roomName {
+  font-size: 12px;
+}
+.laneHead .roomMeta {
+  font-size: 11px;
+}
+.laneDoctor {
+  overflow: hidden;
+  color: var(--c-text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.laneLabel {
+  position: absolute;
+  z-index: 1;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  overflow: hidden;
+  padding: 0 4px;
+  background: var(--c-primary);
+  color: #fff;
+  font-size: 11px;
+  line-height: 15px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.groupHead {
+  white-space: nowrap;
+}
+.laneVisit {
+  padding: 1px 4px;
+  font-size: 11px;
+  line-height: 13px;
+}
+.laneVisit .visitTitle {
+  flex-wrap: wrap;
+  gap: 0 3px;
+  width: 100%;
+}
+.laneName {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.laneVisit.compact .visitTitle {
+  flex-wrap: nowrap;
+}
+/* Медпредупреждение стоит рядом со временем: под фамилией его обрезало бы у визита на 30 минут. */
+.laneVisit .alertDot {
+  order: 1;
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+.laneName {
+  order: 2;
+}
+.laneVisit:not(.compact) .laneName {
+  flex: 0 0 100%;
+}
