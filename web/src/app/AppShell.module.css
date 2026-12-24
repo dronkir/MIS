@@ -89,6 +89,26 @@
   color: #fff;
   font-weight: 600;
 }
+.account {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.account button {
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  font: inherit;
+  color: var(--c-nav-text);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.account button:hover {
+  color: #fff;
+}
+.account button:focus-visible {
+  outline-color: #fff;
+}
 .online {
   color: #8fd18a;
 }

@@ -87,7 +87,7 @@ export function UsersTab({ view, grantTo, onIssued }: { view: StaffView; grantTo
                         >
                           Изменить
                         </Button>
-                        {!u.blocked && (
+                        {!u.blocked && u.id !== user.userId && (
                           <Button variant="ghost" onClick={() => setResetting(u)} aria-label={`Сбросить пароль: ${u.login}`}>
                             Сбросить пароль
                           </Button>

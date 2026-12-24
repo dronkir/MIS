@@ -1,9 +1,10 @@
-import { Suspense } from 'react';
+import { Suspense, useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { DATA_SOURCE } from '../data/api';
 import { useClinicStatus, useRecalls, useWaitlist } from '../data/queries';
 import { ROLE_LABEL } from '../domain/permissions';
 import type { Permission, RoleCode } from '../domain/types';
+import { ChangePasswordModal } from '../features/auth/ChangePassword';
 import { Loading } from '../ui';
 import { useSession } from './session';
 import s from './AppShell.module.css';
@@ -38,7 +39,8 @@ const NAV: NavItem[] = [
 ];
 
 export function AppShell() {
-  const { user, can, switchRole, roleLabel } = useSession();
+  const { user, can, switchRole, signOut, roleLabel } = useSession();
+  const [changing, setChanging] = useState(false);
   const status = useClinicStatus();
   const recalls = useRecalls();
   const waitlist = useWaitlist(can('appointment.create'));
@@ -72,6 +74,14 @@ export function AppShell() {
         </ul>
         <div className={s.navFooter}>
           <div className={s.who}>{user.name === roleLabel ? roleLabel : `${roleLabel}: ${user.name}`}</div>
+          <div className={s.account}>
+            <button type="button" onClick={() => setChanging(true)}>
+              Сменить пароль
+            </button>
+            <button type="button" onClick={() => void signOut()}>
+              Выйти
+            </button>
+          </div>
           {can('payment.create') && status.data && (
             <div>
               Касса: {status.data.cashShift?.open ? `смена № ${status.data.cashShift.number} открыта` : 'смена закрыта'}
@@ -97,6 +107,7 @@ export function AppShell() {
           )}
         </div>
       </nav>
+      <ChangePasswordModal open={changing} onClose={() => setChanging(false)} />
       <main id="main" className={s.main} tabIndex={-1}>
         <Suspense fallback={<Loading />}>
           <Outlet />

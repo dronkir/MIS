@@ -60,7 +60,7 @@ const db = {
 
 let viewer: { name: string; doctorId?: string; userId?: string; permissions: Permission[] } = { name: '', permissions: [] };
 
-/** Сессия «сервера»: в бою это cookie и /auth/me. */
+/** Сессия «сервера»: на настоящем сервере это cookie и /auth/me. */
 export function setMockViewer(v: typeof viewer) {
   viewer = v;
 }

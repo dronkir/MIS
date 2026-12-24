@@ -7,9 +7,9 @@ VALUES ('00000000-0000-0000-0000-0000000000c1', 'Тест', 'ООО Тест', '
 INSERT INTO room (id, clinic_id, code, name) VALUES
   ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000c1', '1', 'Кабинет 1'),
   ('00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-0000000000c1', '2', 'Кабинет 2');
-INSERT INTO employee (id, clinic_id, last_name, first_name, is_doctor) VALUES
-  ('00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000c1', 'Иванов', 'Иван', true),
-  ('00000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-0000000000c1', 'Петров', 'Пётр', true);
+INSERT INTO employee (id, clinic_id, last_name, first_name, position, is_doctor) VALUES
+  ('00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000c1', 'Иванов', 'Иван', 'doctor', true),
+  ('00000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-0000000000c1', 'Петров', 'Пётр', 'doctor', true);
 INSERT INTO patient (id, clinic_id, last_name, first_name, birth_date, phone) VALUES
   ('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000c1', 'Сидорова', 'Анна', '1990-01-01', '+79990000001'),
   ('00000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-0000000000c1', 'Смирнов', 'Олег', '1985-05-05', '+79990000002');
@@ -202,6 +202,28 @@ DO $$ DECLARE enc uuid; plan uuid; stage uuid; cons_item uuid; treat_item uuid; 
     RAISE EXCEPTION 'FAIL: treatment rendered after decline';
   EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 12b: treatment rejected after decline';
   END;
+END $$;
+
+-- 13. АДМ-03: цепочка хэшей журнала. Подмена строки в обход триггеров видна при проверке.
+INSERT INTO audit_log (action, entity, summary) VALUES ('update', 'employee', 'раз'), ('update', 'employee', 'два');
+DO $$ BEGIN
+  IF (SELECT count(*) FROM audit_log WHERE hash IS NULL) > 0 THEN RAISE EXCEPTION 'FAIL: audit row without hash'; END IF;
+  IF audit_log_first_broken() IS NOT NULL THEN RAISE EXCEPTION 'FAIL: intact audit chain reported broken'; END IF;
+  RAISE NOTICE 'OK 13a: audit chain is intact';
+END $$;
+ALTER TABLE audit_log DISABLE TRIGGER audit_log_no_update;
+UPDATE audit_log SET summary = 'подмена' WHERE summary = 'раз';
+ALTER TABLE audit_log ENABLE TRIGGER audit_log_no_update;
+DO $$ BEGIN
+  IF audit_log_first_broken() IS NULL THEN RAISE EXCEPTION 'FAIL: tampered audit row not detected'; END IF;
+  RAISE NOTICE 'OK 13b: tampered audit row detected';
+END $$;
+
+-- 14. СОТ-02: врач — это должность, признак и должность не расходятся
+DO $$ BEGIN
+  UPDATE employee SET position = 'admin' WHERE id = '00000000-0000-0000-0000-0000000000d1';
+  RAISE EXCEPTION 'FAIL: doctor flag and position diverged';
+EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 14: doctor flag matches position';
 END $$;
 
 ROLLBACK;
