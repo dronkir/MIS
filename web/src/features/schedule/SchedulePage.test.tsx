@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SessionProvider } from '../../app/session';
@@ -51,5 +51,27 @@ describe('Неделя: выбор врача', () => {
   it('неделя без утверждённых смен объясняет причину, а не ссылается на фильтр', async () => {
     open('view=week&date=2027-01-11');
     expect(await screen.findByText(/смен нет ни у одного врача/, {}, { timeout: 5000 })).toBeInTheDocument();
+  });
+});
+
+describe('Подтверждение записи', () => {
+  it('врач видит статус, но подтвердить не может', async () => {
+    sessionStorage.setItem('minimis.demo.role', 'doctor');
+    open('');
+    fireEvent.click(await screen.findByRole('button', { name: /Волкова/ }, { timeout: 5000 }));
+    await screen.findByLabelText('Выбранный визит');
+    expect(screen.queryByRole('button', { name: /^(Подтвердить|Пациент придёт|Снять подтверждение)/ })).toBeNull();
+    sessionStorage.clear();
+  });
+
+  it('список обзвона идёт по времени, подтверждённый уходит из списка, следующий занимает место', async () => {
+    open('');
+    const listed = () => screen.getAllByRole('button', { name: /^Подтвердил: / }).map((b) => b.getAttribute('aria-label')!.slice(-5));
+    const first = await screen.findByRole('button', { name: /^Подтвердил: Попова/ }, { timeout: 5000 });
+    expect(listed()).toEqual([...listed()].sort());
+    expect(listed()).toHaveLength(3);
+    fireEvent.click(first);
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Подтвердил: Попова/ })).toBeNull());
+    expect(listed()).toHaveLength(3);
   });
 });

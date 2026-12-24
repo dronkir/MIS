@@ -4,14 +4,17 @@ import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import { CANCEL_REASONS, type AppointmentView } from '../../data/contract';
 import { useDirectory, useOperationalMutation, usePatientSummary } from '../../data/queries';
-import { canTransition, MOVABLE_STATUSES } from '../../domain/appointment';
+import { canChangeConfirmation, canTransition, MOVABLE_STATUSES } from '../../domain/appointment';
 import { formatKop } from '../../domain/money';
-import { ageOn, hhmm } from '../../domain/time';
+import { ageOn, formatDate, hhmm } from '../../domain/time';
 import type { Employee } from '../../domain/types';
 import { Badge, Button, Callout, Card, DoctorName, experienceText, LinkButton, MarkerChips, SelectField, useToast } from '../../ui';
 import { PaymentBadge, StatusBadge } from '../shared/AppointmentBadges';
 import s from './schedule.module.css';
 import { HealthBanner } from '../shared/HealthBanner';
+
+const CONFIRMED = 'Запись подтверждена.';
+type VisitAction = 'booked' | 'confirmed' | 'arrived' | 'no_show' | 'cancelled';
 
 export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; roomName: string; doctor: Employee | undefined }) {
   const markerDefs = useDirectory().data?.markers ?? [];
@@ -23,11 +26,13 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
   const [cancelOpen, setCancelOpen] = useState(false);
   const [reason, setReason] = useState(CANCEL_REASONS[0]);
 
-  const setStatus = useOperationalMutation((args: { to: 'arrived' | 'no_show' | 'cancelled'; reason?: string }) =>
+  const setStatus = useOperationalMutation((args: { to: VisitAction; reason?: string }) =>
     api.setStatus(appt.id, args.to, appt.version, args.reason),
   );
 
-  const run = (to: 'arrived' | 'no_show' | 'cancelled', done: string, r?: string) =>
+  const resolveRequest = useOperationalMutation(() => api.resolveCancelRequest(appt.id, false));
+
+  const run = (to: VisitAction, done: string, r?: string) =>
     setStatus.mutate(
       { to, reason: r },
       {
@@ -43,6 +48,7 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
   const plans = summary.data?.activePlans ?? [];
   const plan = plans.find((x) => x.id === appt.planId);
   const visitStarted = new Date(appt.start) <= new Date(now);
+  const confirmable = canChangeConfirmation(appt, now, can);
   const fullCard = can('patient.card.view');
   const canArrive = canTransition(appt.status, 'arrived', can);
   // Первичный пациент или не хватает документов — сначала «Оформление прихода» (К-2).
@@ -134,6 +140,36 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
         </LinkButton>
       )}
 
+      {appt.cancelRequestedAt && MOVABLE_STATUSES.includes(appt.status) && (
+        <Callout tone="warn" title="Пациент просит отменить визит">
+          <span>Запрос пришёл в {hhmm(appt.cancelRequestedAt)}. Позвоните пациенту: отмените визит или отметьте, что он придёт.</span>
+        </Callout>
+      )}
+      {confirmable && (appt.status === 'booked' || appt.cancelRequestedAt) && (
+        <Button
+          block
+          disabled={setStatus.isPending || resolveRequest.isPending}
+          onClick={() =>
+            appt.cancelRequestedAt
+              ? resolveRequest.mutate(undefined, { onSuccess: () => toast.notify(CONFIRMED), onError: toast.fail })
+              : run('confirmed', CONFIRMED)
+          }
+        >
+          {appt.cancelRequestedAt ? 'Пациент придёт' : 'Подтвердить запись'}
+        </Button>
+      )}
+      {/* Ниже «Пришёл»: иначе строка сдвигает его под курсор, и двойной клик по «Подтвердить» отметит приход. */}
+      {appt.confirmedAt && (
+        <div className={s.visitMeta}>
+          Подтверждён {formatDate(appt.confirmedAt)} в {hhmm(appt.confirmedAt)}: {appt.confirmedBy ? `отметил(а) ${appt.confirmedBy}` : 'ответ пациента на напоминание'}
+        </div>
+      )}
+      {confirmable && appt.status === 'confirmed' && !appt.cancelRequestedAt && (
+        <Button variant="ghost" block disabled={setStatus.isPending} onClick={() => run('booked', 'Подтверждение снято, визит снова «Записан».')}>
+          Снять подтверждение
+        </Button>
+      )}
+
       {can('appointment.manage') && MOVABLE_STATUSES.includes(appt.status) && (
         <div className={s.row}>
           <Button onClick={() => navigate(`/booking?reschedule=${appt.id}`)}>Перенести</Button>
@@ -177,7 +213,7 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
         </LinkButton>
       )}
 
-      {!can('appointment.manage') && <p className={s.rules}>Перенести или отменить визит может администратор или оператор КЦ.</p>}
+      {!can('appointment.manage') && <p className={s.rules}>Подтвердить, перенести или отменить визит может администратор или оператор КЦ.</p>}
       {can('appointment.manage') && !can('appointment.arrive') ? (
         <p className={s.rules}>«Пришёл» и «Не пришёл» отмечает администратор в клинике. После отметки «Пришёл» перенести или отменить визит нельзя.</p>
       ) : (

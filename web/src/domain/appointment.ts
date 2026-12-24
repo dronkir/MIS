@@ -60,6 +60,8 @@ export const TRANSITIONS: Partial<Record<AppointmentStatus, { to: AppointmentSta
     { to: 'cancelled', permission: 'appointment.manage' },
   ],
   confirmed: [
+    // Снять ошибочную отметку «Подтвердил».
+    { to: 'booked', permission: 'appointment.manage' },
     { to: 'arrived', permission: 'appointment.arrive' },
     { to: 'no_show', permission: 'appointment.arrive' },
     { to: 'cancelled', permission: 'appointment.manage' },
@@ -70,6 +72,11 @@ export const TRANSITIONS: Partial<Record<AppointmentStatus, { to: AppointmentSta
 
 /** Перенести можно только визит, который ещё не начался и не закрыт. */
 export const MOVABLE_STATUSES: AppointmentStatus[] = ['booked', 'confirmed'];
+
+/** Подтверждение имеет смысл только до начала визита: дальше решают «Пришёл» и «Не пришёл». */
+export function canChangeConfirmation(a: Pick<Appointment, 'status' | 'start'>, now: string, can: (p: Permission) => boolean): boolean {
+  return new Date(a.start) > new Date(now) && (canTransition(a.status, 'confirmed', can) || canTransition(a.status, 'booked', can));
+}
 
 export function canTransition(from: AppointmentStatus, to: AppointmentStatus, can: (p: Permission) => boolean): boolean {
   return (TRANSITIONS[from] ?? []).some((t) => t.to === to && can(t.permission));
