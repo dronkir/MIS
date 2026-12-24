@@ -53,6 +53,7 @@ const db = {
   log: clone(fx.notificationLog),
   status: clone(fx.clinicStatus),
   waitlist: clone(fx.waitlist),
+  submissions: clone(fx.submissions),
   /** Журнал действий (audit_log): здесь — подтверждения текста оператора и операции с жалобами. */
   audit: [] as { at: string; who: string; action: string; details: string }[],
   usedIdempotencyKeys: new Map<string, Receipt[]>(),
@@ -70,6 +71,10 @@ const nextId = (prefix: string) => `${prefix}${++db.seq}`;
 const can = (p: Permission) => viewer.permissions.includes(p);
 const require = (p: Permission) => {
   if (!can(p)) throw new ApiError('PERMISSION_DENIED', 'Недостаточно прав для этого действия.');
+};
+/** Жалобу записывает тот, кто записывает пациента или ведёт приём. Ассистент только смотрит (решение 22.12). */
+const requireComplaintAccess = () => {
+  if (!can('appointment.create')) require('encounter.edit');
 };
 /** Вести приём может только лечащий врач визита. Ассистент только смотрит (решение 22.12). */
 const requireOwnVisit = (a: Appointment) => {
@@ -209,7 +214,7 @@ function planBrief(planId: string): PlanBrief {
 /** Карточка в объёме прав: анкета — врачу и ассистенту; паспорт, документы и закрытые жалобы — всем, кроме оператора КЦ. */
 function visibleCard(p: Patient): Patient {
   const card = clone(p);
-  if (!can('patient.medical.view')) Object.assign(card, { medicalAlerts: [], healthForm: undefined });
+  if (!can('patient.medical.view')) Object.assign(card, { medicalAlerts: [], doctorAlerts: [], healthForm: undefined });
   if (!can('patient.card.view')) {
     Object.assign(card, {
       passport: undefined,
@@ -558,6 +563,7 @@ export const mockApi: MiniMisApi = {
     require('patient.view');
     const p = patientById(id);
     return delay({
+      submission: can('patient.edit') ? clone(db.submissions[id]) : undefined,
       patient: visibleCard(p),
       markers: markersOf(p),
       hasMedicalAlert: can('patient.card.view') && p.medicalAlerts.length > 0,
@@ -646,9 +652,12 @@ export const mockApi: MiniMisApi = {
   async createPatient(input) {
     require('appointment.create');
     const digits = input.phone.replace(/\D/g, '');
-    const dup = db.patients.find((p) => p.phone.replace(/\D/g, '') === digits);
+    const key = (p: Pick<Patient, 'lastName' | 'firstName' | 'birthDate'>) => `${p.lastName} ${p.firstName} ${p.birthDate}`.toLowerCase().replaceAll('ё', 'е');
+    const samePhone = (p: Patient) => p.phone.replace(/\D/g, '') === digits;
+    const dup = db.patients.find((p) => key(p) === key(input)) ?? db.patients.find(samePhone);
     if (dup && !input.force) {
-      throw new ApiError('POSSIBLE_DUPLICATE', 'Этот телефон уже есть у другого пациента.', {
+      throw new ApiError('POSSIBLE_DUPLICATE', samePhone(dup) ? 'Этот телефон уже есть у другого пациента.' : 'Пациент с таким ФИО и датой рождения уже есть.', {
+        reason: samePhone(dup) ? 'phone' : 'person',
         patientId: dup.id,
         name: initials(dup),
         birthDate: formatDate(dup.birthDate),
@@ -666,6 +675,7 @@ export const mockApi: MiniMisApi = {
       source: '',
       createdAt: fx.DEMO_NOW,
       medicalAlerts: [],
+      doctorAlerts: [],
       markers: [],
       complaints: [],
       reminderChannel: null,
@@ -696,7 +706,7 @@ export const mockApi: MiniMisApi = {
 
   async addComplaint(patientId, text) {
     require('patient.view');
-    if (!can('appointment.create') && !can('patient.medical.view')) throw new ApiError('PERMISSION_DENIED', 'Недостаточно прав для этого действия.');
+    requireComplaintAccess();
     const p = patientById(patientId);
     if (!text.trim()) throw new ApiError('VALIDATION', 'Опишите жалобу.');
     const c = { id: nextId('c'), text: text.trim(), status: 'active' as const, createdAt: fx.DEMO_NOW, createdBy: viewer.name };
@@ -707,6 +717,7 @@ export const mockApi: MiniMisApi = {
 
   async resolveComplaint(patientId, complaintId, reason) {
     require('patient.card.view');
+    requireComplaintAccess();
     const p = patientById(patientId);
     const c = p.complaints.find((x) => x.id === complaintId);
     if (!c) throw new ApiError('NOT_FOUND', 'Жалоба не найдена.');
@@ -756,6 +767,8 @@ export const mockApi: MiniMisApi = {
     } else {
       require('patient.edit');
     }
+    if (kind === 'health_form') throw new ApiError('VALIDATION', 'Этот документ так не отмечается.');
+    if (action === 'scan' && !isSigned(p, kind)) throw new ApiError('INVALID_STATUS', 'Сначала отметьте, что документ подписан.');
     const doc = upsertDoc(p, kind);
     if (action === 'sign') {
       doc.signedAt = fx.DEMO_NOW;
@@ -776,16 +789,51 @@ export const mockApi: MiniMisApi = {
     const allowed = new Set(questionsFor(p.sex).map((q) => q.id));
     const clean = Object.fromEntries(Object.entries(answers).filter(([k]) => allowed.has(k as never)));
     // Врач заполняет вместе с пациентом: ответы сразу считаются подтверждёнными.
-    p.healthForm = { answers: clone(clean), filledAt: fx.DEMO_NOW, source: 'doctor', filledBy: viewer.name, confirmedAt: fx.DEMO_NOW, confirmedBy: viewer.name };
+    p.healthForm = { version: (p.healthForm?.version ?? 0) + 1, answers: clone(clean), filledAt: fx.DEMO_NOW, source: 'doctor', filledBy: viewer.name, confirmedAt: fx.DEMO_NOW, confirmedBy: viewer.name };
     syncHealthForm(p);
     audit('health_form.save', `${shortName(p)}: проблем ${p.medicalAlerts.length}`);
     return delay(undefined);
   },
 
-  async confirmHealthForm(patientId) {
+  async addDoctorAlert(patientId, text) {
+    require('health_form.edit');
+    const p = patientById(patientId);
+    if (!text.trim()) throw new ApiError('VALIDATION', 'Опишите предупреждение.');
+    const alert = { id: nextId('al'), text: text.trim(), createdAt: fx.DEMO_NOW, createdBy: viewer.name };
+    p.doctorAlerts.push(alert);
+    syncHealthForm(p);
+    audit('alert.created', shortName(p));
+    return delay(clone(alert));
+  },
+
+  async removeDoctorAlert(patientId, alertId, reason) {
+    require('health_form.edit');
+    const p = patientById(patientId);
+    if (!reason.trim()) throw new ApiError('VALIDATION', 'Укажите, почему предупреждение снято.');
+    if (!p.doctorAlerts.some((a) => a.id === alertId)) throw new ApiError('NOT_FOUND', 'Предупреждение не найдено или уже снято.');
+    p.doctorAlerts = p.doctorAlerts.filter((a) => a.id !== alertId);
+    syncHealthForm(p);
+    audit('alert.removed', `${shortName(p)}: ${reason.trim()}`);
+    return delay(undefined);
+  },
+
+  async reviewSubmission(patientId, submissionId, accept, note) {
+    require('patient.edit');
+    const p = patientById(patientId);
+    const s = db.submissions[patientId];
+    if (s?.id !== submissionId) throw new ApiError('INVALID_STATUS', 'Эти данные уже проверил другой сотрудник. Обновите экран.');
+    if (accept.length === 0 && !note?.trim()) throw new ApiError('VALIDATION', 'Укажите, почему данные отклонены.');
+    Object.assign(p, Object.fromEntries(accept.map((k) => [k, s.data[k] ?? undefined])));
+    delete db.submissions[patientId];
+    audit('submission.reviewed', `${shortName(p)}: принято полей ${accept.length}`);
+    return delay(undefined);
+  },
+
+  async confirmHealthForm(patientId, version) {
     require('health_form.edit');
     const p = patientById(patientId);
     if (!p.healthForm) throw new ApiError('NOT_FOUND', 'Анкета здоровья ещё не заполнена.');
+    if (p.healthForm.version !== version) throw new ApiError('VERSION_CONFLICT', 'Анкету заполнили заново. Проверьте новые ответы и подтвердите ещё раз.');
     p.healthForm.confirmedAt = fx.DEMO_NOW;
     p.healthForm.confirmedBy = viewer.name;
     audit('health_form.confirm', shortName(p));

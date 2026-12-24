@@ -639,6 +639,685 @@
         ]
       }
     },
+    "/api/v1/patients": {
+      "get": {
+        "operationId": "PatientsController_search",
+        "parameters": [
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Части ФИО или телефона",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Не больше 50, с активной жалобой сверху",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PatientListItemDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "patients"
+        ]
+      },
+      "post": {
+        "operationId": "PatientsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPatientDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Возможный дубль — 409 POSSIBLE_DUPLICATE, повтор с force создаёт карточку",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatientDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "patients"
+        ]
+      }
+    },
+    "/api/v1/patients/{id}": {
+      "get": {
+        "operationId": "PatientsController_summary",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Состав зависит от прав. Открытие пишется в журнал действий",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatientSummaryDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "patients"
+        ]
+      },
+      "patch": {
+        "operationId": "PatientsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePatientDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Меняются только переданные поля"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "patients"
+        ]
+      }
+    },
+    "/api/v1/patients/{id}/timeline": {
+      "get": {
+        "operationId": "PatientsController_timeline",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TimelineEventDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "patients"
+        ]
+      }
+    },
+    "/api/v1/patients/{id}/markers": {
+      "put": {
+        "operationId": "PatientsController_setMarkers",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkersInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "patients"
+        ]
+      }
+    },
+    "/api/v1/patients/{id}/complaints": {
+      "post": {
+        "operationId": "PatientsController_addComplaint",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComplaintInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComplaintDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "patients"
+        ]
+      }
+    },
+    "/api/v1/patients/{id}/complaints/{complaintId}/resolve": {
+      "post": {
+        "operationId": "PatientsController_resolveComplaint",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "complaintId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveComplaintDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "patients"
+        ]
+      }
+    },
+    "/api/v1/patients/{id}/documents": {
+      "post": {
+        "operationId": "PatientsController_markDocument",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkDocumentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "ИДС подписывает врач (consent.ids.sign), остальное — patient.edit"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "patients"
+        ]
+      }
+    },
+    "/api/v1/patients/{id}/health-form": {
+      "put": {
+        "operationId": "PatientsController_saveHealthForm",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HealthFormInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Новая версия анкеты, прежние сохраняются"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "patients"
+        ]
+      }
+    },
+    "/api/v1/patients/{id}/health-form/confirm": {
+      "post": {
+        "operationId": "PatientsController_confirmHealthForm",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmHealthFormDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "patients"
+        ]
+      }
+    },
+    "/api/v1/patients/{id}/alerts": {
+      "post": {
+        "operationId": "PatientsController_addAlert",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DoctorAlertDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "patients"
+        ]
+      }
+    },
+    "/api/v1/patients/{id}/alerts/{alertId}/remove": {
+      "post": {
+        "operationId": "PatientsController_removeAlert",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "alertId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveAlertDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "patients"
+        ]
+      }
+    },
+    "/api/v1/patients/{id}/submissions/{submissionId}/review": {
+      "post": {
+        "operationId": "PatientsController_reviewSubmission",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "submissionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewSubmissionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Принятые поля переносятся в карточку, остальные отклоняются"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "patients"
+        ]
+      }
+    },
+    "/api/v1/directories/markers": {
+      "get": {
+        "operationId": "MarkersController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MarkerTypeDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "directories"
+        ]
+      }
+    },
     "/api/v1/services": {
       "get": {
         "operationId": "ServicesController_list",
@@ -2113,6 +2792,823 @@
           "shortName",
           "specialty",
           "dismissed"
+        ]
+      },
+      "HealthAnswerDto": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "no",
+              "unknown"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "MarkerCode": {
+        "type": "string",
+        "enum": [
+          "complaint",
+          "medical",
+          "first",
+          "debt",
+          "child",
+          "vip",
+          "staff",
+          "mobility",
+          "anxious",
+          "no_calls"
+        ]
+      },
+      "ComplaintBriefDto": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      },
+      "PatientListItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "birthDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "debtKop": {
+            "type": "number"
+          },
+          "advanceKop": {
+            "type": "number"
+          },
+          "cardNo": {
+            "type": "string"
+          },
+          "markers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarkerCode"
+            }
+          },
+          "activeComplaint": {
+            "$ref": "#/components/schemas/ComplaintBriefDto"
+          }
+        },
+        "required": [
+          "id",
+          "fullName",
+          "phone",
+          "birthDate",
+          "debtKop",
+          "advanceKop",
+          "cardNo",
+          "markers"
+        ]
+      },
+      "NewPatientDto": {
+        "type": "object",
+        "properties": {
+          "lastName": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "middleName": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "birthDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "force": {
+            "type": "boolean",
+            "description": "Сотрудник видел предупреждение о дубле и создаёт новую карточку"
+          }
+        },
+        "required": [
+          "lastName",
+          "firstName",
+          "phone",
+          "birthDate"
+        ]
+      },
+      "RepresentativeDto": {
+        "type": "object",
+        "properties": {
+          "fullName": {
+            "type": "string"
+          },
+          "document": {
+            "type": "string",
+            "description": "Паспорт и основание: родитель, опекун"
+          }
+        },
+        "required": [
+          "fullName",
+          "document"
+        ]
+      },
+      "DoctorAlertDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "createdAt",
+          "createdBy"
+        ]
+      },
+      "HealthFormDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number"
+          },
+          "answers": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/HealthAnswerDto"
+            }
+          },
+          "filledAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "patient_online",
+              "doctor"
+            ]
+          },
+          "filledBy": {
+            "type": "string"
+          },
+          "confirmedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "confirmedBy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "answers",
+          "filledAt",
+          "source",
+          "filledBy"
+        ]
+      },
+      "DocumentKind": {
+        "type": "string",
+        "enum": [
+          "contract",
+          "pd_consent",
+          "reminders_consent",
+          "ids_therapy",
+          "ids_endo",
+          "ids_ortho",
+          "ids_surgery",
+          "ids_hygiene",
+          "health_form"
+        ]
+      },
+      "PatientDocumentDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DocumentKind"
+              }
+            ]
+          },
+          "signedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "signedBy": {
+            "type": "string"
+          },
+          "scanAttached": {
+            "type": "boolean",
+            "description": "Сотрудник отметил, что скан есть. Самого файла в системе пока нет"
+          }
+        },
+        "required": [
+          "kind",
+          "scanAttached"
+        ]
+      },
+      "ComplaintDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "resolved"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "appointmentId": {
+            "type": "string"
+          },
+          "resolvedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resolveReason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "status",
+          "createdAt",
+          "createdBy"
+        ]
+      },
+      "PatientDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "middleName": {
+            "type": "string"
+          },
+          "birthDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "sex": {
+            "type": "string",
+            "enum": [
+              "М",
+              "Ж",
+              ""
+            ]
+          },
+          "phone": {
+            "type": "string"
+          },
+          "cardNo": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "passport": {
+            "type": "string"
+          },
+          "passportIssued": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "inn": {
+            "type": "string"
+          },
+          "representative": {
+            "$ref": "#/components/schemas/RepresentativeDto"
+          },
+          "medicalAlerts": {
+            "description": "Все действующие предупреждения: из анкеты и от врача. Пусто без patient.medical.view",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "doctorAlerts": {
+            "description": "Внесены врачом, анкета их не меняет. Пусто без patient.medical.view",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DoctorAlertDto"
+            }
+          },
+          "healthForm": {
+            "description": "Последняя анкета. Только с patient.medical.view",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HealthFormDto"
+              }
+            ]
+          },
+          "reminderChannel": {
+            "type": "string",
+            "enum": [
+              "telegram",
+              "sms"
+            ],
+            "nullable": true
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PatientDocumentDto"
+            }
+          },
+          "markers": {
+            "type": "array",
+            "description": "Ручные маркеры",
+            "items": {
+              "$ref": "#/components/schemas/MarkerCode"
+            }
+          },
+          "complaints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComplaintDto"
+            }
+          },
+          "advanceKop": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "lastName",
+          "firstName",
+          "middleName",
+          "birthDate",
+          "sex",
+          "phone",
+          "cardNo",
+          "source",
+          "createdAt",
+          "medicalAlerts",
+          "doctorAlerts",
+          "reminderChannel",
+          "documents",
+          "markers",
+          "complaints",
+          "advanceKop"
+        ]
+      },
+      "PatientDataDto": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string",
+            "description": "Российский номер в любом виде, хранится как +79001234567"
+          },
+          "email": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "passport": {
+            "type": "string",
+            "description": "Серия и номер"
+          },
+          "passportIssued": {
+            "type": "string",
+            "description": "Кем и когда выдан"
+          },
+          "inn": {
+            "type": "string"
+          },
+          "sex": {
+            "type": "string",
+            "enum": [
+              "М",
+              "Ж",
+              ""
+            ]
+          },
+          "representative": {
+            "nullable": true,
+            "description": "null — представитель больше не нужен",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepresentativeDto"
+              }
+            ]
+          }
+        }
+      },
+      "SubmissionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "link",
+              "kiosk",
+              "app"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PatientDataDto"
+          }
+        },
+        "required": [
+          "id",
+          "channel",
+          "createdAt",
+          "data"
+        ]
+      },
+      "PatientSummaryDto": {
+        "type": "object",
+        "properties": {
+          "patient": {
+            "$ref": "#/components/schemas/PatientDto"
+          },
+          "markers": {
+            "type": "array",
+            "description": "Системные и ручные, по важности",
+            "items": {
+              "$ref": "#/components/schemas/MarkerCode"
+            }
+          },
+          "hasMedicalAlert": {
+            "type": "boolean",
+            "description": "Всегда false без patient.card.view"
+          },
+          "debtKop": {
+            "type": "number"
+          },
+          "advanceKop": {
+            "type": "number"
+          },
+          "submission": {
+            "description": "Пациент заполнил сам, ждёт проверки. Только с patient.edit",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "patient",
+          "markers",
+          "hasMedicalAlert",
+          "debtKop",
+          "advanceKop"
+        ]
+      },
+      "UpdatePatientDto": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string",
+            "description": "Российский номер в любом виде, хранится как +79001234567"
+          },
+          "email": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "passport": {
+            "type": "string",
+            "description": "Серия и номер"
+          },
+          "passportIssued": {
+            "type": "string",
+            "description": "Кем и когда выдан"
+          },
+          "inn": {
+            "type": "string"
+          },
+          "sex": {
+            "type": "string",
+            "enum": [
+              "М",
+              "Ж",
+              ""
+            ]
+          },
+          "representative": {
+            "nullable": true,
+            "description": "null — представитель больше не нужен",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepresentativeDto"
+              }
+            ]
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "middleName": {
+            "type": "string"
+          },
+          "birthDate": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "TimelineEventDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "visit",
+              "payment",
+              "plan",
+              "document"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "who": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "type",
+          "text",
+          "who"
+        ]
+      },
+      "MarkersInputDto": {
+        "type": "object",
+        "properties": {
+          "markers": {
+            "type": "array",
+            "description": "Все ручные маркеры пациента",
+            "items": {
+              "$ref": "#/components/schemas/MarkerCode"
+            }
+          }
+        },
+        "required": [
+          "markers"
+        ]
+      },
+      "ComplaintInputDto": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      },
+      "ResolveComplaintDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "SignedDocumentKind": {
+        "type": "string",
+        "enum": [
+          "contract",
+          "pd_consent",
+          "reminders_consent",
+          "ids_therapy",
+          "ids_endo",
+          "ids_ortho",
+          "ids_surgery",
+          "ids_hygiene"
+        ]
+      },
+      "MarkDocumentDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SignedDocumentKind"
+              }
+            ]
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "sign",
+              "scan"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "action"
+        ]
+      },
+      "HealthFormInputDto": {
+        "type": "object",
+        "properties": {
+          "answers": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/HealthAnswerDto"
+            },
+            "description": "Ответ на каждый вопрос анкеты по его коду"
+          }
+        },
+        "required": [
+          "answers"
+        ]
+      },
+      "ConfirmHealthFormDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number",
+            "description": "Версия, которую врач видел на экране"
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
+      "AlertInputDto": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      },
+      "RemoveAlertDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "SubmissionField": {
+        "type": "string",
+        "enum": [
+          "phone",
+          "email",
+          "address",
+          "passport",
+          "passportIssued",
+          "inn",
+          "sex",
+          "representative"
+        ],
+        "description": "Поля, которые администратор сверил и принял. Остальные отклоняются"
+      },
+      "ReviewSubmissionDto": {
+        "type": "object",
+        "properties": {
+          "accept": {
+            "type": "array",
+            "description": "Поля, которые администратор сверил и принял. Остальные отклоняются",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionField"
+            }
+          },
+          "note": {
+            "type": "string",
+            "description": "Обязательна, если не принято ни одно поле"
+          }
+        },
+        "required": [
+          "accept"
+        ]
+      },
+      "MarkerTypeDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MarkerCode"
+              }
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "short": {
+            "type": "string"
+          },
+          "tone": {
+            "type": "string",
+            "enum": [
+              "neutral",
+              "info",
+              "ok",
+              "warn",
+              "danger",
+              "teal",
+              "purple"
+            ]
+          },
+          "system": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "short",
+          "tone",
+          "system"
         ]
       },
       "ServiceState": {

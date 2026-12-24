@@ -1,5 +1,6 @@
-import type { paths } from '@minimis/api-client';
+import type { components, paths } from '@minimis/api-client';
 import { maskPhone } from '../../domain/masks';
+import type { Patient } from '../../domain/types';
 import { ApiError, type AuthApi, type Me, type MiniMisApi, type PricelistApi, type RosterApi, type RosterView, type StaffApi } from '../contract';
 import { call, http } from './client';
 
@@ -37,6 +38,35 @@ const staff: StaffApi = {
   setUserBlocked: (id, blocked, reason) =>
     blocked ? call(http.POST('/api/v1/users/{id}/block', { ...byId(id), body: { reason: reason ?? '' } })) : call(http.POST('/api/v1/users/{id}/unblock', byId(id))),
 };
+
+type PatientDto = components['schemas']['PatientDto'];
+const toPatient = (p: PatientDto): Patient => ({ ...p, phone: maskPhone(p.phone) });
+
+const patients = {
+  searchPatients: async (q) => (await call(http.GET('/api/v1/patients', { params: { query: { q } } }))).map((p) => ({ ...p, phone: maskPhone(p.phone) })),
+  async patientSummary(id) {
+    const s = await call(http.GET('/api/v1/patients/{id}', byId(id)));
+    // Визиты подключит блок «Запись», планы — «План и приём»: до них этих данных на сервере нет.
+    return { ...s, patient: toPatient(s.patient), activePlans: [], upcoming: [] };
+  },
+  timeline: (id) => call(http.GET('/api/v1/patients/{id}/timeline', byId(id))),
+  createPatient: async (input) => toPatient(await call(http.POST('/api/v1/patients', { body: input }))),
+  updatePatient: (id, { lastName, firstName, middleName, birthDate, sex, phone, email, address, passport, passportIssued, inn, representative }) =>
+    call(http.PATCH('/api/v1/patients/{id}', { ...byId(id), body: { lastName, firstName, middleName, birthDate, sex, phone, email, address, passport, passportIssued, inn, representative } })),
+  setMarkers: (id, markers) => call(http.PUT('/api/v1/patients/{id}/markers', { ...byId(id), body: { markers } })),
+  addComplaint: (id, text) => call(http.POST('/api/v1/patients/{id}/complaints', { ...byId(id), body: { text } })),
+  resolveComplaint: (id, complaintId, reason) => call(http.POST('/api/v1/patients/{id}/complaints/{complaintId}/resolve', { params: { path: { id, complaintId } }, body: { reason } })),
+  async markDocument(id, kind, action) {
+    if (kind === 'health_form') throw new ApiError('VALIDATION', 'Этот документ так не отмечается.');
+    await call(http.POST('/api/v1/patients/{id}/documents', { ...byId(id), body: { kind, action } }));
+  },
+  saveHealthForm: (id, answers) => call(http.PUT('/api/v1/patients/{id}/health-form', { ...byId(id), body: { answers } })),
+  confirmHealthForm: (id, version) => call(http.POST('/api/v1/patients/{id}/health-form/confirm', { ...byId(id), body: { version } })),
+  addDoctorAlert: (id, text) => call(http.POST('/api/v1/patients/{id}/alerts', { ...byId(id), body: { text } })),
+  removeDoctorAlert: (id, alertId, reason) => call(http.POST('/api/v1/patients/{id}/alerts/{alertId}/remove', { params: { path: { id, alertId } }, body: { reason } })),
+  reviewSubmission: (id, submissionId, accept, note) =>
+    call(http.POST('/api/v1/patients/{id}/submissions/{submissionId}/review', { params: { path: { id, submissionId } }, body: { accept, note } })),
+} satisfies Partial<MiniMisApi>;
 
 const ofMonth = (month: string) => ({ params: { path: { month } } });
 const roster: RosterApi = {
@@ -77,13 +107,14 @@ const pricelist: PricelistApi = {
 
 /** Общий справочник экранов. Чего на сервере ещё нет, то пусто: каждый блок добавляет своё. */
 const directory: MiniMisApi['directory'] = async () => {
-  const [rooms, employees, services, icd10, cancelReasons, leadSources] = await Promise.all([
+  const [rooms, employees, services, icd10, cancelReasons, leadSources, markers] = await Promise.all([
     call(http.GET('/api/v1/directories/rooms')),
     call(http.GET('/api/v1/directories/doctors')),
     call(http.GET('/api/v1/directories/services')),
     call(http.GET('/api/v1/directories/icd10')),
     call(http.GET('/api/v1/directories/cancel-reasons')),
     call(http.GET('/api/v1/directories/lead-sources')),
+    call(http.GET('/api/v1/directories/markers')),
   ]);
   const reasons = cancelReasons.filter((r) => r.active);
   return {
@@ -94,7 +125,7 @@ const directory: MiniMisApi['directory'] = async () => {
     cancelReasons: reasons.filter((r) => r.forCancel).map((r) => r.name),
     rescheduleReasons: reasons.filter((r) => r.forReschedule).map((r) => r.name),
     leadSources: leadSources.filter((r) => r.active).map((r) => r.name),
-    markers: [], // блок «Пациенты»
+    markers,
     clinicAddress: '', // блок «Запись», как и текст для пациента
     bookingScript: { version: 0, text: '', firstVisitText: '' },
     diarySnippets: [], // блок «План и приём»
@@ -103,7 +134,7 @@ const directory: MiniMisApi['directory'] = async () => {
 };
 
 /** Блоки, у которых уже есть сервер. Новый блок добавляет сюда свои методы. */
-const connected: Partial<MiniMisApi> = { ...auth, ...staff, ...roster, ...pricelist, directory };
+const connected: Partial<MiniMisApi> = { ...auth, ...staff, ...patients, ...roster, ...pricelist, directory };
 
 /** Остальные методы честно отвечают, что сервера ещё нет: демо-данные рядом с настоящими недопустимы. */
 export const httpApi = new Proxy(connected, {

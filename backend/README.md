@@ -50,6 +50,17 @@ pnpm --filter @minimis/web dev:api            # веб-клиент на нас�
 9. **Веб**: методы блока добавляются в `web/src/data/http/httpApi.ts`. Экраны не меняются, контракт — `web/src/data/contract.ts`.
 10. `openapi.json`, `schema.d.ts` и `src/db/schema.ts` при конфликте не сливать руками, а сгенерировать заново.
 
+## Данные пациентов для других блоков
+
+Таблицы блока А напрямую не читаем. Модуль `PatientsModule` отдаёт:
+
+- `PatientReader.briefs(actor, ids, trx?)` — ФИО, телефон, маркеры, активная жалоба, долг и аванс, готовность документов, подписанные ИДС. Уже урезано по правам сотрудника;
+- `PatientReader.row(trx, actor, id, true)` — карточка своей клиники с блокировкой до конца транзакции;
+- `PatientsService.insertComplaint(trx, actor, patientId, text, appointmentId)` — жалоба вместе с визитом. Закрытие жалоб вместе с приёмом добавляет блок «План и приём» в этот же сервис;
+- `HealthService.submitByPatient`, `SubmissionsService.submit` — для фасада киоска и приложения. Публичных адресов у них пока нет.
+
+Долг и аванс считаются из `patient_balance`; правило «сегодняшнее неоплаченное ещё не долг» добавит блок «Касса».
+
 ## Смены врачей для «Записи»
 
 `ShiftsService` из `ShiftsModule` (`src/modules/roster/shifts.service.ts`):

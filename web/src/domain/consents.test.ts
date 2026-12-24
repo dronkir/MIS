@@ -4,7 +4,8 @@ import type { Patient } from './types';
 
 const base: Patient = {
   id: 'p', lastName: 'Тестов', firstName: 'Тест', middleName: 'Тестович', birthDate: '1990-01-01', sex: 'М',
-  phone: '+7 900 000-00-00', cardNo: '1', source: '', createdAt: '2027-01-01T10:00:00+03:00', medicalAlerts: [], markers: [], complaints: [],
+  phone: '+7 900 000-00-00', cardNo: '1', source: '', createdAt: '2027-01-01T10:00:00+03:00', medicalAlerts: [],
+  doctorAlerts: [], markers: [], complaints: [],
   reminderChannel: null, documents: [], advanceKop: 0,
 };
 

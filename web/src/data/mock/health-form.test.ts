@@ -31,8 +31,41 @@ describe('Анкета здоровья (решение 21.12)', () => {
   it('онлайн-анкету врач подтверждает', async () => {
     as('doctor', 'Орлова Т. А.');
     expect((await api.patientSummary('p-kovaleva')).patient.healthForm?.confirmedAt).toBeUndefined();
-    await api.confirmHealthForm('p-kovaleva');
+    await expect(api.confirmHealthForm('p-kovaleva', 0)).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
+    await api.confirmHealthForm('p-kovaleva', 1);
     expect((await api.patientSummary('p-kovaleva')).patient.healthForm?.confirmedBy).toBe('Орлова Т. А.');
+  });
+
+  it('предупреждение врача не пропадает после новой анкеты и снимается только с причиной', async () => {
+    as('admin');
+    await expect(api.addDoctorAlert('p-kovaleva', 'Обморок')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    as('doctor', 'Орлова Т. А.');
+    const { id } = await api.addDoctorAlert('p-kovaleva', 'Обморок при анестезии');
+    await api.saveHealthForm('p-kovaleva', formWith({ thyroid: true }, meta).answers);
+    expect((await api.patientSummary('p-kovaleva')).patient.medicalAlerts).toEqual(['Болезнь щитовидной железы', 'Обморок при анестезии']);
+    await expect(api.removeDoctorAlert('p-kovaleva', id, ' ')).rejects.toMatchObject({ code: 'VALIDATION' });
+    await api.removeDoctorAlert('p-kovaleva', id, 'Ошибка');
+    expect((await api.patientSummary('p-kovaleva')).patient.medicalAlerts).toEqual(['Болезнь щитовидной железы']);
+  });
+
+  it('данные, которые пациент ввёл сам, видит и принимает администратор, в карточку идут только отмеченные', async () => {
+    as('doctor');
+    expect((await api.patientSummary('p-lebedev')).submission).toBeUndefined();
+    as('admin');
+    const { submission, patient } = await api.patientSummary('p-lebedev');
+    expect(patient.passport).toBeUndefined();
+    await expect(api.reviewSubmission('p-lebedev', submission!.id, [])).rejects.toMatchObject({ code: 'VALIDATION' });
+    await api.reviewSubmission('p-lebedev', submission!.id, ['passport']);
+    const after = await api.patientSummary('p-lebedev');
+    expect(after.submission).toBeUndefined();
+    expect(after.patient.passport).toBe('45 00 000002');
+    expect(after.patient.address).toBeUndefined();
+  });
+
+  it('ассистент жалобы не добавляет и не закрывает: он только смотрит', async () => {
+    as('assistant');
+    await expect(api.addComplaint('p-lebedev', 'Болит')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    await expect(api.resolveComplaint('p-lebedev', 'c1', 'x')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
   });
 
   it('ссылку на анкету без согласия на напоминания не отправить', async () => {

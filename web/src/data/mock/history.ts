@@ -45,6 +45,7 @@ const newPatient = (n: number, date: string, source: string): Patient => {
     markers: n % 17 === 0 ? ['no_calls'] : [],
     complaints: [],
     medicalAlerts: [],
+    doctorAlerts: [],
     healthForm: formWith({}, { filledAt: visitAt, source: 'doctor', filledBy: 'врач' }),
     reminderChannel: 'sms',
     documents: [

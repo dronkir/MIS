@@ -211,6 +211,26 @@ export interface PatientDocument {
 
 export type ReminderChannel = 'telegram' | 'sms';
 
+export interface DoctorAlert {
+  id: string;
+  text: string;
+  createdAt: Iso;
+  createdBy: string;
+}
+
+/** Что пациент может указать сам в киоске или приложении. В карточку попадает после проверки администратором. */
+export type SubmissionData = Partial<Pick<Patient, 'phone' | 'email' | 'address' | 'passport' | 'passportIssued' | 'inn' | 'sex'>> & {
+  representative?: Patient['representative'] | null;
+};
+export type SubmissionField = keyof SubmissionData;
+
+export interface PatientSubmission {
+  id: string;
+  channel: 'link' | 'kiosk' | 'app';
+  createdAt: Iso;
+  data: SubmissionData;
+}
+
 export interface Patient {
   id: string;
   lastName: string;
@@ -230,10 +250,12 @@ export interface Patient {
   inn?: string;
   representative?: { fullName: string; document: string };
   /**
-   * Текст медпредупреждений = проблемы из анкеты здоровья (ответы «да» и «не знаю»).
+   * Текст медпредупреждений: проблемы из анкеты здоровья (ответы «да» и «не знаю») и предупреждения врача.
    * Отдаётся API только при праве patient.medical.view.
    */
   medicalAlerts: string[];
+  /** Предупреждения, которые внёс врач. Входят в medicalAlerts; анкета их не меняет (ПАЦ-03). */
+  doctorAlerts: DoctorAlert[];
   /** Анкета здоровья. Отдаётся только при праве patient.medical.view; статус для остальных — в documents. */
   healthForm?: HealthForm;
   reminderChannel: ReminderChannel | null;
