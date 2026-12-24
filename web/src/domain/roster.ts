@@ -111,6 +111,9 @@ export function sameCell(a: RosterCellInput | null | undefined, b: RosterCellInp
   return a.shifts.length === b.shifts.length && a.shifts.every((s, i) => s.from === b.shifts[i].from && s.to === b.shifts[i].to && (s.roomId || '') === (b.shifts[i].roomId || ''));
 }
 
+/** Должность сменилась после того, как смену поставили: утвердить такой график нельзя, смену ставят заново. */
+export const outdatedPosition = (c: RosterCell | null | undefined, position: Position) => c?.kind === 'work' && c.position !== position;
+
 export function monthDates(month: string): string[] {
   const out: string[] = [];
   const last = monthEnd(`${month}-01`);

@@ -226,4 +226,39 @@ DO $$ BEGIN
 EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 14: doctor flag matches position';
 END $$;
 
+-- 15. ГРФ: план и причины неизменны, возврата в черновик нет, два врача не стоят в одном кабинете
+DO $$
+DECLARE
+  c uuid := '00000000-0000-0000-0000-0000000000c1';
+  d1 uuid := '00000000-0000-0000-0000-0000000000d1';
+  d2 uuid := '00000000-0000-0000-0000-0000000000d2';
+  r1 uuid := '00000000-0000-0000-0000-0000000000a1';
+BEGIN
+  INSERT INTO roster_month (clinic_id, month) VALUES (c, '2027-02-01');
+  INSERT INTO roster_entry (clinic_id, month, layer, employee_id, date, kind, position, from_min, to_min, room_id)
+    SELECT c, '2027-02-01', l, d1, '2027-02-08', 'work', 'doctor', 540, 900, r1 FROM unnest(ARRAY['current', 'plan']) l;
+  BEGIN
+    INSERT INTO roster_entry (clinic_id, month, layer, employee_id, date, kind, position, from_min, to_min, room_id)
+      VALUES (c, '2027-02-01', 'current', d2, '2027-02-08', 'work', 'doctor', 840, 960, r1);
+    RAISE EXCEPTION 'FAIL: two doctors in one room';
+  EXCEPTION WHEN exclusion_violation THEN RAISE NOTICE 'OK 15a: room is taken by one doctor'; END;
+  BEGIN
+    INSERT INTO roster_entry (clinic_id, month, layer, employee_id, date, kind) VALUES (c, '2027-02-01', 'current', d1, '2027-02-08', 'sick');
+    RAISE EXCEPTION 'FAIL: work and absence on the same day';
+  EXCEPTION WHEN exclusion_violation THEN RAISE NOTICE 'OK 15b: absence takes the whole day'; END;
+  UPDATE roster_month SET status = 'approved', approved_at = now(), approved_by = d1 WHERE clinic_id = c;
+  BEGIN
+    UPDATE roster_month SET status = 'draft', approved_at = NULL, approved_by = NULL WHERE clinic_id = c;
+    RAISE EXCEPTION 'FAIL: approved roster returned to draft';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 15c: no way back to draft'; END;
+  BEGIN
+    DELETE FROM roster_entry WHERE layer = 'plan';
+    RAISE EXCEPTION 'FAIL: plan deleted';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 15d: plan is immutable'; END;
+  BEGIN
+    INSERT INTO roster_correction (clinic_id, month, employee_id, date, after, reason, created_by) VALUES (c, '2027-02-01', d1, '2027-02-09', '{"kind":"sick"}', 'Другое', d1);
+    RAISE EXCEPTION 'FAIL: reason "other" without comment';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 15e: other reason needs a comment'; END;
+END $$;
+
 ROLLBACK;
