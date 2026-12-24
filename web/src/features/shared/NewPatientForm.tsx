@@ -15,7 +15,7 @@ export function NewPatientForm({ onDone }: { onDone: (patientId: string) => void
   const { today } = useSession();
   const [form, setForm] = useState(EMPTY);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [dup, setDup] = useState<{ patientId: string; name: string; birthDate: string } | null>(null);
+  const [dup, setDup] = useState<{ patientId: string; name: string; birthDate: string; reason?: 'phone' | 'person' } | null>(null);
   const createPatient = useOperationalMutation(api.createPatient);
 
   const save = (force = false) => {
@@ -60,7 +60,7 @@ export function NewPatientForm({ onDone }: { onDone: (patientId: string) => void
       {dup && (
         <Callout tone="warn" role="alert" title="Возможный дубль">
           <span>
-            Этот телефон уже есть у пациента <b>{dup.name}, {dup.birthDate}</b>.
+            {dup.reason === 'person' ? 'Такое ФИО и дата рождения уже есть у пациента' : 'Этот телефон уже есть у пациента'} <b>{dup.name}, {dup.birthDate}</b>.
           </span>
           <span className={s.dupActions}>
             <Button

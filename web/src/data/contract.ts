@@ -31,7 +31,10 @@ import type {
   Iso,
   Kop,
   NotificationLogEntry,
+  DoctorAlert,
   Patient,
+  PatientSubmission,
+  SubmissionField,
   Permission,
   RecallTask,
   Receipt,
@@ -132,6 +135,8 @@ export interface PatientSummary {
   /** Незавершённые лечения: черновик, согласован, в работе. У пациента их может быть несколько (ПЛН-01 в ред. 21.12). */
   activePlans: PlanBrief[];
   upcoming: AppointmentView[];
+  /** Пациент заполнил сам, ждёт проверки. Только с правом patient.edit. */
+  submission?: PatientSubmission;
 }
 
 export interface PatientListItem {
@@ -507,7 +512,12 @@ export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi,
   markDocument(patientId: string, kind: DocumentKind, action: 'sign' | 'scan'): Promise<void>; // POST /patients/{id}/documents
   /** Анкета здоровья: читается в составе карточки (patient.healthForm), пишет только врач. */
   saveHealthForm(patientId: string, answers: HealthAnswers): Promise<void>; // PUT /patients/{id}/health-form
-  confirmHealthForm(patientId: string): Promise<void>; // POST /patients/{id}/health-form/confirm
+  confirmHealthForm(patientId: string, version: number): Promise<void>; // POST /patients/{id}/health-form/confirm
+  /** Предупреждение врача (ПАЦ-03): хранится отдельно от анкеты. Только врач. */
+  addDoctorAlert(patientId: string, text: string): Promise<DoctorAlert>; // POST /patients/{id}/alerts
+  removeDoctorAlert(patientId: string, alertId: string, reason: string): Promise<void>; // POST /patients/{id}/alerts/{aid}/remove
+  /** Администратор сверил, что пациент ввёл сам: принятые поля переносятся в карточку, остальные отклоняются. */
+  reviewSubmission(patientId: string, submissionId: string, accept: SubmissionField[], note?: string): Promise<void>; // POST /patients/{id}/submissions/{sid}/review
   sendHealthFormLink(patientId: string): Promise<void>; // POST /patients/{id}/health-form/link (SMS/Telegram через шлюз)
 
   doctorDay(doctorId: string, date: string): Promise<AppointmentView[]>; // GET /schedule/grid?doctorId=

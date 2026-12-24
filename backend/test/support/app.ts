@@ -37,6 +37,7 @@ export class Client {
   get = (path: string, headers?: Record<string, string>) => this.send('GET', path, undefined, headers);
   post = (path: string, body?: unknown) => this.send('POST', path, body);
   patch = (path: string, body?: unknown) => this.send('PATCH', path, body);
+  put = (path: string, body?: unknown) => this.send('PUT', path, body);
 }
 
 export interface TestPerson {
