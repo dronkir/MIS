@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, type ApiPropertyOptions } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, IsInt, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import { Trim } from '../../common/text';
@@ -263,7 +263,7 @@ export class RenderedServiceDto {
   @ApiProperty() paidKop!: number;
 }
 
-const TEETH_SCHEMA = { type: 'object', additionalProperties: { type: 'string', enum: [...TOOTH_STATUSES] }, description: 'Номер FDI → состояние зуба' } as const;
+const TEETH_SCHEMA: ApiPropertyOptions = { type: 'object', additionalProperties: { type: 'string', enum: [...TOOTH_STATUSES] }, description: 'Номер FDI → состояние зуба' };
 
 export class DentalChartDto {
   @ApiProperty() id!: string;

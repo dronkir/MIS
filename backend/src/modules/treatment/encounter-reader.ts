@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Db, Trx } from '../../db/database';
+import type { PaymentState } from '../schedule/schedule.dto';
 import { formatTeeth } from './teeth';
 import type { RenderedServiceDto } from './treatment.dto';
 
@@ -7,6 +8,8 @@ export interface EncounterFacts {
   emergencyReason?: string;
   treatmentDeclinedAt?: string;
   services: RenderedServiceDto[];
+  payment: PaymentState;
+  dueKop: number;
 }
 
 /** Что произошло на визите: для сетки, «К оплате» и отчётов. Не зависит от «Записи». */
@@ -18,14 +21,13 @@ export class EncounterReader {
     const encounters = await db.selectFrom('encounter').select(['appointment_id', 'emergency_reason', 'treatment_declined_at']).where('appointment_id', 'in', appointmentIds).execute();
     const services = await this.rendered(db, appointmentIds);
     return new Map(
-      encounters.map((e) => [
-        e.appointment_id,
-        {
-          emergencyReason: e.emergency_reason ?? undefined,
-          treatmentDeclinedAt: e.treatment_declined_at?.toISOString(),
-          services: services.filter((s) => s.appointmentId === e.appointment_id),
-        },
-      ]),
+      encounters.map((e) => {
+        const own = services.filter((s) => s.appointmentId === e.appointment_id);
+        return [
+          e.appointment_id,
+          { emergencyReason: e.emergency_reason ?? undefined, treatmentDeclinedAt: e.treatment_declined_at?.toISOString(), services: own, ...paymentOf(own) },
+        ];
+      }),
     );
   }
 
@@ -63,4 +65,11 @@ export class EncounterReader {
   async paid(_db: Db | Trx, _renderedIds: string[]): Promise<Map<string, number>> {
     return new Map();
   }
+}
+
+function paymentOf(services: RenderedServiceDto[]): { payment: PaymentState; dueKop: number } {
+  const total = services.reduce((s, x) => s + x.priceKop * x.qty, 0);
+  const paid = services.reduce((s, x) => s + x.paidKop, 0);
+  const payment = services.length === 0 ? 'none' : paid >= total ? 'paid' : paid > 0 ? 'partial' : 'unpaid';
+  return { payment, dueKop: total - paid };
 }

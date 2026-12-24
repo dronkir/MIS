@@ -47,7 +47,8 @@ INSERT INTO appointment (clinic_id, patient_id, doctor_id, room_id, period) VALU
 DO $$ BEGIN RAISE NOTICE 'OK 3: adjacent slot accepted'; END $$;
 
 -- 4. Отменённая запись освобождает слот
-UPDATE appointment SET status = 'cancelled' WHERE period = '[2027-02-08 10:00+03, 2027-02-08 11:00+03)';
+UPDATE appointment SET status = 'cancelled', cancelled_at = now(), cancel_reason_id = (SELECT id FROM cancel_reason WHERE code = 'other')
+ WHERE period = '[2027-02-08 10:00+03, 2027-02-08 11:00+03)';
 INSERT INTO appointment (clinic_id, patient_id, doctor_id, room_id, period) VALUES
   ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000e2',
    '00000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-0000000000a1',

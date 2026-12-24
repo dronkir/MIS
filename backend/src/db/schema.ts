@@ -30,9 +30,16 @@ export type Numeric = ColumnType<string, number | string, number | string>;
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
 export interface Appointment {
+  arrived_at: Timestamp | null;
   cancel_reason_id: string | null;
+  cancel_requested_at: Timestamp | null;
+  cancelled_at: Timestamp | null;
+  cancelled_by: string | null;
   clinic_id: string;
+  closed_at: Timestamp | null;
   comment: string | null;
+  confirmed_at: Timestamp | null;
+  confirmed_by: string | null;
   created_at: Generated<Timestamp>;
   created_by: string | null;
   doctor_id: string;
@@ -43,7 +50,9 @@ export interface Appointment {
   plan_id: string | null;
   room_id: string;
   source_id: string | null;
+  started_at: Timestamp | null;
   status: Generated<AppointmentStatus>;
+  title: Generated<string>;
   updated_at: Generated<Timestamp>;
   version: Generated<number>;
 }
@@ -64,6 +73,12 @@ export interface AppointmentHistory {
   old_period: string | null;
   old_room_id: string | null;
   old_status: AppointmentStatus | null;
+}
+
+export interface AppointmentService {
+  appointment_id: string;
+  position: number;
+  service_id: string;
 }
 
 export interface AppUser {
@@ -97,6 +112,13 @@ export interface AuditLog {
   user_id: string | null;
 }
 
+export interface BookingScript {
+  created_at: Generated<Timestamp>;
+  first_visit_text: string;
+  text: string;
+  version: number;
+}
+
 export interface CancelReason {
   code: string;
   for_cancel: Generated<boolean>;
@@ -121,6 +143,8 @@ export interface CashShift {
 
 export interface Clinic {
   address: string;
+  break_end: Generated<string | null>;
+  break_start: Generated<string | null>;
   created_at: Generated<Timestamp>;
   frmo_oid: string | null;
   id: Generated<string>;
@@ -758,11 +782,33 @@ export interface UserSession {
   user_id: string;
 }
 
+export interface WaitlistEntry {
+  appointment_id: string | null;
+  cancelled_appointment_id: string | null;
+  clinic_id: string;
+  complaint: string | null;
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  doctor_id: string | null;
+  id: Generated<string>;
+  note: string | null;
+  patient_id: string;
+  period_from: string;
+  period_to: string;
+  remove_reason: string | null;
+  removed_at: Timestamp | null;
+  removed_by: string | null;
+  specialty_id: string;
+  status: Generated<string>;
+}
+
 export interface DB {
   app_user: AppUser;
   appointment: Appointment;
   appointment_history: AppointmentHistory;
+  appointment_service: AppointmentService;
   audit_log: AuditLog;
+  booking_script: BookingScript;
   cancel_reason: CancelReason;
   cash_shift: CashShift;
   clinic: Clinic;
@@ -821,4 +867,5 @@ export interface DB {
   treatment_plan_stage: TreatmentPlanStage;
   user_role: UserRole;
   user_session: UserSession;
+  waitlist_entry: WaitlistEntry;
 }

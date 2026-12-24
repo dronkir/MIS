@@ -53,6 +53,8 @@ export class AuditService {
   /** Просмотр карточки, плана или приёма: один раз за сеанс в 15 минут. */
   async viewed(actor: Actor, e: Required<Pick<AuditEntry, 'entity' | 'entityId' | 'patientId' | 'summary'>>): Promise<void> {
     await this.db.transaction().execute(async (trx) => {
+      // Экран открывает карточку, историю и визиты одновременно: в журнале это одно открытие.
+      await sql`SELECT pg_advisory_xact_lock(hashtext(${actor.sessionId}), hashtext(${e.entityId}))`.execute(trx);
       const seen = await trx
         .selectFrom('audit_log')
         .select('id')

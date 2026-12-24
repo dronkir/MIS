@@ -346,6 +346,7 @@ export class TimelineEventDto {
   @ApiProperty() text!: string;
   @ApiProperty() who!: string;
   @ApiPropertyOptional() amountKop?: number;
+  @ApiPropertyOptional({ description: 'Второстепенное событие' }) muted?: boolean;
 }
 
 export class MarkerTypeDto {
