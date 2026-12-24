@@ -3021,6 +3021,649 @@
           "directories"
         ]
       }
+    },
+    "/api/v1/plans": {
+      "get": {
+        "operationId": "PlansController_ofPatient",
+        "parameters": [
+          {
+            "name": "patientId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Все планы пациента, старые сверху",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TreatmentPlanDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "plans"
+        ]
+      }
+    },
+    "/api/v1/plans/{id}": {
+      "get": {
+        "operationId": "PlansController_one",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TreatmentPlanDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "plans"
+        ]
+      }
+    },
+    "/api/v1/plans/{id}/signed/{revision}": {
+      "get": {
+        "operationId": "PlansController_signed",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Смета в том виде, в каком её подписал пациент",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedEstimateDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "plans"
+        ]
+      }
+    },
+    "/api/v1/plans/{id}/items": {
+      "post": {
+        "operationId": "PlansController_addItem",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddPlanItemDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Цену и состав берёт сервер. В подписанном плане позиция ждёт подписи"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "plans"
+        ]
+      }
+    },
+    "/api/v1/plans/{id}/stages": {
+      "post": {
+        "operationId": "PlansController_addStage",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddPlanStageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "plans"
+        ]
+      }
+    },
+    "/api/v1/plans/{id}/agree": {
+      "post": {
+        "operationId": "PlansController_agree",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgreePlanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Подпись сметы целиком или её изменения. План изменился после печати — 409 VERSION_CONFLICT"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "plans"
+        ]
+      }
+    },
+    "/api/v1/patients/{id}/active-plans": {
+      "get": {
+        "operationId": "PatientTreatmentController_activePlans",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Незавершённые лечения для карточки. Без права plan.view список пуст",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlanBriefDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "patients"
+        ]
+      }
+    },
+    "/api/v1/patients/{id}/dental-charts": {
+      "get": {
+        "operationId": "PatientTreatmentController_dentalCharts",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Снимки формулы, свежие сверху",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DentalChartDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "patients"
+        ]
+      }
+    },
+    "/api/v1/dental-charts": {
+      "post": {
+        "operationId": "DentalChartsController_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveChartDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Снимок этого приёма или сегодняшний снимок плана перезаписывается, прежние остаются"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "dental-charts"
+        ]
+      }
+    },
+    "/api/v1/appointments/{id}/start": {
+      "post": {
+        "operationId": "StartVisitController_start",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartVisitDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Нужен ровно один из planId и newPlan (ПЛН-05)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartVisitResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "encounters"
+        ]
+      }
+    },
+    "/api/v1/encounters/{appointmentId}": {
+      "get": {
+        "operationId": "EncountersController_view",
+        "parameters": [
+          {
+            "name": "appointmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EncounterViewDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "encounters"
+        ]
+      },
+      "put": {
+        "operationId": "EncountersController_saveDraft",
+        "parameters": [
+          {
+            "name": "appointmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EncounterInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Черновик дневника. Версия появляется при закрытии приёма",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftSavedDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "encounters"
+        ]
+      }
+    },
+    "/api/v1/encounters/{appointmentId}/close": {
+      "post": {
+        "operationId": "EncountersController_close",
+        "parameters": [
+          {
+            "name": "appointmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseEncounterDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Оказать можно только подписанные позиции плана этого приёма (ПЛН-06)"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "encounters"
+        ]
+      }
+    },
+    "/api/v1/encounters/{appointmentId}/decline-treatment": {
+      "post": {
+        "operationId": "EncountersController_decline",
+        "parameters": [
+          {
+            "name": "appointmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Пациент отказался от лечения: дальше только консультация (ПЛН-07)"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "encounters"
+        ]
+      }
+    },
+    "/api/v1/directories/diary-snippets": {
+      "get": {
+        "operationId": "DiarySnippetsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Свои шаблоны дневника (ДНВ-02)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DiarySnippetDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "directories"
+        ]
+      }
     }
   },
   "info": {
@@ -4136,6 +4779,9 @@
           },
           "who": {
             "type": "string"
+          },
+          "amountKop": {
+            "type": "number"
           },
           "muted": {
             "type": "boolean",
@@ -6177,6 +6823,854 @@
         "required": [
           "clinicAddress",
           "bookingScript"
+        ]
+      },
+      "PlanStatus": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "agreed",
+          "in_progress",
+          "completed",
+          "cancelled"
+        ]
+      },
+      "PlanItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "tooth": {
+            "type": "string",
+            "description": "Номера FDI через запятую; пусто — без зуба"
+          },
+          "serviceId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "includes": {
+            "description": "Состав на момент добавления (ПРС-04)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "priceKop": {
+            "type": "number"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "done"
+            ]
+          },
+          "doneAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paidKop": {
+            "type": "number"
+          },
+          "addedOnVisit": {
+            "type": "object",
+            "properties": {
+              "appointmentId": {
+                "type": "string"
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          },
+          "pendingSince": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Добавлена в подписанный план и ждёт подписи пациента"
+          }
+        },
+        "required": [
+          "id",
+          "stage",
+          "tooth",
+          "serviceId",
+          "name",
+          "includes",
+          "priceKop",
+          "state",
+          "paidKop"
+        ]
+      },
+      "SignedEstimateBriefDto": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "number"
+          },
+          "signedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "totalKop": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "revision",
+          "signedAt",
+          "totalKop"
+        ]
+      },
+      "TreatmentPlanDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "patientId": {
+            "type": "string"
+          },
+          "doctorId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "agreedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Первая подпись сметы"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlanStatus"
+              }
+            ]
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanItemDto"
+            }
+          },
+          "version": {
+            "type": "number",
+            "description": "Передаётся при подписи: подписать можно только то, что было на экране"
+          },
+          "signed": {
+            "description": "Подписанные версии сметы по порядку",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignedEstimateBriefDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "title",
+          "patientId",
+          "doctorId",
+          "createdAt",
+          "status",
+          "stages",
+          "items",
+          "version",
+          "signed"
+        ]
+      },
+      "SignedItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "tooth": {
+            "type": "string"
+          },
+          "includes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "priceKop": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "tooth",
+          "includes",
+          "priceKop"
+        ]
+      },
+      "SignedStageDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignedItemDto"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "items"
+        ]
+      },
+      "SignedEstimateDto": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "number"
+          },
+          "signedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "totalKop": {
+            "type": "number"
+          },
+          "planNumber": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "patientId": {
+            "type": "string"
+          },
+          "patientName": {
+            "type": "string"
+          },
+          "doctorName": {
+            "type": "string"
+          },
+          "recordedBy": {
+            "type": "string",
+            "description": "Кто отметил подпись пациента"
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignedStageDto"
+            }
+          }
+        },
+        "required": [
+          "revision",
+          "signedAt",
+          "totalKop",
+          "planNumber",
+          "title",
+          "patientId",
+          "patientName",
+          "doctorName",
+          "recordedBy",
+          "stages"
+        ]
+      },
+      "AddPlanItemDto": {
+        "type": "object",
+        "properties": {
+          "serviceId": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string",
+            "description": "Нет такого этапа — создаётся. Не указан — первый"
+          },
+          "tooth": {
+            "type": "string",
+            "description": "«36», «36, 37», «14–16»"
+          },
+          "appointmentId": {
+            "type": "string",
+            "description": "Быстрое изменение плана в идущем приёме (ПЛН-06)"
+          }
+        },
+        "required": [
+          "serviceId"
+        ]
+      },
+      "AddPlanStageDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ]
+      },
+      "AgreePlanDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number",
+            "description": "Версия плана, которую распечатали и подписали"
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
+      "PlanBriefDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "doctorId": {
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlanStatus"
+              }
+            ]
+          },
+          "doneCount": {
+            "type": "number"
+          },
+          "itemCount": {
+            "type": "number"
+          },
+          "totalKop": {
+            "type": "number"
+          },
+          "paidKop": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "title",
+          "doctorId",
+          "status",
+          "doneCount",
+          "itemCount",
+          "totalKop",
+          "paidKop"
+        ]
+      },
+      "DentalChartDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "patientId": {
+            "type": "string"
+          },
+          "appointmentId": {
+            "type": "string"
+          },
+          "planId": {
+            "type": "string"
+          },
+          "takenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "teeth": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "H",
+                "C",
+                "P",
+                "Pt",
+                "Pd",
+                "Cr",
+                "Vk",
+                "I",
+                "R",
+                "O",
+                "U"
+              ]
+            },
+            "description": "Номер FDI → состояние зуба"
+          }
+        },
+        "required": [
+          "id",
+          "patientId",
+          "takenAt",
+          "teeth"
+        ]
+      },
+      "SaveChartDto": {
+        "type": "object",
+        "properties": {
+          "patientId": {
+            "type": "string"
+          },
+          "planId": {
+            "type": "string"
+          },
+          "appointmentId": {
+            "type": "string",
+            "description": "Идущий приём по этому плану: снимок попадёт в его запись"
+          },
+          "teeth": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "H",
+                "C",
+                "P",
+                "Pt",
+                "Pd",
+                "Cr",
+                "Vk",
+                "I",
+                "R",
+                "O",
+                "U"
+              ]
+            },
+            "description": "Номер FDI → состояние зуба"
+          }
+        },
+        "required": [
+          "patientId",
+          "planId",
+          "teeth"
+        ]
+      },
+      "NewTreatmentDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "urgent": {
+            "type": "boolean",
+            "description": "Острая боль: план пустой, врач сразу идёт в приём"
+          }
+        },
+        "required": [
+          "title"
+        ]
+      },
+      "StartVisitDto": {
+        "type": "object",
+        "properties": {
+          "planId": {
+            "type": "string",
+            "description": "В рамках лечения: незавершённый план этого пациента"
+          },
+          "newPlan": {
+            "description": "Новое лечение: создаётся черновик плана",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NewTreatmentDto"
+              }
+            ]
+          },
+          "emergencyReason": {
+            "type": "string",
+            "description": "Экстренный приём без согласия (ч. 9 ст. 20 323-ФЗ)"
+          }
+        }
+      },
+      "StartVisitResultDto": {
+        "type": "object",
+        "properties": {
+          "planId": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string",
+            "enum": [
+              "plan",
+              "visit"
+            ],
+            "description": "Куда вести врача: на формирование плана или сразу в приём"
+          }
+        },
+        "required": [
+          "planId",
+          "next"
+        ]
+      },
+      "EncounterDiagnosisDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "tooth": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ]
+      },
+      "EncounterDto": {
+        "type": "object",
+        "properties": {
+          "appointmentId": {
+            "type": "string"
+          },
+          "complaints": {
+            "type": "string"
+          },
+          "anamnesis": {
+            "type": "string"
+          },
+          "objective": {
+            "type": "string"
+          },
+          "treatment": {
+            "type": "string"
+          },
+          "recommendations": {
+            "type": "string"
+          },
+          "diagnoses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EncounterDiagnosisDto"
+            }
+          },
+          "recallWeeks": {
+            "type": "number",
+            "nullable": true
+          },
+          "draftSavedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "versions": {
+            "type": "number",
+            "description": "0 — приём ещё не закрыт"
+          }
+        },
+        "required": [
+          "appointmentId",
+          "complaints",
+          "anamnesis",
+          "objective",
+          "treatment",
+          "recommendations",
+          "diagnoses",
+          "recallWeeks",
+          "versions"
+        ]
+      },
+      "RenderedServiceDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "appointmentId": {
+            "type": "string"
+          },
+          "patientId": {
+            "type": "string"
+          },
+          "serviceId": {
+            "type": "string"
+          },
+          "planItemId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "tooth": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "number"
+          },
+          "priceKop": {
+            "type": "number"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "plan"
+            ]
+          },
+          "sourceNote": {
+            "type": "string"
+          },
+          "includes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "renderedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paidKop": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "appointmentId",
+          "patientId",
+          "serviceId",
+          "planItemId",
+          "name",
+          "qty",
+          "priceKop",
+          "source",
+          "sourceNote",
+          "includes",
+          "renderedAt",
+          "paidKop"
+        ]
+      },
+      "EncounterViewDto": {
+        "type": "object",
+        "properties": {
+          "appointment": {
+            "$ref": "#/components/schemas/AppointmentViewDto"
+          },
+          "encounter": {
+            "$ref": "#/components/schemas/EncounterDto"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RenderedServiceDto"
+            }
+          },
+          "charts": {
+            "description": "Все снимки формулы пациента, свежие сверху",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DentalChartDto"
+            }
+          },
+          "medicalAlerts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "plan": {
+            "$ref": "#/components/schemas/TreatmentPlanDto"
+          }
+        },
+        "required": [
+          "appointment",
+          "encounter",
+          "services",
+          "charts",
+          "medicalAlerts"
+        ]
+      },
+      "DiagnosisInputDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "tooth": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "EncounterInputDto": {
+        "type": "object",
+        "properties": {
+          "complaints": {
+            "type": "string"
+          },
+          "anamnesis": {
+            "type": "string"
+          },
+          "objective": {
+            "type": "string"
+          },
+          "treatment": {
+            "type": "string"
+          },
+          "recommendations": {
+            "type": "string"
+          },
+          "diagnoses": {
+            "description": "Название сервер берёт из справочника",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiagnosisInputDto"
+            }
+          },
+          "recallWeeks": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "complaints",
+          "anamnesis",
+          "objective",
+          "treatment",
+          "recommendations",
+          "diagnoses",
+          "recallWeeks"
+        ]
+      },
+      "DraftSavedDto": {
+        "type": "object",
+        "properties": {
+          "savedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "savedAt"
+        ]
+      },
+      "CloseServiceDto": {
+        "type": "object",
+        "properties": {
+          "serviceId": {
+            "type": "string"
+          },
+          "planItemId": {
+            "type": "string",
+            "description": "Позиция плана. Пусто — только консультация при отказе от лечения (ПЛН-07)"
+          }
+        },
+        "required": [
+          "serviceId"
+        ]
+      },
+      "CloseEncounterDto": {
+        "type": "object",
+        "properties": {
+          "complaints": {
+            "type": "string"
+          },
+          "anamnesis": {
+            "type": "string"
+          },
+          "objective": {
+            "type": "string"
+          },
+          "treatment": {
+            "type": "string"
+          },
+          "recommendations": {
+            "type": "string"
+          },
+          "diagnoses": {
+            "description": "Название сервер берёт из справочника",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiagnosisInputDto"
+            }
+          },
+          "recallWeeks": {
+            "type": "number",
+            "nullable": true
+          },
+          "services": {
+            "description": "Цену, зуб и состав сервер берёт из плана",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CloseServiceDto"
+            }
+          }
+        },
+        "required": [
+          "complaints",
+          "anamnesis",
+          "objective",
+          "treatment",
+          "recommendations",
+          "diagnoses",
+          "recallWeeks",
+          "services"
+        ]
+      },
+      "DiarySnippetDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string",
+            "enum": [
+              "complaints",
+              "objective",
+              "treatment",
+              "recommendations"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "field",
+          "text"
         ]
       }
     }
