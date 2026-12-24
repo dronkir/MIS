@@ -3,6 +3,7 @@ import { DbModule } from './db/database';
 import { AuditModule } from './modules/audit/audit.service';
 import { AuthModule } from './modules/auth/auth.module';
 import { HealthController } from './modules/health/health.controller';
+import { RosterModule } from './modules/roster/roster.module';
 import { StaffModule } from './modules/staff/staff.module';
 
 /**
@@ -15,6 +16,7 @@ import { StaffModule } from './modules/staff/staff.module';
     AuditModule,
     AuthModule,
     StaffModule,
+    RosterModule,
   ],
   controllers: [HealthController],
 })

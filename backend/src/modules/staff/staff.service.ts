@@ -9,6 +9,7 @@ import type { Actor } from '../auth/actor';
 import { AuthService } from '../auth/auth.service';
 import { hashPassword, temporaryPassword } from '../auth/passwords';
 import type { RoleCode } from '../auth/permissions';
+import { ShiftsService } from '../roster/shifts.service';
 import { DoctorWorkload } from './doctor-workload';
 import type {
   AccessInputDto,
@@ -51,12 +52,14 @@ export class StaffService {
     private readonly audit: AuditService,
     private readonly auth: AuthService,
     private readonly workload: DoctorWorkload,
+    private readonly shifts: ShiftsService,
   ) {}
 
   // ---------------------------------------------------------------- чтение
 
-  async employees(actor: Actor): Promise<EmployeeDto[]> {
-    const rows = await this.db
+  /** Внутри чужой транзакции передайте её вторым аргументом. */
+  async employees(actor: Actor, db: Db = this.db): Promise<EmployeeDto[]> {
+    const rows = await db
       .selectFrom('employee as e')
       .leftJoin('specialty as s', 's.id', 'e.specialty_id')
       .selectAll('e')
@@ -199,8 +202,8 @@ export class StaffService {
             { visits },
           );
         }
-        await this.workload.endShifts(trx, id);
       }
+      await this.shifts.end(trx, actor, id);
       await trx
         .updateTable('employee')
         .set({ fired_at: await clinicToday(trx, actor.clinicId), dismiss_reason: reason, updated_at: now })
