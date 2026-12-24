@@ -48,7 +48,7 @@ const routes: RouteObject[] = [
       { index: true, element: <Home /> },
       { path: 'schedule', element: g('schedule.view', <SchedulePage />) },
       { path: 'booking', element: g('appointment.create', <BookingPage />) },
-      { path: 'arrival/:appointmentId', element: g('appointment.manage', <ArrivalPage />) },
+      { path: 'arrival/:appointmentId', element: g('appointment.arrive', <ArrivalPage />) },
       { path: 'patients', element: g('patient.view', <PatientsPage />) },
       { path: 'patients/:patientId', element: g('patient.view', <PatientCardPage />) },
       { path: 'my-day', element: g('doctor.day', <DoctorDayPage />) },

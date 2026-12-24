@@ -365,7 +365,7 @@ export function SchedulePage() {
         {readOnly && (
           <span className={s.rules}>
             Только просмотр. Записать, перенести или отменить визит может
-            администратор.
+            администратор или оператор КЦ.
           </span>
         )}
       </div>

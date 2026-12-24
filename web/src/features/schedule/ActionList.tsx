@@ -14,8 +14,10 @@ export function ActionList({ appointments, roomName }: { appointments: Appointme
   const resolve = useOperationalMutation((a: { id: string; accept: boolean }) => api.resolveCancelRequest(a.id, a.accept));
 
   const cancelRequests = appointments.filter((a) => a.cancelRequestedAt && ['booked', 'confirmed'].includes(a.status));
-  const firstVisits = appointments.filter((a) => a.firstVisit && ['booked', 'confirmed'].includes(a.status));
-  const unconfirmed = appointments.filter((a) => a.status === 'booked' && !a.cancelRequestedAt && !a.firstVisit && new Date(a.start) > new Date(now)).slice(0, 3);
+  // Приход оформляет администратор. Оператору КЦ первичный пациент важен, только если не подтвердил визит.
+  const canArrive = can('appointment.arrive');
+  const firstVisits = appointments.filter((a) => canArrive && a.firstVisit && ['booked', 'confirmed'].includes(a.status));
+  const unconfirmed = appointments.filter((a) => a.status === 'booked' && !a.cancelRequestedAt && !(canArrive && a.firstVisit) && new Date(a.start) > new Date(now)).slice(0, 3);
   const empty = cancelRequests.length + firstVisits.length + unconfirmed.length + (recalls.data?.length ?? 0) === 0;
 
   return (

@@ -11,6 +11,7 @@ import type { DocumentKind, MarkerCode, TimelineEvent } from '../../domain/types
 import {
   Badge,
   Button,
+  Callout,
   Card,
   Empty,
   ErrorState,
@@ -30,6 +31,7 @@ import {
 import { StatusBadge } from '../shared/AppointmentBadges';
 import s from './patient.module.css';
 import { HealthBanner } from '../shared/HealthBanner';
+import { PatientVisits } from './PatientVisits';
 
 type Tab = 'history' | 'data' | 'docs' | 'plans' | 'payments';
 type Filter = 'all' | TimelineEvent['type'];
@@ -47,18 +49,25 @@ export function PatientCardPage() {
   if (summary.isLoading) return <Loading />;
   if (summary.error || !summary.data) return <ErrorState error={summary.error} />;
   const { patient, debtKop, advanceKop } = summary.data;
+  const fullCard = can('patient.card.view');
 
   return (
     <>
       <nav aria-label="Навигация" className={s.crumbs}>
         <Link to="/patients">‹ Пациенты</Link>
       </nav>
-      <HealthBanner
-        patientId={patient.id}
-        hasAlert={summary.data.hasMedicalAlert}
-        alerts={patient.medicalAlerts}
-        note={can('patient.medical.view') ? undefined : 'Текст видят врач и ассистент. Администратор видит только сам факт.'}
-      />
+      {fullCard ? (
+        <HealthBanner
+          patientId={patient.id}
+          hasAlert={summary.data.hasMedicalAlert}
+          alerts={patient.medicalAlerts}
+          note={can('patient.medical.view') ? undefined : 'Текст видят врач и ассистент. Администратор видит только сам факт.'}
+        />
+      ) : (
+        <Callout tone="info" title="Сначала убедитесь, что звонит сам пациент">
+          <span>Попросите назвать ФИО и дату рождения и сверьте с карточкой. Другому человеку о записях не сообщайте: сам факт обращения в клинику — врачебная тайна.</span>
+        </Callout>
+      )}
       <header className={s.header}>
         <div className={s.who}>
           <h1>
@@ -71,6 +80,11 @@ export function PatientCardPage() {
             Источник: {patient.source || '—'} · Пациент с {formatDate(patient.createdAt)} · Напоминания:{' '}
             {patient.reminderChannel ? (patient.reminderChannel === 'telegram' ? 'Telegram' : 'SMS') : 'нет согласия'}
           </div>
+          {!fullCard && (patient.email || patient.representative) && (
+            <div className={s.muted}>
+              {[patient.email && `E-mail: ${patient.email}`, patient.representative && `Законный представитель: ${patient.representative.fullName}`].filter(Boolean).join(' · ')}
+            </div>
+          )}
           <div className={s.headMarkers}>
             <MarkerChips codes={summary.data.markers.filter((m) => m !== 'medical')} defs={markerDefs} />
           </div>
@@ -91,46 +105,54 @@ export function PatientCardPage() {
               Записать
             </LinkButton>
           )}
-          <Button onClick={() => window.print()}>Печать</Button>
+          {fullCard && <Button onClick={() => window.print()}>Печать</Button>}
         </div>
       </header>
 
-      <Tabs
-        label="Разделы карточки"
-        idPrefix="card"
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          { value: 'history', label: 'История' },
-          { value: 'data', label: 'Данные' },
-          { value: 'docs', label: 'Документы' },
-          { value: 'plans', label: 'Планы' },
-          { value: 'payments', label: 'Оплаты' },
-        ]}
-      />
+      {fullCard && (
+        <Tabs
+          label="Разделы карточки"
+          idPrefix="card"
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { value: 'history', label: 'История' },
+            { value: 'data', label: 'Данные' },
+            { value: 'docs', label: 'Документы' },
+            { value: 'plans', label: 'Планы' },
+            { value: 'payments', label: 'Оплаты' },
+          ]}
+        />
+      )}
       <div className={s.layout}>
-        <TabPanel idPrefix="card" value={tab}>
-          {tab === 'history' && <History patientId={patient.id} />}
-          {tab === 'data' && <PatientData summary={summary.data} />}
-          {tab === 'docs' && <Documents summary={summary.data} />}
-          {tab === 'plans' && <Plans patientId={patient.id} />}
-          {tab === 'payments' && <Payments patientId={patient.id} />}
-        </TabPanel>
+        {fullCard ? (
+          <TabPanel idPrefix="card" value={tab}>
+            {tab === 'history' && <History patientId={patient.id} />}
+            {tab === 'data' && <PatientData summary={summary.data} />}
+            {tab === 'docs' && <Documents summary={summary.data} />}
+            {tab === 'plans' && <Plans patientId={patient.id} />}
+            {tab === 'payments' && <Payments patientId={patient.id} />}
+          </TabPanel>
+        ) : (
+          <PatientVisits patientId={patient.id} />
+        )}
         <aside className={s.aside}>
           <Complaints summary={summary.data} />
           <Markers summary={summary.data} />
-          <Card>
-            <h2>Ближайшие визиты</h2>
-            {summary.data.upcoming.length === 0 && <span className={s.muted}>Нет.</span>}
-            {summary.data.upcoming.map((a) => (
-              <div key={a.id} className={s.upcoming}>
-                <span>
-                  {formatDayMonth(a.start)}, {hhmm(a.start)} · {a.title}
-                </span>
-                <StatusBadge status={a.status} />
-              </div>
-            ))}
-          </Card>
+          {fullCard && (
+            <Card>
+              <h2>Ближайшие визиты</h2>
+              {summary.data.upcoming.length === 0 && <span className={s.muted}>Нет.</span>}
+              {summary.data.upcoming.map((a) => (
+                <div key={a.id} className={s.upcoming}>
+                  <span>
+                    {formatDayMonth(a.start)}, {hhmm(a.start)} · {a.title}
+                  </span>
+                  <StatusBadge status={a.status} />
+                </div>
+              ))}
+            </Card>
+          )}
           {summary.data.activePlans.length > 0 && (
             <Card>
               <h2>{summary.data.activePlans.length > 1 ? `Незавершённые лечения: ${summary.data.activePlans.length}` : 'Незавершённое лечение'}</h2>
@@ -366,7 +388,8 @@ function Complaints({ summary }: { summary: PatientSummary }) {
               {formatDate(c.createdAt)} · {c.createdBy}
               {c.appointmentId ? ' · закроется с приёмом' : ''}
             </span>
-            {canAdd &&
+            {can('patient.card.view') &&
+              canAdd &&
               (closing === c.id ? (
                 <div className={s.complaintActions}>
                   <TextField label="Почему закрываете" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Например: прошло само, пациент отказался" />

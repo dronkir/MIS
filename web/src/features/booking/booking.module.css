@@ -102,20 +102,6 @@
   display: flex;
   align-items: center;
 }
-.newGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 12px;
-  margin: 12px 0;
-}
-.newActions,
-.dupActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  margin-top: 4px;
-}
 .durRow {
   display: flex;
   flex-wrap: wrap;

@@ -64,9 +64,9 @@ describe('Сквозной сценарий первичного пациент�
 
   it('устаревшая версия записи отклоняется (оптимистическая блокировка)', async () => {
     as('admin');
-    const a = await api.appointment('a8');
-    await api.setStatus('a8', 'confirmed', a.version);
-    await expect(api.setStatus('a8', 'arrived', a.version)).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
+    const a = (await api.day('2027-02-08')).appointments.find((x) => x.status === 'booked')!;
+    await api.setStatus(a.id, 'confirmed', a.version);
+    await expect(api.setStatus(a.id, 'arrived', a.version)).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
   });
 
   it('TL-1: врач не может вести приём другого врача', async () => {

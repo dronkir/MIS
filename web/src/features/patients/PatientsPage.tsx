@@ -1,9 +1,11 @@
-import { useSearchParams, Link } from 'react-router';
+import { useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useSession } from '../../app/session';
 import { useDirectory, usePatients } from '../../data/queries';
 import { formatKop } from '../../domain/money';
 import { formatDate } from '../../domain/time';
-import { Badge, Empty, ErrorState, LinkButton, Loading, MarkerChips, PageHeader, Table, TextField, useDebounced } from '../../ui';
+import { Badge, Button, Empty, ErrorState, LinkButton, Loading, MarkerChips, Modal, PageHeader, Table, TextField, useDebounced } from '../../ui';
+import { NewPatientForm } from '../shared/NewPatientForm';
 import s from './patient.module.css';
 
 export function PatientsPage() {
@@ -11,6 +13,8 @@ export function PatientsPage() {
   const q = params.get('q') ?? '';
   const onlyComplaints = params.get('complaints') === '1';
   const { can } = useSession();
+  const navigate = useNavigate();
+  const [creating, setCreating] = useState(false);
   const list = usePatients(useDebounced(q));
   const markerDefs = useDirectory().data?.markers ?? [];
 
@@ -28,7 +32,22 @@ export function PatientsPage() {
 
   return (
     <>
-      <PageHeader title="Пациенты" actions={can('appointment.create') && <LinkButton to="/booking" variant="primary">+ Записать нового</LinkButton>} />
+      <PageHeader
+        title="Пациенты"
+        actions={
+          can('appointment.create') && (
+            <>
+              <Button onClick={() => setCreating(true)}>+ Новый пациент</Button>
+              <LinkButton to="/booking" variant="primary">
+                + Записать
+              </LinkButton>
+            </>
+          )
+        }
+      />
+      <Modal open={creating} title="Новый пациент" onClose={() => setCreating(false)}>
+        {creating && <NewPatientForm onDone={(id) => navigate(`/patients/${id}`)} />}
+      </Modal>
       <div role="search" className={s.searchRow}>
         <TextField label="Поиск по части ФИО или телефона" type="search" value={q} onChange={(e) => set({ q: e.target.value })} autoFocus />
         <label className={s.check}>

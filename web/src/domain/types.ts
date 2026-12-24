@@ -24,15 +24,21 @@ export type AppointmentStatus =
   | 'no_show'
   | 'cancelled';
 
-export type RoleCode = 'admin' | 'doctor' | 'assistant' | 'manager';
+export type RoleCode = 'admin' | 'operator' | 'doctor' | 'assistant' | 'manager';
 
 /** Права проверяются по permission, а не по имени роли (чек-лист PR). */
 export type Permission =
   | 'schedule.view'
   | 'appointment.create'
+  /** Перенести или отменить визит, обработать запрос на отмену. */
   | 'appointment.manage'
+  /** Отметить «Пришёл» и «Не пришёл», оформить приход: только тот, кто видит пациента в клинике. */
+  | 'appointment.arrive'
   | 'appointment.start'
+  /** Контакты, записи и всё, что нужно для записи. Без медицинских сведений. */
   | 'patient.view'
+  /** Полная карточка: паспорт, документы, история лечения, чеки. У оператора КЦ этого права нет. */
+  | 'patient.card.view'
   | 'patient.edit'
   | 'patient.medical.view'
   | 'consent.ids.sign'
@@ -243,6 +249,8 @@ export interface Appointment {
   serviceIds: string[];
   source?: string;
   firstVisit: boolean;
+  /** Кто записал. Пусто у записей, созданных до появления поля. */
+  createdBy?: string;
   /** Пациент ответил «2» / нажал «Отменить»: слот держится, пока администратор не решит. */
   cancelRequestedAt?: Iso;
   arrivedAt?: Iso;
@@ -254,8 +262,10 @@ export interface Appointment {
   /** Лечение (план), в рамках которого идёт визит. Выбирается при «Начать приём»; при записи — заранее, если известно. */
   planId?: string;
   cancelReason?: string;
+  cancelledBy?: string;
+  cancelledAt?: Iso;
   /** РАС-06: история переносов с причиной. */
-  reschedules?: { at: Iso; fromStart: Iso; toStart: Iso; reason: string }[];
+  reschedules?: { at: Iso; fromStart: Iso; toStart: Iso; reason: string; who?: string }[];
   version: number;
 }
 

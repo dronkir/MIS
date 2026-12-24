@@ -10,17 +10,19 @@ export const POSITION_LABEL: Record<Position, string> = {
   doctor: 'Врач',
   assistant: 'Ассистент',
   admin: 'Администратор',
+  operator: 'Оператор КЦ',
   manager: 'Управляющий',
   other: 'Другая должность',
 };
 
 /** Для этих должностей работа идёт в системе, поэтому без личного входа сотрудник работает под чужим. */
-export const NEEDS_LOGIN: Position[] = ['doctor', 'assistant', 'admin', 'manager'];
+export const NEEDS_LOGIN: Position[] = ['doctor', 'assistant', 'admin', 'operator', 'manager'];
 
 export const SPECIALTIES = ['терапевт', 'ортопед', 'хирург', 'ортодонт', 'пародонтолог', 'гигиенист'];
 
 /** Что роль открывает: управляющая должна понимать, что именно выдаёт. */
 export const ROLE_ACCESS: Record<RoleCode, string> = {
+  operator: 'запись, перенос и отмена, новые пациенты; без медданных, документов и кассы',
   admin: 'расписание и запись, карточки без медданных, касса',
   doctor: 'свои приёмы, медкарта, формула, планы лечения',
   assistant: 'просмотр приёмов и медкарты, материалы без цен, черновик графика',

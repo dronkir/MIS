@@ -4,7 +4,7 @@
  * и версию записи; не отдаёт текст медпредупреждений без права patient.medical.view.
  * Данные сбрасываются при перезагрузке страницы.
  */
-import { holdsSlot, paymentState } from '../../domain/appointment';
+import { canTransition, holdsSlot, MOVABLE_STATUSES, paymentState, STATUS_LABEL, TRANSITIONS } from '../../domain/appointment';
 import { adminDocsReady, idsKindsFor, IDS_LABEL, isSigned, startGate } from '../../domain/consents';
 import { applyPercentDiscount, planPayment } from '../../domain/fiscal';
 import { questionsFor, syncHealthForm, validateAnswers } from '../../domain/healthForm';
@@ -76,8 +76,8 @@ const requireOwnVisit = (a: Appointment) => {
 const delay = <T>(value: T): Promise<T> => new Promise((r) => setTimeout(() => r(value), 60));
 
 const shortName = (p: Patient) => `${p.lastName} ${p.firstName[0]}.`;
-const initials = (p: Patient) => `${p.lastName} ${p.firstName[0]}. ${p.middleName[0]}.`;
-const fullName = (p: Patient) => `${p.lastName} ${p.firstName} ${p.middleName}`;
+const initials = (p: Patient) => `${p.lastName} ${p.firstName[0]}.${p.middleName ? ` ${p.middleName[0]}.` : ''}`;
+const fullName = (p: Patient) => [p.lastName, p.firstName, p.middleName].filter(Boolean).join(' ');
 const patientById = (id: string) => {
   const p = db.patients.find((x) => x.id === id);
   if (!p) throw new ApiError('NOT_FOUND', 'Пациент не найден.');
@@ -105,7 +105,8 @@ function markersOf(p: Patient): MarkerCode[] {
   const sys: MarkerCode[] = [];
   const c = activeComplaint(p);
   if (c) sys.push('complaint');
-  if (p.medicalAlerts.length > 0) sys.push('medical');
+  // Даже сам факт медпредупреждения — сведение о здоровье: без полной карточки не отдаём.
+  if (p.medicalAlerts.length > 0 && can('patient.card.view')) sys.push('medical');
   // Первичный = договор ещё не подписан: ему нужно «Оформление прихода».
   if (!isSigned(p, 'contract')) sys.push('first');
   if (debtOf(p.id) > 0) sys.push('debt');
@@ -117,22 +118,34 @@ function view(a: Appointment): AppointmentView {
   const p = patientById(a.patientId);
   const services = db.rendered.filter((r) => r.appointmentId === a.id);
   const visitServices = fx.services.filter((s) => a.serviceIds.includes(s.id));
+  const full = can('patient.card.view');
   return {
     ...clone(a),
+    // Оператор КЦ видит, на что пациент записан, но не что ему сделали: это уже врачебная тайна.
+    ...(!full && { emergencyReason: undefined, treatmentDeclinedAt: undefined, planId: undefined }),
+    ...(!full && ['in_chair', 'completed'].includes(a.status) && { title: 'Приём', serviceIds: [] }),
     patientShortName: shortName(p),
     patientFullName: fullName(p),
     patientPhone: p.phone,
     patientBirthDate: p.birthDate,
-    hasMedicalAlert: p.medicalAlerts.length > 0,
+    hasMedicalAlert: full && p.medicalAlerts.length > 0,
     markers: markersOf(p),
     activeComplaint: activeComplaint(p),
     payment: paymentState(services),
     dueKop: services.reduce((s, r) => s + dueOf(r), 0),
     adminDocsReady: adminDocsReady(p),
-    missingIds: idsKindsFor(visitServices)
+    missingIds: idsKindsFor(full ? visitServices : [])
       .filter((k) => !isSigned(p, `ids_${k}`))
       .map((k) => IDS_LABEL[k]),
   };
+}
+
+function cancel(a: Appointment, reason: string) {
+  a.cancelReason = reason;
+  a.cancelledBy = viewer.name;
+  a.cancelledAt = fx.DEMO_NOW;
+  a.cancelRequestedAt = undefined;
+  audit('appointment.cancelled', `визит ${a.id}: ${reason}`);
 }
 
 function debtOf(patientId: string, exceptAppointmentId?: string) {
@@ -164,8 +177,22 @@ function planBrief(planId: string): PlanBrief {
   };
 }
 
-function stripMedical(p: Patient): Patient {
-  return can('patient.medical.view') ? clone(p) : { ...clone(p), medicalAlerts: [], healthForm: undefined };
+/** Карточка в объёме прав: анкета — врачу и ассистенту; паспорт, документы и закрытые жалобы — всем, кроме оператора КЦ. */
+function visibleCard(p: Patient): Patient {
+  const card = clone(p);
+  if (!can('patient.medical.view')) Object.assign(card, { medicalAlerts: [], healthForm: undefined });
+  if (!can('patient.card.view')) {
+    Object.assign(card, {
+      passport: undefined,
+      passportIssued: undefined,
+      address: undefined,
+      inn: undefined,
+      representative: card.representative && { fullName: card.representative.fullName, document: '' },
+      documents: [],
+      complaints: card.complaints.filter((c) => c.status === 'active'),
+    });
+  }
+  return card;
 }
 
 function upsertDoc(p: Patient, kind: PatientDocument['kind']): PatientDocument {
@@ -311,12 +338,13 @@ export const mockApi: MiniMisApi = {
     const a = apptById(id);
     if (a.version !== version) throw new ApiError('VERSION_CONFLICT', 'Запись уже изменил другой сотрудник. Обновите расписание.');
     if (to === 'in_chair') throw new ApiError('USE_START_VISIT', '«В кресле» ставится кнопкой «Начать приём».');
-    require('appointment.manage');
+    const step = (TRANSITIONS[a.status] ?? []).find((t) => t.to === to);
+    if (!step) throw new ApiError('INVALID_STATUS', `Визит уже в статусе «${STATUS_LABEL[a.status]}». Обновите расписание.`);
+    if (!canTransition(a.status, to, can)) throw new ApiError('PERMISSION_DENIED', 'Недостаточно прав для этого действия.');
     if (to === 'arrived') a.arrivedAt = fx.DEMO_NOW;
     if (to === 'cancelled') {
       if (!reason) throw new ApiError('VALIDATION', 'Укажите причину отмены.');
-      a.cancelReason = reason;
-      a.cancelRequestedAt = undefined;
+      cancel(a, reason);
     }
     a.status = to;
     a.version += 1;
@@ -328,7 +356,7 @@ export const mockApi: MiniMisApi = {
     const a = apptById(id);
     if (accept) {
       a.status = 'cancelled';
-      a.cancelReason = 'Просьба пациента';
+      cancel(a, 'Просьба пациента');
     }
     a.cancelRequestedAt = undefined;
     a.version += 1;
@@ -356,10 +384,12 @@ export const mockApi: MiniMisApi = {
       serviceIds: input.serviceIds,
       source: input.source,
       firstVisit,
+      createdBy: viewer.name,
       planId: input.planId && db.plans.some((x) => x.id === input.planId && x.patientId === p.id) ? input.planId : undefined,
       version: 1,
     };
     db.appointments.push(a);
+    audit('appointment.created', `визит ${a.id}, пациент ${p.id}`);
     if (input.complaint?.text.trim()) {
       p.complaints.push({
         id: nextId('c'),
@@ -389,12 +419,14 @@ export const mockApi: MiniMisApi = {
     require('appointment.manage');
     const a = apptById(id);
     if (a.version !== version) throw new ApiError('VERSION_CONFLICT', 'Запись уже изменил другой сотрудник. Обновите расписание.');
+    if (!MOVABLE_STATUSES.includes(a.status)) throw new ApiError('INVALID_STATUS', `Визит в статусе «${STATUS_LABEL[a.status]}» перенести нельзя.`);
     const check = checkSlot({ roomId, start, durationMin, ignoreAppointmentId: id }, db.appointments, shifts, blocks);
     if (check.problems.length > 0 || !check.shift) {
       throw new ApiError(check.problems[0]?.code ?? 'NO_SHIFT', check.problems[0]?.message ?? 'Слот недоступен.');
     }
     if (!reason) throw new ApiError('VALIDATION', 'Укажите причину переноса.');
-    a.reschedules = [...(a.reschedules ?? []), { at: fx.DEMO_NOW, fromStart: a.start, toStart: start, reason }];
+    a.reschedules = [...(a.reschedules ?? []), { at: fx.DEMO_NOW, fromStart: a.start, toStart: start, reason, who: viewer.name }];
+    audit('appointment.rescheduled', `визит ${a.id}: ${a.start} → ${start}, ${reason}`);
     a.roomId = roomId;
     a.doctorId = check.shift.doctorId;
     a.start = start;
@@ -432,12 +464,12 @@ export const mockApi: MiniMisApi = {
     require('patient.view');
     const p = patientById(id);
     return delay({
-      patient: stripMedical(p),
+      patient: visibleCard(p),
       markers: markersOf(p),
-      hasMedicalAlert: p.medicalAlerts.length > 0,
+      hasMedicalAlert: can('patient.card.view') && p.medicalAlerts.length > 0,
       debtKop: debtOf(id),
       advanceKop: p.advanceKop,
-      activePlans: activePlansOf(id).map((x) => planBrief(x.id)),
+      activePlans: (can('plan.view') ? activePlansOf(id) : []).map((x) => planBrief(x.id)),
       upcoming: db.appointments
         .filter((a) => a.patientId === id && new Date(a.start) >= new Date(fx.DEMO_NOW) && holdsSlot(a) && a.status !== 'completed')
         .sort((a, b) => a.start.localeCompare(b.start))
@@ -445,8 +477,19 @@ export const mockApi: MiniMisApi = {
     });
   },
 
-  async timeline(id) {
+  async visitsOf(patientId) {
     require('patient.view');
+    patientById(patientId);
+    return delay(
+      db.appointments
+        .filter((a) => a.patientId === patientId)
+        .sort((a, b) => b.start.localeCompare(a.start))
+        .map(view),
+    );
+  },
+
+  async timeline(id) {
+    require('patient.card.view');
     const p = patientById(id);
     const events: TimelineEvent[] = [];
     for (const a of db.appointments.filter((x) => x.patientId === id && x.status === 'completed')) {
@@ -467,7 +510,7 @@ export const mockApi: MiniMisApi = {
           at: r.at,
           type: 'visit',
           text: `Перенесён с ${formatDate(r.fromStart)} ${hhmm(r.fromStart)} на ${formatDate(r.toStart)} ${hhmm(r.toStart)} · причина: ${r.reason.toLowerCase()}`,
-          who: 'Администратор',
+          who: r.who ?? 'Администратор',
           muted: true,
         });
       }
@@ -536,6 +579,7 @@ export const mockApi: MiniMisApi = {
       advanceKop: 0,
     };
     db.patients.push(p);
+    audit('patient.created', `пациент ${p.id}`);
     return delay(clone(p));
   },
 
@@ -568,7 +612,7 @@ export const mockApi: MiniMisApi = {
   },
 
   async resolveComplaint(patientId, complaintId, reason) {
-    require('patient.view');
+    require('patient.card.view');
     const p = patientById(patientId);
     const c = p.complaints.find((x) => x.id === complaintId);
     if (!c) throw new ApiError('NOT_FOUND', 'Жалоба не найдена.');
@@ -972,6 +1016,7 @@ export const mockApi: MiniMisApi = {
   },
 
   async toPay() {
+    require('payment.create');
     return delay(
       db.appointments
         .filter((a) => a.status === 'completed' && isToday(a.closedAt ?? a.end))
@@ -1084,6 +1129,7 @@ export const mockApi: MiniMisApi = {
   },
 
   async receiptsOf(patientId) {
+    require('patient.card.view');
     return delay(clone(db.receipts.filter((r) => r.patientId === patientId).sort((a, b) => b.createdAt.localeCompare(a.createdAt))));
   },
 
