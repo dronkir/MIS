@@ -39,7 +39,7 @@ import {
 } from "../../ui";
 import { ToPayQueue } from "../shared/ToPayQueue";
 import { ActionList } from "./ActionList";
-import { ScheduleGrid, type GridColumn } from "./ScheduleGrid";
+import { ScheduleGrid, type GridColumn, type GridGroup } from "./ScheduleGrid";
 import { VisitAside } from "./VisitAside";
 import s from "./schedule.module.css";
 
@@ -82,9 +82,10 @@ export function SchedulePage() {
   const doctorsInSpec = working.filter(
     (e) => !specialty || e.specialty === specialty,
   );
-  // Неделя всегда по одному врачу: 4 врача × 7 дней на 1366 px не помещаются (НФ-01).
-  const weekDoctorId = doctorParam || doctorsInSpec[0]?.id || "";
-  const doctorId = view === "week" ? weekDoctorId : doctorParam;
+  const doctorId = doctorParam;
+  // Неделя по всем: колонка = кабинет в дне, а не врач. 4 врача × 6 дней на 1366 px не помещаются (НФ-01),
+  // а 2 кабинета × 6 дней помещаются, и визиты в одном кабинете не пересекаются.
+  const weekAll = view === "week" && !doctorId;
 
   const wFrom = weekStart(date);
   const wTo = addDays(wFrom, 6);
@@ -209,6 +210,22 @@ export function SchedulePage() {
     setSelectedId(id);
     setParam({ visit: id });
   };
+  const closeVisit = () => {
+    setSelectedId(undefined);
+    setParam({ visit: "" });
+  };
+
+  // Дни, когда клиника закрыта (ни смен, ни визитов), не занимают место на 1366 px.
+  const weekDays = (week.data ?? []).filter(
+    (g) => g.shifts.length > 0 || g.appointments.length > 0,
+  );
+  const noShifts = (period: string) =>
+    `${period} смен нет ни у одного врача: клиника закрыта или график ещё не утверждён.`;
+  const all = weekAll
+    ? weekRoomColumns(weekDays, rooms, doctor, doctorOk, today, now, bookDoctor, readOnly, (d) =>
+        setParam({ date: d, view: "" }),
+      )
+    : undefined;
 
   return (
     <>
@@ -338,7 +355,7 @@ export function SchedulePage() {
         <label className={s.doctorFilter}>
           Врач
           <select
-            value={view === "week" ? weekDoctorId : doctorParam || "all"}
+            value={doctorId || "all"}
             onChange={(e) => {
               const v = e.target.value;
               // Значение по умолчанию не пишем в адрес: свой врач у врача, «Все» у администратора.
@@ -346,11 +363,9 @@ export function SchedulePage() {
               setParam({ doctor: isDefault ? "" : v });
             }}
           >
-            {view !== "week" && (
-              <option value="all">
-                {specialty ? `Все: ${specialty}` : "Все врачи"}
-              </option>
-            )}
+            <option value="all">
+              {specialty ? `Все: ${specialty}` : "Все врачи"}
+            </option>
             {doctorsInSpec.map((e) => (
               <option key={e.id} value={e.id}>
                 {e.shortName}, {e.specialty}
@@ -359,8 +374,10 @@ export function SchedulePage() {
             ))}
           </select>
         </label>
-        {view === "week" && (
-          <span className={s.rules}>Неделя показывается по одному врачу.</span>
+        {all && all.columns.length > 0 && (
+          <span className={s.rules}>
+            В каждом дне колонки по кабинетам, врачи смены подписаны сверху.
+          </span>
         )}
         {readOnly && (
           <span className={s.rules}>
@@ -402,7 +419,7 @@ export function SchedulePage() {
           />
         )
       ) : (
-        <div className={s.layout}>
+        <div className={`${s.layout} ${weekAll && !selected ? s.layoutWide : ""}`}>
           {view === "day" ? (
             <ScheduleGrid
               label={
@@ -433,59 +450,80 @@ export function SchedulePage() {
                       readOnly,
                     )
               }
+              emptyText={
+                day.data.shifts.length === 0 ? noShifts("В этот день") : undefined
+              }
               markers={markers}
               selectedId={selectedId}
               onSelect={select}
             />
+          ) : week.error ? (
+            <ErrorState error={week.error} />
           ) : week.isLoading || !week.data ? (
             <Loading what="Загружаю неделю" />
+          ) : all ? (
+            <ScheduleGrid
+              label={specialty ? `Неделя, специализация: ${specialty}` : "Неделя по всем врачам"}
+              columns={all.columns}
+              groups={all.groups}
+              emptyText={
+                weekDays.length === 0 ? noShifts("На этой неделе") : undefined
+              }
+              markers={markers}
+              selectedId={selectedId}
+              onSelect={select}
+            />
           ) : (
             <ScheduleGrid
               dense
-              label={`Неделя врача ${doctor(weekDoctorId)?.shortName ?? ""}`}
-              columns={week.data
-                // Дни, когда клиника закрыта (нет ни одной смены), не занимают место на 1366 px.
-                .filter((g) => g.shifts.length > 0)
-                .map((g) => {
-                  const sh = g.shifts
-                    .filter((x) => x.doctorId === weekDoctorId)
-                    .sort(byStart);
-                  return {
-                    key: g.date,
-                    title: formatDay(g.date),
-                    meta: sh.length
-                      ? sh
-                          .map(
-                            (x) =>
-                              `${hh(x.start)}–${hh(x.end)} ${roomName(x.roomId)}`,
-                          )
-                          .join(" · ")
-                      : "Нет смен",
-                    appointments: g.appointments.filter(
-                      (a) => a.doctorId === weekDoctorId,
-                    ),
-                    bands: sh.map((x) => ({
-                      start: x.start,
-                      end: x.end,
-                      label: roomName(x.roomId),
-                    })),
-                    blocks: [],
-                    highlight: g.date === today,
-                    nowIso: g.date === today ? now : undefined,
-                    onEmpty:
-                      sh.length && !readOnly
-                        ? bookDoctor(sh, g.date)
-                        : undefined,
-                  };
-                })}
+              label={`Неделя врача ${doctor(doctorId)?.shortName ?? ""}`}
+              emptyText={noShifts("На этой неделе")}
+              columns={weekDays.map((g) => {
+                const sh = g.shifts
+                  .filter((x) => x.doctorId === doctorId)
+                  .sort(byStart);
+                return {
+                  key: g.date,
+                  title: formatDay(g.date),
+                  meta: sh.length
+                    ? sh
+                        .map(
+                          (x) =>
+                            `${hh(x.start)}–${hh(x.end)} ${roomName(x.roomId)}`,
+                        )
+                        .join(" · ")
+                    : "Нет смен",
+                  appointments: g.appointments.filter(
+                    (a) => a.doctorId === doctorId,
+                  ),
+                  bands: sh.map((x) => ({
+                    start: x.start,
+                    end: x.end,
+                    label: roomName(x.roomId),
+                  })),
+                  blocks: [],
+                  highlight: g.date === today,
+                  nowIso: g.date === today ? now : undefined,
+                  onEmpty:
+                    sh.length && !readOnly
+                      ? bookDoctor(sh, g.date)
+                      : undefined,
+                };
+              })}
               markers={markers}
               selectedId={selectedId}
               onSelect={select}
             />
           )}
+          {(!weekAll || selected) && (
           <aside className={s.aside} aria-label="Панель визита">
-            {view === "week" && (
-              <WeekDoctorCard doctor={doctor(weekDoctorId)} today={today} />
+            {weekAll && (
+              <Button variant="ghost" onClick={closeVisit}>
+                Закрыть панель
+              </Button>
+            )}
+            {view === "week" && doctorId && (
+              <WeekDoctorCard doctor={doctor(doctorId)} today={today} />
             )}
             {selected ? (
               <VisitAside
@@ -508,6 +546,7 @@ export function SchedulePage() {
               />
             )}
           </aside>
+          )}
         </div>
       )}
     </>
@@ -621,6 +660,82 @@ function doctorColumns(
         onEmpty: readOnly ? undefined : bookDoctor(sh, g.date),
       };
     });
+}
+
+/** «Орлова Т. А.» → «Орлова»: в узкой колонке инициалы не помещаются. */
+const surname = (e?: Employee) => e?.shortName.split(" ")[0] ?? "";
+
+/** Неделя по всем врачам: день → колонки кабинетов. Кабинет без подходящих под фильтр смен и визитов не показываем. */
+function weekRoomColumns(
+  days: DayGrid[],
+  rooms: Room[],
+  doctor: (id: string) => Employee | undefined,
+  doctorOk: (id: string) => boolean,
+  today: string,
+  now: string,
+  bookDoctor: (sh: Shift[], d: string) => (minute: number) => void,
+  readOnly: boolean,
+  openDay: (date: string) => void,
+): { columns: GridColumn[]; groups: GridGroup[] } {
+  const used = rooms.filter((r) =>
+    days.some((g) =>
+      [...g.shifts, ...g.appointments].some(
+        (x) => x.roomId === r.id && doctorOk(x.doctorId),
+      ),
+    ),
+  );
+  if (used.length === 0) return { columns: [], groups: [] };
+  return {
+    groups: days.map((g) => ({
+      key: g.date,
+      span: used.length,
+      highlight: g.date === today,
+      title: (
+        <button
+          type="button"
+          className={s.dayLink}
+          title="Открыть день"
+          onClick={() => openDay(g.date)}
+        >
+          {/* «Ср, 10 февраля» → «Ср, 10 фев» */}
+          {formatDay(g.date).replace(/(\s\S{3})\S*$/, "$1")}
+        </button>
+      ),
+    })),
+    columns: days.flatMap((g) =>
+      used.map((r, i) => {
+        const sh = g.shifts
+          .filter((x) => x.roomId === r.id && doctorOk(x.doctorId))
+          .sort(byStart);
+        return {
+          key: `${formatDay(g.date)}, ${r.name}`,
+          title: r.name.replace("Кабинет", "Каб."),
+          meta: sh.length
+            ? sh.map((x) => (
+                <div key={x.start} title={doctor(x.doctorId)?.shortName}>
+                  <div className={s.laneDoctor}>{surname(doctor(x.doctorId))}</div>
+                  {hh(x.start)}–{hh(x.end)}
+                </div>
+              ))
+            : "Нет смен",
+          appointments: g.appointments.filter(
+            (a) => a.roomId === r.id && doctorOk(a.doctorId),
+          ),
+          bands: sh.map((x) => ({
+            start: x.start,
+            end: x.end,
+            label: surname(doctor(x.doctorId)),
+          })),
+          blocks: g.blocks.filter((b) => b.roomId === r.id),
+          groupStart: i === 0,
+          highlight: g.date === today,
+          nowIso: g.date === today ? now : undefined,
+          onEmpty:
+            sh.length && !readOnly ? bookDoctor(sh, g.date) : undefined,
+        };
+      }),
+    ),
+  };
 }
 
 function WeekDoctorCard({
