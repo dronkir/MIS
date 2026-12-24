@@ -1,11 +1,12 @@
 import type { MiniMisApi } from './contract';
+import { httpApi } from './http/httpApi';
 import { mockApi } from './mock/mockApi';
 
 /**
- * Точка переключения источника данных. Бэкенд пока отдаёт только /health,
- * поэтому все экраны работают на демо-данных. Когда эндпоинт появится в OpenAPI,
- * его метод здесь переводится на `createApiClient('')` из `@minimis/api-client`.
+ * Источник данных выбирается при сборке. По умолчанию — демо в памяти браузера.
+ * `VITE_DATA=api` (pnpm --filter @minimis/web dev:api) — настоящий сервер: работают блоки,
+ * перечисленные в http/httpApi.ts, остальные отвечают «не подключён».
  */
-export const api: MiniMisApi = mockApi;
+export const DATA_SOURCE: 'demo' | 'api' = import.meta.env.VITE_DATA === 'api' ? 'api' : 'demo';
 
-export const DATA_SOURCE: 'demo' | 'api' = 'demo';
+export const api: MiniMisApi = DATA_SOURCE === 'api' ? httpApi : mockApi;

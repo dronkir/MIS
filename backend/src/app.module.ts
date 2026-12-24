@@ -1,13 +1,21 @@
 import { Module } from '@nestjs/common';
+import { DbModule } from './db/database';
+import { AuditModule } from './modules/audit/audit.service';
+import { AuthModule } from './modules/auth/auth.module';
 import { HealthController } from './modules/health/health.controller';
+import { StaffModule } from './modules/staff/staff.module';
 
 /**
  * Модульный монолит: один процесс, модули по доменам (см. docs/architecture.md, раздел 3).
- * Модули этапа 1 подключаются сюда по мере реализации:
- * auth, users, schedule, patients, medical, dental-chart, plans, pricing,
- * billing, fiscal, documents, reports, notifications, audit.
+ * Каждый блок добавляет сюда одну строку. Порядок блоков — backend/README.md.
  */
 @Module({
+  imports: [
+    DbModule,
+    AuditModule,
+    AuthModule,
+    StaffModule,
+  ],
   controllers: [HealthController],
 })
 export class AppModule {}

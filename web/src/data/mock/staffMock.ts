@@ -1,6 +1,7 @@
 /**
  * Демо-сервер сотрудников и пользователей. Правила доступа проверяются здесь, а не на экране.
- * Временный пароль возвращается один раз и нигде не хранится (в бою в базе лежит только хэш).
+ * Временный пароль показывается один раз. Демо помнит его в памяти вкладки, чтобы можно было войти под новым
+ * сотрудником; на сервере лежит только хэш.
  */
 import {
   type AccessInput,
@@ -8,6 +9,7 @@ import {
   type EmployeeInput,
   fullNameOf,
   loginError,
+  passwordProblem,
   POSITION_LABEL,
   shortNameOf,
   SPECIALTIES,
@@ -16,9 +18,9 @@ import {
   type UserAccount,
 } from '../../domain/staff';
 import { phoneError } from '../../domain/masks';
-import { ROLE_LABEL } from '../../domain/permissions';
+import { ROLE_LABEL, ROLE_PERMISSIONS } from '../../domain/permissions';
 import type { Employee, Permission } from '../../domain/types';
-import { ApiError, type StaffApi } from '../contract';
+import { ApiError, type AuthApi, type Me, type StaffApi } from '../contract';
 import { DEMO_NOW, DEMO_TODAY } from './fixtures';
 import * as sx from './staffFixtures';
 
@@ -54,6 +56,14 @@ function tempPassword(): string {
 export function createStaffMock({ require, audit, nextId, delay, who, viewerUserId, openWork, hasHistory, endShifts }: Ctx) {
   const db = structuredClone({ employees: sx.staffMembers, users: sx.userAccounts });
   const events: StaffEvent[] = [];
+  const passwords = new Map(db.users.map((u) => [u.id, sx.DEMO_PASSWORD]));
+  const attempts = new Map<string, { failed: number; lockedUntil?: number }>();
+  const issue = (userId: string) => {
+    const password = tempPassword();
+    passwords.set(userId, password);
+    attempts.delete(userId);
+    return password;
+  };
 
   const employeeById = (id: string): StaffMember => {
     const e = db.employees.find((x) => x.id === id);
@@ -117,9 +127,10 @@ export function createStaffMock({ require, audit, nextId, delay, who, viewerUser
   };
   const roleNames = (roles: AccessInput['roles']) => roles.map((r) => ROLE_LABEL[r]).join(', ');
   const insertUser = (employeeId: string, access: AccessInput) => {
-    db.users.push({ id: nextId('u'), employeeId, ...access, blocked: false, mustChangePassword: true });
+    const id = nextId('u');
+    db.users.push({ id, employeeId, ...access, blocked: false, mustChangePassword: true });
     log(employeeId, 'user.create', `создан вход ${access.login}, роли: ${roleNames(access.roles)}`);
-    return { login: access.login, password: tempPassword() };
+    return { login: access.login, password: issue(id) };
   };
 
   const api: StaffApi = {
@@ -219,10 +230,11 @@ export function createStaffMock({ require, audit, nextId, delay, who, viewerUser
     async resetPassword(id) {
       require('staff.manage');
       const u = userById(id);
+      if (id === viewerUserId()) throw new ApiError('SELF', 'Свой пароль меняйте в меню, со вводом текущего.');
       if (u.blocked) throw invalid('Вход заблокирован. Сначала разблокируйте его.');
       u.mustChangePassword = true;
       log(u.employeeId, 'user.reset_password', 'пароль сброшен, выдан временный');
-      return delay({ login: u.login, password: tempPassword() });
+      return delay({ login: u.login, password: issue(id) });
     },
 
     async setUserBlocked(id, blocked, reason) {
@@ -236,6 +248,53 @@ export function createStaffMock({ require, audit, nextId, delay, who, viewerUser
       u.blocked = blocked;
       u.blockReason = blocked ? reason!.trim() : undefined;
       log(u.employeeId, blocked ? 'user.block' : 'user.unblock', blocked ? `вход заблокирован: ${u.blockReason}` : 'вход разблокирован');
+      return delay(undefined);
+    },
+  };
+
+  const meOf = (u: UserAccount): Me => {
+    const e = employeeById(u.employeeId);
+    return {
+      userId: u.id,
+      name: shortNameOf(e),
+      roles: u.roles,
+      permissions: [...new Set(u.roles.flatMap((r) => ROLE_PERMISSIONS[r]))],
+      doctorId: e.position === 'doctor' ? e.id : u.roles.includes('assistant') ? sx.ASSISTED_DOCTOR_ID : undefined,
+      mustChangePassword: u.mustChangePassword,
+    };
+  };
+
+  const auth: AuthApi = {
+    async me() {
+      const u = db.users.find((x) => x.id === viewerUserId());
+      return delay(u ? meOf(u) : null);
+    },
+    async login(login, password) {
+      const u = db.users.find((x) => x.login.toLowerCase() === login.trim().toLowerCase());
+      const tries = (u && attempts.get(u.id)) ?? { failed: 0 };
+      if (tries.lockedUntil && tries.lockedUntil > Date.now()) {
+        throw new ApiError('LOGIN_LOCKED', 'Слишком много неверных попыток. Вход откроется в течение 15 минут.');
+      }
+      if (!u || passwords.get(u.id) !== password) {
+        const failed = (tries.lockedUntil ? 0 : tries.failed) + 1;
+        if (u) attempts.set(u.id, { failed, lockedUntil: failed >= 5 ? Date.now() + 15 * 60_000 : undefined });
+        throw new ApiError('LOGIN_FAILED', 'Неверный логин или пароль.');
+      }
+      attempts.delete(u.id);
+      if (u.blocked) throw new ApiError('LOGIN_BLOCKED', 'Вход закрыт. Обратитесь к управляющей.');
+      u.lastLoginAt = DEMO_NOW;
+      return delay(meOf(u));
+    },
+    async logout() {
+      return delay(undefined);
+    },
+    async changePassword(current, next) {
+      const u = userById(viewerUserId() ?? '');
+      if (passwords.get(u.id) !== current) throw invalid('Текущий пароль неверный.');
+      const problem = current === next ? 'Новый пароль должен отличаться от текущего.' : passwordProblem(next, u.login);
+      if (problem) throw invalid(problem);
+      passwords.set(u.id, next);
+      u.mustChangePassword = false;
       return delay(undefined);
     },
   };
@@ -254,5 +313,5 @@ export function createStaffMock({ require, audit, nextId, delay, who, viewerUser
         ...(e.dismissedAt && { dismissed: true }),
       }));
 
-  return { api, doctors, members: () => db.employees };
+  return { api: { ...api, ...auth }, doctors, members: () => db.employees };
 }

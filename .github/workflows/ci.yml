@@ -48,6 +48,11 @@ jobs:
       - name: DB invariants
         run: pnpm --filter @minimis/backend db:test
 
+      - name: DB types are up to date
+        run: |
+          pnpm --filter @minimis/backend db:types
+          git diff --exit-code -- backend/src/db/schema.ts || (echo "::error::Схема БД изменилась: выполните pnpm --filter @minimis/backend db:types и закоммитьте результат" && exit 1)
+
       - name: OpenAPI is up to date
         run: |
           pnpm --filter @minimis/backend openapi

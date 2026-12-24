@@ -32,9 +32,11 @@ import type {
   Kop,
   NotificationLogEntry,
   Patient,
+  Permission,
   RecallTask,
   Receipt,
   ReminderSettings,
+  RoleCode,
   RevenuePlanLine,
   RenderedService,
   Room,
@@ -453,7 +455,27 @@ export interface RosterApi {
   approveRoster(month: string, version: number): Promise<void>; // POST /rosters/{month}/approve
 }
 
-export interface MiniMisApi extends BackofficeApi, StaffApi, RosterApi, ReportsApi {
+/** Кто вошёл. Права складываются из всех ролей сотрудника. */
+export interface Me {
+  userId: string;
+  name: string;
+  roles: RoleCode[];
+  permissions: Permission[];
+  /** Для врача — он сам. В демо для ассистента — врач, с которым он работает в смене. */
+  doctorId?: string;
+  /** Выдан временный пароль: до смены закрыты все разделы. */
+  mustChangePassword: boolean;
+}
+
+/** Вход и сессия (НФ-06). Пять неверных паролей закрывают вход на 15 минут. */
+export interface AuthApi {
+  me(): Promise<Me | null>; // GET /auth/me, null — вход не выполнен
+  login(login: string, password: string): Promise<Me>; // POST /auth/login
+  logout(): Promise<void>; // POST /auth/logout
+  changePassword(currentPassword: string, newPassword: string): Promise<void>; // POST /auth/password
+}
+
+export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi, ReportsApi {
   directory(): Promise<Directory>; // GET /directories/*
   clinicStatus(): Promise<ClinicStatus>; // GET /cash-shifts/current + статус шлюза
   day(date: string): Promise<DayGrid>; // GET /schedule/grid?date=

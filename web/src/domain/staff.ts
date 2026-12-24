@@ -101,3 +101,12 @@ export function suggestLogin(lastName: string, firstName: string, taken: string[
 export function loginError(login: string): string | null {
   return /^[a-z0-9][a-z0-9._-]{2,31}$/i.test(login) ? null : 'Логин: от 3 до 32 знаков, латинские буквы, цифры, точка, дефис.';
 }
+
+export const PASSWORD_MIN = 10;
+/** Те же правила проверяет сервер (backend/src/modules/auth/passwords.ts). */
+export function passwordProblem(next: string, login: string): string | null {
+  if (next.length < PASSWORD_MIN) return `Пароль: не меньше ${PASSWORD_MIN} знаков.`;
+  if (next.toLowerCase().includes(login.toLowerCase())) return 'Пароль не должен содержать логин.';
+  if (new Set(next).size < 4) return 'Слишком простой пароль: используйте больше разных знаков.';
+  return null;
+}
