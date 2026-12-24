@@ -5,7 +5,7 @@ import { api } from '../../data/api';
 import { useAppointment, useDay, useDirectory, useOperationalMutation, usePatientSummary, usePlansOf, useWaitlist } from '../../data/queries';
 import { renderScript } from '../../domain/script';
 import { formatKop } from '../../domain/money';
-import { checkSlot, nextFreeSlots } from '../../domain/schedule';
+import { checkSlot, nextFreeSlots, PAST_DATE_TEXT } from '../../domain/schedule';
 import { clinicIso, clinicParts, durationMin, formatDate, formatDay, formatDayMonth, hhmm } from '../../domain/time';
 import {
   Button,
@@ -37,13 +37,14 @@ export function BookingPage() {
   const toast = useToast();
   const [params] = useSearchParams();
   const rescheduleId = params.get('reschedule') ?? '';
-  const original = useAppointment(rescheduleId);
+  const original = useAppointment(rescheduleId, Boolean(rescheduleId));
   const dir = useDirectory();
 
   const initialStart = params.get('start');
   const [date, setDate] = useState(initialStart ? clinicParts(initialStart).date : (params.get('date') ?? today));
   const [minute, setMinute] = useState(initialStart ? clinicParts(initialStart).minuteOfDay : 17 * 60);
-  const [roomId, setRoomId] = useState(params.get('room') ?? 'r2');
+  const [pickedRoom, setRoomId] = useState(params.get('room') ?? '');
+  const roomId = pickedRoom || (dir.data?.rooms.at(-1)?.id ?? '');
   const [patientId, setPatientId] = useState(params.get('patient') ?? '');
   const [serviceKey, setServiceKey] = useState('');
   const [dur, setDur] = useState<(typeof DURATIONS)[number]>('30');
@@ -130,13 +131,14 @@ export function BookingPage() {
     }
   };
 
+  const past = date < today;
   const check = day.data
     ? checkSlot({ roomId, start, durationMin: durationMinutes, ignoreAppointmentId: rescheduleId || undefined }, day.data.appointments, day.data.shifts, day.data.blocks)
     : undefined;
   const shift = check?.shift;
   const doctor = dir.data?.employees.find((e) => e.id === shift?.doctorId);
   const suggestions =
-    check && check.problems.length > 0 && shift && day.data
+    !past && check && check.problems.length > 0 && shift && day.data
       ? nextFreeSlots(shift.doctorId, start, durationMinutes, day.data.appointments.filter((a) => a.id !== rescheduleId), day.data.shifts, day.data.blocks)
       : [];
   const minutesLeft = shift ? durationMin(start, shift.end) : 0;
@@ -148,6 +150,7 @@ export function BookingPage() {
     !patientId && 'Выберите пациента или создайте нового.',
     !chosen && !rescheduleId && 'Выберите услугу.',
     rescheduleId && !moveReason && 'Укажите причину переноса.',
+    past && PAST_DATE_TEXT,
     ...(check?.problems.map((p) => p.message) ?? []),
   ].filter(Boolean) as string[];
 
@@ -342,7 +345,12 @@ export function BookingPage() {
                 hint="Необязательно. Врач увидит её в дневнике приёма; жалоба закроется вместе с приёмом."
               />
             )}
-            {check && check.problems.length > 0 && (
+            {past && (
+              <Callout tone="danger" role="alert" title="Так записать нельзя">
+                <span>{PAST_DATE_TEXT}</span>
+              </Callout>
+            )}
+            {!past && check && check.problems.length > 0 && (
               <Callout tone="danger" role="alert" title="Так записать нельзя">
                 {check.problems.map((p) => (
                   <span key={p.code}>{p.message}</span>

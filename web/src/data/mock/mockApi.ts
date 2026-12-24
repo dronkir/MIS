@@ -9,7 +9,7 @@ import { adminDocsReady, idsKindsFor, IDS_LABEL, isSigned, startGate } from '../
 import { applyPercentDiscount, planPayment } from '../../domain/fiscal';
 import { questionsFor, syncHealthForm, validateAnswers } from '../../domain/healthForm';
 import { hasUnsigned, isItemAgreed } from '../../domain/plan';
-import { checkSlot, freeDay } from '../../domain/schedule';
+import { checkSlot, freeDay, PAST_DATE_TEXT } from '../../domain/schedule';
 import { addDays, addMinutes, ageOn, clinicParts, durationMin, formatDate, hhmm } from '../../domain/time';
 import type {
   MarkerCode,
@@ -181,6 +181,7 @@ function cancel(a: Appointment, reason: string) {
   a.cancelledBy = viewer.name;
   a.cancelledAt = fx.DEMO_NOW;
   a.cancelRequestedAt = undefined;
+  releaseComplaints(a);
   audit('appointment.cancelled', `визит ${a.id}: ${reason}`);
 }
 
@@ -191,6 +192,11 @@ function confirmVisit(a: Appointment) {
   a.confirmedBy = viewer.name;
   a.cancelRequestedAt = undefined;
   audit('appointment.confirmed', `визит ${a.id}`);
+}
+
+/** Жалоба остаётся с пациентом: закроется приёмом, на который его запишут. */
+function releaseComplaints(a: Appointment) {
+  for (const c of patientById(a.patientId).complaints) if (c.status === 'active' && c.appointmentId === a.id) c.appointmentId = undefined;
 }
 
 function clearConfirmation(a: Appointment, why: string) {
@@ -205,6 +211,10 @@ function debtOf(patientId: string, exceptAppointmentId?: string) {
     .filter((r) => r.patientId === patientId && r.appointmentId !== exceptAppointmentId && (r.creditedAt || !isToday(r.renderedAt)))
     .reduce((s, r) => s + dueOf(r), 0);
 }
+/** Сегодняшнее прошедшее время разрешено: пациента без записи вносят, когда он уже сидит в клинике. */
+const notPast = (start: string) => {
+  if (clinicParts(start).date < fx.DEMO_TODAY) throw new ApiError('PAST_DATE', PAST_DATE_TEXT);
+};
 const isToday = (iso: string) => clinicParts(iso).date === fx.DEMO_TODAY;
 
 const ACTIVE_PLAN: TreatmentPlan['status'][] = ['draft', 'agreed', 'in_progress'];
@@ -395,12 +405,18 @@ export const mockApi: MiniMisApi = {
     const a = apptById(id);
     if (a.version !== version) throw new ApiError('VERSION_CONFLICT', 'Запись уже изменил другой сотрудник. Обновите расписание.');
     if (to === 'in_chair') throw new ApiError('USE_START_VISIT', '«В кресле» ставится кнопкой «Начать приём».');
+    if (to === 'completed') throw new ApiError('USE_CLOSE_ENCOUNTER', '«Завершён» ставится закрытием приёма.');
     const step = (TRANSITIONS[a.status] ?? []).find((t) => t.to === to);
     if (!step) throw new ApiError('INVALID_STATUS', `Визит уже в статусе «${STATUS_LABEL[a.status]}». Обновите расписание.`);
     if (!canTransition(a.status, to, can)) throw new ApiError('PERMISSION_DENIED', 'Недостаточно прав для этого действия.');
     if ((to === 'confirmed' || to === 'booked') && !canChangeConfirmation(a, fx.DEMO_NOW, can)) {
       throw new ApiError('INVALID_STATUS', 'Время визита уже наступило: отметьте «Пришёл» или «Не пришёл».');
     }
+    if (to === 'no_show' && new Date(a.start) > new Date(fx.DEMO_NOW)) {
+      throw new ApiError('INVALID_STATUS', 'Время визита ещё не наступило: «Не пришёл» отмечают после его начала.');
+    }
+    if (to === 'no_show') releaseComplaints(a);
+    if (to === 'arrived' || to === 'no_show') a.cancelRequestedAt = undefined;
     if (to === 'confirmed') confirmVisit(a);
     if (to === 'booked') clearConfirmation(a, 'отметка снята');
     if (to === 'arrived') a.arrivedAt = fx.DEMO_NOW;
@@ -428,8 +444,6 @@ export const mockApi: MiniMisApi = {
         };
         db.waitlist.push(w);
         audit('waitlist.added', `визит ${a.id} отменён, запись листа ${w.id}`);
-        // Жалоба ждёт вместе с пациентом: закроется приёмом, на который его запишут.
-        for (const c of patientById(a.patientId).complaints) if (c.status === 'active' && c.appointmentId === a.id) c.appointmentId = undefined;
       }
       cancel(a, reason);
     }
@@ -441,6 +455,7 @@ export const mockApi: MiniMisApi = {
   async resolveCancelRequest(id, accept) {
     require('appointment.manage');
     const a = apptById(id);
+    if (!a.cancelRequestedAt) throw new ApiError('INVALID_STATUS', 'Запрос на отмену уже обработан. Обновите расписание.');
     if (accept) {
       a.status = 'cancelled';
       cancel(a, 'Просьба пациента');
@@ -481,6 +496,11 @@ export const mockApi: MiniMisApi = {
       throw new ApiError('VALIDATION', 'Услуги нет в действующем прейскуранте. Выберите другую.');
     }
     if (!pricelist.lists().leadSources.includes(input.source)) throw new ApiError('VALIDATION', 'Выберите источник из списка.');
+    notPast(input.start);
+    const waiting = input.waitlistId ? db.waitlist.find((x) => x.id === input.waitlistId) : undefined;
+    if (input.waitlistId && waiting?.status !== 'waiting') {
+      throw new ApiError('WAITLIST_CLOSED', 'Пациента уже записали или сняли с листа ожидания. Обновите лист.');
+    }
     const others = db.appointments.filter((a) => clinicParts(a.start).date === clinicParts(input.start).date);
     const check = checkSlot({ roomId: input.roomId, start: input.start, durationMin: input.durationMin }, others, shifts, blocks);
     if (check.problems.length > 0 || !check.shift) {
@@ -521,12 +541,9 @@ export const mockApi: MiniMisApi = {
       const open = p.complaints.find((c) => c.status === 'active' && !c.appointmentId);
       if (open) open.appointmentId = a.id;
     }
-    if (input.waitlistId) {
-      const w = db.waitlist.find((x) => x.id === input.waitlistId);
-      if (w && w.status === 'waiting') {
-        w.status = 'booked';
-        w.appointmentId = a.id;
-      }
+    if (waiting) {
+      waiting.status = 'booked';
+      waiting.appointmentId = a.id;
     }
     return delay(clone(a));
   },
@@ -536,6 +553,7 @@ export const mockApi: MiniMisApi = {
     const a = apptById(id);
     if (a.version !== version) throw new ApiError('VERSION_CONFLICT', 'Запись уже изменил другой сотрудник. Обновите расписание.');
     if (!MOVABLE_STATUSES.includes(a.status)) throw new ApiError('INVALID_STATUS', `Визит в статусе «${STATUS_LABEL[a.status]}» перенести нельзя.`);
+    notPast(start);
     const check = checkSlot({ roomId, start, durationMin, ignoreAppointmentId: id }, db.appointments, shifts, blocks);
     if (check.problems.length > 0 || !check.shift) {
       throw new ApiError(check.problems[0]?.code ?? 'NO_SHIFT', check.problems[0]?.message ?? 'Слот недоступен.');
@@ -545,6 +563,8 @@ export const mockApi: MiniMisApi = {
     audit('appointment.rescheduled', `визит ${a.id}: ${a.start} → ${start}, ${reason}`);
     // Пациент подтверждал прежнее время, к новому это не относится.
     if (a.status === 'confirmed' && a.start !== start) clearConfirmation(a, 'визит перенесён');
+    // И отменить просил его же.
+    if (a.start !== start) a.cancelRequestedAt = undefined;
     a.roomId = roomId;
     a.doctorId = check.shift.doctorId;
     a.start = start;
@@ -775,6 +795,7 @@ export const mockApi: MiniMisApi = {
     require('appointment.create');
     const w = db.waitlist.find((x) => x.id === id);
     if (!w) throw new ApiError('NOT_FOUND', 'Запись листа ожидания не найдена.');
+    if (w.status !== 'waiting') throw new ApiError('INVALID_STATUS', 'Пациента уже записали или сняли с листа. Обновите список.');
     w.status = 'removed';
     w.note = [w.note, `Снят: ${reason}`].filter(Boolean).join(' · ');
     return delay(undefined);
