@@ -147,7 +147,7 @@ function Row({ service: x, busy, onEdit, onPrice, onActivate, onArchive }: { ser
   const time = x.durationMin === undefined ? '' : x.durationMin === 0 ? 'внутри визита' : `${x.durationMin} мин`;
   return (
     <tr>
-      <td>
+      <td className={s.code}>
         {x.code ?? '—'}
         {x.nmuCode && <span className={s.muted}>НМУ {x.nmuCode}</span>}
       </td>
