@@ -95,8 +95,9 @@
 |---|---|---|---|
 | `auth` | НФ-06 | `app_user`, `user_session` | — |
 | `users` (роли, права) | АДМ-01, раздел 2 | `employee`, `role`, `role_permission`, `user_role` | auth |
-| `directory` (справочники) | АДМ-02 | `room`, `specialty`, `lead_source`, `cancel_reason`, `tooth_status`, `medical_alert_type`, `icd10` | — |
-| `schedule` | РАС-01…09 | `shift_template`, `doctor_shift`, `employee_absence`, `appointment`, `appointment_history` | patients, billing (баланс для РАС-08) |
+| `directory` (справочники) | АДМ-02 | `specialty`, `lead_source`, `cancel_reason`, `tooth_status`, `medical_alert_type`, `icd10` | — |
+| `roster` | ГРФ-01…11, РАС-02 | `roster_month`, `roster_entry`, `roster_correction`, `doctor_shift`, `room` | users |
+| `schedule` | РАС-01, 03…09 | `appointment`, `appointment_history` | roster (смены), patients, billing (баланс для РАС-08) |
 | `patients` | ПАЦ-01…07 | `patient`, `patient_guardian`, `marker_type`, `patient_marker`, `patient_complaint`, `patient_alert`, `health_form`, `patient_document`, `patient_submission`, `file_object` | audit |
 | `medical` | ДНВ-01…07 | `encounter`, `encounter_version`, `encounter_diagnosis`, `text_snippet`, `recall_task` | dental-chart, pricing |
 | `dental-chart` | ЗФ-01…04 | `dental_chart`, `dental_chart_tooth` | — |
@@ -146,7 +147,7 @@ infra/           docker-compose, Caddy, резервное копировани�
 | `/auth/login`, `/auth/logout`, `/auth/me` | POST, GET | НФ-06 |
 | `/users`, `/roles`, `/permissions` | CRUD | АДМ-01 |
 | `/directories/{name}` | CRUD | АДМ-02 |
-| `/schedule/shifts` | CRUD | РАС-02 |
+| `/rosters/{month}` | GET; `/changes`, `/approve` | ГРФ, РАС-02 |
 | `/schedule/grid?date=&days=` | GET — сетка + занятость + баланс пациентов | РАС-01, 08, 09 |
 | `/appointments` | POST, PATCH (перенос), POST `/{id}/status`, POST `/{id}/cancel` | РАС-03…07 |
 | `/patients?q=` | GET (поиск), POST, PATCH | ПАЦ-01, 02 |
@@ -200,7 +201,7 @@ Telegram на этапе 1 работает через **long polling** из `wo
 | Решение | Как реализовано | Требование |
 |---|---|---|
 | Запрет двойной записи | `appointment.period tstzrange` + `EXCLUDE USING gist (room_id WITH =, period WITH &&)` и то же для `doctor_id`; отменённые и неявки слот не держат | РАС-04 |
-| Запись только в смену врача | проверка в сервисе `schedule` (в БД было бы слишком хрупко для отпусков и переносов) | РАС-04 |
+| Запись только в смену врача | проверка в сервисе `schedule` по `ShiftsService.doctorInRoom` (в БД было бы слишком хрупко для отпусков и переносов) | РАС-04 |
 | История переносов | `appointment_history`: старое/новое время, врач, кабинет, статус, причина, канал | РАС-06 |
 | Версии дневника | `encounter` + `encounter_version` (UPDATE/DELETE запрещены триггером), диагнозы привязаны к версии | ДНВ-04, НФ-12 |
 | МКБ-10 | справочник `icd10` из НСИ Минздрава (OID 1.2.643.5.1.13.13.11.1005), диагноз только кодом | ДНВ-03, задел ЕГИСЗ |

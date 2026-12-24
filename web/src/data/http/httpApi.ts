@@ -1,7 +1,7 @@
 import type { components, paths } from '@minimis/api-client';
 import { maskPhone } from '../../domain/masks';
 import type { Patient } from '../../domain/types';
-import { ApiError, type AuthApi, type Me, type MiniMisApi, type StaffApi } from '../contract';
+import { ApiError, type AuthApi, type Me, type MiniMisApi, type RosterApi, type RosterView, type StaffApi } from '../contract';
 import { call, http } from './client';
 
 type MeDto = paths['/api/v1/auth/me']['get']['responses']['200']['content']['application/json'];
@@ -68,8 +68,38 @@ const patients = {
     call(http.POST('/api/v1/patients/{id}/submissions/{submissionId}/review', { params: { path: { id, submissionId } }, body: { accept, note } })),
 } satisfies Partial<MiniMisApi>;
 
+const ofMonth = (month: string) => ({ params: { path: { month } } });
+const roster: RosterApi = {
+  // Вид ячейки сервер описывает одним типом, а экран — объединением: состав полей один и тот же.
+  roster: async (month) => (await call(http.GET('/api/v1/rosters/{month}', ofMonth(month)))) as RosterView,
+  changeRoster: ({ month, ...body }) => call(http.POST('/api/v1/rosters/{month}/changes', { ...ofMonth(month), body })),
+  approveRoster: (month, version) => call(http.POST('/api/v1/rosters/{month}/approve', { ...ofMonth(month), body: { version } })),
+};
+
+/** Справочники собираются из разных блоков. Пустые появятся вместе со своим блоком: экраны, которым они нужны, пока не подключены. */
+const directory: Pick<MiniMisApi, 'directory'> = {
+  async directory() {
+    const [rooms, employees, markers] = await Promise.all([
+      call(http.GET('/api/v1/directories/rooms')),
+      call(http.GET('/api/v1/directories/doctors')),
+      call(http.GET('/api/v1/directories/markers')),
+    ]);
+    return {
+      rooms,
+      employees,
+      services: [],
+      discountPresets: [],
+      icd10: [],
+      diarySnippets: [],
+      clinicAddress: '',
+      markers,
+      bookingScript: { version: 0, text: '', firstVisitText: '' },
+    };
+  },
+};
+
 /** Блоки, у которых уже есть сервер. Новый блок добавляет сюда свои методы. */
-const connected: Partial<MiniMisApi> = { ...auth, ...staff, ...patients };
+const connected: Partial<MiniMisApi> = { ...auth, ...staff, ...patients, ...roster, ...directory };
 
 /** Остальные методы честно отвечают, что сервера ещё нет: демо-данные рядом с настоящими недопустимы. */
 export const httpApi = new Proxy(connected, {

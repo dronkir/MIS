@@ -83,6 +83,15 @@ describe('Черновик графика', () => {
     expect((await row(MAR, 'd-belov')).days['2027-03-20']).toBeUndefined();
   });
 
+  it('после смены должности те же часы можно поставить заново и утвердить месяц', async () => {
+    const lapina = (await api.staff()).employees.find((e) => e.id === 'e-lapina')!;
+    await api.updateEmployee('e-lapina', { ...lapina, position: 'admin', jobTitle: undefined });
+    await expect(approveMarch()).rejects.toMatchObject({ code: 'POSITION_CHANGED' });
+    const dates = Object.keys((await row(MAR, 'e-lapina')).days);
+    await change({ month: MAR, employeeId: 'e-lapina', dates, cell: work(9, 15) });
+    await approveMarch();
+  });
+
   it('проверяет время, кабинет врача и месяц', async () => {
     const bad = { code: 'VALIDATION' };
     await expect(change({ month: MAR, cell: work(9, 15, 'r1') })).rejects.toMatchObject(bad);

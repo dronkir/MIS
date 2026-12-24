@@ -54,7 +54,7 @@ export class EmployeesController {
 
   @Post(':id/dismiss')
   @HttpCode(204)
-  @ApiNoContentResponse({ description: 'Вход заблокирован, сеансы закрыты, будущие смены врача сняты' })
+  @ApiNoContentResponse({ description: 'Вход заблокирован, сеансы закрыты, будущие смены сняты' })
   dismiss(@CurrentActor() actor: Actor, @Id() id: string, @Body() dto: ReasonDto): Promise<void> {
     return this.staff.dismissEmployee(actor, id, dto.reason);
   }

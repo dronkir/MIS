@@ -313,7 +313,7 @@
         },
         "responses": {
           "204": {
-            "description": "Вход заблокирован, сеансы закрыты, будущие смены врача сняты"
+            "description": "Вход заблокирован, сеансы закрыты, будущие смены сняты"
           },
           "401": {
             "description": ""
@@ -1296,6 +1296,180 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/MarkerTypeDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "directories"
+        ]
+      }
+    },
+    "/api/v1/rosters/{month}": {
+      "get": {
+        "operationId": "RosterController_view",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "path",
+            "description": "YYYY-MM",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RosterViewDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "roster"
+        ]
+      }
+    },
+    "/api/v1/rosters/{month}/changes": {
+      "post": {
+        "operationId": "RosterController_change",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "path",
+            "description": "YYYY-MM",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RosterChangeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "После утверждения нужны право roster.manage и причина. Меняются все дни или ни один",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RosterChangedDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "roster"
+        ]
+      }
+    },
+    "/api/v1/rosters/{month}/approve": {
+      "post": {
+        "operationId": "RosterController_approve",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "path",
+            "description": "YYYY-MM",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveRosterDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "График стал табелем, запись на месяц открыта. Возврата в черновик нет"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "roster"
+        ]
+      }
+    },
+    "/api/v1/directories/rooms": {
+      "get": {
+        "operationId": "RoomsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RoomDto"
                   }
                 }
               }
@@ -2634,6 +2808,361 @@
           "short",
           "tone",
           "system"
+        ]
+      },
+      "RosterPeriodDto": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "description": "YYYY-MM"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "approved"
+            ]
+          },
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "approvedBy": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "month",
+          "status",
+          "version"
+        ]
+      },
+      "RosterCellKind": {
+        "type": "string",
+        "enum": [
+          "work",
+          "vacation",
+          "sick",
+          "unpaid",
+          "no_show"
+        ]
+      },
+      "WorkShiftDto": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "number",
+            "description": "Минуты от полуночи по времени клиники, шаг 15"
+          },
+          "to": {
+            "type": "number"
+          },
+          "roomId": {
+            "type": "string",
+            "description": "Обязателен у врача, у ассистента желателен, у остальных не хранится"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ]
+      },
+      "RosterCellDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RosterCellKind"
+              }
+            ]
+          },
+          "shifts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkShiftDto"
+            }
+          },
+          "position": {
+            "description": "Должность на день смены, только при kind = work",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Position"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "RosterRowDto": {
+        "type": "object",
+        "properties": {
+          "employeeId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "position": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Position"
+              }
+            ]
+          },
+          "positionText": {
+            "type": "string"
+          },
+          "dismissedAt": {
+            "type": "string",
+            "description": "YYYY-MM-DD"
+          },
+          "plan": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RosterCellDto"
+            },
+            "description": "Утверждённый план по датам. В черновике пуст"
+          },
+          "days": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RosterCellDto"
+            },
+            "description": "Черновик графика, после утверждения — табель. Нет даты — выходной"
+          }
+        },
+        "required": [
+          "employeeId",
+          "name",
+          "position",
+          "positionText",
+          "plan",
+          "days"
+        ]
+      },
+      "RosterCorrectionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "employeeId": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "description": "YYYY-MM-DD"
+          },
+          "before": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RosterCellDto"
+              }
+            ]
+          },
+          "after": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RosterCellDto"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "comment": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "who": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "employeeId",
+          "date",
+          "before",
+          "after",
+          "reason",
+          "at",
+          "who"
+        ]
+      },
+      "StrandedVisitDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "patientName": {
+            "type": "string"
+          },
+          "doctorName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "start",
+          "patientName",
+          "doctorName"
+        ]
+      },
+      "RosterViewDto": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/RosterPeriodDto"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RosterRowDto"
+            }
+          },
+          "corrections": {
+            "description": "Свежие сверху. Без права roster.manage пусто: в причинах бывают личные сведения",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RosterCorrectionDto"
+            }
+          },
+          "strandedVisits": {
+            "description": "Предстоящие визиты месяца, у которых врача нет в смене",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StrandedVisitDto"
+            }
+          }
+        },
+        "required": [
+          "period",
+          "rows",
+          "corrections",
+          "strandedVisits"
+        ]
+      },
+      "RosterCellInputDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RosterCellKind"
+              }
+            ]
+          },
+          "shifts": {
+            "description": "Только при kind = work: один или два интервала, обед — разрыв между ними",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkShiftDto"
+            }
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "RosterChangeDto": {
+        "type": "object",
+        "properties": {
+          "employeeId": {
+            "type": "string"
+          },
+          "dates": {
+            "description": "Дни этого месяца, YYYY-MM-DD",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cell": {
+            "nullable": true,
+            "description": "null — выходной",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RosterCellInputDto"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "description": "Обязательна после утверждения. Одна из: Болезнь, Отпуск или отгул, Замена коллеги, Дополнительная работа, Опоздание или ранний уход, Неявка, Новый сотрудник, Изменение графика клиники, Ошибка в графике, Другое"
+          },
+          "comment": {
+            "type": "string",
+            "description": "Обязателен для причины «Другое»",
+            "maxLength": 500
+          },
+          "confirmVisits": {
+            "type": "boolean",
+            "description": "Управляющая видела, что записанные пациенты останутся без врача"
+          }
+        },
+        "required": [
+          "employeeId",
+          "dates",
+          "cell"
+        ]
+      },
+      "RosterChangedDto": {
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "number",
+            "description": "Сколько дней изменилось"
+          }
+        },
+        "required": [
+          "changed"
+        ]
+      },
+      "ApproveRosterDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number",
+            "description": "Версия, которую управляющая видела на экране"
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
+      "RoomDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
         ]
       }
     }

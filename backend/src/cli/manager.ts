@@ -27,9 +27,12 @@ export async function createFirstManager(db: Db, args: string[]): Promise<string
   await db.transaction().execute(async (trx) => {
     await sql`SELECT pg_advisory_xact_lock(hashtext('first_manager'))`.execute(trx);
     if (await trx.selectFrom('app_user').select('id').executeTakeFirst()) throw new Error('Пользователи уже есть. Забыт пароль: команда reset');
-    const clinic =
-      (await trx.selectFrom('clinic').select('id').executeTakeFirst()) ??
-      (await trx.insertInto('clinic').values({ name: clinicName, legal_name: legalName, inn, address }).returning('id').executeTakeFirstOrThrow());
+    let clinic = await trx.selectFrom('clinic').select('id').executeTakeFirst();
+    if (!clinic) {
+      clinic = await trx.insertInto('clinic').values({ name: clinicName, legal_name: legalName, inn, address }).returning('id').executeTakeFirstOrThrow();
+      // Без кабинета врачу нельзя поставить смену, а экрана кабинетов пока нет.
+      await trx.insertInto('room').values([1, 2].map((n) => ({ clinic_id: clinic!.id, code: String(n), name: `Кабинет ${n}`, sort_order: n }))).execute();
+    }
     const employee = await trx
       .insertInto('employee')
       .values({ clinic_id: clinic.id, last_name, first_name, middle_name: rest.join(' ') || null, position: 'manager', phone })

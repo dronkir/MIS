@@ -10,6 +10,7 @@ import {
   cycleDates,
   monthDates,
   OTHER_REASON,
+  outdatedPosition,
   type RosterCellInput,
   sameCell,
   SHIFT_TEMPLATES,
@@ -64,7 +65,7 @@ export function ChangeModal({ view, rooms, day, onClose }: { view: RosterView; r
       ? 'Выберите дни.'
       : kind === 'work' && row?.position === 'doctor' && shifts.some((x) => !x.roomId)
         ? 'Укажите кабинет врача.'
-        : day && sameCell(current, cell)
+        : day && sameCell(current, cell) && !(row && outdatedPosition(current, row.position))
           ? 'Измените смену или отсутствие.'
           : approved && !reason
             ? 'Укажите причину.'
