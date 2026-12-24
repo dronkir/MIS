@@ -18,6 +18,7 @@ export interface SessionUser {
 
 const DEMO_USERS: Record<RoleCode, Omit<SessionUser, 'permissions' | 'role'>> = {
   admin: { name: 'Администратор' },
+  operator: { name: 'Мельникова Д. И.' },
   doctor: { name: 'Орлова Т. А.', doctorId: 'd-orlova' },
   assistant: { name: 'Ассистент (с Орловой Т. А.)', doctorId: 'd-orlova' },
   manager: { name: 'Управляющий', userId: MANAGER_USER_ID },

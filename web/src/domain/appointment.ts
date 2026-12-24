@@ -49,24 +49,27 @@ export const PAYMENT_LABEL: Record<PaymentState, string> = {
 
 /**
  * Переходы статусов и право, которое на них нужно (РАС-05 + правки ТЗ после ревью):
- * «Пришёл» и «Не пришёл» ставит администратор, «В кресле» — врач
+ * «Пришёл» и «Не пришёл» ставит администратор (оператор КЦ пациента не видит), «В кресле» — врач
  * кнопкой «Начать приём», «Завершён» — закрытием приёма.
  */
 export const TRANSITIONS: Partial<Record<AppointmentStatus, { to: AppointmentStatus; permission: Permission }[]>> = {
   booked: [
     { to: 'confirmed', permission: 'appointment.manage' },
-    { to: 'arrived', permission: 'appointment.manage' },
-    { to: 'no_show', permission: 'appointment.manage' },
+    { to: 'arrived', permission: 'appointment.arrive' },
+    { to: 'no_show', permission: 'appointment.arrive' },
     { to: 'cancelled', permission: 'appointment.manage' },
   ],
   confirmed: [
-    { to: 'arrived', permission: 'appointment.manage' },
-    { to: 'no_show', permission: 'appointment.manage' },
+    { to: 'arrived', permission: 'appointment.arrive' },
+    { to: 'no_show', permission: 'appointment.arrive' },
     { to: 'cancelled', permission: 'appointment.manage' },
   ],
   arrived: [{ to: 'in_chair', permission: 'appointment.start' }],
   in_chair: [{ to: 'completed', permission: 'encounter.edit' }],
 };
+
+/** Перенести можно только визит, который ещё не начался и не закрыт. */
+export const MOVABLE_STATUSES: AppointmentStatus[] = ['booked', 'confirmed'];
 
 export function canTransition(from: AppointmentStatus, to: AppointmentStatus, can: (p: Permission) => boolean): boolean {
   return (TRANSITIONS[from] ?? []).some((t) => t.to === to && can(t.permission));

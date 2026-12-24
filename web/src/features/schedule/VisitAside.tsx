@@ -4,7 +4,7 @@ import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import { CANCEL_REASONS, type AppointmentView } from '../../data/contract';
 import { useDirectory, useOperationalMutation, usePatientSummary } from '../../data/queries';
-import { canTransition } from '../../domain/appointment';
+import { canTransition, MOVABLE_STATUSES } from '../../domain/appointment';
 import { formatKop } from '../../domain/money';
 import { ageOn, hhmm } from '../../domain/time';
 import type { Employee } from '../../domain/types';
@@ -43,6 +43,7 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
   const plans = summary.data?.activePlans ?? [];
   const plan = plans.find((x) => x.id === appt.planId);
   const visitStarted = new Date(appt.start) <= new Date(now);
+  const fullCard = can('patient.card.view');
   const canArrive = canTransition(appt.status, 'arrived', can);
   // Первичный пациент или не хватает документов — сначала «Оформление прихода» (К-2).
   const arrivalNeedsForm = appt.firstVisit || !appt.adminDocsReady;
@@ -70,7 +71,10 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
       <div>
         {appt.patientPhone} · {ageOn(appt.patientBirthDate, today)} лет
       </div>
-      <HealthBanner patientId={appt.patientId} hasAlert={appt.hasMedicalAlert} alerts={summary.data?.patient.medicalAlerts ?? []} note={can('patient.medical.view') ? undefined : 'подробности видит врач'} />
+      {/* Без права на карточку полосу не показываем совсем: «предупреждений нет» было бы неправдой. */}
+      {fullCard && (
+        <HealthBanner patientId={appt.patientId} hasAlert={appt.hasMedicalAlert} alerts={summary.data?.patient.medicalAlerts ?? []} note={can('patient.medical.view') ? undefined : 'подробности видит врач'} />
+      )}
       <MarkerChips codes={appt.markers.filter((m) => !['medical', 'debt', 'first'].includes(m))} defs={markerDefs} />
       {appt.activeComplaint && (
         <Callout tone="warn" title="Жалоба">
@@ -92,7 +96,13 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
         )}
       </div>
       <div>{appt.title}</div>
-      {appt.cancelReason && <div className={s.visitMeta}>Причина отмены: {appt.cancelReason}</div>}
+      {appt.createdBy && <div className={s.visitMeta}>Записал(а): {appt.createdBy}</div>}
+      {appt.cancelReason && (
+        <div className={s.visitMeta}>
+          Причина отмены: {appt.cancelReason}
+          {appt.cancelledBy && ` · отменил(а) ${appt.cancelledBy}`}
+        </div>
+      )}
 
       {appt.status === 'completed' && appt.dueKop > 0 && can('payment.create') && (
         <>
@@ -118,13 +128,13 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
         ))}
 
       {/* БА-1: пришёл без документов — администратор должен иметь путь назад к оформлению. */}
-      {appt.status === 'arrived' && !appt.adminDocsReady && can('appointment.manage') && (
+      {appt.status === 'arrived' && !appt.adminDocsReady && can('appointment.arrive') && (
         <LinkButton to={`/arrival/${appt.id}`} variant="primary" size="lg" block>
           Дооформить документы
         </LinkButton>
       )}
 
-      {can('appointment.manage') && ['booked', 'confirmed'].includes(appt.status) && (
+      {can('appointment.manage') && MOVABLE_STATUSES.includes(appt.status) && (
         <div className={s.row}>
           <Button onClick={() => navigate(`/booking?reschedule=${appt.id}`)}>Перенести</Button>
           <Button onClick={() => setCancelOpen((v) => !v)} aria-expanded={cancelOpen}>
@@ -167,10 +177,14 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
         </LinkButton>
       )}
 
-      {!can('appointment.manage') && <p className={s.rules}>Перенести или отменить визит может администратор.</p>}
-      <p className={s.rules}>
-        Администратор ставит «Пришёл» (через оформление прихода у первичных) и «Не пришёл». «В кресле» ставит врач кнопкой «Начать приём», «Завершён» — закрытие приёма.
-      </p>
+      {!can('appointment.manage') && <p className={s.rules}>Перенести или отменить визит может администратор или оператор КЦ.</p>}
+      {can('appointment.manage') && !can('appointment.arrive') ? (
+        <p className={s.rules}>«Пришёл» и «Не пришёл» отмечает администратор в клинике. После отметки «Пришёл» перенести или отменить визит нельзя.</p>
+      ) : (
+        <p className={s.rules}>
+          Администратор ставит «Пришёл» (через оформление прихода у первичных) и «Не пришёл». «В кресле» ставит врач кнопкой «Начать приём», «Завершён» — закрытие приёма.
+        </p>
+      )}
     </Card>
   );
 }

@@ -41,7 +41,7 @@ interface Ctx {
 }
 
 const invalid = (message: string) => new ApiError('VALIDATION', message);
-const POSITION_ORDER: StaffMember['position'][] = ['doctor', 'assistant', 'admin', 'manager', 'other'];
+const POSITION_ORDER: StaffMember['position'][] = ['doctor', 'assistant', 'admin', 'operator', 'manager', 'other'];
 const BREAK = { from: 15 * 60, to: 16 * 60, reason: 'Технический перерыв, запись закрыта' };
 
 export function createRosterMock({ require, can, audit, nextId, delay, who, members, roomIds, appointments, patientName, shifts, blocks }: Ctx) {

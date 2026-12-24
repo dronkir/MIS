@@ -32,6 +32,7 @@ function fill(from: string, to: string): Record<string, RosterDays> {
     put('e-belkina', d, work('assistant', shift(9, 15, 'r1')));
     put('e-sorokin', d, work('assistant', shift(16, 22, 'r1')));
     put('e-ivanova', d, work('admin', shift(9, 15)));
+    if (wd < 5) put('e-melnikova', d, work('operator', shift(9, 14), shift(15, 18)));
     put('e-lapina', d, work('other', shift(9, 15)));
     if (wd < 5) put('e-gromova', d, work('manager', shift(10, 14), shift(15, 19)));
   }

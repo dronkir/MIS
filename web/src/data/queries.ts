@@ -11,6 +11,7 @@ export const qk = {
   patients: (q: string) => ['patients', q] as const,
   patient: (id: string) => ['patient', id] as const,
   timeline: (id: string) => ['timeline', id] as const,
+  visitsOf: (id: string) => ['visits-of', id] as const,
   doctorDay: (doctorId: string, date: string) => ['doctor-day', doctorId, date] as const,
   encounter: (id: string) => ['encounter', id] as const,
   plan: (id: string) => ['plan', id] as const,
@@ -41,6 +42,7 @@ const OPERATIONAL_KEYS = [
   'patient',
   'patients',
   'timeline',
+  'visits-of',
   'doctor-day',
   'encounter',
   'plan',
@@ -75,6 +77,7 @@ export const usePatients = (q: string) =>
 export const usePatientSummary = (id: string | undefined) =>
   useQuery({ queryKey: qk.patient(id ?? ''), queryFn: () => api.patientSummary(id!), enabled: Boolean(id) });
 export const useTimeline = (id: string) => useQuery({ queryKey: qk.timeline(id), queryFn: () => api.timeline(id) });
+export const useVisitsOf = (id: string) => useQuery({ queryKey: qk.visitsOf(id), queryFn: () => api.visitsOf(id) });
 export const useDoctorDay = (doctorId: string, date: string) =>
   useQuery({ queryKey: qk.doctorDay(doctorId, date), queryFn: () => api.doctorDay(doctorId, date), refetchInterval: 15_000 });
 export const useEncounter = (id: string) => useQuery({ queryKey: qk.encounter(id), queryFn: () => api.encounter(id) });

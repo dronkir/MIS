@@ -2,9 +2,8 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useSession } from '../../app/session';
 import { api } from '../../data/api';
-import { ApiError, RESCHEDULE_REASONS } from '../../data/contract';
+import { RESCHEDULE_REASONS } from '../../data/contract';
 import { useAppointment, useDay, useDirectory, useOperationalMutation, usePatients, usePatientSummary, usePlansOf, useWaitlist } from '../../data/queries';
-import { checkBirthDate, phoneError } from '../../domain/masks';
 import { renderScript } from '../../domain/script';
 import { formatKop } from '../../domain/money';
 import { checkSlot, nextFreeSlots } from '../../domain/schedule';
@@ -18,9 +17,7 @@ import {
   ErrorState,
   experienceText,
   MarkerChips,
-  MaskedDateField,
   Modal,
-  PhoneField,
   TextArea,
   Loading,
   PageHeader,
@@ -33,6 +30,7 @@ import {
 } from '../../ui';
 import s from './booking.module.css';
 import { HealthBanner } from '../shared/HealthBanner';
+import { NewPatientForm } from '../shared/NewPatientForm';
 
 const DURATIONS = ['15', '30', '45', '60', '90', 'other'] as const;
 const SOURCES = ['Звонок', 'Сайт', 'Мобильное приложение', 'Лично'] as const;
@@ -304,7 +302,7 @@ export function BookingPage() {
           <Card aria-labelledby="svc-title">
             <h2 id="svc-title">Услуга и длительность</h2>
             <SelectField
-              label="Услуга из прейскуранта или плана лечения"
+              label={can('plan.view') ? 'Услуга из прейскуранта или плана лечения' : 'Услуга из прейскуранта'}
               value={serviceKey}
               onChange={(e) => onServiceChange(e.target.value)}
               disabled={Boolean(rescheduleId)}
@@ -393,7 +391,7 @@ export function BookingPage() {
           <Card accent aria-labelledby="sum-title">
             <h2 id="sum-title">Итог записи</h2>
             <p>
-              {summary.data ? `${summary.data.patient.lastName} ${summary.data.patient.firstName[0]}. ${summary.data.patient.middleName[0] ?? ''}.` : 'Пациент не выбран'} ·{' '}
+              {summary.data ? `${summary.data.patient.lastName} ${summary.data.patient.firstName[0]}.${summary.data.patient.middleName ? ` ${summary.data.patient.middleName[0]}.` : ''}` : 'Пациент не выбран'} ·{' '}
               {dir.data.rooms.find((r) => r.id === roomId)?.name} · {doctor?.shortName ?? '—'}
               <br />
               {formatDayMonth(date)}, {hhmm(start)}–{hhmm(clinicIso(date, minute + durationMinutes))}
@@ -446,13 +444,14 @@ export function BookingPage() {
 }
 
 function PatientBrief({ patientId }: { patientId: string }) {
+  const { can } = useSession();
   const { data } = usePatientSummary(patientId);
   const markerDefs = useDirectory().data?.markers ?? [];
   if (!data) return null;
   return (
     <Card aria-label="Сводка по пациенту">
       <h2>Что важно знать</h2>
-      <HealthBanner patientId={patientId} hasAlert={data.hasMedicalAlert} alerts={data.patient.medicalAlerts} />
+      {can('patient.card.view') && <HealthBanner patientId={patientId} hasAlert={data.hasMedicalAlert} alerts={data.patient.medicalAlerts} />}
       <MarkerChips codes={data.markers.filter((m) => m !== 'medical')} defs={markerDefs} />
       {data.patient.complaints
         .filter((c) => c.status === 'active')
@@ -471,7 +470,7 @@ function PatientBrief({ patientId }: { patientId: string }) {
             План № {pl.number} «{pl.title}»: {pl.doneCount} из {pl.itemCount}
           </Badge>
         ))}
-        {data.debtKop === 0 && data.advanceKop === 0 && data.activePlans.length === 0 && <span className={s.muted}>Долгов и незавершённых лечений нет.</span>}
+        {data.debtKop === 0 && data.advanceKop === 0 && data.activePlans.length === 0 && <span className={s.muted}>{can('plan.view') ? 'Долгов и незавершённых лечений нет.' : 'Долгов нет.'}</span>}
       </div>
       {data.upcoming.length > 0 ? (
         <Callout tone="warn" title="Уже записан">
@@ -489,46 +488,10 @@ function PatientBrief({ patientId }: { patientId: string }) {
 }
 
 function PatientPicker({ selectedId, onSelect }: { selectedId: string; onSelect: (id: string) => void }) {
-  const toast = useToast();
-  const { today } = useSession();
   const markerDefs = useDirectory().data?.markers ?? [];
   const [q, setQ] = useState('');
   const results = usePatients(useDebounced(q));
-  const [form, setForm] = useState({ lastName: '', firstName: '', middleName: '', phone: '', birth: '' });
   const [formOpen, setFormOpen] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [dup, setDup] = useState<{ patientId: string; name: string; birthDate: string } | null>(null);
-  const createPatient = useOperationalMutation(api.createPatient);
-
-  const save = (force = false) => {
-    const birth = checkBirthDate(form.birth, today);
-    const birthDate = 'iso' in birth ? birth.iso : null;
-    const errs: Record<string, string> = {};
-    if (!form.lastName.trim()) errs.lastName = 'Укажите фамилию';
-    if (!form.firstName.trim()) errs.firstName = 'Укажите имя';
-    const pe = phoneError(form.phone);
-    if (pe) errs.phone = pe;
-    if ('error' in birth) errs.birth = birth.error;
-    setErrors(errs);
-    if (Object.keys(errs).length > 0) return;
-    createPatient.mutate(
-      { lastName: form.lastName.trim(), firstName: form.firstName.trim(), middleName: form.middleName.trim(), phone: form.phone.trim(), birthDate: birthDate!, force },
-      {
-        onSuccess: (p) => {
-          onSelect(p.id);
-          setFormOpen(false);
-          setDup(null);
-          toast.notify('Карточка создана. Паспорт и остальные данные — при первом визите.');
-        },
-        onError: (e) => {
-          if (e instanceof ApiError && e.code === 'POSSIBLE_DUPLICATE') setDup(e.details as typeof dup);
-          else toast.fail(e);
-        },
-      },
-    );
-  };
-
-  const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   return (
     <Card aria-labelledby="patient-title">
@@ -558,40 +521,12 @@ function PatientPicker({ selectedId, onSelect }: { selectedId: string; onSelect:
 
       <details open={formOpen} onToggle={(e) => setFormOpen((e.target as HTMLDetailsElement).open)} className={s.newPatient}>
         <summary>+ Новый пациент</summary>
-        <div className={s.newGrid}>
-          <TextField label="Фамилия *" value={form.lastName} onChange={set('lastName')} error={errors.lastName} autoComplete="off" />
-          <TextField label="Имя *" value={form.firstName} onChange={set('firstName')} error={errors.firstName} autoComplete="off" />
-          <TextField label="Отчество" value={form.middleName} onChange={set('middleName')} autoComplete="off" />
-          <PhoneField label="Телефон *" value={form.phone} onValue={(v) => setForm((f) => ({ ...f, phone: v }))} error={errors.phone} />
-          <MaskedDateField label="Дата рождения *" value={form.birth} onValue={(v) => setForm((f) => ({ ...f, birth: v }))} error={errors.birth} />
-        </div>
-        {dup && (
-          <Callout tone="warn" role="alert" title="Возможный дубль">
-            <span>
-              Этот телефон уже есть у пациента <b>{dup.name}, {dup.birthDate}</b>.
-            </span>
-            <span className={s.dupActions}>
-              <Button
-                onClick={() => {
-                  onSelect(dup.patientId);
-                  setDup(null);
-                  setFormOpen(false);
-                }}
-              >
-                Выбрать этого пациента
-              </Button>
-              <Button variant="ghost" onClick={() => save(true)}>
-                Всё равно создать нового
-              </Button>
-            </span>
-          </Callout>
-        )}
-        <div className={s.newActions}>
-          <Button onClick={() => save(false)} disabled={createPatient.isPending}>
-            Создать карточку
-          </Button>
-          <span className={s.muted}>Паспорт, адрес, ИНН заполняются при первом визите.</span>
-        </div>
+        <NewPatientForm
+          onDone={(id) => {
+            onSelect(id);
+            setFormOpen(false);
+          }}
+        />
       </details>
     </Card>
   );

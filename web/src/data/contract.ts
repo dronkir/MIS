@@ -454,6 +454,8 @@ export interface MiniMisApi extends BackofficeApi, StaffApi, RosterApi, ReportsA
 
   searchPatients(q: string): Promise<PatientListItem[]>; // GET /patients?q=
   patientSummary(id: string): Promise<PatientSummary>; // GET /patients/{id}
+  /** Все записи пациента, свежие сверху. Без права patient.card.view — без услуг завершённых приёмов. */
+  visitsOf(patientId: string): Promise<AppointmentView[]>; // GET /patients/{id}/appointments
   timeline(id: string): Promise<TimelineEvent[]>; // GET /patients/{id}/timeline
   createPatient(input: NewPatientInput): Promise<Patient>; // POST /patients
   updatePatient(id: string, patch: Partial<Patient>): Promise<void>; // PATCH /patients/{id}

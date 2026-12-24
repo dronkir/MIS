@@ -14,6 +14,7 @@ const person = (id: string, fio: string, position: Position, phone: string, rest
 export const staffMembers: StaffMember[] = [
   person('e-gromova', 'Громова Вера Николаевна', 'manager', '+7 900 000-55-01'),
   person('e-ivanova', 'Иванова Анна Сергеевна', 'admin', '+7 900 000-55-02'),
+  person('e-melnikova', 'Мельникова Дарья Игоревна', 'operator', '+7 900 000-55-07'),
   ...employees.map((d, i) =>
     person(d.id, d.fullName, 'doctor', `+7 900 000-55-1${i}`, { specialty: d.specialty, practiceSince: d.practiceSince, bio: d.bio }),
   ),
@@ -40,6 +41,7 @@ export const MANAGER_USER_ID = 'u-gromova';
 export const userAccounts: UserAccount[] = [
   user(MANAGER_USER_ID, 'e-gromova', 'gromova.v', ['manager'], at('2027-02-08', 9, 5)),
   user('u-ivanova', 'e-ivanova', 'ivanova.a', ['admin'], at('2027-02-08', 8, 40)),
+  user('u-melnikova', 'e-melnikova', 'melnikova.d', ['operator'], at('2027-02-08', 8, 58)),
   user('u-orlova', 'd-orlova', 'orlova.t', ['doctor'], at('2027-02-08', 8, 52)),
   user('u-belov', 'd-belov', 'belov.s', ['doctor'], at('2027-02-06', 15, 48)),
   user('u-zhukova', 'd-zhukova', 'zhukova.m', ['doctor'], at('2027-02-08', 8, 55)),
