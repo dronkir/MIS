@@ -94,3 +94,9 @@
     margin-top: 0;
   }
 }
+.checkRow {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 36px;
+}

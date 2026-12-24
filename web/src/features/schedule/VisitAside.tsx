@@ -8,13 +8,14 @@ import { canChangeConfirmation, canTransition, MOVABLE_STATUSES } from '../../do
 import { formatKop } from '../../domain/money';
 import { ageOn, formatDate, hhmm } from '../../domain/time';
 import type { Employee } from '../../domain/types';
-import { Badge, Button, Callout, Card, DoctorName, experienceText, LinkButton, MarkerChips, SelectField, useToast } from '../../ui';
+import { Badge, Button, Callout, Card, DoctorName, experienceText, LinkButton, MarkerChips, useToast } from '../../ui';
 import { PaymentBadge, StatusBadge } from '../shared/AppointmentBadges';
+import { CancelVisitModal } from '../shared/CancelVisitModal';
 import s from './schedule.module.css';
 import { HealthBanner } from '../shared/HealthBanner';
 
 const CONFIRMED = 'Запись подтверждена.';
-type VisitAction = 'booked' | 'confirmed' | 'arrived' | 'no_show' | 'cancelled';
+type VisitAction = 'booked' | 'confirmed' | 'arrived' | 'no_show';
 
 export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; roomName: string; doctor: Employee | undefined }) {
   const markerDefs = useDirectory().data?.markers ?? [];
@@ -24,22 +25,16 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
   const toast = useToast();
   const summary = usePatientSummary(appt.patientId);
   const [cancelOpen, setCancelOpen] = useState(false);
-  const [reason, setReason] = useState(CANCEL_REASONS[0]);
 
-  const setStatus = useOperationalMutation((args: { to: VisitAction; reason?: string }) =>
-    api.setStatus(appt.id, args.to, appt.version, args.reason),
-  );
+  const setStatus = useOperationalMutation((to: VisitAction) => api.setStatus(appt.id, to, appt.version));
 
   const resolveRequest = useOperationalMutation(() => api.resolveCancelRequest(appt.id, false));
 
-  const run = (to: VisitAction, done: string, r?: string) =>
+  const run = (to: VisitAction, done: string) =>
     setStatus.mutate(
-      { to, reason: r },
+      to,
       {
-        onSuccess: () => {
-          toast.notify(done);
-          setCancelOpen(false);
-        },
+        onSuccess: () => toast.notify(done),
         onError: toast.fail,
       },
     );
@@ -173,7 +168,7 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
       {can('appointment.manage') && MOVABLE_STATUSES.includes(appt.status) && (
         <div className={s.row}>
           <Button onClick={() => navigate(`/booking?reschedule=${appt.id}`)}>Перенести</Button>
-          <Button onClick={() => setCancelOpen((v) => !v)} aria-expanded={cancelOpen}>
+          <Button onClick={() => setCancelOpen(true)}>
             Отменить
           </Button>
           {visitStarted && canTransition(appt.status, 'no_show', can) && (
@@ -182,18 +177,7 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
         </div>
       )}
 
-      {cancelOpen && (
-        <div className={s.inline}>
-          <SelectField label="Причина отмены" value={reason} onChange={(e) => setReason(e.target.value)}>
-            {CANCEL_REASONS.map((r) => (
-              <option key={r}>{r}</option>
-            ))}
-          </SelectField>
-          <Button variant="danger" disabled={setStatus.isPending} onClick={() => run('cancelled', 'Визит отменён, слот освобождён.', reason)}>
-            Отменить визит
-          </Button>
-        </div>
-      )}
+      {cancelOpen && <CancelVisitModal visit={appt} initialReason={CANCEL_REASONS[0]} onClose={() => setCancelOpen(false)} />}
 
       {/* Журнал записи у врача: из своего визита — сразу к приёму. */}
       {ownVisit && can('patient.medical.view') && ['in_chair', 'completed'].includes(appt.status) && (

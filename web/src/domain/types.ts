@@ -132,6 +132,8 @@ export interface WaitlistEntry {
   periodFrom: string;
   periodTo: string;
   complaint?: string;
+  /** Перенесён из отменённого визита: на что был записан и когда. */
+  cancelledVisit?: { appointmentId: string; title: string; start: Iso };
   note?: string;
   status: 'waiting' | 'booked' | 'removed';
   createdAt: Iso;

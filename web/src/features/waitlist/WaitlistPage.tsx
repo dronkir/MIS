@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useEffect, useState } from 'react';
+import { Link, useNavigationType, useSearchParams } from 'react-router';
 import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import type { NewWaitlistInput, WaitlistItem } from '../../data/contract';
@@ -26,7 +26,9 @@ import {
   useDebounced,
   useToast,
 } from '../../ui';
-import { parseWaitlistSort, sortWaitlist, WAITLIST_SORTS, type WaitlistSort } from './sort';
+import { ANY_DOCTOR, filterWaitlist, type WaitlistFilter } from './filter';
+import { parseWaitlistSort, sortWaitlist, WAITLIST_SORTS } from './sort';
+import { draftProblems, draftToInput, WaitlistFields, type WaitlistDraft } from './WaitlistFields';
 import s from './waitlist.module.css';
 
 /** Лист ожидания (замечание 1, новое требование РАС-09). */
@@ -35,18 +37,38 @@ export function WaitlistPage() {
   const dir = useDirectory();
   const { today } = useSession();
   const [adding, setAdding] = useState(false);
-  const [params, setParams] = useSearchParams();
+  const [url, setUrl] = useSearchParams();
+  const navigation = useNavigationType();
+  // Роутер меняет адрес с задержкой. Поля живут на своём состоянии, иначе прыгает курсор и теряется быстрый выбор.
+  const [params, setParams] = useState(url);
+  useEffect(() => {
+    // Свои изменения пишем через replace; остальное пришло извне, например повторный клик по меню.
+    if (navigation !== 'REPLACE') setParams(url);
+  }, [url, navigation]);
   const sort = parseWaitlistSort(params.get('sort'));
-  const setSort = (v: WaitlistSort) => {
+  const setParam = (patch: Record<string, string>) => {
     const next = new URLSearchParams(params);
-    if (v === 'date') next.delete('sort');
-    else next.set('sort', v);
-    setParams(next, { replace: true });
+    for (const [k, v] of Object.entries(patch)) {
+      if (v) next.set(k, v);
+      else next.delete(k);
+    }
+    setParams(next);
+    setUrl(next, { replace: true });
   };
 
   if (list.isLoading || dir.isLoading) return <Loading what="Загружаю лист ожидания" />;
   if (list.error || dir.error || !list.data || !dir.data) return <ErrorState error={list.error ?? dir.error} />;
   const employees = dir.data.employees;
+  const working = employees.filter((e) => !e.dismissed);
+  const filter: WaitlistFilter = {
+    topic: params.get('q') ?? '',
+    specialty: params.get('spec') ?? '',
+    doctorId: params.get('doctor') ?? '',
+    day: params.get('day') ?? '',
+  };
+  const filtered = Object.values(filter).some(Boolean);
+  const rows = sortWaitlist(filterWaitlist(list.data, filter, employees), sort);
+  const picked = working.find((e) => e.id === filter.doctorId);
 
   return (
     <>
@@ -63,25 +85,67 @@ export function WaitlistPage() {
         <Empty>В листе ожидания никого нет.</Empty>
       ) : (
         <>
-          <Segmented legend="Сортировка" options={WAITLIST_SORTS} value={sort} onChange={setSort} />
-          <Table caption={`Пациенты, которые ждут записи, ${WAITLIST_SORTS.find((o) => o.value === sort)!.caption}.`}>
-            <thead>
-              <tr>
-                <th>Пациент</th>
-                <th>К кому записать</th>
-                <th>Когда удобно</th>
-                <th>Жалоба и комментарий</th>
-                <th>
-                  <span className="visually-hidden">Действия</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {sortWaitlist(list.data, sort).map((w) => (
-                <Row key={w.id} w={w} doctor={employees.find((e) => e.id === w.doctorId)} markers={dir.data!.markers} today={today} />
+          <div role="search" aria-label="Фильтры листа ожидания" className={s.filters}>
+            <TextField label="Тема или комментарий" type="search" value={filter.topic} onChange={(e) => setParam({ q: e.target.value })} placeholder="Например: пломба" />
+            <SelectField
+              label="Специализация"
+              value={filter.specialty}
+              onChange={(e) => setParam({ spec: e.target.value, ...(picked && e.target.value && picked.specialty !== e.target.value && { doctor: '' }) })}
+            >
+              <option value="">Все</option>
+              {[...new Set(working.map((e) => e.specialty))].map((sp) => (
+                <option key={sp}>{sp}</option>
               ))}
-            </tbody>
-          </Table>
+            </SelectField>
+            <SelectField
+              label="Врач"
+              value={filter.doctorId}
+              onChange={(e) => setParam({ doctor: e.target.value })}
+              hint={picked && `Вместе с теми, кому подойдёт любой ${picked.specialty}.`}
+            >
+              <option value="">Все врачи</option>
+              <option value={ANY_DOCTOR}>Только «Любой врач»</option>
+              {working
+                .filter((e) => !filter.specialty || e.specialty === filter.specialty)
+                .map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.shortName}
+                  </option>
+                ))}
+            </SelectField>
+            <TextField label="Удобно в день" type="date" value={filter.day} onChange={(e) => setParam({ day: e.target.value })} />
+          </div>
+          {filtered && (
+            <div className={s.found} role="status">
+              Показано {rows.length} из {list.data.length}
+              <Button variant="ghost" onClick={() => setParam({ q: '', spec: '', doctor: '', day: '' })}>
+                Сбросить фильтры
+              </Button>
+            </div>
+          )}
+          <Segmented legend="Сортировка" options={WAITLIST_SORTS} value={sort} onChange={(v) => setParam({ sort: v === 'date' ? '' : v })} />
+          {rows.length === 0 ? (
+            <Empty>Под выбранные фильтры никто не подходит.</Empty>
+          ) : (
+            <Table caption={`Пациенты, которые ждут записи, ${WAITLIST_SORTS.find((o) => o.value === sort)!.caption}.`}>
+              <thead>
+                <tr>
+                  <th>Пациент</th>
+                  <th>К кому записать</th>
+                  <th>Когда удобно</th>
+                  <th>Жалоба и комментарий</th>
+                  <th>
+                    <span className="visually-hidden">Действия</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((w) => (
+                  <Row key={w.id} w={w} doctor={employees.find((e) => e.id === w.doctorId)} markers={dir.data!.markers} today={today} />
+                ))}
+              </tbody>
+            </Table>
+          )}
         </>
       )}
     </>
@@ -123,6 +187,12 @@ function Row({ w, doctor, markers, today }: { w: WaitlistItem; doctor: Employee 
             {w.complaint}
           </div>
         )}
+        {w.cancelledVisit && (
+          <>
+            {!w.complaint && <div>{w.cancelledVisit.title}</div>}
+            <div className={s.muted}>Отменён визит {formatDate(w.cancelledVisit.start)}</div>
+          </>
+        )}
         {w.note && <div className={s.muted}>{w.note}</div>}
         <div className={s.muted}>
           Добавил(а) {w.createdBy}, {formatDate(w.createdAt)}
@@ -160,39 +230,24 @@ function Row({ w, doctor, markers, today }: { w: WaitlistItem; doctor: Employee 
 function AddForm({ onDone }: { onDone: () => void }) {
   const { today } = useSession();
   const toast = useToast();
-  const dir = useDirectory();
   const [q, setQ] = useState('');
   const found = usePatients(useDebounced(q));
   const [patientId, setPatientId] = useState('');
-  const [specialty, setSpecialty] = useState('');
-  const [doctorId, setDoctorId] = useState('');
-  const [from, setFrom] = useState(today);
-  const [to, setTo] = useState(addDays(today, 7));
+  const [draft, setDraft] = useState<WaitlistDraft>({ specialty: '', doctorId: '', from: today, to: addDays(today, 7), note: '' });
   const [complaint, setComplaint] = useState('');
-  const [note, setNote] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const add = useOperationalMutation((input: NewWaitlistInput) => api.addToWaitlist(input));
 
-  const employees = (dir.data?.employees ?? []).filter((e) => !e.dismissed);
-  const specialties = [...new Set(employees.map((e) => e.specialty))];
-  const problems = [
-    !patientId && 'Выберите пациента.',
-    !specialty && 'Укажите специализацию.',
-    to < from && 'Конец периода раньше начала.',
-  ].filter(Boolean) as string[];
+  const problems = [!patientId && 'Выберите пациента.', ...draftProblems(draft)].filter(Boolean) as string[];
 
   const submit = () => {
     setSubmitted(true);
     if (problems.length) return;
     add.mutate(
       {
+        ...draftToInput(draft),
         patientId,
-        specialty,
-        doctorId: doctorId || undefined,
-        periodFrom: from,
-        periodTo: to,
         complaint: complaint.trim() || undefined,
-        note: note.trim() || undefined,
       },
       {
         onSuccess: () => {
@@ -219,33 +274,8 @@ function AddForm({ onDone }: { onDone: () => void }) {
             ))}
           </div>
         </div>
-        <SelectField
-          label="Специализация *"
-          value={specialty}
-          onChange={(e) => {
-            setSpecialty(e.target.value);
-            setDoctorId('');
-          }}
-        >
-          <option value="">— выберите —</option>
-          {specialties.map((sp) => (
-            <option key={sp}>{sp}</option>
-          ))}
-        </SelectField>
-        <SelectField label="Врач" value={doctorId} onChange={(e) => setDoctorId(e.target.value)} disabled={!specialty} hint="Пусто — любой врач специализации: так пациент дождётся быстрее.">
-          <option value="">Любой врач</option>
-          {employees
-            .filter((e) => e.specialty === specialty)
-            .map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.fullName}
-              </option>
-            ))}
-        </SelectField>
-        <TextField label="Удобно с" type="date" value={from} min={today} onChange={(e) => setFrom(e.target.value)} />
-        <TextField label="по" type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} />
+        <WaitlistFields value={draft} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} />
         <TextArea label="Жалоба со слов пациента" rows={2} value={complaint} onChange={(e) => setComplaint(e.target.value)} />
-        <TextField label="Комментарий" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Например: только после 18:00" />
       </div>
       {submitted && problems.length > 0 && (
         <Callout tone="danger" role="alert">

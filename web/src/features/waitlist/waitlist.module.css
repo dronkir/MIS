@@ -50,3 +50,14 @@
   white-space: normal;
   text-align: left;
 }
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.found {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

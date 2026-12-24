@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { useSession } from '../../app/session';
 import { api } from '../../data/api';
@@ -6,6 +7,7 @@ import { canChangeConfirmation } from '../../domain/appointment';
 import { useOperationalMutation, useRecalls } from '../../data/queries';
 import { clinicParts, durationMin, hhmm } from '../../domain/time';
 import { Button, Card, useToast } from '../../ui';
+import { CancelVisitModal } from '../shared/CancelVisitModal';
 import s from './schedule.module.css';
 
 /** Обзванивают по порядку, поэтому показываем ближайших, а остальных — числом. */
@@ -16,7 +18,8 @@ export function ActionList({ appointments, roomName }: { appointments: Appointme
   const { can, now, today } = useSession();
   const toast = useToast();
   const recalls = useRecalls();
-  const resolve = useOperationalMutation((a: { id: string; accept: boolean }) => api.resolveCancelRequest(a.id, a.accept));
+  const [cancelling, setCancelling] = useState<AppointmentView | null>(null);
+  const resolve = useOperationalMutation((id: string) => api.resolveCancelRequest(id, false));
 
   const confirm = useOperationalMutation((a: AppointmentView) => api.setStatus(a.id, 'confirmed', a.version));
   const confirmButton = (a: AppointmentView) =>
@@ -44,6 +47,7 @@ export function ActionList({ appointments, roomName }: { appointments: Appointme
   return (
     <Card aria-labelledby="todo-title">
       <h2 id="todo-title">Требует действия</h2>
+      {cancelling && <CancelVisitModal visit={cancelling} initialReason="Просьба пациента" onClose={() => setCancelling(null)} />}
       {empty && <p className={s.todoWhat}>Ничего срочного.</p>}
 
       {cancelRequests.map((a) => (
@@ -52,13 +56,13 @@ export function ActionList({ appointments, roomName }: { appointments: Appointme
           <span className={s.todoWho}>
             {a.patientShortName}, {hhmm(a.start)}, {roomName(a.roomId).toLowerCase()}
           </span>
-          <span className={s.todoWhat}>Пациент ответил «Отменить» в {hhmm(a.cancelRequestedAt!)}. Слот занят, пока вы не подтвердите. Позвоните пациенту.</span>
+          <span className={s.todoWhat}>Пациент ответил «Отменить» в {hhmm(a.cancelRequestedAt!)}. Слот занят, пока вы не отмените визит. Позвоните пациенту.</span>
           {can('appointment.manage') && (
             <div className={s.todoActions}>
-              <Button variant="danger" disabled={resolve.isPending} onClick={() => resolve.mutate({ id: a.id, accept: true })}>
-                Подтвердить отмену
+              <Button variant="danger" onClick={() => setCancelling(a)}>
+                Отменить визит
               </Button>
-              <Button disabled={resolve.isPending} onClick={() => resolve.mutate({ id: a.id, accept: false })}>
+              <Button disabled={resolve.isPending} onClick={() => resolve.mutate(a.id)}>
                 Пациент придёт
               </Button>
             </div>

@@ -308,6 +308,7 @@ export function BookingWizard() {
         <Callout tone="info" title="Запись из листа ожидания">
           <span>
             Нужен {waiting.doctorName ?? `любой ${waiting.specialty}`} · удобно с {formatDate(waiting.periodFrom)} по {formatDate(waiting.periodTo)}
+            {waiting.cancelledVisit ? ` · ${waiting.cancelledVisit.title}` : ''}
             {waiting.note ? ` · ${waiting.note}` : ''}
           </span>
         </Callout>
