@@ -788,6 +788,214 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/schedule/grid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ScheduleController_grid"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/schedule/load": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ScheduleController_load"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/schedule/free": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ScheduleController_free"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/schedule/doctors/{doctorId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ScheduleController_doctorDay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/appointments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AppointmentsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/appointments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AppointmentsController_one"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["AppointmentsController_reschedule"];
+        trace?: never;
+    };
+    "/api/v1/appointments/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AppointmentsController_setStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/appointments/{id}/cancel-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AppointmentsController_resolveCancelRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/appointments/{id}/script-ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AppointmentsController_acknowledgeScript"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/appointments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PatientAppointmentsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/waitlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WaitlistController_list"];
+        put?: never;
+        post: operations["WaitlistController_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/waitlist/{id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WaitlistController_remove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/directories/booking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BookingInfoController_info"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1096,6 +1304,8 @@ export interface components {
             type: "visit" | "payment" | "plan" | "document";
             text: string;
             who: string;
+            /** @description Второстепенное событие */
+            muted?: boolean;
         };
         MarkersInputDto: {
             /** @description Все ручные маркеры пациента */
@@ -1458,6 +1668,228 @@ export interface components {
         RoomDto: {
             id: string;
             name: string;
+        };
+        /** @enum {string} */
+        AppointmentStatus: "booked" | "confirmed" | "arrived" | "in_chair" | "completed" | "no_show" | "cancelled";
+        VisitMoveDto: {
+            /** Format: date-time */
+            at: string;
+            /** Format: date-time */
+            fromStart: string;
+            /** Format: date-time */
+            toStart: string;
+            reason: string;
+            who?: string;
+        };
+        ActiveComplaintDto: {
+            text: string;
+        };
+        /** @enum {string} */
+        PaymentState: "none" | "unpaid" | "partial" | "paid" | "credited";
+        AppointmentViewDto: {
+            id: string;
+            patientId: string;
+            doctorId: string;
+            roomId: string;
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            end: string;
+            status: components["schemas"]["AppointmentStatus"];
+            title: string;
+            serviceIds: string[];
+            source?: string;
+            /** @description До этого визита у пациента не было завершённых приёмов */
+            firstVisit: boolean;
+            createdBy?: string;
+            /** Format: date-time */
+            cancelRequestedAt?: string;
+            /** Format: date-time */
+            confirmedAt?: string;
+            /** @description Пусто при confirmedAt — ответил сам пациент */
+            confirmedBy?: string;
+            /** Format: date-time */
+            arrivedAt?: string;
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            closedAt?: string;
+            emergencyReason?: string;
+            /** Format: date-time */
+            treatmentDeclinedAt?: string;
+            planId?: string;
+            cancelReason?: string;
+            cancelledBy?: string;
+            /** Format: date-time */
+            cancelledAt?: string;
+            reschedules?: components["schemas"]["VisitMoveDto"][];
+            version: number;
+            patientShortName: string;
+            patientFullName: string;
+            patientPhone: string;
+            /** Format: date */
+            patientBirthDate: string;
+            hasMedicalAlert: boolean;
+            markers: components["schemas"]["MarkerCode"][];
+            activeComplaint?: components["schemas"]["ActiveComplaintDto"];
+            payment: components["schemas"]["PaymentState"];
+            dueKop: number;
+            adminDocsReady: boolean;
+            /** @description Каких ИДС не хватает на услуги визита */
+            missingIds: string[];
+        };
+        ShiftDto: {
+            doctorId: string;
+            roomId: string;
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            end: string;
+        };
+        RoomBlockDto: {
+            roomId: string;
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            end: string;
+            reason: string;
+        };
+        DayGridDto: {
+            /** Format: date */
+            date: string;
+            appointments: components["schemas"]["AppointmentViewDto"][];
+            shifts: components["schemas"]["ShiftDto"][];
+            blocks: components["schemas"]["RoomBlockDto"][];
+        };
+        DayLoadDto: {
+            /** Format: date */
+            date: string;
+            shiftMin: number;
+            busyMin: number;
+            visits: number;
+        };
+        FreeSlotDto: {
+            /** Format: date-time */
+            start: string;
+            doctorId: string;
+            roomId: string;
+        };
+        FreeDayDto: {
+            /** Format: date */
+            date: string;
+            /** @description У подходящих врачей в этот день есть смена */
+            working: boolean;
+            /** @description Все возможные начала визита, шаг 15 минут */
+            slots: components["schemas"]["FreeSlotDto"][];
+            /** @description Сколько таких визитов ещё поместится */
+            capacity: number;
+        };
+        VisitComplaintDto: {
+            text: string;
+        };
+        NewAppointmentDto: {
+            roomId: string;
+            /** Format: date-time */
+            start: string;
+            durationMin: number;
+            patientId: string;
+            serviceIds: string[];
+            /** @description Как визит назван в сетке: услуга, для позиции плана — с зубом */
+            title: string;
+            /** @description Действующее значение справочника источников */
+            source: string;
+            /** @description Создаёт активную жалобу, привязанную к визиту */
+            complaint?: components["schemas"]["VisitComplaintDto"];
+            /** @description Строка листа ожидания, которую закрывает этот визит */
+            waitlistId?: string;
+            /** @description Визит в рамках плана лечения. Нужно право plan.view */
+            planId?: string;
+        };
+        RescheduleDto: {
+            roomId: string;
+            /** Format: date-time */
+            start: string;
+            durationMin: number;
+            version: number;
+            /** @description Действующая причина переноса из справочника */
+            reason: string;
+        };
+        WaitlistTargetDto: {
+            specialty: string;
+            /** @description Пусто — любой врач специализации */
+            doctorId?: string;
+            /** Format: date */
+            periodFrom: string;
+            /** Format: date */
+            periodTo: string;
+            note?: string;
+        };
+        SetStatusDto: {
+            to: components["schemas"]["AppointmentStatus"];
+            version: number;
+            /** @description Для отмены обязательна: действующая причина из справочника */
+            reason?: string;
+            /** @description Только с отменой: визит отменяется и пациент вносится в лист вместе или ничего не меняется */
+            waitlist?: components["schemas"]["WaitlistTargetDto"];
+        };
+        CancelRequestDto: {
+            /** @description true — отменить визит, false — пациент придёт */
+            accept: boolean;
+        };
+        ScriptAckDto: {
+            version: number;
+        };
+        CancelledVisitDto: {
+            appointmentId: string;
+            title: string;
+            /** Format: date-time */
+            start: string;
+        };
+        WaitlistItemDto: {
+            id: string;
+            patientId: string;
+            patientName: string;
+            patientPhone: string;
+            markers: components["schemas"]["MarkerCode"][];
+            specialty: string;
+            doctorId?: string;
+            doctorName?: string;
+            /** Format: date */
+            periodFrom: string;
+            /** Format: date */
+            periodTo: string;
+            complaint?: string;
+            note?: string;
+            cancelledVisit?: components["schemas"]["CancelledVisitDto"];
+            /** @enum {string} */
+            status: "waiting" | "booked" | "removed";
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: string;
+        };
+        NewWaitlistEntryDto: {
+            specialty: string;
+            /** @description Пусто — любой врач специализации */
+            doctorId?: string;
+            /** Format: date */
+            periodFrom: string;
+            /** Format: date */
+            periodTo: string;
+            note?: string;
+            patientId: string;
+            complaint?: string;
+        };
+        RemoveWaitlistEntryDto: {
+            reason: string;
+        };
+        BookingScriptDto: {
+            version: number;
+            text: string;
+            firstVisitText: string;
+        };
+        BookingInfoDto: {
+            clinicAddress: string;
+            bookingScript: components["schemas"]["BookingScriptDto"];
         };
     };
     responses: never;
@@ -3378,6 +3810,538 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RoomDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ScheduleController_grid: {
+        parameters: {
+            query: {
+                /** @description Первый день, время клиники */
+                from: string;
+                /** @description Последний день включительно, не больше 62 дней */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Визиты, смены и перерывы по дням */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayGridDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ScheduleController_load: {
+        parameters: {
+            query: {
+                /** @description Первый день, время клиники */
+                from: string;
+                /** @description Последний день включительно, не больше 62 дней */
+                to: string;
+                doctorId?: string;
+                specialty?: string;
+                roomId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayLoadDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ScheduleController_free: {
+        parameters: {
+            query: {
+                /** @description Первый день, время клиники */
+                from: string;
+                /** @description Последний день включительно, не больше 62 дней */
+                to: string;
+                durationMin: number;
+                specialty?: string;
+                doctorId?: string;
+                /** @description Перенос: этот визит не занимает своё время, а прежнее время не предлагается */
+                movingId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Дни со свободным временем под визит нужной длины (КЦ-02) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FreeDayDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ScheduleController_doctorDay: {
+        parameters: {
+            query: {
+                date: string;
+            };
+            header?: never;
+            path: {
+                doctorId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Визиты врача за день */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppointmentViewDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AppointmentsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewAppointmentDto"];
+            };
+        };
+        responses: {
+            /** @description Врач определяется сменой в кабинете. Время занято — 409 APPOINTMENT_OVERLAP */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppointmentViewDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AppointmentsController_one: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppointmentViewDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AppointmentsController_reschedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RescheduleDto"];
+            };
+        };
+        responses: {
+            /** @description Перенос. Новое время начала сбрасывает подтверждение */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AppointmentsController_setStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetStatusDto"];
+            };
+        };
+        responses: {
+            /** @description «Пришёл» и «Не пришёл» — appointment.arrive, остальное — appointment.manage. «В кресле» и «Завершён» ставит приём */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AppointmentsController_resolveCancelRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelRequestDto"];
+            };
+        };
+        responses: {
+            /** @description Ответ на просьбу пациента отменить визит */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AppointmentsController_acknowledgeScript: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScriptAckDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientAppointmentsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Все записи пациента, свежие сверху. Открытие пишется в журнал действий */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppointmentViewDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    WaitlistController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WaitlistItemDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    WaitlistController_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewWaitlistEntryDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WaitlistItemDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    WaitlistController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveWaitlistEntryDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BookingInfoController_info: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingInfoDto"];
                 };
             };
             401: {

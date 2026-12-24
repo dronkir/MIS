@@ -1,46 +1,24 @@
 import { Injectable } from '@nestjs/common';
-import { sql } from 'kysely';
 import type { Trx } from '../../db/database';
 import { ShiftsService } from '../roster/shifts.service';
+import { VisitsReader } from '../schedule/visits.reader';
 
-/**
- * Что связывает врача с расписанием и планами. Нужен для правил увольнения и смены должности (СОТ-02, СОТ-06).
- *
- * Временное место: визиты принадлежат будущему модулю. Блок «Запись» ставит вызов своего сервиса
- * вместо openVisits и добавляет в него лист ожидания.
- */
+/** Что связывает врача с расписанием и планами. Нужен для правил увольнения и смены должности (СОТ-02, СОТ-06). */
 @Injectable()
 export class DoctorWorkload {
-  constructor(private readonly shifts: ShiftsService) {}
+  constructor(
+    private readonly shifts: ShiftsService,
+    private readonly visits: VisitsReader,
+  ) {}
 
-  async openVisits(trx: Trx, doctorId: string): Promise<number> {
-    const { n } = await trx
-      .selectFrom('appointment')
-      .select((eb) => eb.fn.countAll<number>().as('n'))
-      .where('doctor_id', '=', doctorId)
-      .where((eb) =>
-        eb.or([
-          eb('status', 'in', ['arrived', 'in_chair']),
-          eb.and([eb('status', 'in', ['booked', 'confirmed']), sql<boolean>`upper(period) > now()`]),
-        ]),
-      )
-      .executeTakeFirstOrThrow();
-    return n;
+  open(trx: Trx, doctorId: string): Promise<{ visits: number; waiting: number }> {
+    return this.visits.openWork(trx, doctorId);
   }
 
   /** Были ли у врача визиты, планы или смены: тогда он остаётся врачом в истории. */
   async hasHistory(trx: Trx, doctorId: string): Promise<boolean> {
-    if (await this.shifts.isScheduledDoctor(trx, doctorId)) return true;
-    const { found } = await trx
-      .selectNoFrom((eb) =>
-        eb
-          .or([
-            eb.exists(eb.selectFrom('appointment').select('id').where('doctor_id', '=', doctorId)),
-            eb.exists(eb.selectFrom('treatment_plan').select('id').where('doctor_id', '=', doctorId)),
-          ])
-          .as('found'),
-      )
-      .executeTakeFirstOrThrow();
-    return Boolean(found);
+    if ((await this.shifts.isScheduledDoctor(trx, doctorId)) || (await this.visits.hasVisits(trx, doctorId))) return true;
+    // Временное место: планы принадлежат блоку «План и приём».
+    return Boolean(await trx.selectFrom('treatment_plan').select('id').where('doctor_id', '=', doctorId).limit(1).executeTakeFirst());
   }
 }

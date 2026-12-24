@@ -51,6 +51,11 @@ export class DirectoriesService {
     return r.id;
   }
 
+  /** Пациент сам попросил отменить визит. Берётся по коду: правило не зависит от того, показана ли причина в списке. */
+  async patientRequestReasonId(trx: Trx): Promise<string> {
+    return (await trx.selectFrom('cancel_reason').select('id').where('code', '=', 'patient_request').executeTakeFirstOrThrow()).id;
+  }
+
   async leadSourceId(trx: Trx, name: string): Promise<string> {
     const r = await trx.selectFrom('lead_source').select('id').where('name', '=', name).where('is_active', '=', true).executeTakeFirst();
     if (!r) throw invalid('Выберите источник из списка.');

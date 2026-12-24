@@ -2291,6 +2291,736 @@
           "directories"
         ]
       }
+    },
+    "/api/v1/schedule/grid": {
+      "get": {
+        "operationId": "ScheduleController_grid",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "description": "Первый день, время клиники",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "description": "Последний день включительно, не больше 62 дней",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Визиты, смены и перерывы по дням",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DayGridDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "schedule"
+        ]
+      }
+    },
+    "/api/v1/schedule/load": {
+      "get": {
+        "operationId": "ScheduleController_load",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "description": "Первый день, время клиники",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "description": "Последний день включительно, не больше 62 дней",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "doctorId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "specialty",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "roomId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DayLoadDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "schedule"
+        ]
+      }
+    },
+    "/api/v1/schedule/free": {
+      "get": {
+        "operationId": "ScheduleController_free",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "description": "Первый день, время клиники",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "description": "Последний день включительно, не больше 62 дней",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "durationMin",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "specialty",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "doctorId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "movingId",
+            "required": false,
+            "in": "query",
+            "description": "Перенос: этот визит не занимает своё время, а прежнее время не предлагается",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Дни со свободным временем под визит нужной длины (КЦ-02)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FreeDayDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "schedule"
+        ]
+      }
+    },
+    "/api/v1/schedule/doctors/{doctorId}": {
+      "get": {
+        "operationId": "ScheduleController_doctorDay",
+        "parameters": [
+          {
+            "name": "doctorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Визиты врача за день",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AppointmentViewDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "schedule"
+        ]
+      }
+    },
+    "/api/v1/appointments": {
+      "post": {
+        "operationId": "AppointmentsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewAppointmentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Врач определяется сменой в кабинете. Время занято — 409 APPOINTMENT_OVERLAP",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppointmentViewDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "appointments"
+        ]
+      }
+    },
+    "/api/v1/appointments/{id}": {
+      "get": {
+        "operationId": "AppointmentsController_one",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppointmentViewDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "appointments"
+        ]
+      },
+      "patch": {
+        "operationId": "AppointmentsController_reschedule",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RescheduleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Перенос. Новое время начала сбрасывает подтверждение"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "appointments"
+        ]
+      }
+    },
+    "/api/v1/appointments/{id}/status": {
+      "post": {
+        "operationId": "AppointmentsController_setStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "«Пришёл» и «Не пришёл» — appointment.arrive, остальное — appointment.manage. «В кресле» и «Завершён» ставит приём"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "appointments"
+        ]
+      }
+    },
+    "/api/v1/appointments/{id}/cancel-request": {
+      "post": {
+        "operationId": "AppointmentsController_resolveCancelRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Ответ на просьбу пациента отменить визит"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "appointments"
+        ]
+      }
+    },
+    "/api/v1/appointments/{id}/script-ack": {
+      "post": {
+        "operationId": "AppointmentsController_acknowledgeScript",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScriptAckDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "appointments"
+        ]
+      }
+    },
+    "/api/v1/patients/{id}/appointments": {
+      "get": {
+        "operationId": "PatientAppointmentsController_list",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Все записи пациента, свежие сверху. Открытие пишется в журнал действий",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AppointmentViewDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "appointments"
+        ]
+      }
+    },
+    "/api/v1/waitlist": {
+      "get": {
+        "operationId": "WaitlistController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WaitlistItemDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "waitlist"
+        ]
+      },
+      "post": {
+        "operationId": "WaitlistController_add",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewWaitlistEntryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitlistItemDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "waitlist"
+        ]
+      }
+    },
+    "/api/v1/waitlist/{id}/remove": {
+      "post": {
+        "operationId": "WaitlistController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveWaitlistEntryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "waitlist"
+        ]
+      }
+    },
+    "/api/v1/directories/booking": {
+      "get": {
+        "operationId": "BookingInfoController_info",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingInfoDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "directories"
+        ]
+      }
     }
   },
   "info": {
@@ -3406,6 +4136,10 @@
           },
           "who": {
             "type": "string"
+          },
+          "muted": {
+            "type": "boolean",
+            "description": "Второстепенное событие"
           }
         },
         "required": [
@@ -4692,6 +5426,757 @@
         "required": [
           "id",
           "name"
+        ]
+      },
+      "AppointmentStatus": {
+        "type": "string",
+        "enum": [
+          "booked",
+          "confirmed",
+          "arrived",
+          "in_chair",
+          "completed",
+          "no_show",
+          "cancelled"
+        ]
+      },
+      "VisitMoveDto": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fromStart": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "toStart": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "who": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "fromStart",
+          "toStart",
+          "reason"
+        ]
+      },
+      "ActiveComplaintDto": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      },
+      "PaymentState": {
+        "type": "string",
+        "enum": [
+          "none",
+          "unpaid",
+          "partial",
+          "paid",
+          "credited"
+        ]
+      },
+      "AppointmentViewDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "patientId": {
+            "type": "string"
+          },
+          "doctorId": {
+            "type": "string"
+          },
+          "roomId": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AppointmentStatus"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "serviceIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "type": "string"
+          },
+          "firstVisit": {
+            "type": "boolean",
+            "description": "До этого визита у пациента не было завершённых приёмов"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "cancelRequestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "confirmedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "confirmedBy": {
+            "type": "string",
+            "description": "Пусто при confirmedAt — ответил сам пациент"
+          },
+          "arrivedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "emergencyReason": {
+            "type": "string"
+          },
+          "treatmentDeclinedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "planId": {
+            "type": "string"
+          },
+          "cancelReason": {
+            "type": "string"
+          },
+          "cancelledBy": {
+            "type": "string"
+          },
+          "cancelledAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reschedules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VisitMoveDto"
+            }
+          },
+          "version": {
+            "type": "number"
+          },
+          "patientShortName": {
+            "type": "string"
+          },
+          "patientFullName": {
+            "type": "string"
+          },
+          "patientPhone": {
+            "type": "string"
+          },
+          "patientBirthDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "hasMedicalAlert": {
+            "type": "boolean"
+          },
+          "markers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarkerCode"
+            }
+          },
+          "activeComplaint": {
+            "$ref": "#/components/schemas/ActiveComplaintDto"
+          },
+          "payment": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PaymentState"
+              }
+            ]
+          },
+          "dueKop": {
+            "type": "number"
+          },
+          "adminDocsReady": {
+            "type": "boolean"
+          },
+          "missingIds": {
+            "description": "Каких ИДС не хватает на услуги визита",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "patientId",
+          "doctorId",
+          "roomId",
+          "start",
+          "end",
+          "status",
+          "title",
+          "serviceIds",
+          "firstVisit",
+          "version",
+          "patientShortName",
+          "patientFullName",
+          "patientPhone",
+          "patientBirthDate",
+          "hasMedicalAlert",
+          "markers",
+          "payment",
+          "dueKop",
+          "adminDocsReady",
+          "missingIds"
+        ]
+      },
+      "ShiftDto": {
+        "type": "object",
+        "properties": {
+          "doctorId": {
+            "type": "string"
+          },
+          "roomId": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "doctorId",
+          "roomId",
+          "start",
+          "end"
+        ]
+      },
+      "RoomBlockDto": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "roomId",
+          "start",
+          "end",
+          "reason"
+        ]
+      },
+      "DayGridDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "appointments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppointmentViewDto"
+            }
+          },
+          "shifts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShiftDto"
+            }
+          },
+          "blocks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoomBlockDto"
+            }
+          }
+        },
+        "required": [
+          "date",
+          "appointments",
+          "shifts",
+          "blocks"
+        ]
+      },
+      "DayLoadDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "shiftMin": {
+            "type": "number"
+          },
+          "busyMin": {
+            "type": "number"
+          },
+          "visits": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "date",
+          "shiftMin",
+          "busyMin",
+          "visits"
+        ]
+      },
+      "FreeSlotDto": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "doctorId": {
+            "type": "string"
+          },
+          "roomId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "doctorId",
+          "roomId"
+        ]
+      },
+      "FreeDayDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "working": {
+            "type": "boolean",
+            "description": "У подходящих врачей в этот день есть смена"
+          },
+          "slots": {
+            "description": "Все возможные начала визита, шаг 15 минут",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FreeSlotDto"
+            }
+          },
+          "capacity": {
+            "type": "number",
+            "description": "Сколько таких визитов ещё поместится"
+          }
+        },
+        "required": [
+          "date",
+          "working",
+          "slots",
+          "capacity"
+        ]
+      },
+      "VisitComplaintDto": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      },
+      "NewAppointmentDto": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "durationMin": {
+            "type": "number",
+            "minimum": 5,
+            "maximum": 480
+          },
+          "patientId": {
+            "type": "string"
+          },
+          "serviceIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string",
+            "description": "Как визит назван в сетке: услуга, для позиции плана — с зубом"
+          },
+          "source": {
+            "type": "string",
+            "description": "Действующее значение справочника источников"
+          },
+          "complaint": {
+            "description": "Создаёт активную жалобу, привязанную к визиту",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VisitComplaintDto"
+              }
+            ]
+          },
+          "waitlistId": {
+            "type": "string",
+            "description": "Строка листа ожидания, которую закрывает этот визит"
+          },
+          "planId": {
+            "type": "string",
+            "description": "Визит в рамках плана лечения. Нужно право plan.view"
+          }
+        },
+        "required": [
+          "roomId",
+          "start",
+          "durationMin",
+          "patientId",
+          "serviceIds",
+          "title",
+          "source"
+        ]
+      },
+      "RescheduleDto": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "durationMin": {
+            "type": "number",
+            "minimum": 5,
+            "maximum": 480
+          },
+          "version": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Действующая причина переноса из справочника"
+          }
+        },
+        "required": [
+          "roomId",
+          "start",
+          "durationMin",
+          "version",
+          "reason"
+        ]
+      },
+      "WaitlistTargetDto": {
+        "type": "object",
+        "properties": {
+          "specialty": {
+            "type": "string"
+          },
+          "doctorId": {
+            "type": "string",
+            "description": "Пусто — любой врач специализации"
+          },
+          "periodFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "periodTo": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "specialty",
+          "periodFrom",
+          "periodTo"
+        ]
+      },
+      "SetStatusDto": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AppointmentStatus"
+              }
+            ]
+          },
+          "version": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Для отмены обязательна: действующая причина из справочника"
+          },
+          "waitlist": {
+            "description": "Только с отменой: визит отменяется и пациент вносится в лист вместе или ничего не меняется",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WaitlistTargetDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "to",
+          "version"
+        ]
+      },
+      "CancelRequestDto": {
+        "type": "object",
+        "properties": {
+          "accept": {
+            "type": "boolean",
+            "description": "true — отменить визит, false — пациент придёт"
+          }
+        },
+        "required": [
+          "accept"
+        ]
+      },
+      "ScriptAckDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
+      "CancelledVisitDto": {
+        "type": "object",
+        "properties": {
+          "appointmentId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "appointmentId",
+          "title",
+          "start"
+        ]
+      },
+      "WaitlistItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "patientId": {
+            "type": "string"
+          },
+          "patientName": {
+            "type": "string"
+          },
+          "patientPhone": {
+            "type": "string"
+          },
+          "markers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarkerCode"
+            }
+          },
+          "specialty": {
+            "type": "string"
+          },
+          "doctorId": {
+            "type": "string"
+          },
+          "doctorName": {
+            "type": "string"
+          },
+          "periodFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "periodTo": {
+            "type": "string",
+            "format": "date"
+          },
+          "complaint": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "cancelledVisit": {
+            "$ref": "#/components/schemas/CancelledVisitDto"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "booked",
+              "removed"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "patientId",
+          "patientName",
+          "patientPhone",
+          "markers",
+          "specialty",
+          "periodFrom",
+          "periodTo",
+          "status",
+          "createdAt",
+          "createdBy"
+        ]
+      },
+      "NewWaitlistEntryDto": {
+        "type": "object",
+        "properties": {
+          "specialty": {
+            "type": "string"
+          },
+          "doctorId": {
+            "type": "string",
+            "description": "Пусто — любой врач специализации"
+          },
+          "periodFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "periodTo": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": "string"
+          },
+          "patientId": {
+            "type": "string"
+          },
+          "complaint": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "specialty",
+          "periodFrom",
+          "periodTo",
+          "patientId"
+        ]
+      },
+      "RemoveWaitlistEntryDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "BookingScriptDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number"
+          },
+          "text": {
+            "type": "string"
+          },
+          "firstVisitText": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "text",
+          "firstVisitText"
+        ]
+      },
+      "BookingInfoDto": {
+        "type": "object",
+        "properties": {
+          "clinicAddress": {
+            "type": "string"
+          },
+          "bookingScript": {
+            "$ref": "#/components/schemas/BookingScriptDto"
+          }
+        },
+        "required": [
+          "clinicAddress",
+          "bookingScript"
         ]
       }
     }

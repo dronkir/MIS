@@ -23,9 +23,14 @@ export class ShiftsService {
     private readonly store: RosterStore,
   ) {}
 
+  /** До конца транзакции график не изменится. Берите до блокировок визита и пациента: порядок у всех один. */
+  hold(trx: Trx, clinicId: string): Promise<void> {
+    return this.store.lockShared(trx, clinicId);
+  }
+
   /** Смены врачей за дни с from по to включительно (YYYY-MM-DD, время клиники), по времени начала. */
-  async list(clinicId: string, from: string, to: string): Promise<DoctorShift[]> {
-    const rows = await this.db
+  async list(clinicId: string, from: string, to: string, db: Db = this.db): Promise<DoctorShift[]> {
+    const rows = await db
       .selectFrom('doctor_shift as s')
       .innerJoin('clinic as c', 'c.id', 's.clinic_id')
       .innerJoin('room as r', 'r.id', 's.room_id')
@@ -54,6 +59,11 @@ export class ShiftsService {
       .where(sql<boolean>`period @> tstzrange(${start}, ${end})`)
       .executeTakeFirst();
     return shift?.employee_id ?? null;
+  }
+
+  /** Увольнение: пока график закрыт, к врачу нельзя ни записать, ни внести в лист ожидания. */
+  freeze(trx: Trx, clinicId: string): Promise<void> {
+    return this.store.lock(trx, clinicId);
   }
 
   /** Стоит ли человек врачом в каком-либо графике, включая черновик: тогда он остаётся врачом в истории. */
