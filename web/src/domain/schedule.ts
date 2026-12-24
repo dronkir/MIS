@@ -104,6 +104,51 @@ export function nextFreeSlots(
   return result;
 }
 
+export interface FreeSlot {
+  start: Iso;
+  doctorId: string;
+  roomId: string;
+}
+
+export interface FreeDay {
+  date: string;
+  /** У подходящих врачей в этот день есть смена. */
+  working: boolean;
+  /** Все возможные начала визита нужной длины, шаг 15 минут. */
+  slots: FreeSlot[];
+  /** Сколько таких визитов ещё поместится: соседние начала пересекаются, поэтому это не число слотов. */
+  capacity: number;
+}
+
+/** Свободное время одного дня. Прошедшее время не предлагается. */
+export function freeDay(
+  date: string,
+  durationMin: number,
+  now: Iso,
+  appointments: Appointment[],
+  shifts: Shift[],
+  blocks: RoomBlock[],
+  moving?: Appointment,
+): FreeDay {
+  const slots: FreeSlot[] = [];
+  let capacity = 0;
+  for (const s of shifts) {
+    let busyUntil = '';
+    const from = new Date(s.start) > new Date(now) ? s.start : roundUp15(now);
+    for (let t = from; new Date(addMinutes(t, durationMin)) <= new Date(s.end); t = addMinutes(t, 15)) {
+      // При переносе прежнее время не предлагаем: это не перенос.
+      if (moving && t === moving.start && s.roomId === moving.roomId) continue;
+      if (checkSlot({ roomId: s.roomId, start: t, durationMin, ignoreAppointmentId: moving?.id }, appointments, shifts, blocks).problems.length > 0) continue;
+      slots.push({ start: t, doctorId: s.doctorId, roomId: s.roomId });
+      if (t >= busyUntil) {
+        capacity += 1;
+        busyUntil = addMinutes(t, durationMin);
+      }
+    }
+  }
+  return { date, working: shifts.length > 0, slots: slots.sort((a, b) => a.start.localeCompare(b.start)), capacity };
+}
+
 function roundUp15(iso: Iso): Iso {
   const { minuteOfDay } = clinicParts(iso);
   const rem = minuteOfDay % 15;

@@ -3,21 +3,18 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import { RESCHEDULE_REASONS } from '../../data/contract';
-import { useAppointment, useDay, useDirectory, useOperationalMutation, usePatients, usePatientSummary, usePlansOf, useWaitlist } from '../../data/queries';
+import { useAppointment, useDay, useDirectory, useOperationalMutation, usePatientSummary, usePlansOf, useWaitlist } from '../../data/queries';
 import { renderScript } from '../../domain/script';
 import { formatKop } from '../../domain/money';
 import { checkSlot, nextFreeSlots } from '../../domain/schedule';
 import { clinicIso, clinicParts, durationMin, formatDate, formatDay, formatDayMonth, hhmm } from '../../domain/time';
 import {
-  Badge,
   Button,
   Callout,
   Card,
   DoctorName,
   ErrorState,
   experienceText,
-  MarkerChips,
-  Modal,
   TextArea,
   Loading,
   PageHeader,
@@ -25,12 +22,11 @@ import {
   SelectField,
   Steps,
   TextField,
-  useDebounced,
   useToast,
 } from '../../ui';
 import s from './booking.module.css';
-import { HealthBanner } from '../shared/HealthBanner';
-import { NewPatientForm } from '../shared/NewPatientForm';
+import { PatientBrief, PatientPicker } from './PatientPicker';
+import { ScriptModal } from './ScriptModal';
 
 const DURATIONS = ['15', '30', '45', '60', '90', 'other'] as const;
 const SOURCES = ['Звонок', 'Сайт', 'Мобильное приложение', 'Лично'] as const;
@@ -62,7 +58,6 @@ export function BookingPage() {
   const fromWaitlist = waitlist.data?.find((w) => w.id === waitlistId);
   const [complaint, setComplaint] = useState('');
   const [script, setScript] = useState<{ appointmentId: string; lines: string[]; version: number } | null>(null);
-  const [scriptRead, setScriptRead] = useState(false);
 
   // Из листа ожидания: пациент и жалоба уже известны.
   useEffect(() => {
@@ -148,7 +143,6 @@ export function BookingPage() {
   const minutesLeft = shift ? durationMin(start, shift.end) : 0;
 
   const create = useOperationalMutation(api.createAppointment);
-  const ack = useOperationalMutation((a: { appointmentId: string; version: number }) => api.acknowledgeScript(a.appointmentId, a.version));
   const move = useOperationalMutation((a: { version: number }) => api.reschedule(rescheduleId, roomId, start, durationMinutes, a.version, moveReason));
 
   const problems = [
@@ -168,7 +162,6 @@ export function BookingPage() {
       const svc = services.find((x) => x.id === (chosen?.serviceId ?? original.data?.serviceIds[0]));
       const planPrice = serviceKey.startsWith('plan:') ? planItems.find((i) => i.id === serviceKey.slice(5))?.priceKop : undefined;
       const price = planPrice ?? svc?.priceKop;
-      setScriptRead(false);
       setScript({
         appointmentId,
         version: tpl.version,
@@ -205,18 +198,8 @@ export function BookingPage() {
   };
 
   const finish = () => {
-    if (!script) return;
-    ack.mutate(
-      { appointmentId: script.appointmentId, version: script.version },
-      {
-        onSuccess: () => {
-          toast.notify(rescheduleId ? 'Запись перенесена.' : 'Пациент записан. SMS-подтверждение уйдёт, если есть согласие на напоминания.');
-          setScript(null);
-          navigate(`/schedule?date=${date}`);
-        },
-        onError: toast.fail,
-      },
-    );
+    toast.notify(rescheduleId ? 'Запись перенесена.' : 'Пациент записан. SMS-подтверждение уйдёт, если есть согласие на напоминания.');
+    navigate(`/schedule?date=${date}`);
   };
 
   if (dir.isLoading || (rescheduleId && original.isLoading)) return <Loading />;
@@ -424,110 +407,7 @@ export function BookingPage() {
           {summary.data && <PatientBrief patientId={patientId} />}
         </aside>
       </div>
-      <Modal open={Boolean(script)} blocking title="Скажите пациенту">
-        <p className={s.muted}>Прочитайте текст пациенту полностью. Окно закроется только после отметки — она сохраняется в журнале действий.</p>
-        <div className={s.script} aria-live="polite">
-          {script?.lines.map((l) => (
-            <p key={l}>{l}</p>
-          ))}
-        </div>
-        <label className={s.scriptCheck}>
-          <input type="checkbox" checked={scriptRead} onChange={(e) => setScriptRead(e.target.checked)} />
-          Я озвучил(а) пациенту этот текст
-        </label>
-        <Button variant="primary" size="lg" disabled={!scriptRead || ack.isPending} onClick={finish}>
-          Готово
-        </Button>
-      </Modal>
+      {script && <ScriptModal {...script} onDone={finish} />}
     </form>
-  );
-}
-
-function PatientBrief({ patientId }: { patientId: string }) {
-  const { can } = useSession();
-  const { data } = usePatientSummary(patientId);
-  const markerDefs = useDirectory().data?.markers ?? [];
-  if (!data) return null;
-  return (
-    <Card aria-label="Сводка по пациенту">
-      <h2>Что важно знать</h2>
-      {can('patient.card.view') && <HealthBanner patientId={patientId} hasAlert={data.hasMedicalAlert} alerts={data.patient.medicalAlerts} />}
-      <MarkerChips codes={data.markers.filter((m) => m !== 'medical')} defs={markerDefs} />
-      {data.patient.complaints
-        .filter((c) => c.status === 'active')
-        .map((c) => (
-          <Callout key={c.id} tone="warn" title="Активная жалоба">
-            <span>
-              {c.text} · {formatDate(c.createdAt)}
-            </span>
-          </Callout>
-        ))}
-      <div className={s.badges}>
-        {data.debtKop > 0 && <Badge tone="warn">Долг {formatKop(data.debtKop)}</Badge>}
-        {data.advanceKop > 0 && <Badge tone="teal">Аванс {formatKop(data.advanceKop)}</Badge>}
-        {data.activePlans.map((pl) => (
-          <Badge key={pl.id} tone="info">
-            План № {pl.number} «{pl.title}»: {pl.doneCount} из {pl.itemCount}
-          </Badge>
-        ))}
-        {data.debtKop === 0 && data.advanceKop === 0 && data.activePlans.length === 0 && <span className={s.muted}>{can('plan.view') ? 'Долгов и незавершённых лечений нет.' : 'Долгов нет.'}</span>}
-      </div>
-      {data.upcoming.length > 0 ? (
-        <Callout tone="warn" title="Уже записан">
-          {data.upcoming.map((a) => (
-            <span key={a.id}>
-              {formatDayMonth(a.start)}, {hhmm(a.start)} · {a.title}
-            </span>
-          ))}
-        </Callout>
-      ) : (
-        <span className={s.muted}>Будущих визитов нет.</span>
-      )}
-    </Card>
-  );
-}
-
-function PatientPicker({ selectedId, onSelect }: { selectedId: string; onSelect: (id: string) => void }) {
-  const markerDefs = useDirectory().data?.markers ?? [];
-  const [q, setQ] = useState('');
-  const results = usePatients(useDebounced(q));
-  const [formOpen, setFormOpen] = useState(false);
-
-  return (
-    <Card aria-labelledby="patient-title">
-      <h2 id="patient-title">Пациент</h2>
-      <TextField
-        label="Поиск по части ФИО или телефона"
-        type="search"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder="Например: 000-77 или Ковал"
-        autoFocus
-      />
-      <div role="radiogroup" aria-label="Найденные пациенты" className={s.results}>
-        {(results.data ?? []).slice(0, q ? 8 : 0).map((p) => (
-          <label key={p.id} className={`${s.result} ${selectedId === p.id ? s.resultSelected : ''}`}>
-            <input type="radio" name="patient" checked={selectedId === p.id} onChange={() => onSelect(p.id)} className="visually-hidden" />
-            <span className={s.resultName}>{p.fullName}</span>
-            <span>{p.phone}</span>
-            <span>{formatDate(p.birthDate)}</span>
-            <MarkerChips codes={p.markers.filter((m) => m !== 'debt')} defs={markerDefs} max={4} compact />
-            {p.debtKop > 0 && <Badge tone="warn">Долг {formatKop(p.debtKop)}</Badge>}
-            {p.advanceKop > 0 && <Badge tone="teal">Аванс {formatKop(p.advanceKop)}</Badge>}
-          </label>
-        ))}
-        {q && results.data?.length === 0 && <span className={s.muted}>Никого не нашли. Создайте нового пациента ниже.</span>}
-      </div>
-
-      <details open={formOpen} onToggle={(e) => setFormOpen((e.target as HTMLDetailsElement).open)} className={s.newPatient}>
-        <summary>+ Новый пациент</summary>
-        <NewPatientForm
-          onDone={(id) => {
-            onSelect(id);
-            setFormOpen(false);
-          }}
-        />
-      </details>
-    </Card>
   );
 }

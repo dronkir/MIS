@@ -184,6 +184,8 @@ export interface Service {
   doctorNote?: string;
   /** Консультация: единственное, что можно оказать, если пациент отказался от лечения (ПЛН-07). */
   consultation?: boolean;
+  /** Кто оказывает, если это не следует из вида вмешательства (консультации разных врачей). */
+  specialty?: string;
 }
 
 export type DocumentKind =
