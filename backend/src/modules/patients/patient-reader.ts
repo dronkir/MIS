@@ -31,6 +31,8 @@ export interface PatientBrief {
   /** Договор и согласие на ПДн подписаны. */
   adminDocsReady: boolean;
   signedIds: IdsKind[];
+  /** Все подписанные документы: для проверки перед приёмом. */
+  signed: SignedKind[];
 }
 
 export const cardNoOf = (p: { card_no: number }) => String(p.card_no).padStart(6, '0');
@@ -136,6 +138,7 @@ export class PatientReader {
             activeComplaint: p.complaint === null ? undefined : { text: p.complaint },
             adminDocsReady: p.signed.includes('contract') && p.signed.includes('pd_consent'),
             signedIds: p.signed.filter((k) => k.startsWith('ids_')).map((k) => k.slice(4) as IdsKind),
+            signed: p.signed as SignedKind[],
           },
         ];
       }),
@@ -247,6 +250,11 @@ export class PatientReader {
     }
     if (forms[0]) latest.set('health_form', { kind: 'health_form', signedAt: forms[0].filled_at.toISOString(), signedBy: whoOf(forms[0]) ?? 'пациент онлайн', scanAttached: false });
     return [...latest.values()];
+  }
+
+  /** Для экрана приёма. Право patient.medical.view проверяет вызывающий. */
+  async medicalAlerts(patientId: string): Promise<string[]> {
+    return (await this.health(patientId)).alerts;
   }
 
   private async health(patientId: string) {

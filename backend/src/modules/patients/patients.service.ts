@@ -7,6 +7,7 @@ import { AuditService } from '../audit/audit.service';
 import { type Actor, can } from '../auth/actor';
 import type { Permission } from '../auth/permissions';
 import { documentKind, type Passport, PatientReader, type PatientRow, whoOf } from './patient-reader';
+import { TimelineSources } from './timeline-sources';
 import type {
   MarkDocumentDto,
   MarkerCode,
@@ -21,8 +22,6 @@ import type {
 } from './patients.dto';
 
 const SEARCH_LIMIT = 50;
-/** Экраны перечитывают карточку сами: одно открытие — одна запись в журнале. */
-const VIEW_LOG_MINUTES = 15;
 const now = sql<Date>`now()`;
 
 export const DOC_LABEL: Record<SignedKind | 'health_form', string> = {
@@ -59,6 +58,7 @@ export class PatientsService {
     @InjectDb() private readonly db: Db,
     private readonly audit: AuditService,
     private readonly reader: PatientReader,
+    private readonly sources: TimelineSources,
   ) {}
 
   // ---------------------------------------------------------------- чтение
@@ -80,11 +80,11 @@ export class PatientsService {
     return { patient, submission, markers: brief.markers, hasMedicalAlert: brief.hasMedicalAlert, debtKop: brief.debtKop, advanceKop: brief.advanceKop };
   }
 
-  /** ПАЦ-06. Пока здесь только документы: визиты, планы и оплаты добавляют блоки «Запись», «План и приём», «Касса». */
+  /** ПАЦ-06. Документы — отсюда, остальное добавляют другие блоки через TimelineSources. */
   async timeline(actor: Actor, id: string): Promise<TimelineEventDto[]> {
     await this.reader.row(this.db, actor, id);
     await this.logView(actor, id);
-    const [signings, forms] = await Promise.all([this.reader.signings(id), this.reader.healthFormFacts(id)]);
+    const [signings, forms, other] = await Promise.all([this.reader.signings(id), this.reader.healthFormFacts(id), this.sources.events(actor, id)]);
     const events: TimelineEventDto[] = [
       ...signings.map((d) => ({
         id: `d-${d.id}`,
@@ -94,6 +94,7 @@ export class PatientsService {
         who: whoOf(d) ?? 'Система',
       })),
       ...forms.map((h) => ({ id: `h-${h.id}`, at: h.filled_at.toISOString(), type: 'document' as const, text: `${DOC_LABEL.health_form} · заполнена`, who: whoOf(h) ?? 'Пациент' })),
+      ...other,
     ];
     return events.sort((a, b) => b.at.localeCompare(a.at));
   }
@@ -220,6 +221,25 @@ export class PatientsService {
     });
   }
 
+  /** С чем пациент записался: черновик поля «Жалобы» для врача. */
+  async visitComplaint(db: Db | Trx, appointmentId: string): Promise<string> {
+    const c = await db.selectFrom('patient_complaint').select('text').where('appointment_id', '=', appointmentId).where('resolved_at', 'is', null).orderBy('created_at', 'desc').executeTakeFirst();
+    return c?.text ?? '';
+  }
+
+  /** Жалобы визита закрываются вместе с приёмом, в его транзакции. */
+  async resolveVisitComplaints(trx: Trx, actor: Actor, patientId: string, appointmentId: string, reason: string): Promise<void> {
+    const closed = await trx
+      .updateTable('patient_complaint')
+      .set({ resolved_at: now, resolved_by: actor.userId, resolve_reason: reason })
+      .where('patient_id', '=', patientId)
+      .where('appointment_id', '=', appointmentId)
+      .where('resolved_at', 'is', null)
+      .returning('id')
+      .execute();
+    for (const c of closed) await this.log(trx, actor, patientId, 'update', 'жалоба закрыта вместе с приёмом', undefined, c.id);
+  }
+
   // -------------------------------------------------------------- документы
 
   markDocument(actor: Actor, id: string, { kind, action }: MarkDocumentDto): Promise<void> {
@@ -276,18 +296,9 @@ export class PatientsService {
     return this.audit.write(trx, actor, { action, entity: 'patient', entityId, patientId, summary, diff });
   }
 
-  private async logView(actor: Actor, patientId: string): Promise<void> {
-    await this.db.transaction().execute(async (trx) => {
-      const seen = await trx
-        .selectFrom('audit_log')
-        .select('id')
-        .where('patient_id', '=', patientId)
-        .where('session_id', '=', actor.sessionId)
-        .where('action', '=', 'view')
-        .where('at', '>', sql<Date>`now() - make_interval(mins => ${VIEW_LOG_MINUTES})`)
-        .executeTakeFirst();
-      if (!seen) await this.log(trx, actor, patientId, 'view', can(actor, 'patient.medical.view') ? 'открыта карточка с медданными' : 'открыта карточка');
-    });
+  /** Открыта карточка или её часть: формула, планы. */
+  logView(actor: Actor, patientId: string): Promise<void> {
+    return this.audit.viewed(actor, { entity: 'patient', entityId: patientId, patientId, summary: can(actor, 'patient.medical.view') ? 'открыта карточка с медданными' : 'открыта карточка' });
   }
 
   private require(actor: Actor, ...anyOf: Permission[]): void {

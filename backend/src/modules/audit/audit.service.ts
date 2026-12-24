@@ -1,5 +1,6 @@
 import { Global, Injectable, Module } from '@nestjs/common';
-import type { Trx } from '../../db/database';
+import { sql } from 'kysely';
+import { type Db, InjectDb, type Trx } from '../../db/database';
 import type { Json } from '../../db/schema';
 import type { Actor } from '../auth/actor';
 
@@ -17,6 +18,9 @@ export interface AuditEntry {
   summary?: string;
 }
 
+/** Экраны перечитывают данные сами: одно открытие — одна запись в журнале. */
+const VIEW_LOG_MINUTES = 15;
+
 /** Система или ещё не вошедший человек: вход, фоновые задачи. */
 export type AuditSource = Pick<Actor, 'userId' | 'sessionId' | 'ip'> | { userId?: string; sessionId?: string; ip?: string };
 
@@ -27,6 +31,8 @@ export type AuditSource = Pick<Actor, 'userId' | 'sessionId' | 'ip'> | { userId?
  */
 @Injectable()
 export class AuditService {
+  constructor(@InjectDb() private readonly db: Db) {}
+
   async write(trx: Trx, by: AuditSource, e: AuditEntry): Promise<void> {
     await trx
       .insertInto('audit_log')
@@ -42,6 +48,23 @@ export class AuditService {
         summary: e.summary,
       })
       .execute();
+  }
+
+  /** Просмотр карточки, плана или приёма: один раз за сеанс в 15 минут. */
+  async viewed(actor: Actor, e: Required<Pick<AuditEntry, 'entity' | 'entityId' | 'patientId' | 'summary'>>): Promise<void> {
+    await this.db.transaction().execute(async (trx) => {
+      const seen = await trx
+        .selectFrom('audit_log')
+        .select('id')
+        .where('patient_id', '=', e.patientId)
+        .where('entity', '=', e.entity)
+        .where('entity_id', '=', e.entityId)
+        .where('session_id', '=', actor.sessionId)
+        .where('action', '=', 'view')
+        .where('at', '>', sql<Date>`now() - make_interval(mins => ${VIEW_LOG_MINUTES})`)
+        .executeTakeFirst();
+      if (!seen) await this.write(trx, actor, { action: 'view', ...e });
+    });
   }
 }
 

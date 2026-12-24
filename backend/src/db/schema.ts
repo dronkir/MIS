@@ -152,6 +152,7 @@ export interface DentalChart {
   id: Generated<string>;
   patient_id: string;
   plan_id: string | null;
+  taken_at: Generated<Timestamp>;
 }
 
 export interface DentalChartTooth {
@@ -224,6 +225,8 @@ export interface Encounter {
   created_at: Generated<Timestamp>;
   current_version: Generated<number>;
   doctor_id: string;
+  draft: Json | null;
+  draft_saved_at: Timestamp | null;
   emergency_reason: string | null;
   id: Generated<string>;
   patient_id: string;
@@ -237,8 +240,10 @@ export interface EncounterDiagnosis {
   encounter_version_id: string;
   icd10_code: string;
   id: Generated<string>;
-  kind: Generated<string>;
+  kind: string | null;
   note: string | null;
+  position: number;
+  title: string;
   tooth: number | null;
 }
 
@@ -251,6 +256,7 @@ export interface EncounterVersion {
   encounter_id: string;
   id: Generated<string>;
   objective: string | null;
+  recall_weeks: number | null;
   recommendations: string | null;
   signature: Json | null;
   treatment: string | null;
@@ -532,13 +538,12 @@ export interface RenderedService {
   doctor_id: string;
   encounter_id: string;
   id: Generated<string>;
-  includes: Generated<string[]>;
   patient_id: string;
+  plan_id: string;
   plan_item_id: string;
   quantity: Generated<number>;
   rendered_at: Generated<Timestamp>;
   service_id: string;
-  tooth: number | null;
   total_kop: Generated<number | null>;
   unit_price_kop: number;
 }
@@ -685,32 +690,49 @@ export interface ToothStatus {
   id: Generated<string>;
   is_active: Generated<boolean>;
   name: string;
+  sort_order: Generated<number>;
 }
 
 export interface TreatmentPlan {
-  agreed_at: Timestamp | null;
   clinic_id: string;
   created_at: Generated<Timestamp>;
+  created_by: string | null;
   doctor_id: string;
   id: Generated<string>;
+  number: Generated<number>;
   patient_id: string;
-  price_date: Generated<string>;
   status: Generated<string>;
   title: string;
   updated_at: Generated<Timestamp>;
+  version: Generated<number>;
 }
 
 export interface TreatmentPlanItem {
   added_in_encounter_id: string | null;
-  agreed_at: Timestamp | null;
+  agreed_revision: number | null;
+  code: string;
+  created_at: Generated<Timestamp>;
   id: Generated<string>;
+  ids_kind: string;
   includes: Generated<string[]>;
-  quantity: Generated<number>;
+  is_consultation: boolean;
+  name: string;
+  plan_id: string;
+  seq: Generated<number>;
   service_id: string;
   stage_id: string;
   status: Generated<string>;
-  tooth: number | null;
+  teeth: Generated<number[]>;
   unit_price_kop: number;
+}
+
+export interface TreatmentPlanRevision {
+  content: Json;
+  plan_id: string;
+  recorded_by: string;
+  revision: number;
+  signed_at: Generated<Timestamp>;
+  total_kop: number;
 }
 
 export interface TreatmentPlanStage {
@@ -795,6 +817,7 @@ export interface DB {
   tooth_status: ToothStatus;
   treatment_plan: TreatmentPlan;
   treatment_plan_item: TreatmentPlanItem;
+  treatment_plan_revision: TreatmentPlanRevision;
   treatment_plan_stage: TreatmentPlanStage;
   user_role: UserRole;
   user_session: UserSession;

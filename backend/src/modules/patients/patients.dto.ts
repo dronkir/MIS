@@ -345,6 +345,7 @@ export class TimelineEventDto {
   @ApiProperty({ enum: ['visit', 'payment', 'plan', 'document'] }) type!: 'visit' | 'payment' | 'plan' | 'document';
   @ApiProperty() text!: string;
   @ApiProperty() who!: string;
+  @ApiPropertyOptional() amountKop?: number;
 }
 
 export class MarkerTypeDto {

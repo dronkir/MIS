@@ -20,8 +20,8 @@ export function normalizePhone(raw: string): string | null {
   return /^[3489]\d{9}$/.test(d) ? `+7${d}` : null;
 }
 
-/** «Сегодня» клиники, а не сервера. */
-export async function clinicToday(trx: Trx, clinicId: string): Promise<string> {
+/** День клиники, а не сервера: сегодняшний или на указанный момент. */
+export async function clinicToday(trx: Trx, clinicId: string, at = new Date()): Promise<string> {
   const { timezone } = await trx.selectFrom('clinic').select('timezone').where('id', '=', clinicId).executeTakeFirstOrThrow();
-  return new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date());
+  return new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(at);
 }

@@ -35,6 +35,7 @@ type LogEntry = { id: string; action: string; summary: string; diff?: Record<str
 /** Снимок услуги для плана, приёма и записи (ПЛН-03, ПРС-04). */
 export interface ServiceQuote {
   id: string;
+  code: string;
   name: string;
   priceKop: number;
   minutes: number;
@@ -141,7 +142,7 @@ export class PricelistService {
     const date = onDate ?? (await clinicToday(trx, clinicId));
     const rows = await trx
       .selectFrom('service as s')
-      .select(['s.id', 's.name', 's.default_minutes', 's.ids_kind', 's.is_consultation'])
+      .select(['s.id', 's.code', 's.name', 's.default_minutes', 's.ids_kind', 's.is_consultation'])
       .select((eb) => [
         eb.selectFrom('service_price as p').select('p.price_kop').whereRef('p.service_id', '=', 's.id').where('p.valid_from', '<=', date).orderBy('p.valid_from', 'desc').limit(1).as('price'),
         sql<string[]>`array(${eb.selectFrom('service_component as c').select('c.name').whereRef('c.service_id', '=', 's.id').orderBy('c.position')})`.as('includes'),
@@ -155,8 +156,15 @@ export class PricelistService {
       const r = byId.get(id);
       if (!r) throw invalid('Услуги нет в действующем прейскуранте. Выберите другую.');
       if (r.price === null) throw invalid(`У услуги «${r.name}» нет цены на ${ruDate(date)}.`);
-      return { id, name: r.name, priceKop: r.price, minutes: r.default_minutes!, idsKind: r.ids_kind as IdsKind, isConsultation: r.is_consultation, includes: r.includes };
+      return { id, code: r.code!, name: r.name, priceKop: r.price, minutes: r.default_minutes!, idsKind: r.ids_kind as IdsKind, isConsultation: r.is_consultation, includes: r.includes };
     });
+  }
+
+  /** Название и вид вмешательства услуг, в том числе архивных: визит мог быть записан до изменения прейскуранта. */
+  async kinds(db: Db | Trx, clinicId: string, serviceIds: string[]): Promise<{ id: string; name: string; idsKind: IdsKind | null; active: boolean }[]> {
+    if (serviceIds.length === 0) return [];
+    const rows = await db.selectFrom('service').select(['id', 'name', 'ids_kind', 'is_active']).where('clinic_id', '=', clinicId).where('id', 'in', serviceIds).execute();
+    return rows.map((r) => ({ id: r.id, name: r.name, idsKind: r.ids_kind as IdsKind | null, active: r.is_active }));
   }
 
   // --------------------------------------------------------------- разделы
