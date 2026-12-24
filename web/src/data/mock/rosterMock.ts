@@ -9,6 +9,7 @@ import {
   DISMISS_REASON,
   monthDates,
   OTHER_REASON,
+  outdatedPosition,
   type RosterCell,
   type RosterCellInput,
   type RosterCorrection,
@@ -169,7 +170,7 @@ export function createRosterMock({ require, can, audit, nextId, delay, who, memb
         if (!CORRECTION_REASONS.includes(why)) throw new ApiError('REASON_REQUIRED', 'Месяц утверждён. Укажите причину изменения.');
         if (why === OTHER_REASON && !note) throw new ApiError('REASON_REQUIRED', 'Для причины «Другое» напишите, что произошло.');
       }
-      const changed = unique.filter((d) => !sameCell(m.days[e.id]?.[d], next));
+      const changed = unique.filter((d) => !sameCell(m.days[e.id]?.[d], next) || (next?.kind === 'work' && outdatedPosition(m.days[e.id]?.[d], e.position)));
       if (changed.length === 0) throw new ApiError('NO_CHANGES', 'Ничего не изменилось.');
       for (const d of changed) assertRoomFree(m, e, d, next);
 

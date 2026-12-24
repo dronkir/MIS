@@ -226,26 +226,61 @@ DO $$ BEGIN
 EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 14: doctor flag matches position';
 END $$;
 
--- 15. ПРС: незаполненная услуга не включается, прошедшая цена не меняется
+-- 15. ГРФ: план и причины неизменны, возврата в черновик нет, два врача не стоят в одном кабинете
+DO $$
+DECLARE
+  c uuid := '00000000-0000-0000-0000-0000000000c1';
+  d1 uuid := '00000000-0000-0000-0000-0000000000d1';
+  d2 uuid := '00000000-0000-0000-0000-0000000000d2';
+  r1 uuid := '00000000-0000-0000-0000-0000000000a1';
+BEGIN
+  INSERT INTO roster_month (clinic_id, month) VALUES (c, '2027-02-01');
+  INSERT INTO roster_entry (clinic_id, month, layer, employee_id, date, kind, position, from_min, to_min, room_id)
+    SELECT c, '2027-02-01', l, d1, '2027-02-08', 'work', 'doctor', 540, 900, r1 FROM unnest(ARRAY['current', 'plan']) l;
+  BEGIN
+    INSERT INTO roster_entry (clinic_id, month, layer, employee_id, date, kind, position, from_min, to_min, room_id)
+      VALUES (c, '2027-02-01', 'current', d2, '2027-02-08', 'work', 'doctor', 840, 960, r1);
+    RAISE EXCEPTION 'FAIL: two doctors in one room';
+  EXCEPTION WHEN exclusion_violation THEN RAISE NOTICE 'OK 15a: room is taken by one doctor'; END;
+  BEGIN
+    INSERT INTO roster_entry (clinic_id, month, layer, employee_id, date, kind) VALUES (c, '2027-02-01', 'current', d1, '2027-02-08', 'sick');
+    RAISE EXCEPTION 'FAIL: work and absence on the same day';
+  EXCEPTION WHEN exclusion_violation THEN RAISE NOTICE 'OK 15b: absence takes the whole day'; END;
+  UPDATE roster_month SET status = 'approved', approved_at = now(), approved_by = d1 WHERE clinic_id = c;
+  BEGIN
+    UPDATE roster_month SET status = 'draft', approved_at = NULL, approved_by = NULL WHERE clinic_id = c;
+    RAISE EXCEPTION 'FAIL: approved roster returned to draft';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 15c: no way back to draft'; END;
+  BEGIN
+    DELETE FROM roster_entry WHERE layer = 'plan';
+    RAISE EXCEPTION 'FAIL: plan deleted';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 15d: plan is immutable'; END;
+  BEGIN
+    INSERT INTO roster_correction (clinic_id, month, employee_id, date, after, reason, created_by) VALUES (c, '2027-02-01', d1, '2027-02-09', '{"kind":"sick"}', 'Другое', d1);
+    RAISE EXCEPTION 'FAIL: reason "other" without comment';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 15e: other reason needs a comment'; END;
+END $$;
+
+-- 16. ПРС: незаполненная услуга не включается, прошедшая цена не меняется
 DO $$ DECLARE svc uuid := '00000000-0000-0000-0000-0000000000f2'; BEGIN
   BEGIN
     UPDATE service SET is_active = true WHERE id = svc;
     RAISE EXCEPTION 'FAIL: incomplete service activated';
-  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 15a: incomplete service stays a draft';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 16a: incomplete service stays a draft';
   END;
   INSERT INTO service_price (service_id, price_kop, valid_from) VALUES (svc, 100, current_date - 10), (svc, 200, current_date + 10);
   UPDATE service_price SET price_kop = 250 WHERE service_id = svc AND valid_from = current_date + 10;
   DELETE FROM service_price WHERE service_id = svc AND valid_from = current_date + 10;
-  RAISE NOTICE 'OK 15b: scheduled price can be corrected and cancelled';
+  RAISE NOTICE 'OK 16b: scheduled price can be corrected and cancelled';
   BEGIN
     UPDATE service_price SET price_kop = 1 WHERE service_id = svc;
     RAISE EXCEPTION 'FAIL: price history rewritten';
-  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 15c: price history is immutable';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 16c: price history is immutable';
   END;
   BEGIN
     DELETE FROM service_price WHERE service_id = svc;
     RAISE EXCEPTION 'FAIL: price in force deleted';
-  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 15d: price in force cannot be deleted';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 16d: price in force cannot be deleted';
   END;
 END $$;
 

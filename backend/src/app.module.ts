@@ -4,6 +4,7 @@ import { AuditModule } from './modules/audit/audit.service';
 import { AuthModule } from './modules/auth/auth.module';
 import { HealthController } from './modules/health/health.controller';
 import { PricelistModule } from './modules/pricelist/pricelist.module';
+import { RosterModule } from './modules/roster/roster.module';
 import { StaffModule } from './modules/staff/staff.module';
 
 /**
@@ -17,6 +18,7 @@ import { StaffModule } from './modules/staff/staff.module';
     AuthModule,
     StaffModule,
     PricelistModule,
+    RosterModule,
   ],
   controllers: [HealthController],
 })

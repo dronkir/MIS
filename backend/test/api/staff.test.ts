@@ -126,16 +126,11 @@ describeApi('Сотрудники и пользователи (СОТ, АДМ-01
     await expect(clinic.login(d.person.login)).rejects.toThrow('LOGIN_BLOCKED');
   });
 
-  it('увольнение снимает будущие смены, прошлые и имя остаются; возврат не открывает вход', async () => {
+  it('увольнение закрывает сеанс, имя остаётся (смены — в roster.test.ts); возврат не открывает вход', async () => {
     const d = await clinic.as('doctor', 'Новиков');
     const id = d.person.employeeId;
-    const { room_id } = await visit(id, PAST, 'completed');
-    for (const period of [FUTURE, PAST]) {
-      await clinic.db.insertInto('doctor_shift').values({ clinic_id: clinic.clinicId, employee_id: id, room_id, period: sql<string>`${sql.raw(period)}` }).execute();
-    }
+    await visit(id, PAST, 'completed');
     expect((await manager.post(`/employees/${id}/dismiss`, { reason: 'По собственному желанию' })).status).toBe(204);
-    const shifts = await clinic.db.selectFrom('doctor_shift').select(sql<boolean>`lower(period) > now()`.as('future')).where('employee_id', '=', id).where('deleted_at', 'is', null).execute();
-    expect(shifts).toEqual([{ future: false }]);
     expect((await d.get('/auth/me')).status).toBe(401);
     expect(await employee(id)).toMatchObject({ dismissReason: 'По собственному желанию', dismissedAt: expect.stringMatching(/^\d{4}-\d\d-\d\d$/) });
     expect((await manager.get('/directories/doctors')).body).toContainEqual(expect.objectContaining({ id, shortName: 'Новиков Т.', dismissed: true }));

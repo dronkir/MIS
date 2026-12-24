@@ -1,6 +1,6 @@
 import type { paths } from '@minimis/api-client';
 import { maskPhone } from '../../domain/masks';
-import { ApiError, type AuthApi, type Me, type MiniMisApi, type PricelistApi, type StaffApi } from '../contract';
+import { ApiError, type AuthApi, type Me, type MiniMisApi, type PricelistApi, type RosterApi, type RosterView, type StaffApi } from '../contract';
 import { call, http } from './client';
 
 type MeDto = paths['/api/v1/auth/me']['get']['responses']['200']['content']['application/json'];
@@ -38,6 +38,14 @@ const staff: StaffApi = {
     blocked ? call(http.POST('/api/v1/users/{id}/block', { ...byId(id), body: { reason: reason ?? '' } })) : call(http.POST('/api/v1/users/{id}/unblock', byId(id))),
 };
 
+const ofMonth = (month: string) => ({ params: { path: { month } } });
+const roster: RosterApi = {
+  // Вид ячейки сервер описывает одним типом, а экран — объединением: состав полей один и тот же.
+  roster: async (month) => (await call(http.GET('/api/v1/rosters/{month}', ofMonth(month)))) as RosterView,
+  changeRoster: ({ month, ...body }) => call(http.POST('/api/v1/rosters/{month}/changes', { ...ofMonth(month), body })),
+  approveRoster: (month, version) => call(http.POST('/api/v1/rosters/{month}/approve', { ...ofMonth(month), body: { version } })),
+};
+
 const pricelist: PricelistApi = {
   async pricelist() {
     const [services, categories, cancelReasons, leadSources, icd10] = await Promise.all([
@@ -69,7 +77,8 @@ const pricelist: PricelistApi = {
 
 /** Общий справочник экранов. Чего на сервере ещё нет, то пусто: каждый блок добавляет своё. */
 const directory: MiniMisApi['directory'] = async () => {
-  const [employees, services, icd10, cancelReasons, leadSources] = await Promise.all([
+  const [rooms, employees, services, icd10, cancelReasons, leadSources] = await Promise.all([
+    call(http.GET('/api/v1/directories/rooms')),
     call(http.GET('/api/v1/directories/doctors')),
     call(http.GET('/api/v1/directories/services')),
     call(http.GET('/api/v1/directories/icd10')),
@@ -78,13 +87,13 @@ const directory: MiniMisApi['directory'] = async () => {
   ]);
   const reasons = cancelReasons.filter((r) => r.active);
   return {
+    rooms,
     employees,
     services,
     icd10,
     cancelReasons: reasons.filter((r) => r.forCancel).map((r) => r.name),
     rescheduleReasons: reasons.filter((r) => r.forReschedule).map((r) => r.name),
     leadSources: leadSources.filter((r) => r.active).map((r) => r.name),
-    rooms: [], // блок «График»
     markers: [], // блок «Пациенты»
     clinicAddress: '', // блок «Запись», как и текст для пациента
     bookingScript: { version: 0, text: '', firstVisitText: '' },
@@ -94,7 +103,7 @@ const directory: MiniMisApi['directory'] = async () => {
 };
 
 /** Блоки, у которых уже есть сервер. Новый блок добавляет сюда свои методы. */
-const connected: Partial<MiniMisApi> = { ...auth, ...staff, ...pricelist, directory };
+const connected: Partial<MiniMisApi> = { ...auth, ...staff, ...roster, ...pricelist, directory };
 
 /** Остальные методы честно отвечают, что сервера ещё нет: демо-данные рядом с настоящими недопустимы. */
 export const httpApi = new Proxy(connected, {

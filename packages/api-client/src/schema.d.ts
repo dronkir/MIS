@@ -516,6 +516,70 @@ export interface paths {
         patch: operations["DirectoriesController_setLeadSource"];
         trace?: never;
     };
+    "/api/v1/rosters/{month}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RosterController_view"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rosters/{month}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RosterController_change"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rosters/{month}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RosterController_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/directories/rooms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RoomsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -858,6 +922,105 @@ export interface components {
         LeadSourceInputDto: {
             name: string;
         };
+        RosterPeriodDto: {
+            /** @description YYYY-MM */
+            month: string;
+            /** @enum {string} */
+            status: "draft" | "approved";
+            /** Format: date-time */
+            approvedAt?: string;
+            approvedBy?: string;
+            version: number;
+        };
+        /** @enum {string} */
+        RosterCellKind: "work" | "vacation" | "sick" | "unpaid" | "no_show";
+        WorkShiftDto: {
+            /** @description Минуты от полуночи по времени клиники, шаг 15 */
+            from: number;
+            to: number;
+            /** @description Обязателен у врача, у ассистента желателен, у остальных не хранится */
+            roomId?: string;
+        };
+        RosterCellDto: {
+            kind: components["schemas"]["RosterCellKind"];
+            shifts?: components["schemas"]["WorkShiftDto"][];
+            /** @description Должность на день смены, только при kind = work */
+            position?: components["schemas"]["Position"];
+        };
+        RosterRowDto: {
+            employeeId: string;
+            name: string;
+            position: components["schemas"]["Position"];
+            positionText: string;
+            /** @description YYYY-MM-DD */
+            dismissedAt?: string;
+            /** @description Утверждённый план по датам. В черновике пуст */
+            plan: {
+                [key: string]: components["schemas"]["RosterCellDto"];
+            };
+            /** @description Черновик графика, после утверждения — табель. Нет даты — выходной */
+            days: {
+                [key: string]: components["schemas"]["RosterCellDto"];
+            };
+        };
+        RosterCorrectionDto: {
+            id: string;
+            employeeId: string;
+            /** @description YYYY-MM-DD */
+            date: string;
+            before: components["schemas"]["RosterCellDto"] | null;
+            after: components["schemas"]["RosterCellDto"] | null;
+            reason: string;
+            comment?: string;
+            /** Format: date-time */
+            at: string;
+            who: string;
+        };
+        StrandedVisitDto: {
+            id: string;
+            /** Format: date-time */
+            start: string;
+            patientName: string;
+            doctorName: string;
+        };
+        RosterViewDto: {
+            period: components["schemas"]["RosterPeriodDto"];
+            rows: components["schemas"]["RosterRowDto"][];
+            /** @description Свежие сверху. Без права roster.manage пусто: в причинах бывают личные сведения */
+            corrections: components["schemas"]["RosterCorrectionDto"][];
+            /** @description Предстоящие визиты месяца, у которых врача нет в смене */
+            strandedVisits: components["schemas"]["StrandedVisitDto"][];
+        };
+        RosterCellInputDto: {
+            kind: components["schemas"]["RosterCellKind"];
+            /** @description Только при kind = work: один или два интервала, обед — разрыв между ними */
+            shifts?: components["schemas"]["WorkShiftDto"][];
+        };
+        RosterChangeDto: {
+            employeeId: string;
+            /** @description Дни этого месяца, YYYY-MM-DD */
+            dates: string[];
+            /** @description null — выходной */
+            cell: components["schemas"]["RosterCellInputDto"] | null;
+            /** @description Обязательна после утверждения. Одна из: Болезнь, Отпуск или отгул, Замена коллеги, Дополнительная работа, Опоздание или ранний уход, Неявка, Новый сотрудник, Изменение графика клиники, Ошибка в графике, Другое */
+            reason?: string;
+            /** @description Обязателен для причины «Другое» */
+            comment?: string;
+            /** @description Управляющая видела, что записанные пациенты останутся без врача */
+            confirmVisits?: boolean;
+        };
+        RosterChangedDto: {
+            /** @description Сколько дней изменилось */
+            changed: number;
+        };
+        ApproveRosterDto: {
+            /** @description Версия, которую управляющая видела на экране */
+            version: number;
+        };
+        RoomDto: {
+            id: string;
+            name: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -1157,7 +1320,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Вход заблокирован, сеансы закрыты, будущие смены врача сняты */
+            /** @description Вход заблокирован, сеансы закрыты, будущие смены сняты */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -2107,6 +2270,147 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RosterController_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description YYYY-MM */
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RosterViewDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RosterController_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description YYYY-MM */
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RosterChangeDto"];
+            };
+        };
+        responses: {
+            /** @description После утверждения нужны право roster.manage и причина. Меняются все дни или ни один */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RosterChangedDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RosterController_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description YYYY-MM */
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveRosterDto"];
+            };
+        };
+        responses: {
+            /** @description График стал табелем, запись на месяц открыта. Возврата в черновик нет */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RoomsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomDto"][];
+                };
             };
             401: {
                 headers: {

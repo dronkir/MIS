@@ -487,6 +487,43 @@ export interface Room {
   sort_order: Generated<number>;
 }
 
+export interface RosterCorrection {
+  after: Json | null;
+  before: Json | null;
+  clinic_id: string;
+  comment: string | null;
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  date: string;
+  employee_id: string;
+  id: Generated<number>;
+  month: string;
+  reason: string;
+}
+
+export interface RosterEntry {
+  clinic_id: string;
+  date: string;
+  employee_id: string;
+  from_min: number | null;
+  id: Generated<number>;
+  kind: string;
+  layer: string;
+  month: string;
+  position: string | null;
+  room_id: string | null;
+  to_min: number | null;
+}
+
+export interface RosterMonth {
+  approved_at: Timestamp | null;
+  approved_by: string | null;
+  clinic_id: string;
+  month: string;
+  status: Generated<string>;
+  version: Generated<number>;
+}
+
 export interface Service {
   archived_at: Timestamp | null;
   category_id: string;
@@ -653,6 +690,9 @@ export interface DB {
   role: Role;
   role_permission: RolePermission;
   room: Room;
+  roster_correction: RosterCorrection;
+  roster_entry: RosterEntry;
+  roster_month: RosterMonth;
   service: Service;
   service_category: ServiceCategory;
   service_component: ServiceComponent;
