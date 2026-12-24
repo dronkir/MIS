@@ -99,9 +99,12 @@ export interface AuditLog {
 
 export interface CancelReason {
   code: string;
+  for_cancel: Generated<boolean>;
+  for_reschedule: Generated<boolean>;
   id: Generated<string>;
   is_active: Generated<boolean>;
   name: string;
+  sort_order: Generated<number>;
 }
 
 export interface CashShift {
@@ -321,6 +324,7 @@ export interface LeadSource {
   id: Generated<string>;
   is_active: Generated<boolean>;
   name: string;
+  sort_order: Generated<number>;
 }
 
 export interface LedgerEntry {
@@ -606,21 +610,30 @@ export interface RosterMonth {
 }
 
 export interface Service {
+  archived_at: Timestamp | null;
   category_id: string;
   clinic_id: string;
-  code: string;
-  default_minutes: Generated<number>;
+  code: string | null;
+  created_at: Generated<Timestamp>;
+  default_minutes: number | null;
   doctor_note: string | null;
   id: Generated<string>;
+  ids_kind: string | null;
   is_active: Generated<boolean>;
   is_consultation: Generated<boolean>;
   name: string;
   nmu_code: string | null;
   per_tooth: Generated<boolean>;
+  sort_order: Generated<number>;
+  specialty_id: string | null;
   summary: string | null;
+  updated_at: Generated<Timestamp>;
+  version: Generated<number>;
 }
 
 export interface ServiceCategory {
+  clinic_id: string;
+  direction: string | null;
   id: Generated<string>;
   name: string;
   parent_id: string | null;

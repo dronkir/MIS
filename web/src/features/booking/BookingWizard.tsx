@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useSession } from '../../app/session';
 import { api } from '../../data/api';
-import { RESCHEDULE_REASONS } from '../../data/contract';
 import { qk, useAppointment, useDirectory, useFreeDays, useOperationalMutation, usePatientSummary, useWaitlist } from '../../data/queries';
 import { MOVABLE_STATUSES, STATUS_LABEL } from '../../domain/appointment';
 import { formatKop } from '../../domain/money';
@@ -25,7 +24,6 @@ const NEW_STEPS: Step[] = ['patient', 'service', 'date', 'time', 'confirm'];
 const MOVE_STEPS: Step[] = ['date', 'time', 'confirm'];
 const DURATIONS = ['15', '30', '45', '60', '90', 'other'] as const;
 type Duration = (typeof DURATIONS)[number];
-const SOURCES = ['Звонок', 'Сайт', 'Мобильное приложение', 'Лично'] as const;
 
 const max = (a: string, b: string) => (a > b ? a : b);
 
@@ -53,7 +51,7 @@ export function BookingWizard() {
   const [dur, setDur] = useState<Duration>('30');
   const [customDur, setCustomDur] = useState('120');
   const [complaint, setComplaint] = useState('');
-  const [source, setSource] = useState<(typeof SOURCES)[number]>('Звонок');
+  const [pickedSource, setSource] = useState('');
   const [moveReason, setMoveReason] = useState('');
   const [specialty, setSpecialty] = useState('');
   const [doctorId, setDoctorId] = useState('');
@@ -66,6 +64,7 @@ export function BookingWizard() {
   const employees = dir.data?.employees ?? [];
   const doctors = employees.filter((e) => !e.dismissed);
   const services = dir.data?.services ?? [];
+  const source = pickedSource || (dir.data?.leadSources[0] ?? '');
   const service = services.find((x) => x.id === serviceId);
   const minutes = dur === 'other' ? Number(customDur) || 0 : Number(dur);
   const durationOk = Number.isInteger(minutes) && minutes >= 5 && minutes <= 360;
@@ -501,12 +500,12 @@ export function BookingWizard() {
               error={submitted && !moveReason ? 'Укажите причину' : undefined}
             >
               <option value="">— выберите —</option>
-              {RESCHEDULE_REASONS.map((r) => (
+              {(dir.data?.rescheduleReasons ?? []).map((r) => (
                 <option key={r}>{r}</option>
               ))}
             </SelectField>
           ) : (
-            <Segmented legend="Откуда обратился" value={source} onChange={setSource} options={SOURCES.map((x) => ({ value: x, label: x }))} />
+            <Segmented legend="Откуда обратился" value={source} onChange={setSource} options={(dir.data?.leadSources ?? []).map((x) => ({ value: x, label: x }))} />
           )}
           {slotTaken && (
             <Callout tone="danger" role="alert" title="Это время только что заняли">

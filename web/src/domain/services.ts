@@ -3,10 +3,11 @@ import type { IdsKind, Service } from './types';
 /** Раздел для услуг без категории (старые позиции прейскуранта). */
 export const OTHER_CATEGORY = 'Отдельные услуги';
 
-/** Прейскурант по разделам в порядке первого появления: для optgroup в выборе услуги. */
+/** Прейскурант по разделам в порядке первого появления: для optgroup в выборе услуги. Архивные не предлагаются. */
 export function groupByCategory(services: Service[]): [string, Service[]][] {
   const groups = new Map<string, Service[]>();
   for (const svc of services) {
+    if (svc.archived) continue;
     const key = svc.category ?? OTHER_CATEGORY;
     const list = groups.get(key);
     if (list) list.push(svc);

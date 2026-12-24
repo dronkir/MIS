@@ -94,15 +94,14 @@
 | Модуль | Требования | Владеет таблицами | Ключевые зависимости |
 |---|---|---|---|
 | `auth` | НФ-06 | `app_user`, `user_session` | — |
-| `users` (роли, права) | АДМ-01, раздел 2 | `employee`, `role`, `role_permission`, `user_role` | auth |
-| `directory` (справочники) | АДМ-02 | `specialty`, `lead_source`, `cancel_reason`, `tooth_status`, `medical_alert_type`, `icd10` | — |
+| `users` (роли, права) | АДМ-01, раздел 2 | `employee`, `specialty`, `role`, `role_permission`, `user_role` | auth |
 | `roster` | ГРФ-01…11, РАС-02 | `roster_month`, `roster_entry`, `roster_correction`, `doctor_shift`, `room` | users |
 | `schedule` | РАС-01, 03…09 | `appointment`, `appointment_history` | roster (смены), patients, billing (баланс для РАС-08) |
-| `patients` | ПАЦ-01…07 | `patient`, `patient_guardian`, `marker_type`, `patient_marker`, `patient_complaint`, `patient_alert`, `health_form`, `patient_document`, `patient_submission`, `file_object` | audit |
-| `medical` | ДНВ-01…07 | `encounter`, `encounter_version`, `encounter_diagnosis`, `text_snippet`, `recall_task` | dental-chart, pricing |
-| `dental-chart` | ЗФ-01…04 | `dental_chart`, `dental_chart_tooth` | — |
-| `plans` | ПЛН-01…04 | `treatment_plan*` | pricing |
-| `pricing` | ПРС-01…03 | `service_category`, `service`, `service_price` | — |
+| `patients` | ПАЦ-01…07 | `patient`, `patient_guardian`, `marker_type`, `medical_alert_type`, `patient_marker`, `patient_complaint`, `patient_alert`, `health_form`, `patient_document`, `patient_submission`, `file_object` | audit |
+| `medical` | ДНВ-01…07 | `encounter`, `encounter_version`, `encounter_diagnosis`, `text_snippet`, `recall_task` | dental-chart, pricelist |
+| `dental-chart` | ЗФ-01…04 | `tooth_status`, `dental_chart`, `dental_chart_tooth` | — |
+| `plans` | ПЛН-01…04 | `treatment_plan*` | pricelist |
+| `pricelist` | ПРС-01…03, АДМ-02 | `service_category`, `service`, `service_component`, `service_price`, `cancel_reason`, `lead_source`, `icd10` | — |
 | `billing` | КСС-01…03, 06 | `rendered_service`, `payment*`, `ledger_entry`, `cash_shift` | fiscal |
 | `fiscal` | КСС-04, 05, 07 | `fiscal_receipt` | АТОЛ |
 | `documents` | ДОК-01…03, ДНВ-06 | `document_template` | Gotenberg |
@@ -146,7 +145,7 @@ infra/           docker-compose, Caddy, резервное копировани�
 |---|---|---|
 | `/auth/login`, `/auth/logout`, `/auth/me` | POST, GET | НФ-06 |
 | `/users`, `/roles`, `/permissions` | CRUD | АДМ-01 |
-| `/directories/{name}` | CRUD | АДМ-02 |
+| `/directories/{services,icd10,cancel-reasons,lead-sources}` | GET любому сотруднику; POST, PATCH `/{id}` (включить, выключить) управляющей | АДМ-02. Значения не удаляются и не переименовываются: на них ссылается история |
 | `/rosters/{month}` | GET; `/changes`, `/approve` | ГРФ, РАС-02 |
 | `/schedule/grid?date=&days=` | GET — сетка + занятость + баланс пациентов | РАС-01, 08, 09 |
 | `/appointments` | POST, PATCH (перенос), POST `/{id}/status`, POST `/{id}/cancel` | РАС-03…07 |
@@ -159,9 +158,10 @@ infra/           docker-compose, Caddy, резервное копировани�
 | `/encounters/{id}` | GET, PUT (черновик), POST `/close`, POST `/versions` | ДНВ-01…04 |
 | `/encounters/{id}/services` | POST, DELETE | ДНВ-05 |
 | `/patients/{id}/dental-charts` | GET, POST; `/compare?a=&b=` | ЗФ-01…03 |
-| `/icd10?q=` | GET | ДНВ-03 |
+| `/directories/icd10/import` | POST | ДНВ-03. Файл НСИ загружает управляющая |
 | `/plans` | CRUD, POST `/{id}/agree` | ПЛН-01…03, ПЛН-05 |
-| `/services`, `/services/{id}/prices`, `/services/{id}/components`, `/services/import` | CRUD, POST (Excel) | ПРС-01…03, составные услуги |
+| `/services` (+ `/activate`, `/{id}/archive`), `/services/{id}/prices`, `/service-categories` | GET, POST, PATCH; DELETE только будущей цены | ПРС-01, 02, составные услуги |
+| `/services/import` | POST строк файла, `dryRun` для предпросмотра | ПРС-03. Excel разбирает веб-клиент, сервер получает готовые строки и проверяет их заново |
 | `/payments`, `/refunds`, `/discounts` | POST | КСС-01, 02, 06 |
 | `/cash-shifts/open`, `/close`, `/x-report` | POST | КСС-05 |
 | `/fiscal/receipts?status=` | GET, POST `/{id}/retry`, `/{id}/correction` | КСС-07 |
@@ -204,10 +204,12 @@ Telegram на этапе 1 работает через **long polling** из `wo
 | Запись только в смену врача | проверка в сервисе `schedule` по `ShiftsService.doctorInRoom` (в БД было бы слишком хрупко для отпусков и переносов) | РАС-04 |
 | История переносов | `appointment_history`: старое/новое время, врач, кабинет, статус, причина, канал | РАС-06 |
 | Версии дневника | `encounter` + `encounter_version` (UPDATE/DELETE запрещены триггером), диагнозы привязаны к версии | ДНВ-04, НФ-12 |
-| МКБ-10 | справочник `icd10` из НСИ Минздрава (OID 1.2.643.5.1.13.13.11.1005), диагноз только кодом | ДНВ-03, задел ЕГИСЗ |
+| МКБ-10 | справочник `icd10` из НСИ Минздрава (OID 1.2.643.5.1.13.13.11.1005), диагноз только кодом. Файл загружает управляющая, берутся только стоматологические коды: K00–K14, Z01.2, Z46.3, S02.5, S03.2 | ДНВ-03, задел ЕГИСЗ |
 | Зубная формула | снимок на приём: `dental_chart` + `dental_chart_tooth(tooth FDI, status, details jsonb)` | ЗФ-01…04 |
 | Поверхности/пародонт позже | `details jsonb` — добавление без миграции | ЗФ-04 |
-| Цена с даты | `service_price(service_id, valid_from)`; цена в плане фиксируется в `treatment_plan_item.unit_price_kop` | ПРС-02, ПЛН-03 |
+| Цена с даты | `service_price(service_id, valid_from)`; цена в плане фиксируется в `treatment_plan_item.unit_price_kop`. Прошедшая и действующая с прошлой даты цена не меняется (триггер), будущую можно исправить или отменить | ПРС-02, ПЛН-03 |
+| Черновик услуги | Код, цена, длительность и вид вмешательства могут быть пустыми, пока услуга не включена. Включить незаполненную не даёт сервис и `CHECK service_active_complete`. Записи и плану видны только включённые | ПРС-01 |
+| Загрузка прейскуранта | Всё или ничего, сначала предпросмотр (та же транзакция с откатом). Услуга ищется по коду, без кода по названию; пустая ячейка ничего не стирает | ПРС-03 |
 | Составные услуги «под ключ» | В план и приём добавляется услуга одной строкой и одной ценой; состав — `service_component` (без цены), снимок `includes text[]` в `treatment_plan_item` и `rendered_service`. На экране — раскрытие «Что входит», при печати сметы и услуг приёма — отдельный столбец «Что входит в услугу». В чеке АТОЛ — одна позиция на услугу | решение владельца 21.12.2026 |
 | Сначала план лечения | Приём всегда в рамках лечения: при «Начать приём» врач выбирает незавершённый план или «Новое лечение» (создаётся черновик, первый шаг приёма — его формирование; при острой боли — план из оказанного). Планов у пациента может быть несколько (снят индекс «один активный план»), у плана обязательное название. `encounter.plan_id NOT NULL`, `appointment.plan_id`, `rendered_service.plan_item_id NOT NULL` + триггер «услуга из плана своего приёма»; услуга сверх сметы — позиция плана с `added_in_encounter_id`. Миграция `0004_plan_first.sql` | решение владельца 21.12.2026 (ПЛН-05) |
 | Только согласованные услуги, формула в плане | В приёме оказывается только позиция плана приёма, подписанная пациентом (`treatment_plan_item.agreed_at`); позиция, добавленная после подписи, ждёт подписи изменения, остальной план доступен. Сверх плана и острая боль — быстрое изменение плана в приёме + подпись. Исключение — экстренный приём без согласия (`encounter.emergency_reason`). Зубная формула заполняется в плане (`dental_chart.plan_id`), в приёме только просмотр и снимок для 043/у. Миграция `0005_plan_agreed_items.sql` | решение владельца 21.12.2026 (ПЛН-06, ЗФ-05) |

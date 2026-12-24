@@ -11,7 +11,7 @@ import type { Appointment, CashShift, Employee, IdsKind, Patient, PaymentMethod,
 import { ApiError, type ReportQuery, type ReportsApi } from '../contract';
 import { COUNT_DIFF, type StockUsage } from './backofficeMock';
 import { DEMO_TODAY } from './fixtures';
-import { reportToXlsx } from './xlsx';
+import { reportToXlsx } from '../xlsx';
 
 interface Ctx {
   require: (p: Permission) => void;

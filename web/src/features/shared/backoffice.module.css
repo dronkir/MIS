@@ -28,6 +28,9 @@
 .strong {
   font-weight: 600;
 }
+.code {
+  white-space: nowrap;
+}
 .cancelled td {
   color: var(--c-muted);
 }

@@ -61,6 +61,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, Permission[]> = {
     'staff.manage',
     'roster.edit',
     'roster.manage',
+    'pricelist.manage',
   ],
 };
 

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useSession } from '../../app/session';
 import { api } from '../../data/api';
-import { CANCEL_REASONS, type AppointmentView } from '../../data/contract';
+import type { AppointmentView } from '../../data/contract';
 import { useDirectory, useOperationalMutation, usePatientSummary } from '../../data/queries';
 import { canChangeConfirmation, canTransition, MOVABLE_STATUSES } from '../../domain/appointment';
 import { formatKop } from '../../domain/money';
@@ -18,7 +18,8 @@ const CONFIRMED = 'Запись подтверждена.';
 type VisitAction = 'booked' | 'confirmed' | 'arrived' | 'no_show';
 
 export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; roomName: string; doctor: Employee | undefined }) {
-  const markerDefs = useDirectory().data?.markers ?? [];
+  const directory = useDirectory().data;
+  const markerDefs = directory?.markers ?? [];
   const { can, today, now, user } = useSession();
   const ownVisit = !!user.doctorId && user.doctorId === appt.doctorId;
   const navigate = useNavigate();
@@ -177,7 +178,7 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
         </div>
       )}
 
-      {cancelOpen && <CancelVisitModal visit={appt} initialReason={CANCEL_REASONS[0]} onClose={() => setCancelOpen(false)} />}
+      {cancelOpen && <CancelVisitModal visit={appt} initialReason={directory?.cancelReasons[0]} onClose={() => setCancelOpen(false)} />}
 
       {/* Журнал записи у врача: из своего визита — сразу к приёму. */}
       {ownVisit && can('patient.medical.view') && ['in_chair', 'completed'].includes(appt.status) && (

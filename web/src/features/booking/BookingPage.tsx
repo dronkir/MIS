@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useSession } from '../../app/session';
 import { api } from '../../data/api';
-import { RESCHEDULE_REASONS } from '../../data/contract';
 import { useAppointment, useDay, useDirectory, useOperationalMutation, usePatientSummary, usePlansOf, useWaitlist } from '../../data/queries';
 import { renderScript } from '../../domain/script';
 import { formatKop } from '../../domain/money';
@@ -29,7 +28,6 @@ import { PatientBrief, PatientPicker } from './PatientPicker';
 import { ScriptModal } from './ScriptModal';
 
 const DURATIONS = ['15', '30', '45', '60', '90', 'other'] as const;
-const SOURCES = ['Звонок', 'Сайт', 'Мобильное приложение', 'Лично'] as const;
 const TIMES: number[] = [];
 for (let m = 9 * 60; m < 22 * 60; m += 15) TIMES.push(m);
 
@@ -50,7 +48,7 @@ export function BookingPage() {
   const [serviceKey, setServiceKey] = useState('');
   const [dur, setDur] = useState<(typeof DURATIONS)[number]>('30');
   const [customDur, setCustomDur] = useState('120');
-  const [source, setSource] = useState<(typeof SOURCES)[number]>('Звонок');
+  const [pickedSource, setSource] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [moveReason, setMoveReason] = useState('');
   const waitlistId = params.get('waitlist') ?? '';
@@ -103,6 +101,7 @@ export function BookingPage() {
   const start = clinicIso(date, minute);
 
   const services = dir.data?.services ?? [];
+  const source = pickedSource || (dir.data?.leadSources[0] ?? '');
   // ПЛН-05: у пациента может быть несколько лечений — позиции каждого плана своей группой.
   const activePlans = (plans.data ?? []).filter((p) => ['draft', 'agreed', 'in_progress'].includes(p.status));
   const planItems = activePlans.flatMap((p) => p.items.filter((i) => i.state === 'planned'));
@@ -276,7 +275,7 @@ export function BookingPage() {
               <p>{original.data?.patientFullName}</p>
               <SelectField label="Причина переноса *" value={moveReason} onChange={(e) => setMoveReason(e.target.value)} hint="Сохраняется в истории визита (РАС-06).">
                 <option value="">— выберите —</option>
-                {RESCHEDULE_REASONS.map((r) => (
+                {dir.data.rescheduleReasons.map((r) => (
                   <option key={r}>{r}</option>
                 ))}
               </SelectField>
@@ -308,7 +307,7 @@ export function BookingPage() {
                 ))}
               <optgroup label="Прейскурант">
                 {services
-                  .filter((x) => x.durationMin > 0)
+                  .filter((x) => x.durationMin > 0 && !x.archived)
                   .map((x) => (
                     <option key={x.id} value={`svc:${x.id}`}>
                       {x.name} · {x.durationMin} мин · {formatKop(x.priceKop)}
@@ -332,7 +331,7 @@ export function BookingPage() {
                 До конца смены врача от {hhmm(start)} остаётся {Math.floor(minutesLeft / 60)} ч {minutesLeft % 60} мин. Визит за конец смены система не запишет.
               </span>
             )}
-            {!rescheduleId && <Segmented legend="Источник обращения" value={source} onChange={setSource} options={SOURCES.map((x) => ({ value: x, label: x }))} />}
+            {!rescheduleId && <Segmented legend="Источник обращения" value={source} onChange={setSource} options={dir.data.leadSources.map((x) => ({ value: x, label: x }))} />}
             {!rescheduleId && (
               <TextArea
                 label="Жалоба со слов пациента"
