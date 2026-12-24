@@ -50,3 +50,37 @@ describe('Лист ожидания: сортировка', () => {
     expect(await screen.findByLabelText('По дате', {}, { timeout: 5000 })).toBeChecked();
   });
 });
+
+describe('Лист ожидания: фильтры', () => {
+  const set = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+  it('врач — вместе с «любым» его специализации; фильтры складываются и сбрасываются', async () => {
+    open();
+    await screen.findByLabelText('Врач', {}, { timeout: 5000 });
+    set('Врач', 'd-novikov');
+    expect(surnames()).toEqual(['Орлов', 'Павлов']);
+    set('Удобно в день', '2027-02-11');
+    expect(surnames()).toEqual(['Орлов']);
+    expect(screen.getByRole('status')).toHaveTextContent('Показано 1 из 6');
+
+    // Другая специализация снимает врача, иначе список всегда пустой.
+    set('Специализация', 'терапевт');
+    expect(screen.getByLabelText<HTMLSelectElement>('Врач').value).toBe('');
+    expect(surnames()).toEqual(['Борисов', 'Ершов']);
+
+    fireEvent.click(screen.getByText('Сбросить фильтры'));
+    expect(surnames()).toHaveLength(6);
+    set('Врач', 'any');
+    expect(surnames()).toEqual(['Павлов', 'Ершов']);
+  });
+
+  it('тема ищется по словам в любом порядке; сортировка сохраняется', async () => {
+    open('?sort=doctor');
+    await screen.findByLabelText('Врач', {}, { timeout: 5000 });
+    set('Тема или комментарий', 'Пломба выпала');
+    expect(surnames()).toEqual(['Борисов', 'Ершов']);
+    expect(screen.getByLabelText('По врачу')).toBeChecked();
+    set('Тема или комментарий', 'брекеты');
+    expect(screen.getByText('Под выбранные фильтры никто не подходит.')).toBeInTheDocument();
+  });
+});

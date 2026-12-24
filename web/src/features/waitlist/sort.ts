@@ -11,10 +11,13 @@ export const WAITLIST_SORTS: { value: WaitlistSort; label: string; caption: stri
 
 export const parseWaitlistSort = (v: string | null): WaitlistSort => WAITLIST_SORTS.find((o) => o.value === v)?.value ?? 'date';
 
+/** Тема обращения: жалоба, а после отмены визита — услуга, на которую пациент был записан. */
+export const topicOf = (w: WaitlistItem) => w.complaint?.trim() || w.cancelledVisit?.title;
+
 const ru = new Intl.Collator('ru', { sensitivity: 'base', numeric: true });
 
 const KEY: Record<Exclude<WaitlistSort, 'date'>, (w: WaitlistItem) => string | undefined> = {
-  topic: (w) => w.complaint?.trim(),
+  topic: topicOf,
   specialty: (w) => w.specialty,
   doctor: (w) => w.doctorName,
 };

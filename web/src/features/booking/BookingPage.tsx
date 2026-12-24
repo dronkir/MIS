@@ -256,6 +256,7 @@ export function BookingPage() {
                   Нужен: {fromWaitlist.specialty}
                   {fromWaitlist.doctorName ? `, врач ${fromWaitlist.doctorName}` : ', любой врач специализации'} · с {formatDate(fromWaitlist.periodFrom)} по{' '}
                   {formatDate(fromWaitlist.periodTo)}
+                  {fromWaitlist.cancelledVisit ? ` · ${fromWaitlist.cancelledVisit.title}` : ''}
                   {fromWaitlist.note ? ` · ${fromWaitlist.note}` : ''}
                 </span>
                 {doctor && (doctor.specialty !== fromWaitlist.specialty || (fromWaitlist.doctorId && doctor.id !== fromWaitlist.doctorId)) && (

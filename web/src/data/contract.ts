@@ -186,6 +186,9 @@ export interface NewWaitlistInput {
   note?: string;
 }
 
+/** Перенос в лист ожидания вместе с отменой: пациента и услугу сервер берёт из визита. */
+export type CancelToWaitlist = Pick<NewWaitlistInput, 'specialty' | 'doctorId' | 'periodFrom' | 'periodTo' | 'note'>;
+
 /** Агрегат загрузки для месяца: GET /schedule/load. */
 export interface DayLoad {
   date: string;
@@ -458,7 +461,8 @@ export interface MiniMisApi extends BackofficeApi, StaffApi, RosterApi, ReportsA
   load(from: string, to: string, filter: ScheduleFilter): Promise<DayLoad[]>; // GET /schedule/load?from&to&doctorId&specialty
   acknowledgeScript(appointmentId: string, version: number): Promise<void>; // POST /appointments/{id}/script-ack (audit_log)
   appointment(id: string): Promise<AppointmentView>; // GET /appointments/{id}
-  setStatus(id: string, to: AppointmentStatus, version: number, reason?: string): Promise<void>; // POST /appointments/{id}/status
+  /** `waitlist` — только с `cancelled`: отмена и запись в лист ожидания проходят вместе или не проходят совсем. */
+  setStatus(id: string, to: AppointmentStatus, version: number, reason?: string, waitlist?: CancelToWaitlist): Promise<void>; // POST /appointments/{id}/status
   resolveCancelRequest(id: string, accept: boolean): Promise<void>; // POST /appointments/{id}/cancel
   /** Дни периода со свободным временем под визит нужной длины. */
   freeDays(q: FreeDaysQuery): Promise<FreeDay[]>; // GET /schedule/free

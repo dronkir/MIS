@@ -24,8 +24,9 @@ import type {
   Shift,
   TimelineEvent,
   TreatmentPlan,
+  WaitlistEntry,
 } from '../../domain/types';
-import { ApiError, type AppointmentView, type ComplaintBrief, type MiniMisApi, type PlanBrief, type WaitlistItem } from '../contract';
+import { ApiError, type AppointmentView, type ComplaintBrief, type MiniMisApi, type NewWaitlistInput, type PlanBrief, type WaitlistItem } from '../contract';
 import { createBackofficeMock } from './backofficeMock';
 import * as fx from './fixtures';
 import { allReceipts, cashShifts, history } from './history';
@@ -138,6 +139,17 @@ function view(a: Appointment): AppointmentView {
       .filter((k) => !isSigned(p, `ids_${k}`))
       .map((k) => IDS_LABEL[k]),
   };
+}
+
+type WaitlistTarget = Pick<NewWaitlistInput, 'specialty' | 'doctorId' | 'periodFrom' | 'periodTo'>;
+function checkWaitlist(input: WaitlistTarget) {
+  if (!input.specialty) throw new ApiError('VALIDATION', 'Укажите специализацию.');
+  const doctor = staff.doctors().find((e) => e.id === input.doctorId);
+  if (doctor?.dismissed) throw new ApiError('VALIDATION', 'Этот врач больше не работает. Выберите другого.');
+  if (input.doctorId && doctor?.specialty !== input.specialty) {
+    throw new ApiError('VALIDATION', 'Врач не относится к выбранной специализации.');
+  }
+  if (!input.periodFrom || !input.periodTo || input.periodTo < input.periodFrom) throw new ApiError('VALIDATION', 'Проверьте желаемый период.');
 }
 
 function cancel(a: Appointment, reason: string) {
@@ -350,7 +362,7 @@ export const mockApi: MiniMisApi = {
     return delay(view(apptById(id)));
   },
 
-  async setStatus(id, to, version, reason) {
+  async setStatus(id, to, version, reason, waitlist) {
     const a = apptById(id);
     if (a.version !== version) throw new ApiError('VERSION_CONFLICT', 'Запись уже изменил другой сотрудник. Обновите расписание.');
     if (to === 'in_chair') throw new ApiError('USE_START_VISIT', '«В кресле» ставится кнопкой «Начать приём».');
@@ -365,6 +377,31 @@ export const mockApi: MiniMisApi = {
     if (to === 'arrived') a.arrivedAt = fx.DEMO_NOW;
     if (to === 'cancelled') {
       if (!reason) throw new ApiError('VALIDATION', 'Укажите причину отмены.');
+      if (waitlist) {
+        require('appointment.create');
+        checkWaitlist(waitlist);
+        if (db.waitlist.some((w) => w.status === 'waiting' && w.patientId === a.patientId && w.specialty === waitlist.specialty)) {
+          throw new ApiError('ALREADY_WAITING', 'Пациент уже ждёт в листе ожидания к этой специализации.');
+        }
+        const { specialty, doctorId, periodFrom, periodTo, note } = waitlist;
+        const w: WaitlistEntry = {
+          id: nextId('w'),
+          patientId: a.patientId,
+          specialty,
+          doctorId,
+          periodFrom,
+          periodTo,
+          note,
+          cancelledVisit: { appointmentId: a.id, title: a.title, start: a.start },
+          status: 'waiting',
+          createdAt: fx.DEMO_NOW,
+          createdBy: viewer.name,
+        };
+        db.waitlist.push(w);
+        audit('waitlist.added', `визит ${a.id} отменён, запись листа ${w.id}`);
+        // Жалоба ждёт вместе с пациентом: закроется приёмом, на который его запишут.
+        for (const c of patientById(a.patientId).complaints) if (c.status === 'active' && c.appointmentId === a.id) c.appointmentId = undefined;
+      }
       cancel(a, reason);
     }
     a.status = to;
@@ -687,13 +724,7 @@ export const mockApi: MiniMisApi = {
   async addToWaitlist(input) {
     require('appointment.create');
     patientById(input.patientId);
-    if (!input.specialty) throw new ApiError('VALIDATION', 'Укажите специализацию.');
-    const doctor = staff.doctors().find((e) => e.id === input.doctorId);
-    if (doctor?.dismissed) throw new ApiError('VALIDATION', 'Этот врач больше не работает. Выберите другого.');
-    if (input.doctorId && doctor?.specialty !== input.specialty) {
-      throw new ApiError('VALIDATION', 'Врач не относится к выбранной специализации.');
-    }
-    if (!input.periodFrom || !input.periodTo || input.periodTo < input.periodFrom) throw new ApiError('VALIDATION', 'Проверьте желаемый период.');
+    checkWaitlist(input);
     const w = { ...clone(input), id: nextId('w'), status: 'waiting' as const, createdAt: fx.DEMO_NOW, createdBy: viewer.name };
     db.waitlist.push(w);
     return delay(clone(w));

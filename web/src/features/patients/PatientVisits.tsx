@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { api } from '../../data/api';
-import { CANCEL_REASONS, type AppointmentView } from '../../data/contract';
-import { useDirectory, useOperationalMutation, useVisitsOf } from '../../data/queries';
+import type { AppointmentView } from '../../data/contract';
+import { useDirectory, useVisitsOf } from '../../data/queries';
 import { MOVABLE_STATUSES } from '../../domain/appointment';
 import { formatDate, hhmm } from '../../domain/time';
-import { Button, Card, Empty, ErrorState, LinkButton, Loading, Modal, SelectField, Table, useToast } from '../../ui';
+import { Button, Card, Empty, ErrorState, LinkButton, Loading, Table } from '../../ui';
 import { StatusBadge } from '../shared/AppointmentBadges';
+import { CancelVisitModal } from '../shared/CancelVisitModal';
 import s from './patient.module.css';
 
 /** Записи пациента для оператора КЦ: найти визит по звонку и сразу перенести или отменить. */
@@ -94,47 +94,7 @@ export function PatientVisits({ patientId }: { patientId: string }) {
           </Table>
         )}
       </Card>
-      {cancelling && <CancelModal visit={cancelling} onClose={() => setCancelling(null)} />}
+      {cancelling && <CancelVisitModal visit={cancelling} onClose={() => setCancelling(null)} />}
     </div>
-  );
-}
-
-function CancelModal({ visit, onClose }: { visit: AppointmentView; onClose: () => void }) {
-  const toast = useToast();
-  const [reason, setReason] = useState('');
-  const cancel = useOperationalMutation(() => api.setStatus(visit.id, 'cancelled', visit.version, reason));
-  return (
-    <Modal open title="Отменить визит" onClose={onClose}>
-      <p>
-        {visit.patientFullName}, {formatDate(visit.start)} в {hhmm(visit.start)}. Слот сразу освободится. Если пациенту просто неудобно время, предложите перенос.
-      </p>
-      <SelectField label="Причина отмены *" value={reason} onChange={(e) => setReason(e.target.value)} autoFocus>
-        <option value="">— выберите —</option>
-        {CANCEL_REASONS.map((r) => (
-          <option key={r}>{r}</option>
-        ))}
-      </SelectField>
-      <div className={s.actions}>
-        <Button
-          variant="danger"
-          disabled={!reason || cancel.isPending}
-          onClick={() =>
-            cancel.mutate(undefined, {
-              onSuccess: () => {
-                toast.notify('Визит отменён, слот освобождён.');
-                onClose();
-              },
-              onError: toast.fail,
-            })
-          }
-        >
-          Отменить визит
-        </Button>
-        <LinkButton to={`/booking?reschedule=${visit.id}`}>Перенести</LinkButton>
-        <Button variant="ghost" onClick={onClose}>
-          Закрыть
-        </Button>
-      </div>
-    </Modal>
   );
 }
