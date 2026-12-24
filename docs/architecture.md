@@ -96,7 +96,7 @@
 | `auth` | НФ-06 | `app_user`, `user_session` | — |
 | `users` (роли, права) | АДМ-01, раздел 2 | `employee`, `specialty`, `role`, `role_permission`, `user_role` | auth |
 | `roster` | ГРФ-01…11, РАС-02 | `roster_month`, `roster_entry`, `roster_correction`, `doctor_shift`, `room` | users |
-| `schedule` | РАС-01, 03…09 | `appointment`, `appointment_history` | roster (смены), patients, billing (баланс для РАС-08) |
+| `schedule` | РАС-01, 03…09, КЦ-02, 04, 08 | `appointment`, `appointment_service`, `appointment_history`, `waitlist_entry`, `booking_script` | roster (смены), patients, billing (баланс для РАС-08) |
 | `patients` | ПАЦ-01…07 | `patient`, `patient_guardian`, `marker_type`, `medical_alert_type`, `patient_marker`, `patient_complaint`, `patient_alert`, `health_form`, `patient_document`, `patient_submission`, `file_object` | audit |
 | `medical` | ДНВ-01…07 | `encounter`, `encounter_version`, `encounter_diagnosis`, `text_snippet`, `recall_task` | dental-chart, pricelist |
 | `dental-chart` | ЗФ-01…04 | `tooth_status`, `dental_chart`, `dental_chart_tooth` | — |
@@ -147,8 +147,11 @@ infra/           docker-compose, Caddy, резервное копировани�
 | `/users`, `/roles`, `/permissions` | CRUD | АДМ-01 |
 | `/directories/{services,icd10,cancel-reasons,lead-sources}` | GET любому сотруднику; POST, PATCH `/{id}` (включить, выключить) управляющей | АДМ-02. Значения не удаляются и не переименовываются: на них ссылается история |
 | `/rosters/{month}` | GET; `/changes`, `/approve` | ГРФ, РАС-02 |
-| `/schedule/grid?date=&days=` | GET — сетка + занятость + баланс пациентов | РАС-01, 08, 09 |
-| `/appointments` | POST, PATCH (перенос), POST `/{id}/status`, POST `/{id}/cancel` | РАС-03…07 |
+| `/schedule/grid?from=&to=`, `/schedule/load`, `/schedule/doctors/{id}?date=` | GET — сетка со сменами и визитами, загрузка, «Мой день» врача | РАС-01, 08 |
+| `/schedule/free?from=&to=&durationMin=` | GET — дни и время, свободные под визит нужной длины | КЦ-02, КЦ-04 |
+| `/appointments` | POST, GET и PATCH `/{id}` (перенос), POST `/{id}/status`, `/{id}/cancel-request` (решение по просьбе пациента), `/{id}/script-ack` | РАС-03…07 |
+| `/patients/{id}/appointments` | GET — все записи пациента | ПАЦ-06 |
+| `/waitlist` | GET, POST, POST `/{id}/remove`. При отмене визита пациента вносит сам `/{id}/status` | РАС-09, КЦ-08 |
 | `/patients?q=` | GET (поиск), POST, PATCH | ПАЦ-01, 02 |
 | `/patients/{id}/timeline` | GET — визиты, оплаты, планы, документы | ПАЦ-06 |
 | `/patients/{id}/alerts` (+ `/{aid}/remove`), `/documents`, `/markers`, `/complaints` | POST, PUT | ПАЦ-03…05. Предупреждения врача хранятся отдельно от анкеты |

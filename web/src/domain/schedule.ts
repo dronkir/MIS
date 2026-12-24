@@ -10,6 +10,9 @@ export interface SlotRequest {
   ignoreAppointmentId?: string;
 }
 
+/** Задним числом визит не вносят и не переносят: это исказило бы табель и отчёты. */
+export const PAST_DATE_TEXT = 'Этот день уже прошёл. Выберите сегодняшний или будущий.';
+
 export type SlotProblem =
   | { code: 'NO_SHIFT'; message: string }
   | { code: 'AFTER_SHIFT_END'; message: string }

@@ -67,7 +67,7 @@ export function BookingWizard() {
   const source = pickedSource || (dir.data?.leadSources[0] ?? '');
   const service = services.find((x) => x.id === serviceId);
   const minutes = dur === 'other' ? Number(customDur) || 0 : Number(dur);
-  const durationOk = Number.isInteger(minutes) && minutes >= 5 && minutes <= 360;
+  const durationOk = Number.isInteger(minutes) && minutes >= 5 && minutes <= 360 && minutes % 5 === 0;
 
   const setMinutes = (m: number) => {
     const d = String(m) as Duration;
@@ -362,7 +362,7 @@ export function BookingWizard() {
                   setCustomDur(e.target.value);
                   resetSlot();
                 }}
-                error={durationOk ? undefined : 'От 5 до 360'}
+                error={durationOk ? undefined : 'От 5 до 360, шаг 5'}
                 className={s.customDur}
               />
             )}
