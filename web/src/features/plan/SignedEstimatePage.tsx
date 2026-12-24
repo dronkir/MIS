@@ -32,7 +32,7 @@ export function SignedEstimatePage() {
         }
       />
       <Callout tone="info">
-        Подписана {formatDate(e.signedAt)} в {hhmm(e.signedAt)}, подпись пациента отметил(а) {e.recordedBy}. Смета показана ровно такой, какой была при подписи, и не меняется.
+        Подписана {formatDate(e.signedAt)} в {hhmm(e.signedAt)}. Подпись пациента отметил врач: {e.recordedBy} Смета показана ровно такой, какой была при подписи, и не меняется.
       </Callout>
       <Table caption={`Смета к плану № ${e.planNumber}: услуги по этапам`}>
         <thead>

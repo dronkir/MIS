@@ -78,7 +78,9 @@ export function PlanPage() {
 
   return (
     <>
-      <HealthBanner patientId={p.patientId} hasAlert={summary.data.hasMedicalAlert} alerts={patient.medicalAlerts} />
+      <div className="no-print">
+        <HealthBanner patientId={p.patientId} hasAlert={summary.data.hasMedicalAlert} alerts={patient.medicalAlerts} />
+      </div>
       <PageHeader
         back={{ to: `/patients/${p.patientId}`, label: `${patient.lastName} ${patient.firstName[0]}. ${patient.middleName[0] ?? ''}.` }}
         title={`План лечения № ${p.number} · ${p.title}`}
@@ -100,7 +102,7 @@ export function PlanPage() {
                 {p.agreedAt ? 'Пациент подписал изменение' : 'Пациент подписал смету'}
               </Button>
             )}
-            {editable && <Button variant="danger" onClick={() => toast.notify('Отмена плана требует причины и подтверждения — экран в следующем раунде.')}>Отменить план</Button>}
+            {editable && <Button variant="danger" className="no-print" onClick={() => toast.notify('Отмена плана требует причины и подтверждения — экран в следующем раунде.')}>Отменить план</Button>}
           </>
         }
       />
@@ -143,19 +145,21 @@ export function PlanPage() {
           </div>
         </Card>
       )}
-      <Steps label="Статус плана" steps={STATUS_STEPS.map((x) => x.label)} current={current} />
-      {pending.length > 0 && (
-        <Callout tone="warn" title="Изменение плана ждёт подписи пациента">
-          Новые позиции: {pending.map((i) => i.name).join(', ')} на {formatKop(pending.reduce((n, i) => n + i.priceKop, 0))}. До подписи их нельзя оказать; остальные позиции плана доступны.
-        </Callout>
-      )}
-      {p.agreedAt ? (
-        <Callout tone="info">
-          Смета подписана {formatDate(p.agreedAt)}, цены зафиксированы. Изменение прейскуранта на этот план не влияет. Новые услуги добавляются по текущей цене и требуют подписи пациента под изменением (ПЛН-03, ПЛН-06).
-        </Callout>
-      ) : (
-        <Callout tone="warn">Новый план ещё не подписан пациентом: распечатайте смету и получите подпись. До подписи услуги плана в приёме недоступны.</Callout>
-      )}
+      <div className={`${s.state} no-print`}>
+        <Steps label="Статус плана" steps={STATUS_STEPS.map((x) => x.label)} current={current} />
+        {pending.length > 0 && (
+          <Callout tone="warn" title="Изменение плана ждёт подписи пациента">
+            Новые позиции: {pending.map((i) => i.name).join(', ')} на {formatKop(pending.reduce((n, i) => n + i.priceKop, 0))}. До подписи их нельзя оказать; остальные позиции плана доступны.
+          </Callout>
+        )}
+        {p.agreedAt ? (
+          <Callout tone="info">
+            Смета подписана {formatDate(p.agreedAt)}, цены зафиксированы. Изменение прейскуранта на этот план не влияет. Новые услуги добавляются по текущей цене и требуют подписи пациента под изменением (ПЛН-03, ПЛН-06).
+          </Callout>
+        ) : (
+          <Callout tone="warn">Новый план ещё не подписан пациентом: распечатайте смету и получите подпись. До подписи услуги плана в приёме недоступны.</Callout>
+        )}
+      </div>
       {p.signed.length > 0 && (
         <Card aria-labelledby="signed-title" className="no-print">
           <h2 id="signed-title">Подписанные сметы</h2>
@@ -246,7 +250,7 @@ export function PlanPage() {
 
       <div className={s.printSign}>
         <span>
-          План № {p.number}, редакция {p.version}, на {formatKop(total)}. С составом услуг и ценами согласен(на).
+          Пациент: {[patient.lastName, patient.firstName, patient.middleName].filter(Boolean).join(' ')}. План № {p.number}, редакция {p.version}, на {formatKop(total)}. С составом услуг и ценами согласен(на).
         </span>
         <span>Подпись пациента ____________________ Дата ______________</span>
       </div>

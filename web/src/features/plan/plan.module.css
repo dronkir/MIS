@@ -78,3 +78,7 @@
     margin-top: 24px;
   }
 }
+.state {
+  display: grid;
+  gap: 16px;
+}
