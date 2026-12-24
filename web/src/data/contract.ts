@@ -8,6 +8,8 @@ import type { FreeDay } from '../domain/schedule';
 import type { PaymentState } from '../domain/appointment';
 import type { HealthAnswers } from '../domain/healthForm';
 import type { FinAccount, FinKind, FinOperation } from '../domain/finance';
+import type { Direction, ImportResult, ImportRow, PricelistService, ServiceCategory, ServiceInput } from '../domain/pricelist';
+import type { Icd10Row } from '../domain/pricelistFile';
 import type { Report, ReportBreakdown, ReportName } from '../domain/reports';
 import type { Tender } from '../domain/fiscal';
 import type { Batch, Material, MaterialOrder, Inventory, StockMove, StockMoveKind, Supply, Warehouse } from '../domain/materials';
@@ -69,6 +71,10 @@ export interface Directory {
   clinicAddress: string;
   markers: MarkerDef[];
   bookingScript: BookingScript;
+  /** Действующие значения справочников, в порядке показа (РАС-06, РАС-07). */
+  cancelReasons: string[];
+  rescheduleReasons: string[];
+  leadSources: string[];
 }
 
 /** Короткая сводка активной жалобы: сетка и списки показывают метку, текст — карточка. */
@@ -204,10 +210,6 @@ export interface ScheduleFilter {
   specialty?: string;
   roomId?: string;
 }
-
-export const CANCEL_REASONS = ['Просьба пациента', 'Болезнь пациента', 'Болезнь врача', 'Ошибка записи', 'Другое'];
-
-export const RESCHEDULE_REASONS = ['Просьба пациента', 'Болезнь врача', 'Изменение графика клиники', 'Ошибка записи', 'Другое'];
 
 export interface ToPayItem {
   appointmentId: string;
@@ -455,6 +457,45 @@ export interface RosterApi {
   approveRoster(month: string, version: number): Promise<void>; // POST /rosters/{month}/approve
 }
 
+export interface LeadSource {
+  id: string;
+  name: string;
+  active: boolean;
+}
+export interface CancelReason extends LeadSource {
+  forCancel: boolean;
+  forReschedule: boolean;
+}
+
+export interface PricelistView {
+  categories: ServiceCategory[];
+  services: PricelistService[];
+  /** Вместе с выключенными. */
+  cancelReasons: CancelReason[];
+  leadSources: LeadSource[];
+  /** Сколько диагнозов МКБ-10 можно выбрать. */
+  icd10Count: number;
+}
+
+/** Прейскурант и справочники (ПРС, АДМ-02). Услуги уходят в архив, прошедшие цены неизменны. */
+export interface PricelistApi {
+  pricelist(): Promise<PricelistView>; // GET /services + /service-categories + /directories/*
+  createService(input: ServiceInput): Promise<{ id: string }>; // POST /services (черновик)
+  updateService(id: string, version: number, input: ServiceInput): Promise<void>; // PATCH /services/{id}
+  activateServices(ids: string[]): Promise<void>; // POST /services/activate (и из архива)
+  archiveService(id: string): Promise<void>; // POST /services/{id}/archive
+  setServicePrice(id: string, priceKop: Kop, from: string): Promise<void>; // POST /services/{id}/prices
+  cancelServicePrice(id: string, from: string): Promise<void>; // DELETE /services/{id}/prices/{from}
+  /** id нет — новый раздел. */
+  saveServiceCategory(input: { id?: string; name: string; direction?: Direction }): Promise<void>; // POST /service-categories, PATCH /{id}
+  importPricelist(input: { rows: ImportRow[]; pricesFrom: string; dryRun: boolean }): Promise<ImportResult>; // POST /services/import
+  addCancelReason(input: { name: string; forCancel: boolean; forReschedule: boolean }): Promise<void>; // POST /directories/cancel-reasons
+  setCancelReasonActive(id: string, active: boolean): Promise<void>; // PATCH /directories/cancel-reasons/{id}
+  addLeadSource(name: string): Promise<void>; // POST /directories/lead-sources
+  setLeadSourceActive(id: string, active: boolean): Promise<void>; // PATCH /directories/lead-sources/{id}
+  importIcd10(rows: Icd10Row[]): Promise<{ available: number; added: number; changed: number }>; // POST /directories/icd10/import
+}
+
 /** Кто вошёл. Права складываются из всех ролей сотрудника. */
 export interface Me {
   userId: string;
@@ -475,7 +516,7 @@ export interface AuthApi {
   changePassword(currentPassword: string, newPassword: string): Promise<void>; // POST /auth/password
 }
 
-export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi, ReportsApi {
+export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi, ReportsApi, PricelistApi {
   directory(): Promise<Directory>; // GET /directories/*
   clinicStatus(): Promise<ClinicStatus>; // GET /cash-shifts/current + статус шлюза
   day(date: string): Promise<DayGrid>; // GET /schedule/grid?date=

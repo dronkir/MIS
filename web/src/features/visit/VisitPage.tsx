@@ -117,7 +117,7 @@ function VisitEditor({
     declined ? isConsult(i.serviceId) : Boolean(a.emergencyReason) || isItemAgreed(view.plan!, i);
   // Консультации прейскуранта при отказе — только тех видов, которых ещё нет среди позиций плана.
   const extraConsults = declined
-    ? services.filter((x) => x.consultation && !planItems.some((i) => i.serviceId === x.id) && !draft.some((d) => d.serviceId === x.id))
+    ? services.filter((x) => x.consultation && !x.archived && !planItems.some((i) => i.serviceId === x.id) && !draft.some((d) => d.serviceId === x.id))
     : [];
   const decline = useOperationalMutation(() => api.declineTreatment(a.id));
 

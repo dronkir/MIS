@@ -1,8 +1,8 @@
 /**
  * Выгрузка отчёта в .xlsx без библиотек: книга — это ZIP с несколькими XML, сжатие не обязательно.
- * В бою файл собирает сервер (`format=xlsx`), здесь его заменяет демо-реализация.
+ * Отчёты в бою соберёт сервер (`format=xlsx`), прейскурант выгружается прямо на экране.
  */
-import type { Cell, CellKind, Report } from '../../domain/reports';
+import type { Cell, CellKind, Report } from '../domain/reports';
 
 const esc = (s: string) =>
   s

@@ -33,6 +33,7 @@ export const qk = {
   cashShifts: ['cash-shifts'] as const,
   revenuePlan: (month: string) => ['revenue-plan', month] as const,
   staff: ['staff'] as const,
+  pricelist: ['pricelist'] as const,
   roster: (month: string) => ['roster', month] as const,
 };
 
@@ -70,7 +71,7 @@ export function useInvalidateOperational() {
   return () => Promise.all(OPERATIONAL_KEYS.map((k) => qc.invalidateQueries({ queryKey: [k] })));
 }
 
-export const useDirectory = () => useQuery({ queryKey: qk.directory, queryFn: api.directory, staleTime: Infinity });
+export const useDirectory = () => useQuery({ queryKey: qk.directory, queryFn: api.directory, staleTime: 5 * 60_000 });
 export const useClinicStatus = () => useQuery({ queryKey: qk.clinicStatus, queryFn: api.clinicStatus, refetchInterval: 30_000 });
 export const useDay = (date: string) => useQuery({ queryKey: qk.day(date), queryFn: () => api.day(date), refetchInterval: 15_000 });
 export const useAppointment = (id: string, enabled = true) => useQuery({ queryKey: qk.appointment(id), queryFn: () => api.appointment(id), enabled });
@@ -116,6 +117,16 @@ export const useCashShifts = (enabled: boolean) => useQuery({ queryKey: qk.cashS
 export const useRevenuePlan = (month: string) => useQuery({ queryKey: qk.revenuePlan(month), queryFn: () => api.revenuePlan(month) });
 export const useStaff = () => useQuery({ queryKey: qk.staff, queryFn: api.staff });
 export const useRoster = (month: string) => useQuery({ queryKey: qk.roster(month), queryFn: () => api.roster(month) });
+
+export const usePricelist = () => useQuery({ queryKey: qk.pricelist, queryFn: api.pricelist });
+/** Прейскурант и справочники видны на всех экранах через общий справочник. */
+export function usePricelistMutation<TArgs, TResult>(fn: (args: TArgs) => Promise<TResult>) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: qk.pricelist }), qc.invalidateQueries({ queryKey: qk.directory })]),
+  });
+}
 
 /** Изменения сотрудников меняют и справочник врачей, который иначе живёт в кэше всю сессию. */
 export function useStaffMutation<TArgs, TResult>(fn: (args: TArgs) => Promise<TResult>) {

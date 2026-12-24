@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useSession } from '../../app/session';
 import { api } from '../../data/api';
-import { CANCEL_REASONS, type AppointmentView, type CancelToWaitlist } from '../../data/contract';
+import type { AppointmentView, CancelToWaitlist } from '../../data/contract';
 import { useDirectory, useOperationalMutation, useWaitlist } from '../../data/queries';
 import { addDays, formatDate, hhmm } from '../../domain/time';
 import { Button, Callout, LinkButton, Modal, SelectField, useToast } from '../../ui';
@@ -12,7 +12,8 @@ import s from './backoffice.module.css';
 export function CancelVisitModal({ visit, initialReason = '', onClose }: { visit: AppointmentView; initialReason?: string; onClose: () => void }) {
   const { can, today } = useSession();
   const toast = useToast();
-  const doctor = useDirectory().data?.employees.find((e) => e.id === visit.doctorId);
+  const directory = useDirectory().data;
+  const doctor = directory?.employees.find((e) => e.id === visit.doctorId);
   const canWait = can('appointment.create');
   const waiting = (useWaitlist(canWait).data ?? []).filter((w) => w.patientId === visit.patientId);
   const [reason, setReason] = useState(initialReason);
@@ -38,7 +39,7 @@ export function CancelVisitModal({ visit, initialReason = '', onClose }: { visit
       </p>
       <SelectField label="Причина отмены *" value={reason} onChange={(e) => setReason(e.target.value)} autoFocus>
         <option value="">— выберите —</option>
-        {CANCEL_REASONS.map((r) => (
+        {(directory?.cancelReasons ?? []).map((r) => (
           <option key={r}>{r}</option>
         ))}
       </SelectField>

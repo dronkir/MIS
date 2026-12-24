@@ -21,6 +21,7 @@ const MaterialsPage = lazy(() => import('../features/materials/MaterialsPage').t
 const StaffPage = lazy(() => import('../features/staff/StaffPage').then((m) => ({ default: m.StaffPage })));
 const RosterPage = lazy(() => import('../features/roster/RosterPage').then((m) => ({ default: m.RosterPage })));
 const PaymentPage = lazy(() => import('../features/payment/PaymentPage').then((m) => ({ default: m.PaymentPage })));
+const PricelistPage = lazy(() => import('../features/pricelist/PricelistPage').then((m) => ({ default: m.PricelistPage })));
 const PlanPage = lazy(() => import('../features/plan/PlanPage').then((m) => ({ default: m.PlanPage })));
 const RemindersPage = lazy(() => import('../features/reminders/RemindersPage').then((m) => ({ default: m.RemindersPage })));
 const ReportsPage = lazy(() => import('../features/reports/ReportsPage').then((m) => ({ default: m.ReportsPage })));
@@ -66,6 +67,7 @@ const routes: RouteObject[] = [
       { path: 'finance/:tab?', element: g('finance.manage', <FinancePage />) },
       { path: 'materials/:tab?', element: g('materials.manage', <MaterialsPage />) },
       { path: 'staff/:tab?', element: g('staff.manage', <StaffPage />) },
+      { path: 'pricelist/:tab?', element: g('pricelist.manage', <PricelistPage />) },
       { path: 'roster/:month?', element: g('roster.edit', <RosterPage />) },
       { path: 'waitlist', element: g('appointment.create', <WaitlistPage />) },
       { path: 'recalls', element: g('appointment.manage', <RecallsPage />) },

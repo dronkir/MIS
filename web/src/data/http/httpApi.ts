@@ -1,6 +1,6 @@
 import type { paths } from '@minimis/api-client';
 import { maskPhone } from '../../domain/masks';
-import { ApiError, type AuthApi, type Me, type MiniMisApi, type StaffApi } from '../contract';
+import { ApiError, type AuthApi, type Me, type MiniMisApi, type PricelistApi, type StaffApi } from '../contract';
 import { call, http } from './client';
 
 type MeDto = paths['/api/v1/auth/me']['get']['responses']['200']['content']['application/json'];
@@ -38,8 +38,63 @@ const staff: StaffApi = {
     blocked ? call(http.POST('/api/v1/users/{id}/block', { ...byId(id), body: { reason: reason ?? '' } })) : call(http.POST('/api/v1/users/{id}/unblock', byId(id))),
 };
 
+const pricelist: PricelistApi = {
+  async pricelist() {
+    const [services, categories, cancelReasons, leadSources, icd10] = await Promise.all([
+      call(http.GET('/api/v1/services')),
+      call(http.GET('/api/v1/service-categories')),
+      call(http.GET('/api/v1/directories/cancel-reasons')),
+      call(http.GET('/api/v1/directories/lead-sources')),
+      call(http.GET('/api/v1/directories/icd10')),
+    ]);
+    return { services, categories, cancelReasons, leadSources, icd10Count: icd10.length };
+  },
+  createService: (input) => call(http.POST('/api/v1/services', { body: input })),
+  updateService: (id, version, input) => call(http.PATCH('/api/v1/services/{id}', { ...byId(id), body: { ...input, version } })),
+  activateServices: (ids) => call(http.POST('/api/v1/services/activate', { body: { ids } })),
+  archiveService: (id) => call(http.POST('/api/v1/services/{id}/archive', byId(id))),
+  setServicePrice: (id, priceKop, from) => call(http.POST('/api/v1/services/{id}/prices', { ...byId(id), body: { priceKop, from } })),
+  cancelServicePrice: (id, from) => call(http.DELETE('/api/v1/services/{id}/prices/{from}', { params: { path: { id, from } } })),
+  saveServiceCategory: async ({ id, ...body }) => {
+    if (id) await call(http.PATCH('/api/v1/service-categories/{id}', { ...byId(id), body }));
+    else await call(http.POST('/api/v1/service-categories', { body }));
+  },
+  importPricelist: (body) => call(http.POST('/api/v1/services/import', { body })),
+  addCancelReason: async (body) => void (await call(http.POST('/api/v1/directories/cancel-reasons', { body }))),
+  setCancelReasonActive: (id, active) => call(http.PATCH('/api/v1/directories/cancel-reasons/{id}', { ...byId(id), body: { active } })),
+  addLeadSource: async (name) => void (await call(http.POST('/api/v1/directories/lead-sources', { body: { name } }))),
+  setLeadSourceActive: (id, active) => call(http.PATCH('/api/v1/directories/lead-sources/{id}', { ...byId(id), body: { active } })),
+  importIcd10: (rows) => call(http.POST('/api/v1/directories/icd10/import', { body: { rows } })),
+};
+
+/** Общий справочник экранов. Чего на сервере ещё нет, то пусто: каждый блок добавляет своё. */
+const directory: MiniMisApi['directory'] = async () => {
+  const [employees, services, icd10, cancelReasons, leadSources] = await Promise.all([
+    call(http.GET('/api/v1/directories/doctors')),
+    call(http.GET('/api/v1/directories/services')),
+    call(http.GET('/api/v1/directories/icd10')),
+    call(http.GET('/api/v1/directories/cancel-reasons')),
+    call(http.GET('/api/v1/directories/lead-sources')),
+  ]);
+  const reasons = cancelReasons.filter((r) => r.active);
+  return {
+    employees,
+    services,
+    icd10,
+    cancelReasons: reasons.filter((r) => r.forCancel).map((r) => r.name),
+    rescheduleReasons: reasons.filter((r) => r.forReschedule).map((r) => r.name),
+    leadSources: leadSources.filter((r) => r.active).map((r) => r.name),
+    rooms: [], // блок «График»
+    markers: [], // блок «Пациенты»
+    clinicAddress: '', // блок «Запись», как и текст для пациента
+    bookingScript: { version: 0, text: '', firstVisitText: '' },
+    diarySnippets: [], // блок «План и приём»
+    discountPresets: [], // блок «Касса»
+  };
+};
+
 /** Блоки, у которых уже есть сервер. Новый блок добавляет сюда свои методы. */
-const connected: Partial<MiniMisApi> = { ...auth, ...staff };
+const connected: Partial<MiniMisApi> = { ...auth, ...staff, ...pricelist, directory };
 
 /** Остальные методы честно отвечают, что сервера ещё нет: демо-данные рядом с настоящими недопустимы. */
 export const httpApi = new Proxy(connected, {

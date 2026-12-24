@@ -31,6 +31,7 @@ import { createBackofficeMock } from './backofficeMock';
 import * as fx from './fixtures';
 import { allReceipts, cashShifts, history } from './history';
 import { createReportsMock } from './reportsMock';
+import { createPricelistMock } from './pricelistMock';
 import { createRosterMock } from './rosterMock';
 import { createStaffMock } from './staffMock';
 
@@ -265,6 +266,8 @@ const roster = createRosterMock({
   blocks,
 });
 
+const pricelist = createPricelistMock({ require, audit, nextId, delay, who: () => viewer.name });
+
 const { stockUsage, ...backoffice } = createBackofficeMock({
   require,
   can,
@@ -278,6 +281,7 @@ const { stockUsage, ...backoffice } = createBackofficeMock({
 export const mockApi: MiniMisApi = {
   ...staff.api,
   ...roster.api,
+  ...pricelist.api,
   ...backoffice,
   ...createReportsMock({
     require,
@@ -306,6 +310,7 @@ export const mockApi: MiniMisApi = {
       clinicAddress: fx.clinicAddress,
       markers: fx.markers,
       bookingScript: fx.bookingScript,
+      ...pricelist.lists(),
     });
   },
 
@@ -448,6 +453,10 @@ export const mockApi: MiniMisApi = {
 
   async createAppointment(input) {
     require('appointment.create');
+    if (!input.planId && input.serviceIds.some((id) => !fx.services.some((x) => x.id === id && !x.archived))) {
+      throw new ApiError('VALIDATION', 'Услуги нет в действующем прейскуранте. Выберите другую.');
+    }
+    if (!pricelist.lists().leadSources.includes(input.source)) throw new ApiError('VALIDATION', 'Выберите источник из списка.');
     const others = db.appointments.filter((a) => clinicParts(a.start).date === clinicParts(input.start).date);
     const check = checkSlot({ roomId: input.roomId, start: input.start, durationMin: input.durationMin }, others, shifts, blocks);
     if (check.problems.length > 0 || !check.shift) {
@@ -1011,7 +1020,8 @@ export const mockApi: MiniMisApi = {
     require('plan.edit');
     const plan = db.plans.find((p) => p.id === planId);
     if (!plan) throw new ApiError('NOT_FOUND', 'План не найден.');
-    const s = fx.services.find((x) => x.id === serviceId)!;
+    const s = fx.services.find((x) => x.id === serviceId && !x.archived);
+    if (!s) throw new ApiError('VALIDATION', 'Услуги нет в действующем прейскуранте. Выберите другую.');
     if (!ACTIVE_PLAN.includes(plan.status)) throw new ApiError('PLAN_CLOSED', 'План закрыт для изменений.');
     const st = stage || plan.stages[0] || 'Этап 1';
     if (!plan.stages.includes(st)) plan.stages.push(st);
