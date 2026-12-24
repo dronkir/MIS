@@ -28,6 +28,7 @@ export const PERMISSIONS = [
   'staff.manage',
   'roster.edit',
   'roster.manage',
+  'pricelist.manage',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 

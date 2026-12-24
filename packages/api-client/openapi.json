@@ -638,6 +638,806 @@
           "directories"
         ]
       }
+    },
+    "/api/v1/services": {
+      "get": {
+        "operationId": "ServicesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Весь прейскурант с черновиками, архивом и историей цен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PricelistServiceDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "pricelist"
+        ]
+      },
+      "post": {
+        "operationId": "ServicesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Новая услуга — черновик, пока её не включат",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "pricelist"
+        ]
+      }
+    },
+    "/api/v1/services/import": {
+      "post": {
+        "operationId": "ServicesController_import",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Всё или ничего. dryRun показывает изменения и ошибки, ничего не сохраняя",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "pricelist"
+        ]
+      }
+    },
+    "/api/v1/services/activate": {
+      "post": {
+        "operationId": "ServicesController_activate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceIdsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Включает заполненные услуги, в том числе из архива"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "pricelist"
+        ]
+      }
+    },
+    "/api/v1/services/{id}": {
+      "patch": {
+        "operationId": "ServicesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateServiceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Карточка и состав сохраняются целиком"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "pricelist"
+        ]
+      }
+    },
+    "/api/v1/services/{id}/archive": {
+      "post": {
+        "operationId": "ServicesController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "pricelist"
+        ]
+      }
+    },
+    "/api/v1/services/{id}/prices": {
+      "post": {
+        "operationId": "ServicesController_setPrice",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Цена с даты. На ту же дату — исправляет"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "pricelist"
+        ]
+      }
+    },
+    "/api/v1/services/{id}/prices/{from}": {
+      "delete": {
+        "operationId": "ServicesController_cancelPrice",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Отменяет цену, которая ещё не вступила в силу"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "pricelist"
+        ]
+      }
+    },
+    "/api/v1/service-categories": {
+      "get": {
+        "operationId": "ServiceCategoriesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CategoryDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "pricelist"
+        ]
+      },
+      "post": {
+        "operationId": "ServiceCategoriesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "pricelist"
+        ]
+      }
+    },
+    "/api/v1/service-categories/{id}": {
+      "patch": {
+        "operationId": "ServiceCategoriesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "pricelist"
+        ]
+      }
+    },
+    "/api/v1/directories/services": {
+      "get": {
+        "operationId": "DirectoriesController_services",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Действующие и архивные услуги с ценой на сегодня",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ServiceDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "directories"
+        ]
+      }
+    },
+    "/api/v1/directories/icd10": {
+      "get": {
+        "operationId": "DirectoriesController_icd10",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Стоматологический раздел МКБ-10 (ДНВ-03)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DiagnosisDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "directories"
+        ]
+      }
+    },
+    "/api/v1/directories/icd10/import": {
+      "post": {
+        "operationId": "DirectoriesController_importIcd10",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Icd10ImportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Icd10ResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "directories"
+        ]
+      }
+    },
+    "/api/v1/directories/cancel-reasons": {
+      "get": {
+        "operationId": "DirectoriesController_cancelReasons",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Вместе с выключенными",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CancelReasonDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "directories"
+        ]
+      },
+      "post": {
+        "operationId": "DirectoriesController_addCancelReason",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelReasonInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "directories"
+        ]
+      }
+    },
+    "/api/v1/directories/cancel-reasons/{id}": {
+      "patch": {
+        "operationId": "DirectoriesController_setCancelReason",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActiveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Включить или выключить"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "directories"
+        ]
+      }
+    },
+    "/api/v1/directories/lead-sources": {
+      "get": {
+        "operationId": "DirectoriesController_leadSources",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Вместе с выключенными",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LeadSourceDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "directories"
+        ]
+      },
+      "post": {
+        "operationId": "DirectoriesController_addLeadSource",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeadSourceInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "directories"
+        ]
+      }
+    },
+    "/api/v1/directories/lead-sources/{id}": {
+      "patch": {
+        "operationId": "DirectoriesController_setLeadSource",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActiveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Включить или выключить"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "directories"
+        ]
+      }
     }
   },
   "info": {
@@ -712,7 +1512,8 @@
           "report.clinic.view",
           "staff.manage",
           "roster.edit",
-          "roster.manage"
+          "roster.manage",
+          "pricelist.manage"
         ]
       },
       "MeDto": {
@@ -1138,6 +1939,734 @@
           "shortName",
           "specialty",
           "dismissed"
+        ]
+      },
+      "ServiceState": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "active",
+          "archived"
+        ]
+      },
+      "IdsKind": {
+        "type": "string",
+        "enum": [
+          "therapy",
+          "endo",
+          "ortho",
+          "surgery",
+          "hygiene"
+        ]
+      },
+      "PriceDto": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "priceKop": {
+            "type": "number"
+          },
+          "who": {
+            "type": "string",
+            "description": "Кто назначил"
+          }
+        },
+        "required": [
+          "from",
+          "priceKop"
+        ]
+      },
+      "PricelistServiceDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          },
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ServiceState"
+              }
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "categoryId": {
+            "type": "string"
+          },
+          "nmuCode": {
+            "type": "string"
+          },
+          "durationMin": {
+            "type": "number"
+          },
+          "idsKind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IdsKind"
+              }
+            ]
+          },
+          "specialty": {
+            "type": "string"
+          },
+          "consultation": {
+            "type": "boolean"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "doctorNote": {
+            "type": "string"
+          },
+          "includes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "priceKop": {
+            "type": "number",
+            "description": "Цена на сегодня"
+          },
+          "prices": {
+            "description": "История и будущие цены, поздние сверху",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceDto"
+            }
+          },
+          "missing": {
+            "description": "Без чего услугу нельзя включить",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "warnings": {
+            "description": "Включить можно, но данных не хватает для отчётов и документов",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "state",
+          "name",
+          "categoryId",
+          "consultation",
+          "includes",
+          "prices",
+          "missing",
+          "warnings"
+        ]
+      },
+      "ServiceInputDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Внутренний код клиники. Можно указать позже, но без него услугу не включить"
+          },
+          "name": {
+            "type": "string"
+          },
+          "categoryId": {
+            "type": "string"
+          },
+          "nmuCode": {
+            "type": "string",
+            "description": "Код по Номенклатуре медицинских услуг (приказ 804н)"
+          },
+          "durationMin": {
+            "type": "number",
+            "description": "0 — услуга внутри визита, сама время не занимает"
+          },
+          "idsKind": {
+            "description": "Вид вмешательства: какое ИДС нужно",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IdsKind"
+              }
+            ]
+          },
+          "specialty": {
+            "type": "string",
+            "description": "Название из справочника специализаций, если не следует из вида вмешательства"
+          },
+          "consultation": {
+            "type": "boolean",
+            "description": "Единственное, что можно оказать без подписанного плана (ПЛН-07)"
+          },
+          "summary": {
+            "type": "string",
+            "description": "Кратко для пациента"
+          },
+          "doctorNote": {
+            "type": "string",
+            "description": "Подсказка врачу, в печать не идёт"
+          },
+          "includes": {
+            "description": "Состав «под ключ» по порядку, без цен (ПРС-04)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "categoryId",
+          "consultation",
+          "includes"
+        ]
+      },
+      "IdDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "Direction": {
+        "type": "string",
+        "enum": [
+          "therapy",
+          "surgery",
+          "implant",
+          "ortho",
+          "hygiene"
+        ]
+      },
+      "ImportRowDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Внутренний код клиники. Можно указать позже, но без него услугу не включить"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nmuCode": {
+            "type": "string",
+            "description": "Код по Номенклатуре медицинских услуг (приказ 804н)"
+          },
+          "durationMin": {
+            "type": "number",
+            "description": "0 — услуга внутри визита, сама время не занимает"
+          },
+          "idsKind": {
+            "description": "Вид вмешательства: какое ИДС нужно",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IdsKind"
+              }
+            ]
+          },
+          "specialty": {
+            "type": "string",
+            "description": "Название из справочника специализаций, если не следует из вида вмешательства"
+          },
+          "consultation": {
+            "type": "boolean",
+            "description": "Единственное, что можно оказать без подписанного плана (ПЛН-07)"
+          },
+          "summary": {
+            "type": "string",
+            "description": "Кратко для пациента"
+          },
+          "doctorNote": {
+            "type": "string",
+            "description": "Подсказка врачу, в печать не идёт"
+          },
+          "includes": {
+            "description": "Состав «под ключ» по порядку, без цен (ПРС-04)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "row": {
+            "type": "number",
+            "description": "Номер строки в файле, для сообщений"
+          },
+          "category": {
+            "type": "string",
+            "description": "Раздел. Нового раздела нет — будет создан"
+          },
+          "direction": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Direction"
+              }
+            ]
+          },
+          "priceKop": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "row"
+        ]
+      },
+      "ImportDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportRowDto"
+            }
+          },
+          "pricesFrom": {
+            "type": "string",
+            "description": "С какой даты действуют цены из файла"
+          },
+          "dryRun": {
+            "type": "boolean",
+            "description": "true — только показать, что изменится"
+          }
+        },
+        "required": [
+          "rows",
+          "pricesFrom",
+          "dryRun"
+        ]
+      },
+      "ImportAction": {
+        "type": "string",
+        "enum": [
+          "create",
+          "update",
+          "same",
+          "error"
+        ]
+      },
+      "ImportRowResultDto": {
+        "type": "object",
+        "properties": {
+          "row": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "action": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ImportAction"
+              }
+            ]
+          },
+          "notes": {
+            "description": "Что изменится, или в чём ошибка",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "row",
+          "name",
+          "action",
+          "notes"
+        ]
+      },
+      "ImportResultDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportRowResultDto"
+            }
+          },
+          "newCategories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "rows",
+          "newCategories"
+        ]
+      },
+      "ServiceIdsDto": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "ids"
+        ]
+      },
+      "UpdateServiceDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Внутренний код клиники. Можно указать позже, но без него услугу не включить"
+          },
+          "name": {
+            "type": "string"
+          },
+          "categoryId": {
+            "type": "string"
+          },
+          "nmuCode": {
+            "type": "string",
+            "description": "Код по Номенклатуре медицинских услуг (приказ 804н)"
+          },
+          "durationMin": {
+            "type": "number",
+            "description": "0 — услуга внутри визита, сама время не занимает"
+          },
+          "idsKind": {
+            "description": "Вид вмешательства: какое ИДС нужно",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IdsKind"
+              }
+            ]
+          },
+          "specialty": {
+            "type": "string",
+            "description": "Название из справочника специализаций, если не следует из вида вмешательства"
+          },
+          "consultation": {
+            "type": "boolean",
+            "description": "Единственное, что можно оказать без подписанного плана (ПЛН-07)"
+          },
+          "summary": {
+            "type": "string",
+            "description": "Кратко для пациента"
+          },
+          "doctorNote": {
+            "type": "string",
+            "description": "Подсказка врачу, в печать не идёт"
+          },
+          "includes": {
+            "description": "Состав «под ключ» по порядку, без цен (ПРС-04)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "version": {
+            "type": "number",
+            "description": "Версия, которую видел сотрудник"
+          }
+        },
+        "required": [
+          "name",
+          "categoryId",
+          "consultation",
+          "includes",
+          "version"
+        ]
+      },
+      "PriceInputDto": {
+        "type": "object",
+        "properties": {
+          "priceKop": {
+            "type": "number"
+          },
+          "from": {
+            "type": "string",
+            "description": "Дата вступления в силу, не раньше сегодняшней"
+          }
+        },
+        "required": [
+          "priceKop",
+          "from"
+        ]
+      },
+      "CategoryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "direction": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Direction"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "CategoryInputDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "direction": {
+            "description": "Направление для отчётов (ОТЧ-01)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Direction"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "ServiceDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "durationMin": {
+            "type": "number"
+          },
+          "priceKop": {
+            "type": "number",
+            "description": "Цена на сегодня по часам клиники"
+          },
+          "idsKind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IdsKind"
+              }
+            ]
+          },
+          "specialty": {
+            "type": "string"
+          },
+          "consultation": {
+            "type": "boolean"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "doctorNote": {
+            "type": "string"
+          },
+          "includes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "archived": {
+            "type": "boolean",
+            "description": "В архиве: нужна старым планам и визитам, выбрать заново нельзя"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "category",
+          "durationMin",
+          "priceKop",
+          "idsKind",
+          "consultation",
+          "includes",
+          "archived"
+        ]
+      },
+      "DiagnosisDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ]
+      },
+      "Icd10RowDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean",
+            "description": "false — код отменён в НСИ"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ]
+      },
+      "Icd10ImportDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Icd10RowDto"
+            }
+          }
+        },
+        "required": [
+          "rows"
+        ]
+      },
+      "Icd10ResultDto": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "number",
+            "description": "Сколько диагнозов теперь можно выбрать"
+          },
+          "added": {
+            "type": "number"
+          },
+          "changed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "available",
+          "added",
+          "changed"
+        ]
+      },
+      "CancelReasonDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "forCancel": {
+            "type": "boolean"
+          },
+          "forReschedule": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "active",
+          "forCancel",
+          "forReschedule"
+        ]
+      },
+      "CancelReasonInputDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "forCancel": {
+            "type": "boolean",
+            "description": "Показывать при отмене"
+          },
+          "forReschedule": {
+            "type": "boolean",
+            "description": "Показывать при переносе"
+          }
+        },
+        "required": [
+          "name",
+          "forCancel",
+          "forReschedule"
+        ]
+      },
+      "ActiveDto": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "active"
+        ]
+      },
+      "LeadSourceDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "active"
+        ]
+      },
+      "LeadSourceInputDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
         ]
       }
     }

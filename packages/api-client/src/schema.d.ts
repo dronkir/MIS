@@ -260,6 +260,262 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ServicesController_list"];
+        put?: never;
+        post: operations["ServicesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/services/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ServicesController_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/services/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ServicesController_activate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/services/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["ServicesController_update"];
+        trace?: never;
+    };
+    "/api/v1/services/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ServicesController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/services/{id}/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ServicesController_setPrice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/services/{id}/prices/{from}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["ServicesController_cancelPrice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ServiceCategoriesController_list"];
+        put?: never;
+        post: operations["ServiceCategoriesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["ServiceCategoriesController_update"];
+        trace?: never;
+    };
+    "/api/v1/directories/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DirectoriesController_services"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/directories/icd10": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DirectoriesController_icd10"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/directories/icd10/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DirectoriesController_importIcd10"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/directories/cancel-reasons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DirectoriesController_cancelReasons"];
+        put?: never;
+        post: operations["DirectoriesController_addCancelReason"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/directories/cancel-reasons/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["DirectoriesController_setCancelReason"];
+        trace?: never;
+    };
+    "/api/v1/directories/lead-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DirectoriesController_leadSources"];
+        put?: never;
+        post: operations["DirectoriesController_addLeadSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/directories/lead-sources/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["DirectoriesController_setLeadSource"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -271,7 +527,7 @@ export interface components {
         /** @enum {string} */
         RoleCode: "admin" | "operator" | "doctor" | "assistant" | "manager";
         /** @enum {string} */
-        Permission: "schedule.view" | "appointment.create" | "appointment.manage" | "appointment.arrive" | "appointment.start" | "patient.view" | "patient.card.view" | "patient.edit" | "patient.medical.view" | "health_form.edit" | "consent.ids.sign" | "encounter.edit" | "plan.view" | "plan.edit" | "payment.create" | "refund.create" | "discount.approve" | "settings.notifications" | "doctor.day" | "finance.manage" | "materials.manage" | "materials.cost.view" | "report.view" | "report.own.view" | "report.clinic.view" | "staff.manage" | "roster.edit" | "roster.manage";
+        Permission: "schedule.view" | "appointment.create" | "appointment.manage" | "appointment.arrive" | "appointment.start" | "patient.view" | "patient.card.view" | "patient.edit" | "patient.medical.view" | "health_form.edit" | "consent.ids.sign" | "encounter.edit" | "plan.view" | "plan.edit" | "payment.create" | "refund.create" | "discount.approve" | "settings.notifications" | "doctor.day" | "finance.manage" | "materials.manage" | "materials.cost.view" | "report.view" | "report.own.view" | "report.clinic.view" | "staff.manage" | "roster.edit" | "roster.manage" | "pricelist.manage";
         MeDto: {
             userId: string;
             employeeId: string;
@@ -390,6 +646,217 @@ export interface components {
             bio?: string;
             /** @description Уволен: в истории имя остаётся, записать к нему нельзя */
             dismissed: boolean;
+        };
+        /** @enum {string} */
+        ServiceState: "draft" | "active" | "archived";
+        /** @enum {string} */
+        IdsKind: "therapy" | "endo" | "ortho" | "surgery" | "hygiene";
+        PriceDto: {
+            from: string;
+            priceKop: number;
+            /** @description Кто назначил */
+            who?: string;
+        };
+        PricelistServiceDto: {
+            id: string;
+            version: number;
+            state: components["schemas"]["ServiceState"];
+            code?: string;
+            name: string;
+            categoryId: string;
+            nmuCode?: string;
+            durationMin?: number;
+            idsKind?: components["schemas"]["IdsKind"];
+            specialty?: string;
+            consultation: boolean;
+            summary?: string;
+            doctorNote?: string;
+            includes: string[];
+            /** @description Цена на сегодня */
+            priceKop?: number;
+            /** @description История и будущие цены, поздние сверху */
+            prices: components["schemas"]["PriceDto"][];
+            /** @description Без чего услугу нельзя включить */
+            missing: string[];
+            /** @description Включить можно, но данных не хватает для отчётов и документов */
+            warnings: string[];
+        };
+        ServiceInputDto: {
+            /** @description Внутренний код клиники. Можно указать позже, но без него услугу не включить */
+            code?: string;
+            name: string;
+            categoryId: string;
+            /** @description Код по Номенклатуре медицинских услуг (приказ 804н) */
+            nmuCode?: string;
+            /** @description 0 — услуга внутри визита, сама время не занимает */
+            durationMin?: number;
+            /** @description Вид вмешательства: какое ИДС нужно */
+            idsKind?: components["schemas"]["IdsKind"];
+            /** @description Название из справочника специализаций, если не следует из вида вмешательства */
+            specialty?: string;
+            /** @description Единственное, что можно оказать без подписанного плана (ПЛН-07) */
+            consultation: boolean;
+            /** @description Кратко для пациента */
+            summary?: string;
+            /** @description Подсказка врачу, в печать не идёт */
+            doctorNote?: string;
+            /** @description Состав «под ключ» по порядку, без цен (ПРС-04) */
+            includes: string[];
+        };
+        IdDto: {
+            id: string;
+        };
+        /** @enum {string} */
+        Direction: "therapy" | "surgery" | "implant" | "ortho" | "hygiene";
+        ImportRowDto: {
+            /** @description Внутренний код клиники. Можно указать позже, но без него услугу не включить */
+            code?: string;
+            name?: string;
+            /** @description Код по Номенклатуре медицинских услуг (приказ 804н) */
+            nmuCode?: string;
+            /** @description 0 — услуга внутри визита, сама время не занимает */
+            durationMin?: number;
+            /** @description Вид вмешательства: какое ИДС нужно */
+            idsKind?: components["schemas"]["IdsKind"];
+            /** @description Название из справочника специализаций, если не следует из вида вмешательства */
+            specialty?: string;
+            /** @description Единственное, что можно оказать без подписанного плана (ПЛН-07) */
+            consultation?: boolean;
+            /** @description Кратко для пациента */
+            summary?: string;
+            /** @description Подсказка врачу, в печать не идёт */
+            doctorNote?: string;
+            /** @description Состав «под ключ» по порядку, без цен (ПРС-04) */
+            includes?: string[];
+            /** @description Номер строки в файле, для сообщений */
+            row: number;
+            /** @description Раздел. Нового раздела нет — будет создан */
+            category?: string;
+            direction?: components["schemas"]["Direction"];
+            priceKop?: number;
+        };
+        ImportDto: {
+            rows: components["schemas"]["ImportRowDto"][];
+            /** @description С какой даты действуют цены из файла */
+            pricesFrom: string;
+            /** @description true — только показать, что изменится */
+            dryRun: boolean;
+        };
+        /** @enum {string} */
+        ImportAction: "create" | "update" | "same" | "error";
+        ImportRowResultDto: {
+            row: number;
+            name: string;
+            action: components["schemas"]["ImportAction"];
+            /** @description Что изменится, или в чём ошибка */
+            notes: string[];
+        };
+        ImportResultDto: {
+            rows: components["schemas"]["ImportRowResultDto"][];
+            newCategories: string[];
+        };
+        ServiceIdsDto: {
+            ids: string[];
+        };
+        UpdateServiceDto: {
+            /** @description Внутренний код клиники. Можно указать позже, но без него услугу не включить */
+            code?: string;
+            name: string;
+            categoryId: string;
+            /** @description Код по Номенклатуре медицинских услуг (приказ 804н) */
+            nmuCode?: string;
+            /** @description 0 — услуга внутри визита, сама время не занимает */
+            durationMin?: number;
+            /** @description Вид вмешательства: какое ИДС нужно */
+            idsKind?: components["schemas"]["IdsKind"];
+            /** @description Название из справочника специализаций, если не следует из вида вмешательства */
+            specialty?: string;
+            /** @description Единственное, что можно оказать без подписанного плана (ПЛН-07) */
+            consultation: boolean;
+            /** @description Кратко для пациента */
+            summary?: string;
+            /** @description Подсказка врачу, в печать не идёт */
+            doctorNote?: string;
+            /** @description Состав «под ключ» по порядку, без цен (ПРС-04) */
+            includes: string[];
+            /** @description Версия, которую видел сотрудник */
+            version: number;
+        };
+        PriceInputDto: {
+            priceKop: number;
+            /** @description Дата вступления в силу, не раньше сегодняшней */
+            from: string;
+        };
+        CategoryDto: {
+            id: string;
+            name: string;
+            direction?: components["schemas"]["Direction"];
+        };
+        CategoryInputDto: {
+            name: string;
+            /** @description Направление для отчётов (ОТЧ-01) */
+            direction?: components["schemas"]["Direction"];
+        };
+        ServiceDto: {
+            id: string;
+            code: string;
+            name: string;
+            category: string;
+            durationMin: number;
+            /** @description Цена на сегодня по часам клиники */
+            priceKop: number;
+            idsKind: components["schemas"]["IdsKind"];
+            specialty?: string;
+            consultation: boolean;
+            summary?: string;
+            doctorNote?: string;
+            includes: string[];
+            /** @description В архиве: нужна старым планам и визитам, выбрать заново нельзя */
+            archived: boolean;
+        };
+        DiagnosisDto: {
+            code: string;
+            name: string;
+        };
+        Icd10RowDto: {
+            code: string;
+            name: string;
+            /** @description false — код отменён в НСИ */
+            active?: boolean;
+        };
+        Icd10ImportDto: {
+            rows: components["schemas"]["Icd10RowDto"][];
+        };
+        Icd10ResultDto: {
+            /** @description Сколько диагнозов теперь можно выбрать */
+            available: number;
+            added: number;
+            changed: number;
+        };
+        CancelReasonDto: {
+            id: string;
+            name: string;
+            active: boolean;
+            forCancel: boolean;
+            forReschedule: boolean;
+        };
+        CancelReasonInputDto: {
+            name: string;
+            /** @description Показывать при отмене */
+            forCancel: boolean;
+            /** @description Показывать при переносе */
+            forReschedule: boolean;
+        };
+        ActiveDto: {
+            active: boolean;
+        };
+        LeadSourceDto: {
+            id: string;
+            name: string;
+            active: boolean;
+        };
+        LeadSourceInputDto: {
+            name: string;
         };
     };
     responses: never;
@@ -960,6 +1427,686 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["DoctorDto"][];
                 };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ServicesController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Весь прейскурант с черновиками, архивом и историей цен */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PricelistServiceDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ServicesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceInputDto"];
+            };
+        };
+        responses: {
+            /** @description Новая услуга — черновик, пока её не включат */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ServicesController_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportDto"];
+            };
+        };
+        responses: {
+            /** @description Всё или ничего. dryRun показывает изменения и ошибки, ничего не сохраняя */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResultDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ServicesController_activate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceIdsDto"];
+            };
+        };
+        responses: {
+            /** @description Включает заполненные услуги, в том числе из архива */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ServicesController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateServiceDto"];
+            };
+        };
+        responses: {
+            /** @description Карточка и состав сохраняются целиком */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ServicesController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ServicesController_setPrice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceInputDto"];
+            };
+        };
+        responses: {
+            /** @description Цена с даты. На ту же дату — исправляет */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ServicesController_cancelPrice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                from: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Отменяет цену, которая ещё не вступила в силу */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ServiceCategoriesController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ServiceCategoriesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryInputDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ServiceCategoriesController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryInputDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DirectoriesController_services: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Действующие и архивные услуги с ценой на сегодня */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DirectoriesController_icd10: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Стоматологический раздел МКБ-10 (ДНВ-03) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosisDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DirectoriesController_importIcd10: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Icd10ImportDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Icd10ResultDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DirectoriesController_cancelReasons: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Вместе с выключенными */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelReasonDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DirectoriesController_addCancelReason: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelReasonInputDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DirectoriesController_setCancelReason: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActiveDto"];
+            };
+        };
+        responses: {
+            /** @description Включить или выключить */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DirectoriesController_leadSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Вместе с выключенными */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadSourceDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DirectoriesController_addLeadSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeadSourceInputDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DirectoriesController_setLeadSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActiveDto"];
+            };
+        };
+        responses: {
+            /** @description Включить или выключить */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             401: {
                 headers: {

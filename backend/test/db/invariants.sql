@@ -93,7 +93,7 @@ DO $$ DECLARE n int; BEGIN
 END $$;
 
 -- 9. Составные услуги: состав без цены, пустой строки быть не может, снимок в плане независим от прейскуранта
-INSERT INTO service_category (id, name) VALUES ('00000000-0000-0000-0000-0000000000f1', 'Кариес');
+INSERT INTO service_category (id, clinic_id, name) VALUES ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000c1', 'Кариес');
 INSERT INTO service (id, clinic_id, category_id, code, name) VALUES
   ('00000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000f1', 'К-005', 'Лечение кариеса «под ключ»');
 INSERT INTO service_component (service_id, position, name) VALUES
@@ -224,6 +224,29 @@ DO $$ BEGIN
   UPDATE employee SET position = 'admin' WHERE id = '00000000-0000-0000-0000-0000000000d1';
   RAISE EXCEPTION 'FAIL: doctor flag and position diverged';
 EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 14: doctor flag matches position';
+END $$;
+
+-- 15. ПРС: незаполненная услуга не включается, прошедшая цена не меняется
+DO $$ DECLARE svc uuid := '00000000-0000-0000-0000-0000000000f2'; BEGIN
+  BEGIN
+    UPDATE service SET is_active = true WHERE id = svc;
+    RAISE EXCEPTION 'FAIL: incomplete service activated';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 15a: incomplete service stays a draft';
+  END;
+  INSERT INTO service_price (service_id, price_kop, valid_from) VALUES (svc, 100, current_date - 10), (svc, 200, current_date + 10);
+  UPDATE service_price SET price_kop = 250 WHERE service_id = svc AND valid_from = current_date + 10;
+  DELETE FROM service_price WHERE service_id = svc AND valid_from = current_date + 10;
+  RAISE NOTICE 'OK 15b: scheduled price can be corrected and cancelled';
+  BEGIN
+    UPDATE service_price SET price_kop = 1 WHERE service_id = svc;
+    RAISE EXCEPTION 'FAIL: price history rewritten';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 15c: price history is immutable';
+  END;
+  BEGIN
+    DELETE FROM service_price WHERE service_id = svc;
+    RAISE EXCEPTION 'FAIL: price in force deleted';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 15d: price in force cannot be deleted';
+  END;
 END $$;
 
 ROLLBACK;
