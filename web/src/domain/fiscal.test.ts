@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyPercentDiscount, changeKop, planPayment } from './fiscal';
+import { changeKop, discountOf, planPayment } from './fiscal';
 
 const visit = [
   { id: 'endo', name: 'Эндо', dueKop: 790_000, today: true },
@@ -59,7 +59,8 @@ describe('planPayment: признак расчёта ставит система
 
 describe('скидка и сдача', () => {
   it('процентная скидка округляется до рубля в пользу пациента', () => {
-    expect(applyPercentDiscount(790_050, 5)).toBe(790_050 - 39_600);
+    expect(discountOf([790_050], 5)).toEqual([39_600]);
+    expect(discountOf([790_000, 160_000], 15, 130_000)).toEqual([118_500, 11_500]);
   });
   it('сдача не бывает отрицательной', () => {
     expect(changeKop(290_000, 300_000)).toBe(10_000);

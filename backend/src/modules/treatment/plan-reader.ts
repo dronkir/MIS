@@ -1,6 +1,7 @@
 import { Injectable, Module } from '@nestjs/common';
 import { ApiException, notFound } from '../../common/errors';
 import type { Db, Trx } from '../../db/database';
+import { LedgerModule } from '../billing/ledger.service';
 import type { IdsKind } from '../pricelist/pricelist.dto';
 import { EncounterReader } from './encounter-reader';
 import { formatTeeth } from './teeth';
@@ -132,7 +133,8 @@ export class PlanReader {
               priceKop: i.unit_price_kop,
               state: done ? 'done' : 'planned',
               doneAt: i.rendered_at?.toISOString(),
-              paidKop: (i.rendered_id && paid.get(i.rendered_id)) || 0,
+              paidKop: (i.rendered_id && paid.get(i.rendered_id)?.paidKop) || 0,
+              discountKop: (i.rendered_id && paid.get(i.rendered_id)?.discountKop) || undefined,
               addedOnVisit: i.added_in ? { appointmentId: i.added_in, at: i.created_at.toISOString() } : undefined,
               pendingSince: pending ? i.created_at.toISOString() : undefined,
             };
@@ -143,5 +145,5 @@ export class PlanReader {
 }
 
 /** Отдельно от TreatmentModule: приёму нужна «Запись», а «Записи» нужны сведения о планах и приёмах. */
-@Module({ providers: [PlanReader, EncounterReader], exports: [PlanReader, EncounterReader] })
+@Module({ imports: [LedgerModule], providers: [PlanReader, EncounterReader], exports: [PlanReader, EncounterReader] })
 export class TreatmentReadModule {}

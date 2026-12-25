@@ -1,7 +1,7 @@
 import { Suspense, useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { DATA_SOURCE } from '../data/api';
-import { useClinicStatus, useRecalls, useWaitlist } from '../data/queries';
+import { useClinicStatus, useRecalls, useWaitlist, useDiscountRequests, useFiscalProblems } from '../data/queries';
 import { ROLE_LABEL } from '../domain/permissions';
 import type { Permission, RoleCode } from '../domain/types';
 import { ChangePasswordModal } from '../features/auth/ChangePassword';
@@ -15,7 +15,7 @@ interface NavItem {
   permission: Permission;
   /** Пункт только для рабочих мест врача и ассистента. */
   clinical?: boolean;
-  badge?: 'recalls' | 'waitlist';
+  badge?: 'recalls' | 'waitlist' | 'cashbox';
   /** Скрыть пункт, если у роли есть это право (у неё другой пункт на тот же экран). */
   hideIf?: Permission;
 }
@@ -27,7 +27,7 @@ const NAV: NavItem[] = [
   { to: '/schedule', label: 'Расписание', permission: 'appointment.create' },
   { to: '/patients', label: 'Пациенты', permission: 'patient.view' },
   { to: '/waitlist', label: 'Лист ожидания', permission: 'appointment.create', badge: 'waitlist' },
-  { to: '/cashbox', label: 'Касса', permission: 'payment.create' },
+  { to: '/cashbox', label: 'Касса', permission: 'payment.create', badge: 'cashbox' },
   { to: '/recalls', label: 'Позвонить', permission: 'appointment.manage', badge: 'recalls' },
   { to: '/templates', label: 'Мои шаблоны', permission: 'encounter.edit', clinical: true },
   { to: '/finance', label: 'Финансы', permission: 'finance.manage' },
@@ -45,6 +45,9 @@ export function AppShell() {
   const status = useClinicStatus();
   const recalls = useRecalls();
   const waitlist = useWaitlist(can('appointment.create'));
+  // Непробитые чеки видит кассир, запросы скидок — только управляющая.
+  const problems = useFiscalProblems(can('payment.create')).data?.filter((p) => !p.inProgress).length ?? 0;
+  const requests = useDiscountRequests(can('discount.approve')).data?.length ?? 0;
   const items = NAV.filter((i) => can(i.permission) && !(i.hideIf && can(i.hideIf)));
 
   return (
@@ -62,6 +65,11 @@ export function AppShell() {
                 {i.badge === 'recalls' && (recalls.data?.length ?? 0) > 0 && (
                   <span className={s.navBadge} aria-label={`, задач: ${recalls.data!.length}`}>
                     {recalls.data!.length}
+                  </span>
+                )}
+                {i.badge === 'cashbox' && problems + requests > 0 && (
+                  <span className={s.navBadge} aria-label={`, требуют внимания: ${problems + requests}`}>
+                    {problems + requests}
                   </span>
                 )}
                 {i.badge === 'waitlist' && (waitlist.data?.length ?? 0) > 0 && (

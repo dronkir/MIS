@@ -30,9 +30,12 @@ export function holdsSlot(a: Appointment): boolean {
 
 export type PaymentState = 'none' | 'unpaid' | 'partial' | 'paid' | 'credited';
 
+/** Цена оказанной услуги с учётом скидки и возврата. */
+export const amountOf = (r: Pick<RenderedService, 'priceKop' | 'qty' | 'discountKop'>) => r.priceKop * r.qty - (r.discountKop ?? 0);
+
 export function paymentState(services: RenderedService[]): PaymentState {
   if (services.length === 0) return 'none';
-  const total = services.reduce((s, x) => s + x.priceKop * x.qty, 0);
+  const total = services.reduce((s, x) => s + amountOf(x), 0);
   const paid = services.reduce((s, x) => s + x.paidKop, 0);
   if (total === 0 || paid >= total) return 'paid';
   if (services.some((x) => x.creditedAt)) return 'credited';

@@ -1,25 +1,29 @@
 import { useState } from 'react';
+import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import type { LeadSource, PricelistView } from '../../data/contract';
-import { usePricelistMutation } from '../../data/queries';
+import { useDirectory, usePricelistMutation } from '../../data/queries';
 import { readSheet } from '../../data/spreadsheet';
+import { formatKop, parseRub } from '../../domain/money';
 import { parseIcd10 } from '../../domain/pricelistFile';
-import { Badge, Button, Callout, Card, Table, TextField, useToast } from '../../ui';
+import { Badge, Button, Callout, Card, numClass, Table, TextField, useToast } from '../../ui';
 import s from '../shared/backoffice.module.css';
 
-/** АДМ-02: причины отмен и переносов, источники записи, МКБ-10. */
+/** АДМ-02, КСС-06: типовые скидки, причины отмен и переносов, источники записи, МКБ-10. */
 export function DirectoriesTab({ view }: { view: PricelistView }) {
+  const { can } = useSession();
   return (
     <>
       <span className={s.muted}>Значения не удаляются и не переименовываются: на них ссылается история визитов. Ненужное выключите, при опечатке добавьте верное.</span>
       <Reasons view={view} />
       <Sources view={view} />
+      {can('discount.approve') && <Discounts />}
       <Icd10 count={view.icd10Count} />
     </>
   );
 }
 
-function Toggle({ value, onSet }: { value: LeadSource; onSet: (active: boolean) => Promise<void> }) {
+function Toggle({ value, onSet }: { value: Pick<LeadSource, 'name' | 'active'>; onSet: (active: boolean) => Promise<void> }) {
   const toast = useToast();
   const save = usePricelistMutation(onSet);
   return (
@@ -120,6 +124,62 @@ function Sources({ view }: { view: PricelistView }) {
         <TextField label="Новый источник" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
         <Button disabled={!name.trim() || add.isPending} onClick={() => add.mutate(name, { onSuccess: () => setName(''), onError: toast.fail })}>
           Добавить источник
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+/** Администратор на кассе только выбирает из этого списка. */
+function Discounts() {
+  const toast = useToast();
+  const presets = useDirectory().data?.discountPresets ?? [];
+  const [name, setName] = useState('');
+  const [percent, setPercent] = useState('');
+  const [max, setMax] = useState('');
+  const add = usePricelistMutation(api.addDiscountPreset);
+  const clear = () => {
+    setName('');
+    setPercent('');
+    setMax('');
+  };
+  return (
+    <Card aria-labelledby="discounts">
+      <h2 id="discounts">Типовые скидки</h2>
+      <Table caption="Типовые скидки">
+        <thead>
+          <tr>
+            <th>Скидка</th>
+            <th className={numClass}>Размер</th>
+            <th className={numClass}>Не больше, на визит</th>
+            <th>Состояние</th>
+            <th>
+              <span className="visually-hidden">Действия</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {presets.map((d) => (
+            <tr key={d.id}>
+              <td>{d.name}</td>
+              <td className={numClass}>{d.percent} %</td>
+              <td className={numClass}>{d.maxKop ? formatKop(d.maxKop) : 'без предела'}</td>
+              <td>
+                <StateCell active={d.active} />
+              </td>
+              <td>
+                <Toggle value={d} onSet={(active) => api.setDiscountPresetActive(d.id, active)} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </Table>
+      <div className={s.toolbar}>
+        <TextField label="Новая скидка" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+        <TextField label="Размер, %" type="number" min={1} max={99} value={percent} onChange={(e) => setPercent(e.target.value)} />
+        <TextField label="Не больше, ₽ на визит" inputMode="decimal" value={max} onChange={(e) => setMax(e.target.value)} />
+        <Button disabled={!name.trim() || !percent || add.isPending} onClick={() => add.mutate({ name, percent: Number(percent), maxKop: parseRub(max) || undefined }, { onSuccess: clear, onError: toast.fail })}>
+          Добавить скидку
         </Button>
       </div>
     </Card>

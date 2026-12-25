@@ -2,7 +2,7 @@ import type { components, paths } from '@minimis/api-client';
 import { maskPhone } from '../../domain/masks';
 import { addMinutes } from '../../domain/time';
 import type { Encounter, Patient, ToothStatus } from '../../domain/types';
-import { ApiError, type AppointmentView, type AuthApi, type DayGrid, type Me, type MiniMisApi, type PricelistApi, type RosterApi, type RosterView, type StaffApi } from '../contract';
+import { ApiError, type AppointmentView, type AuthApi, type BillingApi, type DayGrid, type Me, type MiniMisApi, type PricelistApi, type RosterApi, type RosterView, type StaffApi } from '../contract';
 import { call, http } from './client';
 
 type MeDto = paths['/api/v1/auth/me']['get']['responses']['200']['content']['application/json'];
@@ -189,9 +189,42 @@ const treatment = {
   saveChart: (body) => call(http.POST('/api/v1/dental-charts', { body: { ...body, teeth: body.teeth as Record<string, ToothStatus> } })),
 } satisfies Partial<MiniMisApi>;
 
+type ReceiptDto = components['schemas']['ReceiptDto'];
+const toReceipts = (list: ReceiptDto[]) => list.map((r) => ({ ...r, createdAt: clinicTime(r.createdAt) }));
+const keyed = (key: string) => ({ params: { header: { 'Idempotency-Key': key } } });
+
+const billing: BillingApi = {
+  async clinicStatus() {
+    const s = await call(http.GET('/api/v1/cash-shifts/current'));
+    return { ...s, cashShift: s.cashShift && { ...s.cashShift, openedAt: clinicTime(s.cashShift.openedAt) } };
+  },
+  toPay: async () => (await call(http.GET('/api/v1/payments/queue'))).map((q) => ({ ...q, closedAt: clinicTime(q.closedAt) })),
+  async paymentContext(id) {
+    const c = await call(http.GET('/api/v1/appointments/{id}/payment', byId(id)));
+    return { ...c, appointment: toVisit(c.appointment) };
+  },
+  pay: async ({ idempotencyKey, ...body }) => toReceipts(await call(http.POST('/api/v1/payments', { ...keyed(idempotencyKey), body }))),
+  creditVisit: async (appointmentId) => toReceipts([await call(http.POST('/api/v1/payments/credit', { body: { appointmentId } }))])[0],
+  payAdvance: async ({ idempotencyKey, ...body }) => toReceipts(await call(http.POST('/api/v1/payments/advance', { ...keyed(idempotencyKey), body }))),
+  refundable: async (id) => (await call(http.GET('/api/v1/patients/{id}/refundable', byId(id)))).map((p) => ({ ...p, at: clinicTime(p.at) })),
+  refund: async ({ idempotencyKey, ...body }) => toReceipts(await call(http.POST('/api/v1/refunds', { ...keyed(idempotencyKey), body }))),
+  receiptsOf: async (id) => toReceipts(await call(http.GET('/api/v1/patients/{id}/receipts', byId(id)))),
+  openCashShift: () => call(http.POST('/api/v1/cash-shifts/open')),
+  closeCashShift: (number) => call(http.POST('/api/v1/cash-shifts/close', { body: { number } })),
+  cashShiftTotals: () => call(http.GET('/api/v1/cash-shifts/current/totals')),
+  printXReport: () => call(http.POST('/api/v1/cash-shifts/x-report')),
+  fiscalProblems: async () => (await call(http.GET('/api/v1/fiscal/receipts/problems'))).map((p) => ({ ...p, createdAt: clinicTime(p.createdAt) })),
+  correctReceipt: (id) => call(http.POST('/api/v1/fiscal/receipts/{id}/correction', byId(id))),
+  addDiscountPreset: (body) => call(http.POST('/api/v1/directories/discounts', { body })),
+  setDiscountPresetActive: (id, active) => call(http.PATCH('/api/v1/directories/discounts/{id}', { ...byId(id), body: { active } })),
+  requestDiscount: (appointmentId, percent, reason) => call(http.POST('/api/v1/discount-requests', { body: { appointmentId, percent, reason } })),
+  discountRequests: async () => (await call(http.GET('/api/v1/discount-requests'))).map((d) => ({ ...d, requestedAt: clinicTime(d.requestedAt) })),
+  decideDiscount: (id, approve) => call(http.POST('/api/v1/discount-requests/{id}/decision', { ...byId(id), body: { approve } })),
+};
+
 /** Общий справочник экранов. Чего на сервере ещё нет, то пусто: каждый блок добавляет своё. */
 const directory: MiniMisApi['directory'] = async () => {
-  const [rooms, employees, services, icd10, cancelReasons, leadSources, markers, diarySnippets, booking] = await Promise.all([
+  const [rooms, employees, services, icd10, cancelReasons, leadSources, markers, diarySnippets, booking, discountPresets] = await Promise.all([
     call(http.GET('/api/v1/directories/rooms')),
     call(http.GET('/api/v1/directories/doctors')),
     call(http.GET('/api/v1/directories/services')),
@@ -201,6 +234,7 @@ const directory: MiniMisApi['directory'] = async () => {
     call(http.GET('/api/v1/directories/markers')),
     call(http.GET('/api/v1/directories/diary-snippets')),
     call(http.GET('/api/v1/directories/booking')),
+    call(http.GET('/api/v1/directories/discounts')),
   ]);
   const reasons = cancelReasons.filter((r) => r.active);
   return {
@@ -214,12 +248,12 @@ const directory: MiniMisApi['directory'] = async () => {
     markers,
     ...booking,
     diarySnippets,
-    discountPresets: [], // блок «Касса»
+    discountPresets,
   };
 };
 
 /** Блоки, у которых уже есть сервер. Новый блок добавляет сюда свои методы. */
-const connected: Partial<MiniMisApi> = { ...auth, ...staff, ...patients, ...schedule, ...roster, ...pricelist, ...treatment, directory };
+const connected: Partial<MiniMisApi> = { ...auth, ...staff, ...patients, ...schedule, ...roster, ...pricelist, ...treatment, ...billing, directory };
 
 /** Остальные методы честно отвечают, что сервера ещё нет: демо-данные рядом с настоящими недопустимы. */
 export const httpApi = new Proxy(connected, {

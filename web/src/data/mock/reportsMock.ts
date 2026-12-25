@@ -3,6 +3,8 @@
  * Выручка = оказанные услуги по цене со скидкой, по дате оказания. Деньги = чеки, по дате чека.
  * Это разные цифры: разница между ними — долги, авансы и погашение старых долгов.
  */
+import { amountOf } from '../../domain/appointment';
+import type { MockReceipt } from './billingMock';
 import { holdsSlot } from '../../domain/appointment';
 import { formatKop } from '../../domain/money';
 import { REPORTS, type Cell, type Report, type ReportBreakdown, type ReportColumn, type ReportSection } from '../../domain/reports';
@@ -25,7 +27,7 @@ interface Ctx {
   services: () => Service[];
   shifts: () => Shift[];
   cashShifts: () => CashShift[];
-  data: () => { patients: Patient[]; appointments: Appointment[]; rendered: RenderedService[]; receipts: Receipt[] };
+  data: () => { patients: Patient[]; appointments: Appointment[]; rendered: RenderedService[]; receipts: MockReceipt[] };
   debtOf: (patientId: string) => number;
   stockUsage: (from: string, to: string) => StockUsage[];
 }
@@ -46,9 +48,11 @@ const groupBy = <T>(list: T[], key: (x: T) => string) => {
 const col = (label: string, kind: ReportColumn['kind'], bar?: boolean): ReportColumn => ({ label, kind, bar });
 const dayOf = (iso: string) => clinicParts(iso).date;
 const isDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));
-const amount = (r: RenderedService) => r.priceKop * r.qty;
-const receiptSum = (r: Receipt) => sum(r.tenders, (t) => t.amountKop);
-const byMethod = (list: Receipt[], method: PaymentMethod) => sum(list.flatMap((r) => r.tenders).filter((t) => t.method === method), (t) => t.amountKop);
+const amount = amountOf;
+/** Возврат уменьшает полученное. */
+const sign = (r: Receipt) => (r.refund ? -1 : 1);
+const receiptSum = (r: Receipt) => sign(r) * sum(r.tenders, (t) => t.amountKop);
+const byMethod = (list: Receipt[], method: PaymentMethod) => sum(list, (r) => sign(r) * sum(r.tenders.filter((t) => t.method === method), (t) => t.amountKop));
 /** По убыванию числа в столбце i. */
 const desc = (i: number) => (a: Cell[], b: Cell[]) => Number(b[i]) - Number(a[i]);
 
@@ -292,7 +296,7 @@ export function createReportsMock(ctx: Ctx): ReportsApi {
     if (!visibleShifts().includes(s)) throw new ApiError('PERMISSION_DENIED', 'Прошлые смены видит только управляющая.');
     const list = ctx
       .data()
-      .receipts.filter((r) => dayOf(r.createdAt) === shiftDate(s))
+      .receipts.filter((r) => (r.shift === undefined ? ctx.cashShifts().find((x) => shiftDate(x) === dayOf(r.createdAt)) === s : r.shift === s.number))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.number.localeCompare(b.number));
     const total = sum(list, receiptSum);
     const z = s.zReport;
@@ -325,7 +329,7 @@ export function createReportsMock(ctx: Ctx): ReportsApi {
         {
           title: 'Чеки смены',
           columns: [col('Чек', 'text'), col('Время', 'text'), col('Пациент', 'text'), col('Признак расчёта', 'text'), ...METHOD_CODES.map((m) => col(METHODS[m], 'money')), col('ККТ', 'text')],
-          rows: list.map((r): Cell[] => [r.number, hhmm(r.createdAt), patientName(r.patientId), [...new Set(r.lines.map((l) => l.attribute))].join(', '), ...METHOD_CODES.map((m) => byMethod([r], m)), r.status === 'done' ? 'Пробит' : 'Не пробит']),
+          rows: list.map((r): Cell[] => [r.number, hhmm(r.createdAt), patientName(r.patientId), `${r.refund ? 'Возврат. ' : ''}${[...new Set(r.lines.map((l) => l.attribute))].join(', ')}`, ...METHOD_CODES.map((m) => byMethod([r], m)), r.status === 'done' ? 'Пробит' : 'Не пробит']),
           total: ['Итого', '', '', '', ...METHOD_CODES.map((m) => byMethod(list, m)), ''],
           empty: 'Чеков в этой смене ещё нет.',
         },

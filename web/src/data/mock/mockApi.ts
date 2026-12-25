@@ -4,9 +4,8 @@
  * и версию записи; не отдаёт текст медпредупреждений без права patient.medical.view.
  * Данные сбрасываются при перезагрузке страницы.
  */
-import { canChangeConfirmation, canTransition, holdsSlot, MOVABLE_STATUSES, paymentState, STATUS_LABEL, TRANSITIONS } from '../../domain/appointment';
+import { amountOf, canChangeConfirmation, canTransition, holdsSlot, MOVABLE_STATUSES, paymentState, STATUS_LABEL, TRANSITIONS } from '../../domain/appointment';
 import { adminDocsReady, idsKindsFor, IDS_LABEL, isSigned, startGate } from '../../domain/consents';
-import { applyPercentDiscount, planPayment } from '../../domain/fiscal';
 import { questionsFor, syncHealthForm, validateAnswers } from '../../domain/healthForm';
 import { hasUnsigned, isItemAgreed } from '../../domain/plan';
 import { checkSlot, freeDay, PAST_DATE_TEXT } from '../../domain/schedule';
@@ -18,7 +17,6 @@ import type {
   Patient,
   PatientDocument,
   Permission,
-  Receipt,
   RenderedService,
   RoomBlock,
   Shift,
@@ -28,6 +26,7 @@ import type {
   WaitlistEntry,
 } from '../../domain/types';
 import { ApiError, type AppointmentView, type ComplaintBrief, type MiniMisApi, type NewWaitlistInput, type PlanBrief, type WaitlistItem } from '../contract';
+import { createBillingMock, type MockReceipt } from './billingMock';
 import { createBackofficeMock } from './backofficeMock';
 import * as fx from './fixtures';
 import { allReceipts, cashShifts, history } from './history';
@@ -45,7 +44,7 @@ const db = {
   patients: clone([...fx.patients, ...history.patients]),
   appointments: clone([...fx.appointments, ...history.appointments]),
   rendered: clone([...fx.renderedServices, ...history.rendered]),
-  receipts: clone(allReceipts),
+  receipts: clone(allReceipts) as MockReceipt[],
   plans: clone(fx.plans),
   /** ПЛН-03: сметы в том виде, в каком их подписали. Только добавляются. */
   signed: [] as { planId: string; estimate: SignedEstimate }[],
@@ -59,7 +58,6 @@ const db = {
   submissions: clone(fx.submissions),
   /** Журнал действий (audit_log): здесь — подтверждения текста оператора и операции с жалобами. */
   audit: [] as { at: string; who: string; action: string; details: string }[],
-  usedIdempotencyKeys: new Map<string, Receipt[]>(),
   seq: 1000,
 };
 
@@ -100,7 +98,7 @@ const apptById = (id: string) => {
 };
 const employeeName = (id: string) => staff.doctors().find((e) => e.id === id)?.shortName ?? '—';
 const roomName = (id: string) => fx.rooms.find((r) => r.id === id)?.name ?? '—';
-const dueOf = (r: RenderedService) => r.priceKop * r.qty - r.paidKop;
+const dueOf = (r: RenderedService) => amountOf(r) - r.paidKop;
 
 const audit = (action: string, details: string) => db.audit.push({ at: fx.DEMO_NOW, who: viewer.name, action, details });
 
@@ -312,11 +310,19 @@ const { stockUsage, ...backoffice } = createBackofficeMock({
   receipts: () => db.receipts,
 });
 
+const billing = createBillingMock({ require, audit, delay, nextId, who: () => viewer.name, db, cashShifts, patientById, apptById, view, employeeName, roomName, initials, debtOf });
+
+/** Демо: выдернуть кассу из сети, чтобы проверить КСС-07. */
+export const setMockFiscalOnline = (online: boolean) => {
+  db.status.fiscalOnline = online;
+};
+
 export const mockApi: MiniMisApi = {
   ...staff.api,
   ...roster.api,
   ...pricelist.api,
   ...backoffice,
+  ...billing.api,
   ...createReportsMock({
     require,
     can,
@@ -338,7 +344,7 @@ export const mockApi: MiniMisApi = {
       rooms: fx.rooms,
       employees: staff.doctors(),
       services: fx.services,
-      discountPresets: fx.discountPresets,
+      discountPresets: billing.presets(),
       icd10: fx.icd10,
       diarySnippets: fx.diarySnippets,
       clinicAddress: fx.clinicAddress,
@@ -346,10 +352,6 @@ export const mockApi: MiniMisApi = {
       bookingScript: fx.bookingScript,
       ...pricelist.lists(),
     });
-  },
-
-  async clinicStatus() {
-    return delay(clone(db.status));
   },
 
   async day(date) {
@@ -639,7 +641,7 @@ export const mockApi: MiniMisApi = {
         type: 'visit',
         text: `${a.title} · ${rs.length} усл. · приём закрыт`,
         who: employeeName(a.doctorId),
-        amountKop: rs.reduce((s, r) => s + r.priceKop * r.qty, 0),
+        amountKop: rs.reduce((s, r) => s + amountOf(r), 0),
       });
     }
     for (const a of db.appointments.filter((x) => x.patientId === id)) {
@@ -655,12 +657,12 @@ export const mockApi: MiniMisApi = {
       }
     }
     for (const r of db.receipts.filter((x) => x.patientId === id)) {
-      const paid = r.tenders.reduce((s, t) => s + t.amountKop, 0);
+      const paid = (r.refund ? -1 : 1) * r.tenders.reduce((s, t) => s + t.amountKop, 0);
       events.push({
         id: `r-${r.id}`,
         at: r.createdAt,
         type: 'payment',
-        text: `Чек № ${r.number}: ${[...new Set(r.lines.map((l) => `«${l.attribute}»`))].join(', ')}`,
+        text: `${r.refund ? 'Возврат, чек' : 'Чек'} № ${r.number}: ${[...new Set(r.lines.map((l) => `«${l.attribute}»`))].join(', ')}`,
         who: 'Администратор',
         amountKop: paid,
       });
@@ -1101,7 +1103,9 @@ export const mockApi: MiniMisApi = {
     if (!plan) throw new ApiError('NOT_FOUND', 'План не найден.');
     const withPaid = clone(plan);
     for (const item of withPaid.items) {
-      item.paidKop = db.rendered.filter((r) => r.planItemId === item.id).reduce((s, r) => s + r.paidKop, 0);
+      const rendered = db.rendered.filter((r) => r.planItemId === item.id);
+      item.paidKop = rendered.reduce((s, r) => s + r.paidKop, 0);
+      item.discountKop = rendered.reduce((s, r) => s + (r.discountKop ?? 0), 0) || undefined;
     }
     return delay(withPaid);
   },
@@ -1211,124 +1215,6 @@ export const mockApi: MiniMisApi = {
       db.charts.push({ id: nextId('ch'), patientId, planId, appointmentId, takenAt: fx.DEMO_NOW, teeth: clone(teeth) });
     }
     return delay(undefined);
-  },
-
-  async toPay() {
-    require('payment.create');
-    return delay(
-      db.appointments
-        .filter((a) => a.status === 'completed' && isToday(a.closedAt ?? a.end))
-        .map((a) => ({ a, due: db.rendered.filter((r) => r.appointmentId === a.id && !r.creditedAt).reduce((s, r) => s + dueOf(r), 0) }))
-        .filter(({ due }) => due > 0)
-        .map(({ a, due }) => ({
-          appointmentId: a.id,
-          patientId: a.patientId,
-          patientName: initials(patientById(a.patientId)),
-          doctorName: employeeName(a.doctorId),
-          roomName: roomName(a.roomId),
-          closedAt: a.closedAt ?? a.end,
-          visitDueKop: due,
-          debtKop: debtOf(a.patientId, a.id),
-        }))
-        .sort((x, y) => x.closedAt.localeCompare(y.closedAt)),
-    );
-  },
-
-  async paymentContext(appointmentId) {
-    require('payment.create');
-    const a = apptById(appointmentId);
-    const p = patientById(a.patientId);
-    const visitLines = db.rendered
-      .filter((r) => r.appointmentId === a.id && dueOf(r) > 0)
-      .map((r) => ({ renderedServiceId: r.id, name: r.name, tooth: r.tooth, sourceNote: r.sourceNote, dueKop: dueOf(r), today: true }));
-    const debtLines = db.rendered
-      .filter((r) => r.patientId === p.id && r.appointmentId !== a.id && dueOf(r) > 0 && (r.creditedAt || !isToday(r.renderedAt)))
-      .map((r) => ({
-        renderedServiceId: r.id,
-        name: `Долг: ${r.name}`,
-        tooth: r.tooth,
-        sourceNote: `Оказано ${formatDate(r.renderedAt)}, переведено в кредит`,
-        dueKop: dueOf(r),
-        today: false,
-      }));
-    return delay({
-      appointment: view(a),
-      doctorName: employeeName(a.doctorId),
-      lines: [...visitLines, ...debtLines],
-      advanceKop: p.advanceKop,
-      patientEmail: p.email,
-    });
-  },
-
-  async pay({ appointmentId, discountPercent, tenders, idempotencyKey }) {
-    require('payment.create');
-    const done = db.usedIdempotencyKeys.get(idempotencyKey);
-    if (done) return delay(clone(done));
-    if (!db.status.cashShift?.open) throw new ApiError('CASH_SHIFT_CLOSED', 'Кассовая смена закрыта.');
-    const ctx = await mockApi.paymentContext(appointmentId);
-    const lines = ctx.lines.map((l) => ({
-      id: l.renderedServiceId,
-      name: l.name,
-      today: l.today,
-      dueKop: l.today ? applyPercentDiscount(l.dueKop, discountPercent) : l.dueKop,
-    }));
-    const plan = planPayment(lines, tenders);
-    if (plan.overpayKop > 0) throw new ApiError('OVERPAY', 'Сумма оплаты больше долга. Излишек оформите как аванс отдельной операцией.');
-
-    const p = patientById(ctx.appointment.patientId);
-    const created: Receipt[] = plan.receipts.map((r) => ({
-      id: nextId('rc'),
-      number: String(db.seq).padStart(4, '0'),
-      createdAt: fx.DEMO_NOW,
-      patientId: p.id,
-      lines: r.lines.map((l) => ({ name: l.name, amountKop: l.amountKop, paidKop: l.paidKop, attribute: l.attribute })),
-      tenders: r.tenders.filter((t) => t.kind !== 'advance').map((t) => ({ method: t.kind as 'cash' | 'card' | 'sbp', amountKop: t.amountKop })),
-      status: db.status.fiscalOnline ? 'done' : 'needs_correction',
-    }));
-
-    for (const r of plan.receipts) {
-      for (const l of r.lines) {
-        const rs = db.rendered.find((x) => x.id === l.id)!;
-        const original = ctx.lines.find((x) => x.renderedServiceId === l.id)!;
-        // Скидка уменьшает цену строки, чтобы долг не «висел» на сумму скидки.
-        if (original.today && original.dueKop !== l.amountKop) rs.priceKop -= original.dueKop - l.amountKop;
-        rs.paidKop += l.paidKop;
-        if (l.creditKop > 0) rs.creditedAt = fx.DEMO_NOW;
-      }
-    }
-    const advanceUsed = tenders.filter((t) => t.kind === 'advance').reduce((s, t) => s + t.amountKop, 0);
-    p.advanceKop -= Math.min(advanceUsed, p.advanceKop);
-    db.receipts.push(...created);
-    db.usedIdempotencyKeys.set(idempotencyKey, created);
-    return delay(clone(created));
-  },
-
-  async creditVisit(appointmentId) {
-    require('payment.create');
-    const a = apptById(appointmentId);
-    const lines = db.rendered.filter((r) => r.appointmentId === a.id && dueOf(r) > 0);
-    const receipt: Receipt = {
-      id: nextId('rc'),
-      number: String(db.seq).padStart(4, '0'),
-      createdAt: fx.DEMO_NOW,
-      patientId: a.patientId,
-      lines: lines.map((r) => ({ name: r.name, amountKop: dueOf(r), paidKop: 0, attribute: 'Передача в кредит' })),
-      tenders: [],
-      status: 'done',
-    };
-    for (const r of lines) r.creditedAt = fx.DEMO_NOW;
-    db.receipts.push(receipt);
-    return delay(clone(receipt));
-  },
-
-  async requestDiscount() {
-    if (!db.status.gatewayOnline) throw new ApiError('GATEWAY_OFFLINE', 'Шлюз недоступен: разовая скидка не может быть запрошена.');
-    return delay({ requestId: nextId('dr') });
-  },
-
-  async receiptsOf(patientId) {
-    require('patient.card.view');
-    return delay(clone(db.receipts.filter((r) => r.patientId === patientId).sort((a, b) => b.createdAt.localeCompare(a.createdAt))));
   },
 
   async recalls() {

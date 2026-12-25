@@ -7,7 +7,7 @@ import { useDirectory, useOperationalMutation, usePatientSummary, usePlansOf, us
 import { docLabel } from '../../domain/consents';
 import { formatKop } from '../../domain/money';
 import { ageOn, formatDate, formatDayMonth, hhmm } from '../../domain/time';
-import type { DocumentKind, MarkerCode, TimelineEvent } from '../../domain/types';
+import type { DocumentKind, MarkerCode, Receipt, TimelineEvent } from '../../domain/types';
 import {
   Badge,
   Button,
@@ -28,6 +28,8 @@ import {
   useToast,
   type Tone,
 } from '../../ui';
+import { AdvanceForm } from '../payment/AdvanceForm';
+import { RefundForm } from '../payment/RefundForm';
 import { StatusBadge } from '../shared/AppointmentBadges';
 import s from './patient.module.css';
 import { HealthBanner } from '../shared/HealthBanner';
@@ -131,7 +133,7 @@ export function PatientCardPage() {
             {tab === 'data' && <PatientData summary={summary.data} />}
             {tab === 'docs' && <Documents summary={summary.data} />}
             {tab === 'plans' && <Plans patientId={patient.id} />}
-            {tab === 'payments' && <Payments patientId={patient.id} />}
+            {tab === 'payments' && <Payments patientId={patient.id} advanceKop={advanceKop} />}
           </TabPanel>
         ) : (
           <PatientVisits patientId={patient.id} />
@@ -326,37 +328,77 @@ function Plans({ patientId }: { patientId: string }) {
   );
 }
 
-function Payments({ patientId }: { patientId: string }) {
+const RECEIPT_STATUS: Record<Receipt['status'], { label: string; tone: Tone }> = {
+  done: { label: 'Пробит', tone: 'ok' },
+  pending: { label: 'Печатается', tone: 'info' },
+  needs_correction: { label: 'Не пробит', tone: 'danger' },
+};
+
+function Payments({ patientId, advanceKop }: { patientId: string; advanceKop: number }) {
+  const { can } = useSession();
   const receipts = useReceiptsOf(patientId);
+  const [form, setForm] = useState<'advance' | 'refund' | null>(null);
+  const toggle = (f: 'advance' | 'refund') => setForm((x) => (x === f ? null : f));
   if (receipts.isLoading) return <Loading />;
-  if (!receipts.data?.length) return <Empty>Чеков нет.</Empty>;
+  if (receipts.error || !receipts.data) return <ErrorState error={receipts.error} />;
   return (
-    <Table caption="Чеки пациента">
-      <thead>
-        <tr>
-          <th>Дата</th>
-          <th>Чек</th>
-          <th>Позиции</th>
-          <th className={numClass}>Оплачено</th>
-        </tr>
-      </thead>
-      <tbody>
-        {receipts.data.map((r) => (
-          <tr key={r.id}>
-            <td>{formatDate(r.createdAt)}</td>
-            <td>№ {r.number}</td>
-            <td>
-              {r.lines.map((l, i) => (
-                <div key={i}>
-                  {l.name} · «{l.attribute}»
-                </div>
-              ))}
-            </td>
-            <td className={numClass}>{formatKop(r.tenders.reduce((n, t) => n + t.amountKop, 0))}</td>
-          </tr>
-        ))}
-      </tbody>
-    </Table>
+    <div className={s.payments}>
+      {can('payment.create') && (
+        <div className={s.actions}>
+          <Button aria-expanded={form === 'advance'} onClick={() => toggle('advance')}>
+            Принять аванс
+          </Button>
+          {can('refund.create') && (
+            <Button aria-expanded={form === 'refund'} onClick={() => toggle('refund')}>
+              Вернуть деньги
+            </Button>
+          )}
+        </div>
+      )}
+      {form === 'advance' && <AdvanceForm patientId={patientId} advanceKop={advanceKop} />}
+      {form === 'refund' && <RefundForm patientId={patientId} />}
+      {receipts.data.length === 0 ? (
+        <Empty>Чеков нет.</Empty>
+      ) : (
+        <Table caption="Чеки пациента">
+          <thead>
+            <tr>
+              <th>Дата</th>
+              <th>Чек</th>
+              <th>Позиции</th>
+              <th className={numClass}>Деньги</th>
+              <th>Касса</th>
+            </tr>
+          </thead>
+          <tbody>
+            {receipts.data.map((r) => (
+              <tr key={r.id}>
+                <td>{formatDate(r.createdAt)}</td>
+                <td>
+                  № {r.number}
+                  {r.refund && <Badge tone="warn">Возврат</Badge>}
+                </td>
+                <td>
+                  {r.lines.map((l, i) => (
+                    <div key={i}>
+                      {l.name} · «{l.attribute}»
+                    </div>
+                  ))}
+                  {!!r.advanceKop && <div className={s.muted}>{r.refund ? 'Вернули на аванс' : 'Зачли аванс'}: {formatKop(r.advanceKop)}</div>}
+                </td>
+                <td className={numClass}>
+                  {r.refund && '−'}
+                  {formatKop(r.tenders.reduce((n, t) => n + t.amountKop, 0))}
+                </td>
+                <td>
+                  <Badge tone={RECEIPT_STATUS[r.status].tone}>{RECEIPT_STATUS[r.status].label}</Badge>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+    </div>
   );
 }
 

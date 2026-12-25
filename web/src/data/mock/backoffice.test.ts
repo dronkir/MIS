@@ -54,7 +54,7 @@ describe('Финансы', () => {
     const [visit] = await api.toPay();
     const ctx = await api.paymentContext(visit.appointmentId);
     const due = ctx.lines.reduce((n, l) => n + l.dueKop, 0);
-    await api.pay({ appointmentId: visit.appointmentId, discountPercent: 0, idempotencyKey: 'p', tenders: [{ kind: 'cash', amountKop: 100000 }, { kind: 'card', amountKop: due - 100000 }] });
+    await api.pay({ appointmentId: visit.appointmentId, expectedDueKop: due, idempotencyKey: 'p', tenders: [{ kind: 'cash', amountKop: 100000 }, { kind: 'card', amountKop: due - 100000 }] });
     expect(await balance('acc-till')).toBe(till + 100000);
     expect(await balance('acc-transit')).toBe(transit + due - 100000);
   });

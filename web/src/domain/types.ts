@@ -322,6 +322,8 @@ export interface RenderedService {
   paidKop: Kop;
   /** Начисление переведено в долг чеком «Передача в кредит» / «Частичный расчёт и кредит». */
   creditedAt?: Iso;
+  /** Скидка и возврат: priceKop остаётся ценой из сметы. */
+  discountKop?: Kop;
 }
 
 export type PaymentMethod = 'cash' | 'card' | 'sbp';
@@ -349,7 +351,11 @@ export interface Receipt {
   createdAt: Iso;
   patientId: string;
   lines: ReceiptLine[];
+  /** Деньги. Зачёт аванса сюда не входит: он в advanceKop. */
   tenders: { method: PaymentMethod; amountKop: Kop }[];
+  advanceKop?: Kop;
+  /** Возврат денег пациенту. */
+  refund?: boolean;
   status: 'pending' | 'done' | 'needs_correction';
 }
 
@@ -370,6 +376,8 @@ export interface PlanItem {
   state: 'planned' | 'in_progress' | 'done';
   doneAt?: Iso;
   paidKop: Kop;
+  /** Скидка и возврат: priceKop остаётся ценой из сметы. */
+  discountKop?: Kop;
   /** Добавлено врачом на приёме (быстрое изменение плана, ПЛН-06). */
   addedOnVisit?: { appointmentId: string; at: Iso };
   /** Позиция добавлена после согласования плана и ждёт подписи пациента под изменением. Оказать её нельзя (ПЛН-06). */
@@ -490,7 +498,7 @@ export interface ReminderSettings {
 }
 
 export interface ClinicStatus {
-  cashShift: { open: boolean; number: number; openedAt: Iso; cashier: string } | null;
+  cashShift: { open: boolean; number: number; openedAt: Iso; cashier: string; /** Открыта больше суток: касса чек не пробьёт. */ expired: boolean } | null;
   fiscalOnline: boolean;
   gatewayOnline: boolean;
 }
@@ -515,4 +523,7 @@ export interface DiscountPreset {
   id: string;
   name: string;
   percent: number;
+  /** Предел скидки на визит. */
+  maxKop?: Kop;
+  active: boolean;
 }

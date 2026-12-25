@@ -127,3 +127,6 @@
   background: var(--c-surface-2);
   border-radius: var(--radius);
 }
+.calloutAction {
+  margin-top: 8px;
+}

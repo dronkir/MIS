@@ -22,6 +22,9 @@ const STATUS_STEPS: { key: PlanStatus; label: string }[] = [
   { key: 'completed', label: 'Завершён' },
 ];
 
+/** Сколько стоит позиция с учётом скидки и возврата. В смете остаётся подписанная цена. */
+const priceOf = (i: PlanItem) => i.priceKop - (i.discountKop ?? 0);
+
 export function PlanPage() {
   const { planId = '' } = useParams();
   // ПЛН-05: план открыт как первый шаг начатого приёма («Новое лечение»).
@@ -51,7 +54,7 @@ export function PlanPage() {
   const done = p.items.filter((i) => i.state === 'done');
   const doneKop = done.reduce((n, i) => n + i.priceKop, 0);
   const paid = p.items.reduce((n, i) => n + i.paidKop, 0);
-  const debt = done.reduce((n, i) => n + Math.max(0, i.priceKop - i.paidKop), 0);
+  const debt = done.reduce((n, i) => n + Math.max(0, priceOf(i) - i.paidKop), 0);
   const editable = can('plan.edit') && p.status !== 'completed' && p.status !== 'cancelled';
   const current = STATUS_STEPS.findIndex((x) => x.key === p.status);
   const unsigned = hasUnsigned(p) && p.items.length > 0 && editable;
@@ -74,7 +77,7 @@ export function PlanPage() {
     return <Badge>Запланировано</Badge>;
   };
   const payLabel = (i: PlanItem) =>
-    i.paidKop >= i.priceKop ? <Badge tone="ok">Оплачено</Badge> : i.paidKop > 0 ? <Badge tone="warn">Частично: {formatKop(i.paidKop)}</Badge> : <span className={s.muted}>Не оплачено</span>;
+    i.paidKop >= priceOf(i) ? <Badge tone="ok">Оплачено</Badge> : i.paidKop > 0 ? <Badge tone="warn">Частично: {formatKop(i.paidKop)}</Badge> : <span className={s.muted}>Не оплачено</span>;
 
   return (
     <>
@@ -237,7 +240,10 @@ export function PlanPage() {
                       <td className={printOnlyClass}>
                         <IncludesList items={i.includes} />
                       </td>
-                      <td className={numClass}>{formatKop(i.priceKop)}</td>
+                      <td className={numClass}>
+                        {formatKop(i.priceKop)}
+                        {i.discountKop && <div className={`${s.muted} no-print`}>скидка и возврат −{formatKop(i.discountKop)}</div>}
+                      </td>
                       <td>{doneLabel(i)}</td>
                       <td>{payLabel(i)}</td>
                     </tr>

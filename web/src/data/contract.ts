@@ -35,6 +35,7 @@ import type {
   NotificationLogEntry,
   DoctorAlert,
   Patient,
+  PaymentMethod,
   PatientSubmission,
   SubmissionField,
   Permission,
@@ -69,6 +70,7 @@ export interface Directory {
   rooms: Room[];
   employees: Employee[];
   services: Service[];
+  /** Вместе с выключенными. */
   discountPresets: DiscountPreset[];
   icd10: Diagnosis[];
   diarySnippets: { title: string; field: 'complaints' | 'objective' | 'treatment' | 'recommendations'; text: string }[];
@@ -243,15 +245,110 @@ export interface PaymentContext {
   lines: PaymentLine[];
   advanceKop: Kop;
   patientEmail?: string;
+  /** Последний запрос разовой скидки на этот визит. */
+  discountRequest?: { id: string; percent: number; status: 'pending' | 'approved' | 'declined'; decidedBy?: string };
 }
 
-export interface PayInput {
+export interface PayInput extends MoneyOperation {
   appointmentId: string;
-  discountPercent: number;
+  /** Типовая скидка или согласованная разовая. Размер знает сервер. */
+  discountId?: string;
   tenders: Tender[];
-  idempotencyKey: string;
+  /** Сумма к оплате на экране, до скидки. */
+  expectedDueKop: Kop;
   /** БА-5: электронный чек — только на адрес, который дал пациент. */
   eReceiptTo?: string;
+}
+
+/**
+ * Один ключ на одно нажатие: повтор с ним вернёт прежний результат. С новым ключом операцию остановит сумма,
+ * которую сотрудник видел на экране: если она изменилась, сервер отвечает DUE_CHANGED.
+ */
+export interface MoneyOperation {
+  idempotencyKey: string;
+}
+
+export interface AdvanceInput extends MoneyOperation {
+  patientId: string;
+  tenders: { kind: PaymentMethod; amountKop: Kop }[];
+  expectedAdvanceKop: Kop;
+}
+
+/** Оплата, по которой ещё можно вернуть деньги. */
+export interface Refundable {
+  paymentId: string;
+  at: Iso;
+  kind: 'payment' | 'advance';
+  leftKop: Kop;
+  /** Без renderedServiceId — аванс. */
+  lines: { renderedServiceId?: string; name: string; leftKop: Kop }[];
+  /** Куда вернутся деньги, по порядку. */
+  tenders: Tender[];
+}
+
+export interface RefundInput extends MoneyOperation {
+  paymentId: string;
+  lines: { renderedServiceId?: string; amountKop: Kop }[];
+  reason: string;
+  expectedLeftKop: Kop;
+}
+
+export type MethodSums = Record<PaymentMethod, Kop>;
+export interface ShiftTotals {
+  number: number;
+  received: MethodSums;
+  refunded: MethodSums;
+}
+
+/** КСС-07: чек, X- или Z-отчёт, который касса не напечатала. */
+export interface FiscalProblem {
+  id: string;
+  number: string;
+  createdAt: Iso;
+  title: string;
+  patientName?: string;
+  amountKop: Kop;
+  error?: string;
+  /** Печатается, или чек коррекции уже отправлен. */
+  inProgress: boolean;
+}
+
+export interface DiscountRequest {
+  id: string;
+  appointmentId: string;
+  patientName: string;
+  visitDueKop: Kop;
+  percent: number;
+  reason: string;
+  requestedBy: string;
+  requestedAt: Iso;
+}
+
+/** Касса (КСС): деньги, чеки, смена, скидки. */
+export interface BillingApi {
+  clinicStatus(): Promise<ClinicStatus>; // GET /cash-shifts/current
+  toPay(): Promise<ToPayItem[]>; // GET /payments/queue
+  paymentContext(appointmentId: string): Promise<PaymentContext>; // GET /appointments/{id}/payment
+  pay(input: PayInput): Promise<Receipt[]>; // POST /payments (Idempotency-Key)
+  creditVisit(appointmentId: string): Promise<Receipt>; // POST /payments/credit
+  payAdvance(input: AdvanceInput): Promise<Receipt[]>; // POST /payments/advance (Idempotency-Key)
+  refundable(patientId: string): Promise<Refundable[]>; // GET /patients/{id}/refundable
+  refund(input: RefundInput): Promise<Receipt[]>; // POST /refunds (Idempotency-Key)
+  receiptsOf(patientId: string): Promise<Receipt[]>; // GET /patients/{id}/receipts
+
+  openCashShift(): Promise<void>; // POST /cash-shifts/open
+  /** number — смена на экране: чужую, открытую следом, так не закрыть. */
+  closeCashShift(number: number): Promise<void>; // POST /cash-shifts/close
+  cashShiftTotals(): Promise<ShiftTotals>; // GET /cash-shifts/current/totals
+  printXReport(): Promise<void>; // POST /cash-shifts/x-report
+  fiscalProblems(): Promise<FiscalProblem[]>; // GET /fiscal/receipts/problems
+  correctReceipt(id: string): Promise<void>; // POST /fiscal/receipts/{id}/correction
+
+  addDiscountPreset(input: { name: string; percent: number; maxKop?: Kop }): Promise<void>; // POST /directories/discounts
+  setDiscountPresetActive(id: string, active: boolean): Promise<void>; // PATCH /directories/discounts/{id}
+  requestDiscount(appointmentId: string, percent: number, reason: string): Promise<{ requestId: string }>; // POST /discount-requests
+  discountRequests(): Promise<DiscountRequest[]>; // GET /discount-requests
+  decideDiscount(id: string, approve: boolean): Promise<void>; // POST /discount-requests/{id}/decision
 }
 
 export interface EncounterView {
@@ -522,9 +619,8 @@ export interface AuthApi {
   changePassword(currentPassword: string, newPassword: string): Promise<void>; // POST /auth/password
 }
 
-export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi, ReportsApi, PricelistApi {
+export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi, ReportsApi, PricelistApi, BillingApi {
   directory(): Promise<Directory>; // GET /directories/*
-  clinicStatus(): Promise<ClinicStatus>; // GET /cash-shifts/current + статус шлюза
   day(date: string): Promise<DayGrid>; // GET /schedule/grid?from&to (один день)
   range(from: string, to: string): Promise<DayGrid[]>; // GET /schedule/grid?from&to
   load(from: string, to: string, filter: ScheduleFilter): Promise<DayLoad[]>; // GET /schedule/load?from&to&doctorId&specialty&roomId
@@ -581,13 +677,6 @@ export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi,
   declineTreatment(appointmentId: string): Promise<void>; // POST /encounters/{id}/decline-treatment
   /** ЗФ-05: формула правится в плане лечения. В идущем приёме снимок привязывается и к приёму. */
   saveChart(input: { patientId: string; planId: string; appointmentId?: string; teeth: Partial<Record<number, ToothStatus>> }): Promise<void>; // POST /dental-charts
-
-  toPay(): Promise<ToPayItem[]>; // GET /appointments?status=completed&unpaid=true
-  paymentContext(appointmentId: string): Promise<PaymentContext>;
-  pay(input: PayInput): Promise<Receipt[]>; // POST /payments (Idempotency-Key)
-  creditVisit(appointmentId: string): Promise<Receipt>; // POST /payments {kind: credit}
-  requestDiscount(appointmentId: string, percent: number, reason: string): Promise<{ requestId: string }>; // POST /discounts
-  receiptsOf(patientId: string): Promise<Receipt[]>;
 
   recalls(): Promise<RecallTask[]>; // GET /recalls
   reminderSettings(): Promise<ReminderSettings>;
