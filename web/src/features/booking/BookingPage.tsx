@@ -2,11 +2,13 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useSession } from '../../app/session';
 import { api } from '../../data/api';
-import { useAppointment, useDay, useDirectory, useOperationalMutation, usePatientSummary, usePlansOf, useWaitlist } from '../../data/queries';
+import { fatal, useOnline } from '../../data/connection';
+import { useAppointment, useDay, useDirectory, useFreeDays, useOperationalMutation, usePatientSummary, usePlansOf, useWaitlist } from '../../data/queries';
 import { renderScript } from '../../domain/script';
 import { formatKop } from '../../domain/money';
-import { checkSlot, nextFreeSlots, PAST_DATE_TEXT } from '../../domain/schedule';
-import { clinicIso, clinicParts, durationMin, formatDate, formatDay, formatDayMonth, hhmm } from '../../domain/time';
+import { checkSlot, nextFreeSlots, PAST_DATE_TEXT, type FreeSlot } from '../../domain/schedule';
+import { OTHER_CATEGORY, specialtyFor } from '../../domain/services';
+import { addDays, clinicIso, clinicParts, durationMin, formatDate, formatDay, formatDayMonth, hhmm } from '../../domain/time';
 import {
   Button,
   Callout,
@@ -26,6 +28,8 @@ import {
 import s from './booking.module.css';
 import { PatientBrief, PatientPicker } from './PatientPicker';
 import { ScriptModal } from './ScriptModal';
+import { ServicePicker, type ServiceOption } from './ServicePicker';
+import { SlotSearch } from './SlotSearch';
 
 const DURATIONS = ['15', '30', '45', '60', '90', 'other'] as const;
 const TIMES: number[] = [];
@@ -33,6 +37,7 @@ for (let m = 9 * 60; m < 22 * 60; m += 15) TIMES.push(m);
 
 export function BookingPage() {
   const { today, can } = useSession();
+  const online = useOnline();
   const navigate = useNavigate();
   const toast = useToast();
   const [params] = useSearchParams();
@@ -42,9 +47,10 @@ export function BookingPage() {
 
   const initialStart = params.get('start');
   const [date, setDate] = useState(initialStart ? clinicParts(initialStart).date : (params.get('date') ?? today));
-  const [minute, setMinute] = useState(initialStart ? clinicParts(initialStart).minuteOfDay : 17 * 60);
-  const [pickedRoom, setRoomId] = useState(params.get('room') ?? '');
-  const roomId = pickedRoom || (dir.data?.rooms.at(-1)?.id ?? '');
+  /** null — время ещё не выбрано. Подставлять что-либо нельзя: запись легко уйдёт на случайный слот. */
+  const [minute, setMinute] = useState<number | null>(initialStart ? clinicParts(initialStart).minuteOfDay : null);
+  const [roomId, setRoomId] = useState(params.get('room') ?? '');
+  const [searching, setSearching] = useState(!initialStart && !rescheduleId);
   const [patientId, setPatientId] = useState(params.get('patient') ?? '');
   const [serviceKey, setServiceKey] = useState('');
   const [dur, setDur] = useState<(typeof DURATIONS)[number]>('30');
@@ -99,7 +105,8 @@ export function BookingPage() {
   const plans = usePlansOf(patientId, Boolean(patientId) && can('plan.view'));
 
   const durationMinutes = dur === 'other' ? Math.max(5, Number(customDur) || 0) : Number(dur);
-  const start = clinicIso(date, minute);
+  const picked = minute !== null && Boolean(roomId);
+  const start = clinicIso(date, minute ?? 0);
 
   const services = dir.data?.services ?? [];
   const source = pickedSource || (dir.data?.leadSources[0] ?? '');
@@ -132,7 +139,7 @@ export function BookingPage() {
   };
 
   const past = date < today;
-  const check = day.data
+  const check = picked && day.data && !script
     ? checkSlot({ roomId, start, durationMin: durationMinutes, ignoreAppointmentId: rescheduleId || undefined }, day.data.appointments, day.data.shifts, day.data.blocks)
     : undefined;
   const shift = check?.shift;
@@ -141,6 +148,21 @@ export function BookingPage() {
     !past && check && check.problems.length > 0 && shift && day.data
       ? nextFreeSlots(shift.doctorId, start, durationMinutes, day.data.appointments.filter((a) => a.id !== rescheduleId), day.data.shifts, day.data.blocks)
       : [];
+  const service = services.find((x) => x.id === chosen?.serviceId);
+  const needed = service ? specialtyFor(service) : '';
+  // При переносе к тому же врачу спрашивать не о чем: к нему уже записали.
+  const mismatch = Boolean(doctor && needed && doctor.specialty !== needed && doctor.id !== original.data?.doctorId);
+  const pairKey = `${service?.id}:${doctor?.id}`;
+  const [agreedPair, setAgreedPair] = useState('');
+  const others = useFreeDays({ from: past ? today : date, to: addDays(past ? today : date, 30), durationMin: durationMinutes, specialty: needed }, mismatch && durationMinutes % 5 === 0);
+  const nearest = (others.data ?? []).filter((d) => d.slots.length > 0).slice(0, 3);
+  const takeSlot = (x: FreeSlot) => {
+    const p = clinicParts(x.start);
+    setDate(p.date);
+    setMinute(p.minuteOfDay);
+    setRoomId(x.roomId);
+    setSearching(false);
+  };
   const minutesLeft = shift ? durationMin(start, shift.end) : 0;
 
   const create = useOperationalMutation(api.createAppointment);
@@ -149,8 +171,12 @@ export function BookingPage() {
   const problems = [
     !patientId && 'Выберите пациента или создайте нового.',
     !chosen && !rescheduleId && 'Выберите услугу.',
+    !picked && 'Выберите время и кабинет.',
+    mismatch && agreedPair !== pairKey && `Для услуги нужен ${needed}, а в этом слоте ${doctor?.specialty}. Выберите другое время или подтвердите запись.`,
     rescheduleId && !moveReason && 'Укажите причину переноса.',
     past && PAST_DATE_TEXT,
+    // День ещё загружается: без проверки смены и занятости записывать нельзя.
+    picked && !check && 'Проверяем выбранное время, повторите через секунду.',
     ...(check?.problems.map((p) => p.message) ?? []),
   ].filter(Boolean) as string[];
 
@@ -205,26 +231,30 @@ export function BookingPage() {
   };
 
   if (dir.isLoading || (rescheduleId && original.isLoading)) return <Loading />;
-  if (dir.error || !dir.data) return <ErrorState error={dir.error} />;
+  if (fatal(dir.error) || !dir.data) return <ErrorState error={dir.error} />;
 
-  const step = !patientId ? 1 : !(chosen || rescheduleId) ? 2 : 3;
+  // Слот выбран в сетке: он известен первым. Иначе сначала пациент и услуга, от неё зависят врач и длительность.
+  const slotFirst = Boolean(initialStart || rescheduleId);
+  const doneSteps = slotFirst ? [picked, Boolean(patientId), Boolean(chosen || rescheduleId)] : [Boolean(patientId), Boolean(chosen), picked];
+  const firstOpen = doneSteps.indexOf(false);
+  const step = firstOpen < 0 ? 2 : firstOpen;
+  const priceList = services.filter((x) => x.durationMin > 0 && !x.archived);
+  const serviceOptions: ServiceOption[] = [
+    ...activePlans.flatMap((p) =>
+      p.items
+        .filter((i) => i.state === 'planned')
+        .map((i) => ({ key: `plan:${i.id}`, group: `План № ${p.number} · ${p.title}`, label: `${i.tooth} ${i.name}`.trim(), note: `${formatKop(i.priceKop)}, цена плана` })),
+    ),
+    ...priceList.map((x) => ({ key: `svc:${x.id}`, group: x.category ?? OTHER_CATEGORY, label: x.name, note: `${x.durationMin} мин · ${formatKop(x.priceKop)}` })),
+  ];
 
-  return (
-    <form onSubmit={submit} className={s.page} noValidate>
-      <PageHeader
-        back={{ to: `/schedule?date=${date}`, label: 'Расписание' }}
-        title={rescheduleId ? 'Перенос записи' : 'Новая запись'}
-        meta={<span className={s.muted}>Enter — записать, Esc — отмена</span>}
-      />
-      <Steps label="Шаги записи" steps={['1. Слот', '2. Пациент', '3. Услуга и длительность']} current={step} />
-
-      <div className={s.layout}>
-        <div className={s.main}>
+  const slotCard = (
           <Card aria-labelledby="slot-title">
             <h2 id="slot-title">Слот</h2>
             <div className={s.slotGrid}>
               <TextField label="Дата" type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
-              <SelectField label="Время" value={minute} onChange={(e) => setMinute(Number(e.target.value))}>
+              <SelectField label="Время" value={minute ?? ''} onChange={(e) => setMinute(e.target.value ? Number(e.target.value) : null)}>
+                <option value="">— выберите —</option>
                 {TIMES.map((m) => (
                   <option key={m} value={m}>
                     {`${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`}
@@ -232,6 +262,7 @@ export function BookingPage() {
                 ))}
               </SelectField>
               <SelectField label="Кабинет" value={roomId} onChange={(e) => setRoomId(e.target.value)}>
+                <option value="">— выберите —</option>
                 {dir.data.rooms.map((r) => (
                   <option key={r.id} value={r.id}>
                     {r.name}
@@ -242,16 +273,39 @@ export function BookingPage() {
                 <span className={s.label}>Врач по графику</span>
                 <span className={s.value}>
                   {doctor ? (
-                    <>
-                      <DoctorName doctor={doctor} today={today} /> · {doctor.specialty}, {experienceText(doctor.practiceSince, today)}
-                    </>
-                  ) : (
+                    <DoctorName doctor={doctor} today={today} />
+                  ) : picked ? (
                     'Нет смены'
+                  ) : (
+                    <span className={s.muted}>Подставится по времени</span>
                   )}
                 </span>
+                {doctor && (
+                  <span className={s.doctorNote}>
+                    {doctor.specialty}, {experienceText(doctor.practiceSince, today)}
+                  </span>
+                )}
               </div>
             </div>
-            <span className={s.muted}>{formatDay(date)}</span>
+            <div className={s.durRow}>
+              <span className={s.muted}>{formatDay(date)}</span>
+              <Button variant="ghost" aria-expanded={searching} onClick={() => setSearching((v) => !v)}>
+                {searching ? 'Скрыть свободное время' : 'Подобрать свободное время'}
+              </Button>
+            </div>
+            {searching && (
+              <SlotSearch
+                key={needed}
+                from={past ? today : date}
+                today={today}
+                minutes={durationMinutes}
+                specialty={needed}
+                movingId={rescheduleId || undefined}
+                doctors={dir.data.employees}
+                rooms={dir.data.rooms}
+                onSlot={takeSlot}
+              />
+            )}
             {fromWaitlist && (
               <Callout tone="info" title="Запись из листа ожидания">
                 <span>
@@ -269,55 +323,32 @@ export function BookingPage() {
               </Callout>
             )}
           </Card>
-
-          {!rescheduleId ? (
-            <PatientPicker selectedId={patientId} onSelect={setPatientId} />
+  );
+  const patientCard = !rescheduleId ? (
+            <PatientPicker selectedId={patientId} onSelect={setPatientId} onEnter={() => document.getElementsByName('booking-service')[0]?.focus()} />
           ) : (
             <Card>
               <h2>Пациент</h2>
               <p>{original.data?.patientFullName}</p>
-              <SelectField label="Причина переноса *" value={moveReason} onChange={(e) => setMoveReason(e.target.value)} hint="Сохраняется в истории визита (РАС-06).">
+              <SelectField label="Причина переноса *" value={moveReason} onChange={(e) => setMoveReason(e.target.value)} hint="Сохраняется в истории визита.">
                 <option value="">— выберите —</option>
                 {dir.data.rescheduleReasons.map((r) => (
                   <option key={r}>{r}</option>
                 ))}
               </SelectField>
             </Card>
-          )}
-
+          );
+  const serviceCard = (
           <Card aria-labelledby="svc-title">
             <h2 id="svc-title">Услуга и длительность</h2>
-            <SelectField
+            <ServicePicker
               label={can('plan.view') ? 'Услуга из прейскуранта или плана лечения' : 'Услуга из прейскуранта'}
+              options={serviceOptions}
               value={serviceKey}
-              onChange={(e) => onServiceChange(e.target.value)}
+              onChange={onServiceChange}
               disabled={Boolean(rescheduleId)}
-              hint="Длительность подставится сама, её можно поправить."
-            >
-              <option value="">— выберите —</option>
-              {activePlans
-                .filter((p) => p.items.some((i) => i.state === 'planned'))
-                .map((p) => (
-                  <optgroup key={p.id} label={`План № ${p.number} · ${p.title}`}>
-                    {p.items
-                      .filter((i) => i.state === 'planned')
-                      .map((i) => (
-                        <option key={i.id} value={`plan:${i.id}`}>
-                          {i.tooth} · {i.name} · {formatKop(i.priceKop)} (цена плана)
-                        </option>
-                      ))}
-                  </optgroup>
-                ))}
-              <optgroup label="Прейскурант">
-                {services
-                  .filter((x) => x.durationMin > 0 && !x.archived)
-                  .map((x) => (
-                    <option key={x.id} value={`svc:${x.id}`}>
-                      {x.name} · {x.durationMin} мин · {formatKop(x.priceKop)}
-                    </option>
-                  ))}
-              </optgroup>
-            </SelectField>
+              error={submitted && !chosen && !rescheduleId ? 'Выберите услугу.' : undefined}
+            />
             <div className={s.durRow}>
               <Segmented
                 legend="Длительность"
@@ -329,6 +360,26 @@ export function BookingPage() {
                 <TextField label="Минут" type="number" min={5} step={5} value={customDur} onChange={(e) => setCustomDur(e.target.value)} className={s.customDur} />
               )}
             </div>
+            {mismatch && (
+              <Callout tone="warn" role="alert" title={`Для этой услуги нужен ${needed}, а в выбранное время принимает ${doctor!.specialty}`}>
+                {nearest.length > 0 ? (
+                  <span className={s.suggest}>
+                    Ближайшее подходящее время:
+                    {nearest.map(({ slots: [x] }) => (
+                      <Button key={x!.start} onClick={() => takeSlot(x!)}>
+                        {formatDayMonth(x!.start)}, {hhmm(x!.start)} · {dir.data!.employees.find((e) => e.id === x!.doctorId)?.shortName}
+                      </Button>
+                    ))}
+                  </span>
+                ) : (
+                  !others.isLoading && <span>Свободного времени у врача «{needed}» на 30 дней вперёд нет.</span>
+                )}
+                <label className={s.checkRow}>
+                  <input type="checkbox" checked={agreedPair === pairKey} onChange={(e) => setAgreedPair(e.target.checked ? pairKey : '')} />
+                  Всё равно записать к врачу {doctor!.shortName}
+                </label>
+              </Callout>
+            )}
             {shift && minutesLeft > 0 && (
               <span className={s.muted}>
                 До конца смены врача от {hhmm(start)} остаётся {Math.floor(minutesLeft / 60)} ч {minutesLeft % 60} мин. Визит за конец смены система не запишет.
@@ -376,6 +427,23 @@ export function BookingPage() {
               </Callout>
             )}
           </Card>
+  );
+
+  return (
+    <form onSubmit={submit} className={s.page} noValidate>
+      <PageHeader
+        back={{ to: `/schedule?date=${date}`, label: 'Расписание' }}
+        title={rescheduleId ? 'Перенос записи' : 'Новая запись'}
+        meta={<span className={s.muted}>Enter — записать, Esc — отмена</span>}
+      />
+      <Steps label="Шаги записи" steps={slotFirst ? ['1. Время', '2. Пациент', '3. Услуга и длительность'] : ['1. Пациент', '2. Услуга и длительность', '3. Время']} current={step} />
+
+      <div className={s.layout}>
+        <div className={s.main}>
+          {slotFirst && slotCard}
+          {patientCard}
+          {serviceCard}
+          {!slotFirst && slotCard}
         </div>
 
         <aside className={s.aside}>
@@ -383,9 +451,9 @@ export function BookingPage() {
             <h2 id="sum-title">Итог записи</h2>
             <p>
               {summary.data ? `${summary.data.patient.lastName} ${summary.data.patient.firstName[0]}.${summary.data.patient.middleName ? ` ${summary.data.patient.middleName[0]}.` : ''}` : 'Пациент не выбран'} ·{' '}
-              {dir.data.rooms.find((r) => r.id === roomId)?.name} · {doctor?.shortName ?? '—'}
+              {dir.data.rooms.find((r) => r.id === roomId)?.name ?? 'кабинет не выбран'} · {doctor?.shortName ?? '—'}
               <br />
-              {formatDayMonth(date)}, {hhmm(start)}–{hhmm(clinicIso(date, minute + durationMinutes))}
+              {picked ? `${formatDayMonth(date)}, ${hhmm(start)}–${hhmm(clinicIso(date, minute! + durationMinutes))}` : 'Время не выбрано'}
               {chosen && (
                 <>
                   <br />
@@ -394,7 +462,9 @@ export function BookingPage() {
               )}
             </p>
             <span className={s.muted}>
-              {summary.data?.patient.reminderChannel
+              {!summary.data
+                ? 'Выберите пациента, услугу и время.'
+                : summary.data.patient.reminderChannel
                 ? 'Пациенту уйдёт подтверждение записи. Напоминания — по согласию из карточки.'
                 : 'Согласия на напоминания нет: SMS не уйдёт. Сообщите пациенту время сами.'}
             </span>
@@ -405,8 +475,8 @@ export function BookingPage() {
                 ))}
               </Callout>
             )}
-            <Button type="submit" variant="primary" size="lg" block disabled={create.isPending || move.isPending}>
-              {rescheduleId ? 'Перенести (Enter)' : 'Записать (Enter)'}
+            <Button type="submit" variant="primary" size="lg" block disabled={create.isPending || move.isPending || !online}>
+              {!online ? 'Нет связи, записать нельзя' : rescheduleId ? 'Перенести (Enter)' : 'Записать (Enter)'}
             </Button>
             <Button block onClick={() => navigate(`/schedule?date=${date}`)}>
               Отмена (Esc)

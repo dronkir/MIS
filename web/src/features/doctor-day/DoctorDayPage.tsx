@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useSession } from '../../app/session';
+import { fatal } from '../../data/connection';
 import { api } from '../../data/api';
 import type { AppointmentView, VisitTreatment } from '../../data/contract';
 import { useDirectory, useDoctorDay, useOperationalMutation, usePatientSummary } from '../../data/queries';
 import { startGate } from '../../domain/consents';
 import { clinicParts, formatDay, hhmm } from '../../domain/time';
 import type { DocumentKind, IdsKind } from '../../domain/types';
-import { Badge, Button, Callout, Card, Empty, ErrorState, LinkButton, Loading, PageHeader, TextArea, useToast } from '../../ui';
+import { Badge, Button, Callout, Card, Empty, ErrorState, LinkButton, Loading, PageHeader, Rules, TextArea, useToast } from '../../ui';
 import { StatusBadge } from '../shared/AppointmentBadges';
 import { defaultPick, toVisitTreatment, TreatmentChoice, type NewTreatmentDraft, type TreatmentPick } from './TreatmentChoice';
 import { collectIdsInterventions, useIdsPrint } from '../shared/IdsPrint';
@@ -22,7 +23,7 @@ export function DoctorDayPage() {
   const [selectedId, setSelectedId] = useState<string>();
 
   if (day.isLoading || dir.isLoading) return <Loading what="Загружаю приёмы" />;
-  if (day.error || !day.data || !dir.data) return <ErrorState error={day.error ?? dir.error} />;
+  if (fatal(day.error) || !day.data || !dir.data) return <ErrorState error={day.error ?? dir.error} />;
 
   const visits = day.data;
   const selected = visits.find((v) => v.id === selectedId) ?? visits.find((v) => v.status === 'arrived') ?? visits.find((v) => v.status === 'in_chair');
@@ -70,7 +71,7 @@ export function DoctorDayPage() {
                   ) : v.missingIds.length > 0 ? (
                     <Badge tone="warn">Нужно ИДС</Badge>
                   ) : (
-                    <Badge tone="ok">Документы в порядке</Badge>
+                    <span className={s.muted}>Документы в порядке</span>
                   )}
                 </span>
               </button>
@@ -219,9 +220,7 @@ function VisitPanel({ visit }: { visit: AppointmentView }) {
               <span className={s.muted}>Начинает приём, выбирает лечение и ведёт план только врач. Ассистент видит приём для подготовки.</span>
             )}
             {adminMissing.length > 0 && (
-              <Button block onClick={() => toast.notify('Администратор получил напоминание оформить документы.')}>
-                Напомнить администратору
-              </Button>
+              <span className={s.muted}>Администратор уже видит этого пациента: он стоит первым в списке «Требует действия» с пометкой «Врач ждёт».</span>
             )}
             {blocked && can('appointment.start') && (
               <details className={s.emergency}>
@@ -270,8 +269,7 @@ function VisitPanel({ visit }: { visit: AppointmentView }) {
 
 function GateRules() {
   return (
-    <Card>
-      <b>Что проверяет «Начать приём»</b>
+    <Rules title="Что проверяет «Начать приём»">
       <ol className={s.rules}>
         <li>Договор на платные услуги.</li>
         <li>Согласие на обработку ПДн.</li>
@@ -282,6 +280,6 @@ function GateRules() {
         Приём всегда идёт в рамках плана лечения. Продолжаете начатое — выберите план. Новое лечение — сначала формируете план и смету, затем переходите к приёму. При острой боли врач добавляет услугу в план прямо в приёме, пациент подписывает. План подписывается целиком; не подписал — приём без лечения, только консультация.
       </span>
       <span className={s.muted}>«Начать приём» ставит статус «В кресле». Нажать может только врач: ассистент и администратор этот статус не ставят.</span>
-    </Card>
+    </Rules>
   );
 }

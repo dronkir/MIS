@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { useSession } from '../../app/session';
+import { fatal } from '../../data/connection';
 import { api } from '../../data/api';
 import type { PaymentContext } from '../../data/contract';
 import { useClinicStatus, useDirectory, useOperationalMutation, usePaymentContext } from '../../data/queries';
@@ -27,6 +28,7 @@ import {
   useToast,
 } from '../../ui';
 import s from './payment.module.css';
+import { useConfirmedCredit } from './useConfirmedCredit';
 
 type Method = 'cash' | 'card' | 'sbp' | 'mixed';
 type Tab = 'visit' | 'advance' | 'refund';
@@ -40,7 +42,7 @@ export function PaymentPage() {
   const { can } = useSession();
 
   if (ctx.isLoading) return <Loading />;
-  if (ctx.error || !ctx.data) return <ErrorState error={ctx.error} />;
+  if (fatal(ctx.error) || !ctx.data) return <ErrorState error={ctx.error} />;
   const a = ctx.data.appointment;
 
   return (
@@ -136,7 +138,7 @@ function VisitPayment({ ctx }: { ctx: PaymentContext }) {
   const attrById = new Map(plan.receipts.flatMap((r) => r.lines).map((l) => [l.id, l.attribute]));
 
   const pay = useOperationalMutation(api.pay);
-  const credit = useOperationalMutation(api.creditVisit);
+  const credit = useConfirmedCredit(ctx.appointment);
   const requestDiscount = useOperationalMutation(() => api.requestDiscount(ctx.appointment.id, Number(oneOff.percent), oneOff.reason));
 
   const shiftOpen = Boolean(status.data?.cashShift?.open);
@@ -422,6 +424,7 @@ function VisitPayment({ ctx }: { ctx: PaymentContext }) {
           </span>
         </Card>
       </aside>
+      {credit.dialog}
     </div>
   );
 }

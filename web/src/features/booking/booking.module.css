@@ -80,7 +80,7 @@
   outline-offset: 2px;
 }
 .resultSelected {
-  border: 2px solid var(--c-primary);
+  border-color: var(--c-primary-bg);
   background: var(--c-primary-bg);
 }
 .resultName {
@@ -147,4 +147,70 @@
 .scriptCheck input {
   width: 20px;
   height: 20px;
+}
+
+/* Услуга с поиском. */
+.picker {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pickerError {
+  color: var(--c-danger);
+  font-size: 13px;
+}
+.options {
+  position: absolute;
+  z-index: 10;
+  top: 64px;
+  left: 0;
+  right: 0;
+  max-height: 340px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius);
+  background: var(--c-surface);
+  box-shadow: var(--shadow-pop);
+}
+.optionGroup {
+  padding: 8px 10px 4px;
+  font-size: 12px;
+  color: var(--c-muted);
+}
+.option {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+.option:hover,
+.optionActive {
+  background: var(--c-primary-bg);
+}
+.search {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--c-divider);
+}
+.doctorNote {
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--c-muted);
+}
+.checkRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.resultActive {
+  background: var(--c-surface-2);
+  border-color: var(--c-muted);
 }

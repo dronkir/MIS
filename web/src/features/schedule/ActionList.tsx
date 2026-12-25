@@ -5,6 +5,7 @@ import { api } from '../../data/api';
 import type { AppointmentView } from '../../data/contract';
 import { canChangeConfirmation } from '../../domain/appointment';
 import { useOperationalMutation, useRecalls } from '../../data/queries';
+import { telHref } from '../../domain/masks';
 import { clinicParts, durationMin, hhmm } from '../../domain/time';
 import { Button, Card, useToast } from '../../ui';
 import { CancelVisitModal } from '../shared/CancelVisitModal';
@@ -42,13 +43,27 @@ export function ActionList({ appointments, roomName }: { appointments: Appointme
   const canArrive = can('appointment.arrive');
   const firstVisits = appointments.filter((a) => canArrive && a.firstVisit && ['booked', 'confirmed'].includes(a.status));
   const unconfirmed = appointments.filter((a) => a.status === 'booked' && !a.cancelRequestedAt && !(canArrive && a.firstVisit) && new Date(a.start) > new Date(now)).sort((a, b) => a.start.localeCompare(b.start));
-  const empty = cancelRequests.length + firstVisits.length + unconfirmed.length + (recalls.data?.length ?? 0) === 0;
+  // Пациент пришёл, а приём не начать: врач стоит, пока администратор не оформит документы.
+  const doctorWaits = appointments.filter((a) => canArrive && a.status === 'arrived' && !a.adminDocsReady && clinicParts(a.start).date === today);
+  const [showAll, setShowAll] = useState(false);
+  const shown = showAll ? unconfirmed : unconfirmed.slice(0, UNCONFIRMED_SHOWN);
+  const empty = doctorWaits.length + cancelRequests.length + firstVisits.length + unconfirmed.length + (recalls.data?.length ?? 0) === 0;
 
   return (
     <Card aria-labelledby="todo-title">
       <h2 id="todo-title">Требует действия</h2>
       {cancelling && <CancelVisitModal visit={cancelling} initialReason="Просьба пациента" onClose={() => setCancelling(null)} />}
       {empty && <p className={s.todoWhat}>Ничего срочного.</p>}
+
+      {doctorWaits.map((a) => (
+        <Link key={a.id} to={`/arrival/${a.id}`} className={`${s.todo} ${s.todoLink}`}>
+          <span className={`${s.todoKind} ${s.kindDanger}`}>Врач ждёт: нет договора или согласия</span>
+          <span className={s.todoWho}>
+            {a.patientShortName}, {hhmm(a.start)}, {roomName(a.roomId).toLowerCase()}
+          </span>
+          <span className={s.todoCta}>Дооформить документы ›</span>
+        </Link>
+      ))}
 
       {cancelRequests.map((a) => (
         <div key={a.id} className={s.todo}>
@@ -62,7 +77,7 @@ export function ActionList({ appointments, roomName }: { appointments: Appointme
               <Button variant="danger" onClick={() => setCancelling(a)}>
                 Отменить визит
               </Button>
-              <Button disabled={resolve.isPending} onClick={() => resolve.mutate(a.id)}>
+              <Button disabled={resolve.isPending} onClick={() => resolve.mutate(a.id, { onSuccess: () => toast.notify(`${a.patientShortName} придёт: запись подтверждена.`), onError: toast.fail })}>
                 Пациент придёт
               </Button>
             </div>
@@ -84,13 +99,13 @@ export function ActionList({ appointments, roomName }: { appointments: Appointme
         </div>
       ))}
 
-      {unconfirmed.slice(0, UNCONFIRMED_SHOWN).map((a) => (
+      {shown.map((a) => (
         <div key={a.id} className={s.todo}>
           <span className={`${s.todoKind} ${s.kindMuted}`}>Не подтвердил</span>
           <span className={s.todoWho}>
             {a.patientShortName}, {hhmm(a.start)}
           </span>
-          <span className={s.todoWhat}>{a.patientPhone}</span>
+          <a href={telHref(a.patientPhone)}>{a.patientPhone}</a>
           <span className={s.todoWhat}>
             {/* На дальние даты напоминание могло ещё не уйти. */}
             {clinicParts(a.start).date === today ? 'Ответа на напоминание нет.' : 'Визит пока не подтверждён.'} Позвоните, чтобы не держать слот впустую.
@@ -98,7 +113,11 @@ export function ActionList({ appointments, roomName }: { appointments: Appointme
           {confirmButton(a)}
         </div>
       ))}
-      {unconfirmed.length > UNCONFIRMED_SHOWN && <p className={s.todoWhat}>Не подтвердили ещё: {unconfirmed.length - UNCONFIRMED_SHOWN}. Они появятся здесь по мере обзвона.</p>}
+      {unconfirmed.length > UNCONFIRMED_SHOWN && (
+        <Button variant="ghost" onClick={() => setShowAll((v) => !v)}>
+          {showAll ? 'Свернуть' : `Показать всех, кто не подтвердил: ещё ${unconfirmed.length - UNCONFIRMED_SHOWN}`}
+        </Button>
+      )}
 
       {(recalls.data ?? []).slice(0, 3).map((r) => (
         <Link key={r.id} to="/recalls" className={`${s.todo} ${s.todoLink}`}>

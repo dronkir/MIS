@@ -52,10 +52,10 @@
   --st-confirmed-bd: #1f4fb8;
   --st-arrived-bg: #e3f4f1;
   --st-arrived-bd: #0e7c6b;
-  --st-in_chair-bg: #efe8fb;
-  --st-in_chair-bd: #6a3fc4;
-  --st-completed-bg: #e8f3e5;
-  --st-completed-bd: #3c7a2a;
+  --st-in_chair-bg: #6a3fc4;
+  --st-in_chair-bd: #4b2a93;
+  --st-completed-bg: #f3f7f1;
+  --st-completed-bd: #a9c6a0;
   --st-no_show-bg: #fff1e5;
   --st-no_show-bd: #c25b00;
   --st-cancelled-bg: #ffffff;

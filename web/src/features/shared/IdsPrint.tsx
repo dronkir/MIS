@@ -60,7 +60,7 @@ export function IdsSheet({ data }: { data: IdsSheetData }) {
   const signer = idsSigner(patient, data.date);
   return (
     <article className={s.sheet} aria-label={`Бланк ИДС: ${IDS_LABEL[kind]}`}>
-      <p className={s.draft}>Черновая форма. Текст будет заменён утверждённым шаблоном юриста (ДОК-01).</p>
+      <p className={s.draft}>Черновая форма. Текст будет заменён утверждённым шаблоном юриста.</p>
       <h1 className={s.title}>
         Информированное добровольное согласие на медицинское вмешательство
         <br />

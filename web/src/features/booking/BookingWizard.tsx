@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useSession } from '../../app/session';
+import { fatal } from '../../data/connection';
 import { api } from '../../data/api';
 import { qk, useAppointment, useDirectory, useFreeDays, useOperationalMutation, usePatientSummary, useWaitlist } from '../../data/queries';
 import { MOVABLE_STATUSES, STATUS_LABEL } from '../../domain/appointment';
@@ -242,7 +243,7 @@ export function BookingWizard() {
   };
 
   if (dir.isLoading || (movingId && original.isLoading)) return <Loading />;
-  if (dir.error || !dir.data) return <ErrorState error={dir.error} />;
+  if (fatal(dir.error) || !dir.data) return <ErrorState error={dir.error} />;
   if (movingId && !original.data) return <ErrorState error={original.error} />;
   if (original.data && !script && !move.isPending && !MOVABLE_STATUSES.includes(original.data.status)) {
     return (
@@ -426,7 +427,7 @@ export function BookingWizard() {
                 ))}
             </SelectField>
           </div>
-          {free.error ? (
+          {free.error && !free.data ? (
             <ErrorState error={free.error} />
           ) : (
             <FreeCalendar

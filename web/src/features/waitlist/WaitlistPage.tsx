@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigationType, useSearchParams } from 'react-router';
 import { useSession } from '../../app/session';
+import { fatal } from '../../data/connection';
 import { api } from '../../data/api';
 import type { NewWaitlistInput, WaitlistItem } from '../../data/contract';
 import { useDirectory, useOperationalMutation, usePatients, useWaitlist } from '../../data/queries';
@@ -57,7 +58,7 @@ export function WaitlistPage() {
   };
 
   if (list.isLoading || dir.isLoading) return <Loading what="Загружаю лист ожидания" />;
-  if (list.error || dir.error || !list.data || !dir.data) return <ErrorState error={list.error ?? dir.error} />;
+  if (fatal(list.error) || fatal(dir.error) || !list.data || !dir.data) return <ErrorState error={list.error ?? dir.error} />;
   const employees = dir.data.employees;
   const working = employees.filter((e) => !e.dismissed);
   const filter: WaitlistFilter = {
@@ -214,10 +215,10 @@ function Row({ w, doctor, markers, today }: { w: WaitlistItem; doctor: Employee 
           </>
         ) : (
           <>
-            <LinkButton variant="primary" to={`/booking?waitlist=${w.id}&patient=${w.patientId}&date=${w.periodFrom < today ? today : w.periodFrom}`}>
+            <LinkButton to={`/booking?waitlist=${w.id}&patient=${w.patientId}&date=${w.periodFrom < today ? today : w.periodFrom}`}>
               Записать
             </LinkButton>
-            <Button variant="ghost" onClick={() => setRemoving(true)}>
+            <Button variant="danger" onClick={() => setRemoving(true)}>
               Снять с листа
             </Button>
           </>

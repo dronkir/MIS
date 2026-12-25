@@ -4,9 +4,12 @@ import { useSession } from '../../app/session';
 import { useDirectory, usePatients } from '../../data/queries';
 import { formatKop } from '../../domain/money';
 import { formatDate } from '../../domain/time';
-import { Badge, Button, Empty, ErrorState, LinkButton, Loading, MarkerChips, Modal, PageHeader, Table, TextField, useDebounced } from '../../ui';
+import { Badge, Button, Callout, Empty, ErrorState, LinkButton, Loading, MarkerChips, Modal, PageHeader, Table, TextField, useDebounced } from '../../ui';
 import { NewPatientForm } from '../shared/NewPatientForm';
 import s from './patient.module.css';
+
+/** Больше сервер за один поиск не отдаёт. */
+const PAGE = 50;
 
 export function PatientsPage() {
   const [params, setParams] = useSearchParams();
@@ -57,11 +60,15 @@ export function PatientsPage() {
       </div>
       {list.isLoading ? (
         <Loading />
-      ) : list.error ? (
+      ) : list.error && !list.data ? (
         <ErrorState error={list.error} />
       ) : rows.length === 0 ? (
         <Empty>Никого не нашли.</Empty>
       ) : (
+        <>
+        {list.data!.length >= PAGE && (
+          <Callout tone="info">Показаны первые {PAGE} пациентов. Нужного может не быть в списке: уточните фамилию или телефон.</Callout>
+        )}
         <Table caption="Результаты поиска пациентов.">
           <thead>
             <tr>
@@ -106,6 +113,7 @@ export function PatientsPage() {
             ))}
           </tbody>
         </Table>
+        </>
       )}
     </>
   );

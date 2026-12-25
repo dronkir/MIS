@@ -5,7 +5,7 @@ import s from './visit.module.css';
 interface Props {
   teeth: Partial<Record<number, ToothStatus>>;
   compareWith?: Partial<Record<number, ToothStatus>>;
-  selected: number;
+  selected?: number;
   onSelect: (tooth: number) => void;
   onSetStatus?: (status: ToothStatus) => void;
   /** Зубы с невыполненными позициями плана лечения: рамка и пометка «в плане». */
@@ -56,7 +56,8 @@ export function DentalChart({ teeth, compareWith, selected, onSelect, onSetStatu
       <div className={s.jaw} role="group" aria-label="Нижняя челюсть">
         {LOWER_JAW.map((n) => renderTooth(n, true))}
       </div>
-      {onSetStatus && (
+      {onSetStatus && !selected && <span className={s.muted}>Выберите зуб, чтобы отметить его статус.</span>}
+      {onSetStatus && selected && (
         <fieldset className={s.statusPicker}>
           <legend>Зуб {selected}: статус</legend>
           {TOOTH_STATUS_ORDER.map((k) => (

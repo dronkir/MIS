@@ -1,5 +1,7 @@
+import { watchConnection } from './connection';
 import type { MiniMisApi } from './contract';
 import { httpApi } from './http/httpApi';
+import { withDemoNetwork } from './mock/demoNetwork';
 import { mockApi } from './mock/mockApi';
 
 /**
@@ -9,4 +11,4 @@ import { mockApi } from './mock/mockApi';
  */
 export const DATA_SOURCE: 'demo' | 'api' = import.meta.env.VITE_DATA === 'api' ? 'api' : 'demo';
 
-export const api: MiniMisApi = DATA_SOURCE === 'api' ? httpApi : mockApi;
+export const api: MiniMisApi = watchConnection(DATA_SOURCE === 'api' ? httpApi : withDemoNetwork(mockApi));

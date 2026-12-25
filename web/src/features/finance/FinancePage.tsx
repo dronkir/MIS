@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { useSession } from '../../app/session';
+import { fatal } from '../../data/connection';
 import { api } from '../../data/api';
 import type { FinanceView } from '../../data/contract';
 import { useFinance, useOperationalMutation } from '../../data/queries';
@@ -32,7 +33,7 @@ export function FinancePage() {
   const [form, setForm] = useState<{ supplyId?: string } | null>(paySupplyId ? { supplyId: paySupplyId } : null);
 
   if (finance.isLoading) return <Loading />;
-  if (finance.error || !finance.data) return <ErrorState error={finance.error} />;
+  if (fatal(finance.error) || !finance.data) return <ErrorState error={finance.error} />;
   const view = finance.data;
   const inPeriod = view.operations.filter((o) => o.date >= from && o.date <= to);
   const totals = periodTotals(inPeriod);
@@ -263,7 +264,7 @@ function Operations({ rows, view }: { rows: FinOperation[]; view: FinanceView })
               <td>
                 {!o.auto && !o.cancelled && !o.transferId && !(view.closedThrough && o.date <= view.closedThrough) && (
                   <div className={s.rowActions}>
-                    <Button variant="ghost" onClick={() => setCancelling(o)} aria-label={`Отменить операцию ${o.number}`}>
+                    <Button variant="danger" onClick={() => setCancelling(o)} aria-label={`Отменить операцию ${o.number}`}>
                       Отменить
                     </Button>
                   </div>

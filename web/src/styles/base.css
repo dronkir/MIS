@@ -93,3 +93,15 @@ table {
     background: #fff;
   }
 }
+
+/* Галочки и переключатели браузера в цвете системы. */
+:root {
+  accent-color: var(--c-primary);
+}
+
+/* Выбранный пункт везде выглядит одинаково: голубой фон и синий текст. Обводка остаётся фокусу. */
+button.is-selected {
+  background: var(--c-primary-bg);
+  border-color: var(--c-primary-bg);
+  color: var(--c-primary-hover);
+}

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useSession } from '../../app/session';
+import { fatal } from '../../data/connection';
 import { api } from '../../data/api';
 import type { ReportQuery } from '../../data/contract';
 import { useCashShifts, useDirectory, useReport } from '../../data/queries';
@@ -111,7 +112,7 @@ function ReportActions({ query, month }: { query: ReportQuery; month: string }) 
 function ReportBody({ query }: { query: ReportQuery }) {
   const report = useReport(query);
   if (report.isLoading) return <Loading />;
-  if (report.error || !report.data) return <ErrorState error={report.error} />;
+  if (fatal(report.error) || !report.data) return <ErrorState error={report.error} />;
   const { data } = report;
   return (
     <div className={s.panel} aria-busy={report.isPlaceholderData}>

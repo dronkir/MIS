@@ -59,7 +59,7 @@ export function ArrivalPage() {
   const arrive = useOperationalMutation(() => api.setStatus(appointmentId, 'arrived', appt.data!.version));
 
   if (appt.isLoading || summary.isLoading || dir.isLoading || !form) {
-    if (appt.error || summary.error) return <ErrorState error={appt.error ?? summary.error} />;
+    if ((appt.error && !appt.data) || (summary.error && !summary.data)) return <ErrorState error={appt.error ?? summary.error} />;
     return <Loading />;
   }
   if (!appt.data || !patient || !dir.data) return <ErrorState error={appt.error} />;
@@ -195,7 +195,7 @@ export function ArrivalPage() {
                 <span>{age >= 15 ? 'С 15 лет пациент сам подписывает ИДС; договор может подписать представитель.' : 'Договор и ИДС подписывает представитель.'}</span>
               </Callout>
             ) : (
-              <span className={s.muted}>Пациенту {age} лет. Для пациента младше 18 лет появится блок «Законный представитель».</span>
+              <span className={s.muted}>Пациенту {age} лет.</span>
             )}
             <div>
               <Button onClick={validateAndSave} disabled={save.isPending}>
@@ -207,8 +207,8 @@ export function ArrivalPage() {
           <Card aria-labelledby="docs-title">
             <div className={s.head}>
               <h2 id="docs-title">2. Документы и подписи</h2>
-              <Button onClick={() => toast.notify('Пакет документов уйдёт на печать, когда юрист передаст шаблоны (ДОК-01, срок 20.01).')} disabled={!dataOk}>
-                Печать пакета
+              <Button disabled title="Нужны шаблоны документов от юриста, срок 20.01">
+                Печать пакета · скоро
               </Button>
             </div>
             {!dataOk && <span className={s.muted}>Сначала сохраните данные: они подставляются в договор.</span>}

@@ -96,7 +96,7 @@ export function MovesTab({ view }: { view: MaterialsView }) {
                 </td>
                 <td>
                   {canCancel(m) && (
-                    <Button variant="ghost" onClick={() => setCancelling(m)} aria-label={`Отменить документ ${m.number}`}>
+                    <Button variant="danger" onClick={() => setCancelling(m)} aria-label={`Отменить документ ${m.number}`}>
                       Отменить
                     </Button>
                   )}

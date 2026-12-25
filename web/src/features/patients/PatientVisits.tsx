@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { fatal } from '../../data/connection';
 import type { AppointmentView } from '../../data/contract';
 import { useDirectory, useVisitsOf } from '../../data/queries';
 import { MOVABLE_STATUSES } from '../../domain/appointment';
@@ -15,7 +16,7 @@ export function PatientVisits({ patientId }: { patientId: string }) {
   const [cancelling, setCancelling] = useState<AppointmentView | null>(null);
 
   if (visits.isLoading) return <Loading />;
-  if (visits.error || !visits.data) return <ErrorState error={visits.error} />;
+  if (fatal(visits.error) || !visits.data) return <ErrorState error={visits.error} />;
   // Сначала то, что можно перенести или отменить, ближайшие сверху; ниже прошедшие, свежие сверху.
   const active = visits.data.filter((a) => MOVABLE_STATUSES.includes(a.status)).reverse();
   const rest = visits.data.filter((a) => !MOVABLE_STATUSES.includes(a.status));

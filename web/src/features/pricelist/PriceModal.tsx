@@ -32,7 +32,7 @@ export function PriceModal({ service, onClose }: { service: PricelistService; on
         />
         <TextField label="Действует с *" type="date" min={today} value={from} onChange={(e) => setFrom(e.target.value)} />
       </div>
-      <p className={s.muted}>В подписанных планах цена не изменится (ПЛН-03).</p>
+      <p className={s.muted}>В подписанных планах цена не изменится.</p>
       <div className={s.formActions}>
         <Button
           variant="primary"
