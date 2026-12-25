@@ -1,0 +1,132 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 16px;
+  align-items: start;
+  margin-top: 16px;
+}
+@media (max-width: 1180px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+}
+.main,
+.aside {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.muted {
+  display: block;
+  font-size: 12px;
+  color: var(--c-muted);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+.inline {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+  background: var(--c-surface-2);
+  padding: 12px;
+  border-radius: var(--radius);
+}
+@media (max-width: 700px) {
+  .inline {
+    grid-template-columns: 1fr;
+  }
+}
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: var(--control-h);
+}
+.check input {
+  width: 18px;
+  height: 18px;
+}
+.amounts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+.change {
+  display: flex;
+  justify-content: space-between;
+  font-size: 16px;
+  background: var(--c-ok-bg);
+  color: var(--c-ok);
+  padding: 10px 14px;
+  border-radius: var(--radius);
+}
+.explain {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--c-text-2);
+}
+.kassa {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.dotOn,
+.dotOff {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--c-ok);
+}
+.dotOff {
+  background: var(--c-danger);
+}
+.planList {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+.rules {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+.rules div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--c-divider);
+  padding-bottom: 6px;
+}
+.rules dt {
+  color: var(--c-text-2);
+}
+.rules dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+.receipt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  background: var(--c-surface-2);
+  border-radius: var(--radius);
+}
+.calloutAction {
+  margin-top: 8px;
+}

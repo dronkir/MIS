@@ -1,0 +1,120 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 1180px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+}
+.main,
+.aside {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+}
+.muted {
+  display: block;
+  font-size: 12px;
+  color: var(--c-muted);
+  font-weight: 400;
+}
+.warn {
+  display: block;
+  font-size: 12px;
+  color: var(--c-warn);
+  font-weight: 600;
+}
+.rules {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rule {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 200px auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--c-divider);
+}
+.rule:last-child {
+  border-bottom: 0;
+}
+.rule input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+}
+@media (max-width: 700px) {
+  .rule {
+    grid-template-columns: auto 1fr;
+  }
+}
+.ruleName {
+  display: flex;
+  flex-direction: column;
+}
+.ruleValue {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--c-muted);
+}
+.ruleValue input {
+  width: 72px;
+}
+.quiet {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.quiet input {
+  width: 120px;
+}
+.channels {
+  margin: 0;
+  padding-left: 18px;
+}
+.vars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.sms {
+  background: var(--c-surface-2);
+  border-radius: 12px 12px 12px 2px;
+  padding: 10px 12px;
+  font-size: 13px;
+}
+.tg {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: #e7f1fb;
+  border-radius: 12px 12px 12px 2px;
+  padding: 10px 12px;
+  font-size: 13px;
+}
+.tgButtons {
+  display: flex;
+  gap: 6px;
+}
+.tgButtons span {
+  flex: 1;
+  text-align: center;
+  background: #fff;
+  border-radius: var(--radius-s);
+  padding: 6px;
+  font-weight: 600;
+  color: var(--c-primary);
+}

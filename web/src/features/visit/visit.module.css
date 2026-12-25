@@ -1,0 +1,426 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+/* Планшет 10–11" в портрете и узкие окна: колонки друг под другом. */
+@media (max-width: 1180px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+}
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.muted {
+  display: block;
+  font-size: 12px;
+  color: var(--c-muted);
+  font-weight: 400;
+}
+.label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--c-text-2);
+}
+.inlineLabel {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  color: var(--c-muted);
+}
+.inlineLabel select {
+  width: auto;
+}
+.grow {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* ---------- Зубная формула ---------- */
+.chart {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.jaw {
+  display: grid;
+  /* 16 зубов должны помещаться в колонку на 1366 px: узкие, но высокие (≥ 44 px) кнопки. */
+  grid-template-columns: repeat(16, minmax(24px, 1fr));
+  gap: 3px;
+}
+.occlusal {
+  height: 2px;
+  background: var(--c-border-strong);
+  margin: 4px 0;
+}
+.tooth {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 56px;
+  min-width: 0;
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius-s);
+  cursor: pointer;
+  padding: 2px;
+}
+.midline {
+  margin-right: 6px;
+}
+.toothNum {
+  font-size: 12px;
+  color: var(--c-muted);
+}
+.toothCode {
+  font-weight: 700;
+  font-size: 13px;
+  min-height: 18px;
+}
+.toothSelected {
+  border: 3px solid var(--c-text);
+}
+.toothChanged {
+  outline: 2px dashed var(--c-warn);
+  outline-offset: 1px;
+}
+.t_H {
+  background: #fff;
+  color: var(--c-text-2);
+}
+.t_C,
+.t_U {
+  background: var(--c-warn-bg);
+  color: var(--c-warn);
+}
+.t_P {
+  background: var(--c-primary-bg);
+  color: var(--c-primary-hover);
+}
+.t_Pt,
+.t_Pd {
+  background: var(--c-danger-bg);
+  color: var(--c-danger-fg);
+}
+.t_Cr,
+.t_Vk {
+  background: var(--c-purple-bg);
+  color: var(--c-purple);
+}
+.t_I {
+  background: var(--c-teal-bg);
+  color: var(--c-teal);
+}
+.t_R {
+  background: #f1f2f4;
+  color: var(--c-text-2);
+}
+.t_O {
+  background: var(--c-bg);
+  color: var(--c-faint);
+}
+.statusPicker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border: 0;
+  padding: 8px 0 0;
+  margin: 0;
+}
+.statusPicker legend {
+  font-weight: 700;
+  padding: 0;
+  margin-bottom: 6px;
+}
+.statusOpt {
+  position: relative;
+}
+.statusOpt input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.statusOpt span {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-h);
+  padding: 0 12px;
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius);
+  font-size: 13px;
+}
+.statusOpt input:checked + span {
+  border-color: var(--c-primary-bg);
+  background: var(--c-primary-bg);
+  color: var(--c-primary-hover);
+  font-weight: 700;
+}
+.statusOpt input:focus-visible + span {
+  outline: 3px solid var(--c-focus);
+  outline-offset: 2px;
+}
+
+/* ---------- Услуги ---------- */
+.addRow {
+  display: flex;
+  gap: 8px;
+}
+.addRow select {
+  min-height: var(--touch-h);
+}
+.services {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.service {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--c-divider);
+}
+.tooth2 {
+  font-weight: 700;
+  width: 32px;
+}
+.price {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.total {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 2px solid var(--c-border);
+  padding-top: 10px;
+}
+.total span {
+  color: var(--c-muted);
+  font-size: 13px;
+}
+
+/* ---------- Дневник ---------- */
+.dx {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dxChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 24px;
+}
+.chipX {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  padding: 0 0 0 4px;
+  color: inherit;
+}
+.dxList,
+.snippets ul {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius);
+  background: var(--c-surface);
+  box-shadow: var(--shadow-pop);
+}
+.dxList button,
+.snippets button {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 10px;
+  min-height: var(--touch-h);
+  cursor: pointer;
+  border-radius: var(--radius-s);
+}
+.dxList button:hover,
+.snippets button:hover {
+  background: var(--c-primary-bg);
+}
+.snippets {
+  position: relative;
+}
+.snippets summary {
+  cursor: pointer;
+  min-height: var(--control-h);
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius);
+  font-weight: 600;
+}
+.snippets ul {
+  position: absolute;
+  right: 0;
+  z-index: 5;
+  min-width: 260px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+/* ---------- Печать услуг приёма: состав «под ключ» отдельным столбцом ---------- */
+.printTable {
+  display: none;
+}
+@media print {
+  .printTable {
+    display: table;
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10pt;
+  }
+  .printTable caption {
+    text-align: left;
+    font-weight: 700;
+    padding-bottom: 4px;
+  }
+  .printTable th,
+  .printTable td {
+    border: 1px solid #999;
+    padding: 4px 6px;
+    vertical-align: top;
+    text-align: left;
+  }
+}
+
+/* ---------- Согласия (ИДС): печать и отметка из приёма ---------- */
+.idsList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.idsRow {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
+  align-items: center;
+  gap: 8px;
+}
+.idsRow .grow {
+  display: flex;
+  flex-direction: column;
+}
+/* ЗФ-05: зуб с невыполненной позицией плана. Не только цвет: в aria-label — «есть в плане лечения». */
+.toothPlanned {
+  box-shadow: inset 0 -5px 0 var(--c-teal);
+}
+/* ПЛН-06: быстрое изменение плана в приёме. */
+.quickPlan {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px dashed var(--c-border);
+  border-radius: var(--radius-l);
+}
+.quickPlan summary {
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 32px;
+}
+.quickSign {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+  padding: 8px;
+  background: var(--c-warn-bg);
+  border-radius: var(--radius);
+}
+/* Диагноз: зуб выбирается явно, рядом с поиском. */
+.dxRow {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 8px;
+}
+.dxList button:disabled {
+  color: var(--c-muted);
+  cursor: not-allowed;
+}
+.needTooth {
+  color: var(--c-warn);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Итог и закрытие приёма всегда на виду, как бы длинен ни был дневник. */
+.closeBar {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 16px;
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-l) var(--radius-l) 0 0;
+  box-shadow: 0 -6px 18px rgb(26 29 35 / 10%);
+}
+.closeRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+.closeRow button {
+  margin-left: auto;
+}
+.saveNote {
+  color: var(--c-muted);
+  font-size: 13px;
+}
+.unsaved {
+  color: var(--c-danger);
+  font-weight: 600;
+  font-size: 13px;
+}
+.errorLink {
+  display: block;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

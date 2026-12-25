@@ -1,0 +1,63 @@
+.muted {
+  color: var(--c-muted);
+  font-size: 12px;
+}
+.name {
+  font-weight: 600;
+}
+/* Замечание 1: врач и специализация — главное в строке. */
+.doctor {
+  font-size: 15px;
+  font-weight: 700;
+}
+.spec {
+  color: var(--c-text-2);
+  text-transform: capitalize;
+}
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 150px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+}
+.result {
+  padding: 6px 8px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.resultSelected {
+  border-color: var(--c-primary);
+  background: var(--c-primary-bg);
+}
+.formActions {
+  display: flex;
+  gap: 8px;
+}
+.doctor :global(button) {
+  white-space: normal;
+  text-align: left;
+}
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.found {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

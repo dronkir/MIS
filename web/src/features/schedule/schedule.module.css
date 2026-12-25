@@ -1,0 +1,616 @@
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.dayNav {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.iconBtn {
+  width: 36px;
+  padding: 0;
+}
+.doctorFilter {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--c-muted);
+}
+.doctorFilter select {
+  min-height: 36px;
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius);
+  padding: 0 8px;
+  background: var(--c-surface);
+}
+.search {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.search input {
+  width: 240px;
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+.kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--c-muted);
+}
+.kpis div {
+  display: flex;
+  gap: 4px;
+}
+.kpis dd {
+  margin: 0;
+  font-weight: 700;
+  color: var(--c-text);
+}
+.legendFold {
+  position: relative;
+  margin-left: auto;
+  font-size: 13px;
+}
+.legendFold summary {
+  cursor: pointer;
+  color: var(--c-primary);
+  font-weight: 600;
+}
+.legend {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 6px);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 220px;
+  margin: 0;
+  padding: 12px;
+  list-style: none;
+  color: var(--c-text-2);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-l);
+  background: var(--c-surface);
+  box-shadow: var(--shadow-pop);
+}
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 2px solid;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 16px;
+  align-items: start;
+}
+/* 1366×768: грид + панель справа помещаются; уже — панель уходит под сетку. */
+@media (max-width: 1279px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.gridWrap {
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-l);
+  /* Сетка прокручивается сама: иначе закреплённая шапка с врачами уезжает вместе со страницей. */
+  overflow: auto;
+  max-height: var(--fit, none);
+}
+.gridHead,
+.gridBody {
+  display: grid;
+  min-width: 520px;
+}
+.gridHead {
+  border-bottom: 1px solid var(--c-border);
+  position: sticky;
+  top: 0;
+  background: var(--c-surface);
+  z-index: 4;
+}
+.roomHead {
+  padding: 6px 12px;
+  border-left: 1px solid var(--c-border);
+}
+.roomName {
+  font-weight: 700;
+}
+.roomMeta {
+  font-size: 12px;
+  color: var(--c-muted);
+}
+.hours {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  background: var(--c-surface);
+}
+.nowTime {
+  position: absolute;
+  right: 2px;
+  padding: 0 4px;
+  border-radius: var(--radius-s);
+  background: #d0342c;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+}
+.hour {
+  position: absolute;
+  left: 0;
+  right: 0;
+  font-size: 12px;
+  color: var(--c-muted);
+  text-align: right;
+  padding-right: 8px;
+}
+.column {
+  position: relative;
+  border-left: 1px solid var(--c-border);
+  background-image: repeating-linear-gradient(#ffffff 0 19px, var(--c-divider) 19px 20px);
+  cursor: copy;
+}
+.block {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: repeating-linear-gradient(45deg, #eceef1 0 8px, #f6f7f9 8px 16px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--c-muted);
+  pointer-events: none;
+  text-align: center;
+  padding: 0 8px;
+}
+.visitSlot {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+}
+.visit {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-left: 4px solid;
+  border-radius: var(--radius-s);
+  padding: 3px 8px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+.visit:hover {
+  filter: brightness(0.97);
+}
+.visitTitle {
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.visitSvc {
+  color: var(--c-text-2);
+}
+.alertDot {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--c-danger);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.selected {
+  box-shadow: 0 0 0 2px var(--c-text);
+}
+.cancelReq {
+  outline: 2px dashed var(--st-no_show-bd);
+  outline-offset: -2px;
+}
+.st_booked {
+  background: var(--st-booked-bg);
+  border-color: var(--st-booked-bd);
+}
+.st_confirmed {
+  background: var(--st-confirmed-bg);
+  border-color: var(--st-confirmed-bd);
+}
+.st_arrived {
+  background: var(--st-arrived-bg);
+  border-color: var(--st-arrived-bd);
+}
+.st_in_chair .visitSvc {
+  color: inherit;
+}
+/* Сейчас важнее всего тот, кто в кресле, меньше всего — завершённый и оплаченный. */
+.st_in_chair {
+  color: #fff;
+  background: var(--st-in_chair-bg);
+  border-color: var(--st-in_chair-bd);
+}
+.st_completed .visitTitle,
+.st_completed .visitSvc {
+  color: var(--c-muted);
+  font-weight: 400;
+}
+.st_completed {
+  background: var(--st-completed-bg);
+  border-color: var(--st-completed-bd);
+}
+.st_unpaid {
+  background: var(--st-unpaid-bg);
+  border-color: var(--st-unpaid-bd);
+}
+.st_no_show {
+  background: var(--st-no_show-bg);
+  border-color: var(--st-no_show-bd);
+}
+.st_cancelled {
+  background: var(--st-cancelled-bg);
+  border: 1px dashed var(--st-cancelled-bd);
+  border-left: 4px solid var(--st-cancelled-bd);
+  color: var(--c-faint);
+  text-decoration: line-through;
+}
+.now {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 2px solid #d0342c;
+  pointer-events: none;
+}
+
+.aside {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.aside > * {
+  flex: none;
+}
+@media (min-width: 1280px) {
+  .aside {
+    position: sticky;
+    top: 16px;
+    max-height: var(--fit, none);
+    overflow-y: auto;
+  }
+}
+.visitMeta {
+  font-size: 12px;
+  color: var(--c-muted);
+}
+.patientLink {
+  font-size: 17px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.row > * {
+  flex: 1 1 90px;
+}
+.rules {
+  font-size: 12px;
+  color: var(--c-muted);
+}
+.todo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--c-divider);
+}
+.todo:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.todoKind {
+  font-size: 12px;
+  font-weight: 700;
+}
+.kindDanger {
+  color: var(--c-danger);
+}
+.kindWarn {
+  color: #a23a00;
+}
+.kindInfo {
+  color: var(--c-primary-hover);
+}
+.kindTeal {
+  color: var(--c-teal);
+}
+.kindMuted {
+  color: var(--c-muted);
+}
+.todoWho {
+  font-weight: 600;
+}
+.todoWhat {
+  font-size: 12px;
+  color: var(--c-muted);
+}
+.todoActions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.inline {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  background: var(--c-surface-2);
+  border-radius: var(--radius);
+}
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.todoLink {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-decoration: none;
+  color: inherit;
+}
+.todoCta {
+  font-size: 12px;
+  color: var(--c-primary);
+}
+/* TL-7: короткий визит (15 мин) — всё в одну строку, чтобы текст не наезжал на соседа. */
+.compact {
+  flex-direction: row;
+  align-items: center;
+  padding: 0 6px;
+  font-size: 12px;
+  line-height: 12px;
+}
+.compact .visitTitle {
+  flex: none;
+  max-width: 75%;
+}
+.compact .visitSvc {
+  overflow: hidden;
+  min-width: 0;
+  margin-left: 6px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Замечание 3: врач смены подписан прямо в колонке. */
+.band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 2px solid var(--c-primary);
+  pointer-events: none;
+}
+.colToday {
+  background: var(--c-primary-bg);
+}
+.columnReadonly {
+  cursor: default;
+}
+
+.viewSwitch {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.headDoctors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  align-items: baseline;
+  font-size: 12px;
+  color: var(--c-muted);
+}
+.headDoctors > span {
+  white-space: nowrap;
+}
+
+/* Месяц (замечание 9): загрузка по дням, не визиты. */
+.month {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+.monthHead {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--c-muted);
+  text-align: center;
+}
+.monthCell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 96px;
+  padding: 8px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius);
+  background: var(--c-surface);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.monthCell:hover {
+  border-color: var(--c-primary);
+}
+.monthCell:disabled {
+  cursor: default;
+  background: var(--c-surface-2);
+  color: var(--c-faint);
+}
+.monthOut {
+  visibility: hidden;
+}
+.monthToday {
+  border: 2px solid var(--c-border-strong);
+}
+.monthDay {
+  font-weight: 700;
+}
+.monthBar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--c-divider);
+  overflow: hidden;
+}
+.monthBar span {
+  display: block;
+  height: 100%;
+  background: var(--c-primary);
+}
+.monthBarHigh span {
+  background: var(--c-warn);
+}
+.monthMeta {
+  font-size: 12px;
+  color: var(--c-muted);
+}
+.asideDoctor {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  background: var(--c-surface-2);
+  border-radius: var(--radius);
+}
+.stranded {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Неделя по всем врачам: день → колонки кабинетов. */
+.layoutWide {
+  grid-template-columns: minmax(0, 1fr);
+}
+.groupHead {
+  padding: 8px 6px 4px;
+  border-left: 2px solid var(--c-border-strong);
+  text-align: center;
+}
+.groupStart {
+  border-left: 2px solid var(--c-border-strong);
+}
+.dayLink {
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  font-weight: 700;
+  color: var(--c-primary);
+  cursor: pointer;
+}
+.dayLink:hover {
+  text-decoration: underline;
+}
+.laneHead {
+  min-width: 0;
+  padding: 4px 4px 8px 6px;
+}
+.laneHead .roomName {
+  font-size: 12px;
+}
+.laneHead .roomMeta {
+  font-size: 12px;
+}
+.laneDoctor {
+  overflow: hidden;
+  color: var(--c-text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.laneLabel {
+  position: absolute;
+  z-index: 1;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  overflow: hidden;
+  padding: 0 4px;
+  background: var(--c-primary);
+  color: #fff;
+  font-size: 12px;
+  line-height: 15px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.groupHead {
+  white-space: nowrap;
+}
+.laneVisit {
+  padding: 1px 4px;
+  font-size: 12px;
+  line-height: 13px;
+}
+.laneVisit .visitTitle {
+  flex-wrap: wrap;
+  gap: 0 3px;
+  width: 100%;
+}
+.laneName {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.laneVisit.compact .visitTitle {
+  flex-wrap: nowrap;
+}
+/* Медпредупреждение стоит рядом со временем: под фамилией его обрезало бы у визита на 30 минут. */
+.laneVisit .alertDot {
+  order: 1;
+  width: 14px;
+  height: 14px;
+}
+.laneName {
+  order: 2;
+}
+.laneVisit:not(.compact) .laneName {
+  flex: 0 0 100%;
+}

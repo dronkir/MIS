@@ -1,0 +1,173 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+}
+.muted {
+  font-size: 13px;
+  color: var(--c-muted);
+}
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+/* Крупные строки: врач нажимает пальцем на планшете. */
+.item {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) auto auto;
+  gap: 12px;
+  align-items: center;
+  min-height: 64px;
+  padding: 10px 14px;
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-l);
+  text-align: left;
+  cursor: pointer;
+}
+.item:hover {
+  background: var(--c-surface-2);
+}
+.itemBlocked {
+  border-left: 4px solid var(--c-danger);
+}
+.itemSelected {
+  background: var(--c-primary-bg);
+  border-color: var(--c-primary-bg);
+}
+@media (max-width: 760px) {
+  .item {
+    grid-template-columns: 90px 1fr;
+  }
+}
+.time {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.who {
+  display: flex;
+  flex-direction: column;
+}
+.badges,
+.docs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.aside {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.gate {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.gate li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--touch-h);
+}
+.emergency {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--c-divider);
+  padding-top: 8px;
+}
+.emergency summary {
+  cursor: pointer;
+  color: var(--c-danger);
+  font-weight: 600;
+  min-height: var(--touch-h);
+  display: flex;
+  align-items: center;
+}
+.emergency[open] > :not(summary) {
+  margin-top: 8px;
+}
+.rules {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--c-text-2);
+}
+/* ПЛН-05: выбор лечения перед «Начать приём». Крупные зоны нажатия для планшета. */
+.treatment {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 0;
+  border: 0;
+}
+.treatment legend {
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.option {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  min-height: 56px;
+  padding: 10px 12px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-l);
+  cursor: pointer;
+}
+.option input {
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+}
+.optionOn {
+  background: var(--c-primary-bg);
+  border-color: var(--c-primary-bg);
+}
+.optionBody {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.optionBadges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.newPlan {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 32px;
+}
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 14px;
+  min-height: 44px;
+}
+.check input {
+  width: 20px;
+  height: 20px;
+}
+.gateActions {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}

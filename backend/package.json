@@ -10,6 +10,8 @@
     "test": "vitest run",
     "openapi": "node dist/openapi.js > ../packages/api-client/openapi.json",
     "db:migrate": "node scripts/migrate.mjs",
+    "db:types": "kysely-codegen --dialect postgres --date-parser string --type-mapping '{\"int8\":\"number\"}' --exclude-pattern schema_migration --out-file src/db/schema.ts",
+    "manager": "node dist/cli/manager.js",
     "db:test": "psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -q -f test/db/invariants.sql"
   },
   "dependencies": {
@@ -18,6 +20,10 @@
     "@nestjs/core": "^12.6.3",
     "@nestjs/platform-fastify": "^12.6.3",
     "@nestjs/swagger": "^12.1.3",
+    "@node-rs/argon2": "^2.2.2",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.15.1",
+    "fastify": "5.12.8",
     "kysely": "^0.29.9",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
@@ -26,6 +32,7 @@
   "devDependencies": {
     "@types/node": "^22.20.7",
     "@types/pg": "^8.23.1",
+    "kysely-codegen": "^0.20.0",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   }

@@ -1,0 +1,261 @@
+import type { components, paths } from '@minimis/api-client';
+import { maskPhone } from '../../domain/masks';
+import { addMinutes } from '../../domain/time';
+import type { Encounter, Patient, ToothStatus } from '../../domain/types';
+import { ApiError, type AppointmentView, type AuthApi, type BillingApi, type DayGrid, type Me, type MiniMisApi, type PricelistApi, type RosterApi, type RosterView, type StaffApi } from '../contract';
+import { call, http } from './client';
+
+type MeDto = paths['/api/v1/auth/me']['get']['responses']['200']['content']['application/json'];
+const toMe = ({ doctorId, ...me }: MeDto): Me => ({ ...me, doctorId: doctorId ?? undefined });
+const loadMe = async () => toMe(await call(http.GET('/api/v1/auth/me')));
+
+const auth: AuthApi = {
+  me: () =>
+    loadMe().catch((e: unknown) => {
+      if (e instanceof ApiError && e.code === 'UNAUTHENTICATED') return null;
+      throw e;
+    }),
+  async login(login, password) {
+    await call(http.POST('/api/v1/auth/login', { body: { login, password } }));
+    return loadMe();
+  },
+  logout: () => call(http.POST('/api/v1/auth/logout')),
+  changePassword: (currentPassword, newPassword) => call(http.POST('/api/v1/auth/password', { body: { currentPassword, newPassword } })),
+};
+
+const byId = (id: string) => ({ params: { path: { id } } });
+const staff: StaffApi = {
+  async staff() {
+    const [employees, users, events] = await Promise.all([call(http.GET('/api/v1/employees')), call(http.GET('/api/v1/users')), call(http.GET('/api/v1/employees/events'))]);
+    return { employees: employees.map((e) => ({ ...e, phone: maskPhone(e.phone) })), users, events };
+  },
+  createEmployee: async (input, access) => (await call(http.POST('/api/v1/employees', { body: { ...input, access } }))).issued,
+  updateEmployee: (id, input) => call(http.PATCH('/api/v1/employees/{id}', { ...byId(id), body: input })),
+  dismissEmployee: (id, reason) => call(http.POST('/api/v1/employees/{id}/dismiss', { ...byId(id), body: { reason } })),
+  rehireEmployee: (id) => call(http.POST('/api/v1/employees/{id}/rehire', byId(id))),
+  createUser: (employeeId, access) => call(http.POST('/api/v1/users', { body: { employeeId, ...access } })),
+  updateUser: (id, access) => call(http.PATCH('/api/v1/users/{id}', { ...byId(id), body: access })),
+  resetPassword: (id) => call(http.POST('/api/v1/users/{id}/reset-password', byId(id))),
+  setUserBlocked: (id, blocked, reason) =>
+    blocked ? call(http.POST('/api/v1/users/{id}/block', { ...byId(id), body: { reason: reason ?? '' } })) : call(http.POST('/api/v1/users/{id}/unblock', byId(id))),
+};
+
+type PatientDto = components['schemas']['PatientDto'];
+const toPatient = (p: PatientDto): Patient => ({ ...p, phone: maskPhone(p.phone) });
+
+/** Сервер отдаёт время в UTC, экраны сравнивают строки во времени клиники: приводим к одному виду. */
+const clinicTime = (iso: string) => addMinutes(iso, 0);
+const slotTime = <T extends { start: string }>(x: T): T => ({ ...x, start: clinicTime(x.start) });
+const spanTime = <T extends { start: string; end: string }>(x: T): T => ({ ...x, start: clinicTime(x.start), end: clinicTime(x.end) });
+const toVisit = (a: components['schemas']['AppointmentViewDto']): AppointmentView => ({
+  ...spanTime(a),
+  patientPhone: maskPhone(a.patientPhone),
+  reschedules: a.reschedules?.map((r) => ({ ...r, fromStart: clinicTime(r.fromStart), toStart: clinicTime(r.toStart) })),
+});
+const visitsOf = async (patientId: string) => (await call(http.GET('/api/v1/patients/{id}/appointments', byId(patientId)))).map(toVisit);
+const range = async (from: string, to: string): Promise<DayGrid[]> =>
+  (await call(http.GET('/api/v1/schedule/grid', { params: { query: { from, to } } }))).map((d) => ({
+    date: d.date,
+    appointments: d.appointments.map(toVisit),
+    shifts: d.shifts.map(spanTime),
+    blocks: d.blocks.map(spanTime),
+  }));
+
+type WaitlistItemDto = components['schemas']['WaitlistItemDto'];
+const toWaiting = (w: WaitlistItemDto) => ({ ...w, patientPhone: maskPhone(w.patientPhone), cancelledVisit: w.cancelledVisit && slotTime(w.cancelledVisit) });
+
+const schedule = {
+  range,
+  day: async (date) => (await range(date, date))[0],
+  load: (from, to, filter) => call(http.GET('/api/v1/schedule/load', { params: { query: { from, to, ...filter } } })),
+  freeDays: async (query) => (await call(http.GET('/api/v1/schedule/free', { params: { query } }))).map((d) => ({ ...d, slots: d.slots.map(slotTime) })),
+  doctorDay: async (doctorId, date) => (await call(http.GET('/api/v1/schedule/doctors/{doctorId}', { params: { path: { doctorId }, query: { date } } }))).map(toVisit),
+  appointment: async (id) => toVisit(await call(http.GET('/api/v1/appointments/{id}', byId(id)))),
+  createAppointment: async (input) => toVisit(await call(http.POST('/api/v1/appointments', { body: input }))),
+  reschedule: (id, roomId, start, durationMin, version, reason) =>
+    call(http.PATCH('/api/v1/appointments/{id}', { ...byId(id), body: { roomId, start, durationMin, version, reason } })),
+  setStatus: (id, to, version, reason, waitlist) => call(http.POST('/api/v1/appointments/{id}/status', { ...byId(id), body: { to, version, reason, waitlist } })),
+  resolveCancelRequest: (id, accept) => call(http.POST('/api/v1/appointments/{id}/cancel-request', { ...byId(id), body: { accept } })),
+  acknowledgeScript: (id, version) => call(http.POST('/api/v1/appointments/{id}/script-ack', { ...byId(id), body: { version } })),
+  visitsOf,
+  waitlist: async () => (await call(http.GET('/api/v1/waitlist'))).map(toWaiting),
+  addToWaitlist: async (input) => toWaiting(await call(http.POST('/api/v1/waitlist', { body: input }))),
+  removeFromWaitlist: (id, reason) => call(http.POST('/api/v1/waitlist/{id}/remove', { ...byId(id), body: { reason } })),
+} satisfies Partial<MiniMisApi>;
+
+const patients = {
+  searchPatients: async (q) => (await call(http.GET('/api/v1/patients', { params: { query: { q } } }))).map((p) => ({ ...p, phone: maskPhone(p.phone) })),
+  async patientSummary(id) {
+    const [s, visits, activePlans] = await Promise.all([call(http.GET('/api/v1/patients/{id}', byId(id))), visitsOf(id), call(http.GET('/api/v1/patients/{id}/active-plans', byId(id)))]);
+    const upcoming = visits.filter((a) => new Date(a.start) >= new Date() && !['cancelled', 'no_show', 'completed'].includes(a.status)).reverse();
+    return { ...s, patient: toPatient(s.patient), activePlans, upcoming };
+  },
+  timeline: (id) => call(http.GET('/api/v1/patients/{id}/timeline', byId(id))),
+  createPatient: async (input) => toPatient(await call(http.POST('/api/v1/patients', { body: input }))),
+  updatePatient: (id, { lastName, firstName, middleName, birthDate, sex, phone, email, address, passport, passportIssued, inn, representative }) =>
+    call(http.PATCH('/api/v1/patients/{id}', { ...byId(id), body: { lastName, firstName, middleName, birthDate, sex, phone, email, address, passport, passportIssued, inn, representative } })),
+  setMarkers: (id, markers) => call(http.PUT('/api/v1/patients/{id}/markers', { ...byId(id), body: { markers } })),
+  addComplaint: (id, text) => call(http.POST('/api/v1/patients/{id}/complaints', { ...byId(id), body: { text } })),
+  resolveComplaint: (id, complaintId, reason) => call(http.POST('/api/v1/patients/{id}/complaints/{complaintId}/resolve', { params: { path: { id, complaintId } }, body: { reason } })),
+  async markDocument(id, kind, action) {
+    if (kind === 'health_form') throw new ApiError('VALIDATION', 'Этот документ так не отмечается.');
+    await call(http.POST('/api/v1/patients/{id}/documents', { ...byId(id), body: { kind, action } }));
+  },
+  saveHealthForm: (id, answers) => call(http.PUT('/api/v1/patients/{id}/health-form', { ...byId(id), body: { answers } })),
+  confirmHealthForm: (id, version) => call(http.POST('/api/v1/patients/{id}/health-form/confirm', { ...byId(id), body: { version } })),
+  addDoctorAlert: (id, text) => call(http.POST('/api/v1/patients/{id}/alerts', { ...byId(id), body: { text } })),
+  removeDoctorAlert: (id, alertId, reason) => call(http.POST('/api/v1/patients/{id}/alerts/{alertId}/remove', { params: { path: { id, alertId } }, body: { reason } })),
+  reviewSubmission: (id, submissionId, accept, note) =>
+    call(http.POST('/api/v1/patients/{id}/submissions/{submissionId}/review', { params: { path: { id, submissionId } }, body: { accept, note } })),
+} satisfies Partial<MiniMisApi>;
+
+const ofMonth = (month: string) => ({ params: { path: { month } } });
+const roster: RosterApi = {
+  // Вид ячейки сервер описывает одним типом, а экран — объединением: состав полей один и тот же.
+  roster: async (month) => (await call(http.GET('/api/v1/rosters/{month}', ofMonth(month)))) as RosterView,
+  changeRoster: ({ month, ...body }) => call(http.POST('/api/v1/rosters/{month}/changes', { ...ofMonth(month), body })),
+  approveRoster: (month, version) => call(http.POST('/api/v1/rosters/{month}/approve', { ...ofMonth(month), body: { version } })),
+};
+
+const pricelist: PricelistApi = {
+  async pricelist() {
+    const [services, categories, cancelReasons, leadSources, icd10] = await Promise.all([
+      call(http.GET('/api/v1/services')),
+      call(http.GET('/api/v1/service-categories')),
+      call(http.GET('/api/v1/directories/cancel-reasons')),
+      call(http.GET('/api/v1/directories/lead-sources')),
+      call(http.GET('/api/v1/directories/icd10')),
+    ]);
+    return { services, categories, cancelReasons, leadSources, icd10Count: icd10.length };
+  },
+  createService: (input) => call(http.POST('/api/v1/services', { body: input })),
+  updateService: (id, version, input) => call(http.PATCH('/api/v1/services/{id}', { ...byId(id), body: { ...input, version } })),
+  activateServices: (ids) => call(http.POST('/api/v1/services/activate', { body: { ids } })),
+  archiveService: (id) => call(http.POST('/api/v1/services/{id}/archive', byId(id))),
+  setServicePrice: (id, priceKop, from) => call(http.POST('/api/v1/services/{id}/prices', { ...byId(id), body: { priceKop, from } })),
+  cancelServicePrice: (id, from) => call(http.DELETE('/api/v1/services/{id}/prices/{from}', { params: { path: { id, from } } })),
+  saveServiceCategory: async ({ id, ...body }) => {
+    if (id) await call(http.PATCH('/api/v1/service-categories/{id}', { ...byId(id), body }));
+    else await call(http.POST('/api/v1/service-categories', { body }));
+  },
+  importPricelist: (body) => call(http.POST('/api/v1/services/import', { body })),
+  addCancelReason: async (body) => void (await call(http.POST('/api/v1/directories/cancel-reasons', { body }))),
+  setCancelReasonActive: (id, active) => call(http.PATCH('/api/v1/directories/cancel-reasons/{id}', { ...byId(id), body: { active } })),
+  addLeadSource: async (name) => void (await call(http.POST('/api/v1/directories/lead-sources', { body: { name } }))),
+  setLeadSourceActive: (id, active) => call(http.PATCH('/api/v1/directories/lead-sources/{id}', { ...byId(id), body: { active } })),
+  importIcd10: (rows) => call(http.POST('/api/v1/directories/icd10/import', { body: { rows } })),
+};
+
+const ofVisit = (appointmentId: string) => ({ params: { path: { appointmentId } } });
+/** Серверу уходит то, что ввёл врач. Названия диагнозов, цены и состав он берёт у себя. */
+const toDiary = ({ complaints, anamnesis, objective, treatment, recommendations, diagnoses, recallWeeks }: Encounter) => ({
+  complaints,
+  anamnesis,
+  objective,
+  treatment,
+  recommendations,
+  recallWeeks,
+  diagnoses: diagnoses.map(({ code, tooth }) => ({ code, tooth: tooth || undefined })),
+});
+
+const treatment = {
+  startVisit: (id, choice, emergencyReason) =>
+    call(
+      http.POST('/api/v1/appointments/{id}/start', {
+        ...byId(id),
+        body: { ...(choice.kind === 'plan' ? { planId: choice.planId } : { newPlan: { title: choice.title, urgent: choice.urgent } }), emergencyReason },
+      }),
+    ),
+  async encounter(id) {
+    const v = await call(http.GET('/api/v1/encounters/{appointmentId}', ofVisit(id)));
+    return { ...v, appointment: toVisit(v.appointment) };
+  },
+  saveDraft: async (id, encounter) => (await call(http.PUT('/api/v1/encounters/{appointmentId}', { ...ofVisit(id), body: toDiary(encounter) }))).savedAt,
+  closeEncounter: ({ appointmentId, encounter, services }) =>
+    call(
+      http.POST('/api/v1/encounters/{appointmentId}/close', {
+        ...ofVisit(appointmentId),
+        body: { ...toDiary(encounter), services: services.map(({ serviceId, planItemId }) => ({ serviceId, planItemId })) },
+      }),
+    ),
+  declineTreatment: (id) => call(http.POST('/api/v1/encounters/{appointmentId}/decline-treatment', ofVisit(id))),
+  plan: (id) => call(http.GET('/api/v1/plans/{id}', byId(id))),
+  plansOf: (patientId) => call(http.GET('/api/v1/plans', { params: { query: { patientId } } })),
+  addPlanItem: (id, stage, serviceId, tooth, appointmentId) => call(http.POST('/api/v1/plans/{id}/items', { ...byId(id), body: { stage, serviceId, tooth, appointmentId } })),
+  addPlanStage: (id, title) => call(http.POST('/api/v1/plans/{id}/stages', { ...byId(id), body: { title } })),
+  agreePlan: (id, version) => call(http.POST('/api/v1/plans/{id}/agree', { ...byId(id), body: { version } })),
+  signedEstimate: (id, revision) => call(http.GET('/api/v1/plans/{id}/signed/{revision}', { params: { path: { id, revision } } })),
+  chartsOf: (id) => call(http.GET('/api/v1/patients/{id}/dental-charts', byId(id))),
+  saveChart: (body) => call(http.POST('/api/v1/dental-charts', { body: { ...body, teeth: body.teeth as Record<string, ToothStatus> } })),
+} satisfies Partial<MiniMisApi>;
+
+type ReceiptDto = components['schemas']['ReceiptDto'];
+const toReceipts = (list: ReceiptDto[]) => list.map((r) => ({ ...r, createdAt: clinicTime(r.createdAt) }));
+const keyed = (key: string) => ({ params: { header: { 'Idempotency-Key': key } } });
+
+const billing: BillingApi = {
+  async clinicStatus() {
+    const s = await call(http.GET('/api/v1/cash-shifts/current'));
+    return { ...s, cashShift: s.cashShift && { ...s.cashShift, openedAt: clinicTime(s.cashShift.openedAt) } };
+  },
+  toPay: async () => (await call(http.GET('/api/v1/payments/queue'))).map((q) => ({ ...q, closedAt: clinicTime(q.closedAt) })),
+  async paymentContext(id) {
+    const c = await call(http.GET('/api/v1/appointments/{id}/payment', byId(id)));
+    return { ...c, appointment: toVisit(c.appointment) };
+  },
+  pay: async ({ idempotencyKey, ...body }) => toReceipts(await call(http.POST('/api/v1/payments', { ...keyed(idempotencyKey), body }))),
+  creditVisit: async (appointmentId) => toReceipts([await call(http.POST('/api/v1/payments/credit', { body: { appointmentId } }))])[0],
+  payAdvance: async ({ idempotencyKey, ...body }) => toReceipts(await call(http.POST('/api/v1/payments/advance', { ...keyed(idempotencyKey), body }))),
+  refundable: async (id) => (await call(http.GET('/api/v1/patients/{id}/refundable', byId(id)))).map((p) => ({ ...p, at: clinicTime(p.at) })),
+  refund: async ({ idempotencyKey, ...body }) => toReceipts(await call(http.POST('/api/v1/refunds', { ...keyed(idempotencyKey), body }))),
+  receiptsOf: async (id) => toReceipts(await call(http.GET('/api/v1/patients/{id}/receipts', byId(id)))),
+  openCashShift: () => call(http.POST('/api/v1/cash-shifts/open')),
+  closeCashShift: (number) => call(http.POST('/api/v1/cash-shifts/close', { body: { number } })),
+  cashShiftTotals: () => call(http.GET('/api/v1/cash-shifts/current/totals')),
+  printXReport: () => call(http.POST('/api/v1/cash-shifts/x-report')),
+  fiscalProblems: async () => (await call(http.GET('/api/v1/fiscal/receipts/problems'))).map((p) => ({ ...p, createdAt: clinicTime(p.createdAt) })),
+  correctReceipt: (id) => call(http.POST('/api/v1/fiscal/receipts/{id}/correction', byId(id))),
+  addDiscountPreset: (body) => call(http.POST('/api/v1/directories/discounts', { body })),
+  setDiscountPresetActive: (id, active) => call(http.PATCH('/api/v1/directories/discounts/{id}', { ...byId(id), body: { active } })),
+  requestDiscount: (appointmentId, percent, reason) => call(http.POST('/api/v1/discount-requests', { body: { appointmentId, percent, reason } })),
+  discountRequests: async () => (await call(http.GET('/api/v1/discount-requests'))).map((d) => ({ ...d, requestedAt: clinicTime(d.requestedAt) })),
+  decideDiscount: (id, approve) => call(http.POST('/api/v1/discount-requests/{id}/decision', { ...byId(id), body: { approve } })),
+};
+
+/** Общий справочник экранов. Чего на сервере ещё нет, то пусто: каждый блок добавляет своё. */
+const directory: MiniMisApi['directory'] = async () => {
+  const [rooms, employees, services, icd10, cancelReasons, leadSources, markers, diarySnippets, booking, discountPresets] = await Promise.all([
+    call(http.GET('/api/v1/directories/rooms')),
+    call(http.GET('/api/v1/directories/doctors')),
+    call(http.GET('/api/v1/directories/services')),
+    call(http.GET('/api/v1/directories/icd10')),
+    call(http.GET('/api/v1/directories/cancel-reasons')),
+    call(http.GET('/api/v1/directories/lead-sources')),
+    call(http.GET('/api/v1/directories/markers')),
+    call(http.GET('/api/v1/directories/diary-snippets')),
+    call(http.GET('/api/v1/directories/booking')),
+    call(http.GET('/api/v1/directories/discounts')),
+  ]);
+  const reasons = cancelReasons.filter((r) => r.active);
+  return {
+    rooms,
+    employees,
+    services,
+    icd10,
+    cancelReasons: reasons.filter((r) => r.forCancel).map((r) => r.name),
+    rescheduleReasons: reasons.filter((r) => r.forReschedule).map((r) => r.name),
+    leadSources: leadSources.filter((r) => r.active).map((r) => r.name),
+    markers,
+    ...booking,
+    diarySnippets,
+    discountPresets,
+  };
+};
+
+/** Блоки, у которых уже есть сервер. Новый блок добавляет сюда свои методы. */
+const connected: Partial<MiniMisApi> = { ...auth, ...staff, ...patients, ...schedule, ...roster, ...pricelist, ...treatment, ...billing, directory };
+
+/** Остальные методы честно отвечают, что сервера ещё нет: демо-данные рядом с настоящими недопустимы. */
+export const httpApi = new Proxy(connected, {
+  get: (target, name) => Reflect.get(target, name) ?? (() => Promise.reject(new ApiError('NOT_CONNECTED', 'Этот раздел ещё не подключён к серверу.'))),
+}) as MiniMisApi;

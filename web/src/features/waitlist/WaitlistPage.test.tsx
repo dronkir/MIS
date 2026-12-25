@@ -1,0 +1,86 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, describe, expect, it } from 'vitest';
+import { SessionProvider } from '../../app/session';
+import { WaitlistPage } from './WaitlistPage';
+
+const open = (query = '') =>
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <SessionProvider>
+        <MemoryRouter initialEntries={[`/waitlist${query}`]}>
+          <WaitlistPage />
+        </MemoryRouter>
+      </SessionProvider>
+    </QueryClientProvider>,
+  );
+const surnames = () =>
+  screen
+    .getAllByRole('row')
+    .slice(1)
+    .map((r) => r.querySelector('a')!.textContent!.split(' ')[0]);
+
+afterEach(cleanup);
+
+describe('Лист ожидания: сортировка', () => {
+  it('по умолчанию по дате; тема, специализация и врач — по алфавиту, внутри группы по дате', async () => {
+    open();
+    expect(await screen.findByLabelText('По дате', {}, { timeout: 5000 })).toBeChecked();
+    expect(surnames()).toEqual(['Орлов', 'Павлов', 'Борисов', 'Ершов', 'Егорова', 'Крылова']);
+
+    // Егорова без темы — в конце.
+    fireEvent.click(screen.getByLabelText('По теме (жалобе)'));
+    expect(surnames()).toEqual(['Борисов', 'Ершов', 'Орлов', 'Крылова', 'Павлов', 'Егорова']);
+
+    // ортопед, терапевт, хирург
+    fireEvent.click(screen.getByLabelText('По специализации'));
+    expect(surnames()).toEqual(['Егорова', 'Борисов', 'Ершов', 'Орлов', 'Павлов', 'Крылова']);
+
+    // Белов, Жукова, Новиков, Орлова, затем «Любой врач»
+    fireEvent.click(screen.getByLabelText('По врачу'));
+    expect(surnames()).toEqual(['Егорова', 'Крылова', 'Орлов', 'Борисов', 'Павлов', 'Ершов']);
+  });
+
+  it('берёт сортировку из адреса, неизвестное значение — по дате', async () => {
+    open('?sort=doctor');
+    expect(await screen.findByLabelText('По врачу', {}, { timeout: 5000 })).toBeChecked();
+    cleanup();
+    open('?sort=urgency');
+    expect(await screen.findByLabelText('По дате', {}, { timeout: 5000 })).toBeChecked();
+  });
+});
+
+describe('Лист ожидания: фильтры', () => {
+  const set = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+  it('врач — вместе с «любым» его специализации; фильтры складываются и сбрасываются', async () => {
+    open();
+    await screen.findByLabelText('Врач', {}, { timeout: 5000 });
+    set('Врач', 'd-novikov');
+    expect(surnames()).toEqual(['Орлов', 'Павлов']);
+    set('Удобно в день', '2027-02-11');
+    expect(surnames()).toEqual(['Орлов']);
+    expect(screen.getByRole('status')).toHaveTextContent('Показано 1 из 6');
+
+    // Другая специализация снимает врача, иначе список всегда пустой.
+    set('Специализация', 'терапевт');
+    expect(screen.getByLabelText<HTMLSelectElement>('Врач').value).toBe('');
+    expect(surnames()).toEqual(['Борисов', 'Ершов']);
+
+    fireEvent.click(screen.getByText('Сбросить фильтры'));
+    expect(surnames()).toHaveLength(6);
+    set('Врач', 'any');
+    expect(surnames()).toEqual(['Павлов', 'Ершов']);
+  });
+
+  it('тема ищется по словам в любом порядке; сортировка сохраняется', async () => {
+    open('?sort=doctor');
+    await screen.findByLabelText('Врач', {}, { timeout: 5000 });
+    set('Тема или комментарий', 'Пломба выпала');
+    expect(surnames()).toEqual(['Борисов', 'Ершов']);
+    expect(screen.getByLabelText('По врачу')).toBeChecked();
+    set('Тема или комментарий', 'брекеты');
+    expect(screen.getByText('Под выбранные фильтры никто не подходит.')).toBeInTheDocument();
+  });
+});

@@ -1,0 +1,39 @@
+.title {
+  margin: 0;
+}
+.period {
+  color: var(--c-muted);
+  font-weight: 400;
+}
+.section {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+.track {
+  display: block;
+  height: 6px;
+  min-width: 90px;
+  margin-top: 4px;
+  border-radius: 3px;
+  background: var(--c-divider);
+}
+.bar {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--c-primary);
+}
+.total td {
+  font-weight: 700;
+  border-top: 1px solid var(--c-border-strong);
+}
+.notes {
+  color: var(--c-text-2);
+}
+.notes summary {
+  cursor: pointer;
+  color: var(--c-primary);
+}
+.notes li {
+  margin-top: 4px;
+}

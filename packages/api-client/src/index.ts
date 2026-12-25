@@ -4,9 +4,9 @@
  * Ручные fetch-вызовы в клиентах запрещены (см. ADR-0003).
  */
 import createClient from 'openapi-fetch';
-import type { paths } from './schema';
+import type { components, paths } from './schema';
 
-export type { paths };
+export type { components, paths };
 
 export function createApiClient(baseUrl: string) {
   return createClient<paths>({ baseUrl, credentials: 'include' });

@@ -1,0 +1,247 @@
+.shell {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.skip {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  z-index: 100;
+  background: #fff;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+}
+.skip:focus {
+  left: 8px;
+}
+
+.nav {
+  background: var(--c-nav-bg);
+  color: #e6e8ec;
+  padding: 20px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+}
+
+.logo {
+  font-weight: 700;
+  font-size: 18px;
+  padding: 0 12px 16px;
+  color: #fff;
+}
+
+.navList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.navGroup {
+  padding: 10px 12px 4px;
+  font-size: 12px;
+  color: var(--c-nav-meta);
+}
+
+.navLink {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--c-nav-text);
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  text-decoration: none;
+}
+.navLink:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.06);
+}
+.active {
+  color: #fff;
+  background: var(--c-nav-active);
+  font-weight: 600;
+}
+.navLink:focus-visible {
+  outline-color: #fff;
+}
+
+.navBadge {
+  background: var(--c-orange);
+  color: var(--c-text);
+  border-radius: 10px;
+  padding: 1px 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.navFooter {
+  margin-top: auto;
+  padding: 12px;
+  font-size: 12px;
+  color: var(--c-nav-meta);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.who {
+  color: #fff;
+  font-weight: 600;
+}
+.account {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.account button {
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  font: inherit;
+  color: var(--c-nav-text);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.account button:hover {
+  color: #fff;
+}
+.account button:focus-visible {
+  outline-color: #fff;
+}
+.online {
+  color: #8fd18a;
+}
+.offline {
+  color: #ff9c94;
+  font-weight: 700;
+}
+
+.roleSwitch {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #343a46;
+}
+.roleSwitch select {
+  background: #2a2f38;
+  color: #fff;
+  border: 1px solid #454b57;
+  border-radius: var(--radius-s);
+  padding: 4px 6px;
+}
+
+/* Низкий экран: меню управляющего помещается без прокрутки. */
+@media (min-width: 1024px) and (max-height: 820px) {
+  .nav {
+    padding-top: 12px;
+  }
+  .logo {
+    padding-bottom: 6px;
+  }
+  .navLink {
+    padding: 5px 12px;
+  }
+  .navGroup {
+    padding: 6px 12px 2px;
+  }
+  .navFooter {
+    padding: 8px 12px 0;
+    gap: 2px;
+  }
+}
+
+.demoCheck {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.connection {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  border-radius: var(--radius);
+  background: var(--c-danger-fg);
+  color: #fff;
+}
+
+.main {
+  padding: 20px 24px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.main:focus {
+  outline: none;
+}
+
+/* Ресепшен — от 1366×768 (НФ-01): меню остаётся слева, контент ужимается.
+   Уже 1024 px (планшет врача в портрете) меню уходит наверх строкой. */
+@media (max-width: 1023px) {
+  .shell {
+    grid-template-columns: 1fr;
+  }
+  .nav {
+    position: static;
+    height: auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 8px 12px;
+  }
+  .logo {
+    padding: 0 12px 0 4px;
+  }
+  .navList {
+    flex-direction: row;
+    overflow-x: auto;
+    flex: 1 1 auto;
+  }
+  .navGroup {
+    display: none;
+  }
+  .navLink {
+    min-height: var(--touch-h);
+    white-space: nowrap;
+  }
+  .navFooter {
+    margin: 0;
+    padding: 4px 8px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    width: 100%;
+  }
+  .roleSwitch {
+    flex-direction: row;
+    align-items: center;
+    border: 0;
+    margin: 0;
+    padding: 0;
+  }
+  .main {
+    padding: 16px;
+  }
+}
+
+@media print {
+  /* Меню скрыто при печати — контент на всю ширину листа. */
+  .shell {
+    display: block;
+  }
+}

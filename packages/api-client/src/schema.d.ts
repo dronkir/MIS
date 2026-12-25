@@ -20,10 +20,2856 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AuthController_login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AuthController_logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AuthController_me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AuthController_changePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EmployeesController_list"];
+        put?: never;
+        post: operations["EmployeesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EmployeesController_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["EmployeesController_update"];
+        trace?: never;
+    };
+    "/api/v1/employees/{id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EmployeesController_dismiss"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/{id}/rehire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EmployeesController_rehire"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["UsersController_list"];
+        put?: never;
+        post: operations["UsersController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["UsersController_update"];
+        trace?: never;
+    };
+    "/api/v1/users/{id}/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UsersController_resetPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/block": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UsersController_block"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/unblock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UsersController_unblock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/directories/doctors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DoctorsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PatientsController_search"];
+        put?: never;
+        post: operations["PatientsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PatientsController_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["PatientsController_update"];
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PatientsController_timeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/markers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["PatientsController_setMarkers"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/complaints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PatientsController_addComplaint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/complaints/{complaintId}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PatientsController_resolveComplaint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PatientsController_markDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/health-form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["PatientsController_saveHealthForm"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/health-form/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PatientsController_confirmHealthForm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PatientsController_addAlert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/alerts/{alertId}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PatientsController_removeAlert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/submissions/{submissionId}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PatientsController_reviewSubmission"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/directories/markers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MarkersController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ServicesController_list"];
+        put?: never;
+        post: operations["ServicesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/services/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ServicesController_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/services/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ServicesController_activate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/services/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["ServicesController_update"];
+        trace?: never;
+    };
+    "/api/v1/services/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ServicesController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/services/{id}/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ServicesController_setPrice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/services/{id}/prices/{from}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["ServicesController_cancelPrice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ServiceCategoriesController_list"];
+        put?: never;
+        post: operations["ServiceCategoriesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["ServiceCategoriesController_update"];
+        trace?: never;
+    };
+    "/api/v1/directories/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DirectoriesController_services"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/directories/icd10": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DirectoriesController_icd10"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/directories/icd10/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DirectoriesController_importIcd10"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/directories/cancel-reasons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DirectoriesController_cancelReasons"];
+        put?: never;
+        post: operations["DirectoriesController_addCancelReason"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/directories/cancel-reasons/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["DirectoriesController_setCancelReason"];
+        trace?: never;
+    };
+    "/api/v1/directories/lead-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DirectoriesController_leadSources"];
+        put?: never;
+        post: operations["DirectoriesController_addLeadSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/directories/lead-sources/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["DirectoriesController_setLeadSource"];
+        trace?: never;
+    };
+    "/api/v1/rosters/{month}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RosterController_view"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rosters/{month}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RosterController_change"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rosters/{month}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RosterController_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/directories/rooms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RoomsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/schedule/grid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ScheduleController_grid"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/schedule/load": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ScheduleController_load"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/schedule/free": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ScheduleController_free"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/schedule/doctors/{doctorId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ScheduleController_doctorDay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/appointments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AppointmentsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/appointments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AppointmentsController_one"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["AppointmentsController_reschedule"];
+        trace?: never;
+    };
+    "/api/v1/appointments/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AppointmentsController_setStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/appointments/{id}/cancel-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AppointmentsController_resolveCancelRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/appointments/{id}/script-ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AppointmentsController_acknowledgeScript"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/appointments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PatientAppointmentsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/waitlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WaitlistController_list"];
+        put?: never;
+        post: operations["WaitlistController_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/waitlist/{id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WaitlistController_remove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/directories/booking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BookingInfoController_info"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlansController_ofPatient"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plans/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlansController_one"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plans/{id}/signed/{revision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlansController_signed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plans/{id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PlansController_addItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plans/{id}/stages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PlansController_addStage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plans/{id}/agree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PlansController_agree"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/active-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PatientTreatmentController_activePlans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/dental-charts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PatientTreatmentController_dentalCharts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dental-charts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DentalChartsController_save"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/appointments/{id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["StartVisitController_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/encounters/{appointmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EncountersController_view"];
+        put: operations["EncountersController_saveDraft"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/encounters/{appointmentId}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EncountersController_close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/encounters/{appointmentId}/decline-treatment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EncountersController_decline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/directories/diary-snippets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DiarySnippetsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PaymentsController_toPay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/appointments/{id}/payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PaymentsController_context"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PaymentsController_pay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/credit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PaymentsController_credit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/advance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PaymentsController_advance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/refunds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PaymentsController_refund"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/refundable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PaymentsController_refundable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PaymentsController_receipts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cash-shifts/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CashShiftsController_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cash-shifts/current/totals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CashShiftsController_totals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cash-shifts/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CashShiftsController_open"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cash-shifts/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CashShiftsController_close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cash-shifts/x-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CashShiftsController_x"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fiscal/receipts/problems": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FiscalController_problems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fiscal/receipts/{id}/correction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FiscalController_correct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/directories/discounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DiscountsController_presets"];
+        put?: never;
+        post: operations["DiscountsController_addPreset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/directories/discounts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["DiscountsController_setPreset"];
+        trace?: never;
+    };
+    "/api/v1/discount-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DiscountsController_pending"];
+        put?: never;
+        post: operations["DiscountsController_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discount-requests/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DiscountsController_decide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
-    schemas: never;
+    schemas: {
+        LoginDto: {
+            login: string;
+            password: string;
+        };
+        /** @enum {string} */
+        RoleCode: "admin" | "operator" | "doctor" | "assistant" | "manager";
+        /** @enum {string} */
+        Permission: "schedule.view" | "appointment.create" | "appointment.manage" | "appointment.arrive" | "appointment.start" | "patient.view" | "patient.card.view" | "patient.edit" | "patient.medical.view" | "health_form.edit" | "consent.ids.sign" | "encounter.edit" | "plan.view" | "plan.edit" | "payment.create" | "refund.create" | "discount.approve" | "settings.notifications" | "doctor.day" | "finance.manage" | "materials.manage" | "materials.cost.view" | "report.view" | "report.own.view" | "report.clinic.view" | "staff.manage" | "roster.edit" | "roster.manage" | "pricelist.manage";
+        MeDto: {
+            userId: string;
+            employeeId: string;
+            login: string;
+            /** @description Фамилия и инициалы */
+            name: string;
+            /** @description Заполнено у врача */
+            doctorId: string | null;
+            roles: components["schemas"]["RoleCode"][];
+            permissions: components["schemas"]["Permission"][];
+            /** @description Выдан временный пароль: до смены доступны только /auth/* */
+            mustChangePassword: boolean;
+        };
+        ChangePasswordDto: {
+            currentPassword: string;
+            newPassword: string;
+        };
+        /** @enum {string} */
+        Position: "admin" | "operator" | "doctor" | "assistant" | "manager" | "other";
+        EmployeeDto: {
+            id: string;
+            lastName: string;
+            firstName: string;
+            middleName: string;
+            position: components["schemas"]["Position"];
+            jobTitle?: string;
+            phone: string;
+            email?: string;
+            specialty?: string;
+            practiceSince?: number;
+            bio?: string;
+            /** @description Дата увольнения, YYYY-MM-DD */
+            dismissedAt?: string;
+            dismissReason?: string;
+        };
+        StaffEventDto: {
+            id: string;
+            employeeId: string;
+            /** Format: date-time */
+            at: string;
+            who: string;
+            text: string;
+        };
+        AccessInputDto: {
+            /** @description Без учёта регистра, хранится строчными */
+            login: string;
+            roles: components["schemas"]["RoleCode"][];
+        };
+        CreateEmployeeDto: {
+            lastName: string;
+            firstName: string;
+            middleName?: string;
+            position: components["schemas"]["Position"];
+            /** @description Название должности, обязательно при position = other */
+            jobTitle?: string;
+            /** @description Российский номер в любом виде, хранится и отдаётся как +79001234567 */
+            phone: string;
+            email?: string;
+            /** @description Название из справочника специализаций, обязательно у врача */
+            specialty?: string;
+            practiceSince?: number;
+            bio?: string;
+            /** @description Сразу выдать вход. Ошибка в нём отменяет и создание сотрудника */
+            access?: components["schemas"]["AccessInputDto"];
+        };
+        IssuedPasswordDto: {
+            login: string;
+            /** @description Временный пароль. Отдаётся один раз, в БД только хэш */
+            password: string;
+        };
+        CreatedEmployeeDto: {
+            id: string;
+            issued?: components["schemas"]["IssuedPasswordDto"];
+        };
+        EmployeeInputDto: {
+            lastName: string;
+            firstName: string;
+            middleName?: string;
+            position: components["schemas"]["Position"];
+            /** @description Название должности, обязательно при position = other */
+            jobTitle?: string;
+            /** @description Российский номер в любом виде, хранится и отдаётся как +79001234567 */
+            phone: string;
+            email?: string;
+            /** @description Название из справочника специализаций, обязательно у врача */
+            specialty?: string;
+            practiceSince?: number;
+            bio?: string;
+        };
+        ReasonDto: {
+            reason: string;
+        };
+        UserDto: {
+            id: string;
+            employeeId: string;
+            login: string;
+            roles: components["schemas"]["RoleCode"][];
+            blocked: boolean;
+            blockReason?: string;
+            mustChangePassword: boolean;
+            /** Format: date-time */
+            lastLoginAt?: string;
+        };
+        CreateUserDto: {
+            /** @description Без учёта регистра, хранится строчными */
+            login: string;
+            roles: components["schemas"]["RoleCode"][];
+            employeeId: string;
+        };
+        DoctorDto: {
+            id: string;
+            fullName: string;
+            shortName: string;
+            specialty: string;
+            practiceSince?: number;
+            bio?: string;
+            /** @description Уволен: в истории имя остаётся, записать к нему нельзя */
+            dismissed: boolean;
+        };
+        HealthAnswerDto: {
+            /** @enum {string} */
+            value: "yes" | "no" | "unknown";
+            detail?: string;
+        };
+        /** @enum {string} */
+        MarkerCode: "complaint" | "medical" | "first" | "debt" | "child" | "vip" | "staff" | "mobility" | "anxious" | "no_calls";
+        ComplaintBriefDto: {
+            text: string;
+        };
+        PatientListItemDto: {
+            id: string;
+            fullName: string;
+            phone: string;
+            /** Format: date */
+            birthDate: string;
+            debtKop: number;
+            advanceKop: number;
+            cardNo: string;
+            markers: components["schemas"]["MarkerCode"][];
+            activeComplaint?: components["schemas"]["ComplaintBriefDto"];
+        };
+        NewPatientDto: {
+            lastName: string;
+            firstName: string;
+            middleName?: string;
+            phone: string;
+            /** Format: date */
+            birthDate: string;
+            /** @description Сотрудник видел предупреждение о дубле и создаёт новую карточку */
+            force?: boolean;
+        };
+        RepresentativeDto: {
+            fullName: string;
+            /** @description Паспорт и основание: родитель, опекун */
+            document: string;
+        };
+        DoctorAlertDto: {
+            id: string;
+            text: string;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: string;
+        };
+        HealthFormDto: {
+            version: number;
+            answers: {
+                [key: string]: components["schemas"]["HealthAnswerDto"];
+            };
+            /** Format: date-time */
+            filledAt: string;
+            /** @enum {string} */
+            source: "patient_online" | "doctor";
+            filledBy: string;
+            /** Format: date-time */
+            confirmedAt?: string;
+            confirmedBy?: string;
+        };
+        /** @enum {string} */
+        DocumentKind: "contract" | "pd_consent" | "reminders_consent" | "ids_therapy" | "ids_endo" | "ids_ortho" | "ids_surgery" | "ids_hygiene" | "health_form";
+        PatientDocumentDto: {
+            kind: components["schemas"]["DocumentKind"];
+            /** Format: date-time */
+            signedAt?: string;
+            signedBy?: string;
+            /** @description Сотрудник отметил, что скан есть. Самого файла в системе пока нет */
+            scanAttached: boolean;
+        };
+        ComplaintDto: {
+            id: string;
+            text: string;
+            /** @enum {string} */
+            status: "active" | "resolved";
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: string;
+            appointmentId?: string;
+            /** Format: date-time */
+            resolvedAt?: string;
+            resolveReason?: string;
+        };
+        PatientDto: {
+            id: string;
+            lastName: string;
+            firstName: string;
+            middleName: string;
+            /** Format: date */
+            birthDate: string;
+            /** @enum {string} */
+            sex: "М" | "Ж" | "";
+            phone: string;
+            cardNo: string;
+            source: string;
+            /** Format: date-time */
+            createdAt: string;
+            passport?: string;
+            passportIssued?: string;
+            address?: string;
+            email?: string;
+            inn?: string;
+            representative?: components["schemas"]["RepresentativeDto"];
+            /** @description Все действующие предупреждения: из анкеты и от врача. Пусто без patient.medical.view */
+            medicalAlerts: string[];
+            /** @description Внесены врачом, анкета их не меняет. Пусто без patient.medical.view */
+            doctorAlerts: components["schemas"]["DoctorAlertDto"][];
+            /** @description Последняя анкета. Только с patient.medical.view */
+            healthForm?: components["schemas"]["HealthFormDto"];
+            /** @enum {string|null} */
+            reminderChannel: "telegram" | "sms" | null;
+            documents: components["schemas"]["PatientDocumentDto"][];
+            /** @description Ручные маркеры */
+            markers: components["schemas"]["MarkerCode"][];
+            complaints: components["schemas"]["ComplaintDto"][];
+            advanceKop: number;
+        };
+        PatientDataDto: {
+            /** @description Российский номер в любом виде, хранится как +79001234567 */
+            phone?: string;
+            email?: string;
+            address?: string;
+            /** @description Серия и номер */
+            passport?: string;
+            /** @description Кем и когда выдан */
+            passportIssued?: string;
+            inn?: string;
+            /** @enum {string} */
+            sex?: "М" | "Ж" | "";
+            /** @description null — представитель больше не нужен */
+            representative?: components["schemas"]["RepresentativeDto"] | null;
+        };
+        SubmissionDto: {
+            id: string;
+            /** @enum {string} */
+            channel: "link" | "kiosk" | "app";
+            /** Format: date-time */
+            createdAt: string;
+            data: components["schemas"]["PatientDataDto"];
+        };
+        PatientSummaryDto: {
+            patient: components["schemas"]["PatientDto"];
+            /** @description Системные и ручные, по важности */
+            markers: components["schemas"]["MarkerCode"][];
+            /** @description Всегда false без patient.card.view */
+            hasMedicalAlert: boolean;
+            debtKop: number;
+            advanceKop: number;
+            /** @description Пациент заполнил сам, ждёт проверки. Только с patient.edit */
+            submission?: components["schemas"]["SubmissionDto"];
+        };
+        UpdatePatientDto: {
+            /** @description Российский номер в любом виде, хранится как +79001234567 */
+            phone?: string;
+            email?: string;
+            address?: string;
+            /** @description Серия и номер */
+            passport?: string;
+            /** @description Кем и когда выдан */
+            passportIssued?: string;
+            inn?: string;
+            /** @enum {string} */
+            sex?: "М" | "Ж" | "";
+            /** @description null — представитель больше не нужен */
+            representative?: components["schemas"]["RepresentativeDto"] | null;
+            lastName?: string;
+            firstName?: string;
+            middleName?: string;
+            /** Format: date */
+            birthDate?: string;
+        };
+        TimelineEventDto: {
+            id: string;
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            type: "visit" | "payment" | "plan" | "document";
+            text: string;
+            who: string;
+            amountKop?: number;
+            /** @description Второстепенное событие */
+            muted?: boolean;
+        };
+        MarkersInputDto: {
+            /** @description Все ручные маркеры пациента */
+            markers: components["schemas"]["MarkerCode"][];
+        };
+        ComplaintInputDto: {
+            text: string;
+        };
+        ResolveComplaintDto: {
+            reason: string;
+        };
+        /** @enum {string} */
+        SignedDocumentKind: "contract" | "pd_consent" | "reminders_consent" | "ids_therapy" | "ids_endo" | "ids_ortho" | "ids_surgery" | "ids_hygiene";
+        MarkDocumentDto: {
+            kind: components["schemas"]["SignedDocumentKind"];
+            /** @enum {string} */
+            action: "sign" | "scan";
+        };
+        HealthFormInputDto: {
+            /** @description Ответ на каждый вопрос анкеты по его коду */
+            answers: {
+                [key: string]: components["schemas"]["HealthAnswerDto"];
+            };
+        };
+        ConfirmHealthFormDto: {
+            /** @description Версия, которую врач видел на экране */
+            version: number;
+        };
+        AlertInputDto: {
+            text: string;
+        };
+        RemoveAlertDto: {
+            reason: string;
+        };
+        /**
+         * @description Поля, которые администратор сверил и принял. Остальные отклоняются
+         * @enum {string}
+         */
+        SubmissionField: "phone" | "email" | "address" | "passport" | "passportIssued" | "inn" | "sex" | "representative";
+        ReviewSubmissionDto: {
+            /** @description Поля, которые администратор сверил и принял. Остальные отклоняются */
+            accept: components["schemas"]["SubmissionField"][];
+            /** @description Обязательна, если не принято ни одно поле */
+            note?: string;
+        };
+        MarkerTypeDto: {
+            code: components["schemas"]["MarkerCode"];
+            label: string;
+            short: string;
+            /** @enum {string} */
+            tone: "neutral" | "info" | "ok" | "warn" | "danger" | "teal" | "purple";
+            system: boolean;
+        };
+        /** @enum {string} */
+        ServiceState: "draft" | "active" | "archived";
+        /** @enum {string} */
+        IdsKind: "therapy" | "endo" | "ortho" | "surgery" | "hygiene";
+        PriceDto: {
+            from: string;
+            priceKop: number;
+            /** @description Кто назначил */
+            who?: string;
+        };
+        PricelistServiceDto: {
+            id: string;
+            version: number;
+            state: components["schemas"]["ServiceState"];
+            code?: string;
+            name: string;
+            categoryId: string;
+            nmuCode?: string;
+            durationMin?: number;
+            idsKind?: components["schemas"]["IdsKind"];
+            specialty?: string;
+            consultation: boolean;
+            summary?: string;
+            doctorNote?: string;
+            includes: string[];
+            /** @description Цена на сегодня */
+            priceKop?: number;
+            /** @description История и будущие цены, поздние сверху */
+            prices: components["schemas"]["PriceDto"][];
+            /** @description Без чего услугу нельзя включить */
+            missing: string[];
+            /** @description Включить можно, но данных не хватает для отчётов и документов */
+            warnings: string[];
+        };
+        ServiceInputDto: {
+            /** @description Внутренний код клиники. Можно указать позже, но без него услугу не включить */
+            code?: string;
+            name: string;
+            categoryId: string;
+            /** @description Код по Номенклатуре медицинских услуг (приказ 804н) */
+            nmuCode?: string;
+            /** @description 0 — услуга внутри визита, сама время не занимает */
+            durationMin?: number;
+            /** @description Вид вмешательства: какое ИДС нужно */
+            idsKind?: components["schemas"]["IdsKind"];
+            /** @description Название из справочника специализаций, если не следует из вида вмешательства */
+            specialty?: string;
+            /** @description Единственное, что можно оказать без подписанного плана (ПЛН-07) */
+            consultation: boolean;
+            /** @description Кратко для пациента */
+            summary?: string;
+            /** @description Подсказка врачу, в печать не идёт */
+            doctorNote?: string;
+            /** @description Состав «под ключ» по порядку, без цен (ПРС-04) */
+            includes: string[];
+        };
+        IdDto: {
+            id: string;
+        };
+        /** @enum {string} */
+        Direction: "therapy" | "surgery" | "implant" | "ortho" | "hygiene";
+        ImportRowDto: {
+            /** @description Внутренний код клиники. Можно указать позже, но без него услугу не включить */
+            code?: string;
+            name?: string;
+            /** @description Код по Номенклатуре медицинских услуг (приказ 804н) */
+            nmuCode?: string;
+            /** @description 0 — услуга внутри визита, сама время не занимает */
+            durationMin?: number;
+            /** @description Вид вмешательства: какое ИДС нужно */
+            idsKind?: components["schemas"]["IdsKind"];
+            /** @description Название из справочника специализаций, если не следует из вида вмешательства */
+            specialty?: string;
+            /** @description Единственное, что можно оказать без подписанного плана (ПЛН-07) */
+            consultation?: boolean;
+            /** @description Кратко для пациента */
+            summary?: string;
+            /** @description Подсказка врачу, в печать не идёт */
+            doctorNote?: string;
+            /** @description Состав «под ключ» по порядку, без цен (ПРС-04) */
+            includes?: string[];
+            /** @description Номер строки в файле, для сообщений */
+            row: number;
+            /** @description Раздел. Нового раздела нет — будет создан */
+            category?: string;
+            direction?: components["schemas"]["Direction"];
+            priceKop?: number;
+        };
+        ImportDto: {
+            rows: components["schemas"]["ImportRowDto"][];
+            /** @description С какой даты действуют цены из файла */
+            pricesFrom: string;
+            /** @description true — только показать, что изменится */
+            dryRun: boolean;
+        };
+        /** @enum {string} */
+        ImportAction: "create" | "update" | "same" | "error";
+        ImportRowResultDto: {
+            row: number;
+            name: string;
+            action: components["schemas"]["ImportAction"];
+            /** @description Что изменится, или в чём ошибка */
+            notes: string[];
+        };
+        ImportResultDto: {
+            rows: components["schemas"]["ImportRowResultDto"][];
+            newCategories: string[];
+        };
+        ServiceIdsDto: {
+            ids: string[];
+        };
+        UpdateServiceDto: {
+            /** @description Внутренний код клиники. Можно указать позже, но без него услугу не включить */
+            code?: string;
+            name: string;
+            categoryId: string;
+            /** @description Код по Номенклатуре медицинских услуг (приказ 804н) */
+            nmuCode?: string;
+            /** @description 0 — услуга внутри визита, сама время не занимает */
+            durationMin?: number;
+            /** @description Вид вмешательства: какое ИДС нужно */
+            idsKind?: components["schemas"]["IdsKind"];
+            /** @description Название из справочника специализаций, если не следует из вида вмешательства */
+            specialty?: string;
+            /** @description Единственное, что можно оказать без подписанного плана (ПЛН-07) */
+            consultation: boolean;
+            /** @description Кратко для пациента */
+            summary?: string;
+            /** @description Подсказка врачу, в печать не идёт */
+            doctorNote?: string;
+            /** @description Состав «под ключ» по порядку, без цен (ПРС-04) */
+            includes: string[];
+            /** @description Версия, которую видел сотрудник */
+            version: number;
+        };
+        PriceInputDto: {
+            priceKop: number;
+            /** @description Дата вступления в силу, не раньше сегодняшней */
+            from: string;
+        };
+        CategoryDto: {
+            id: string;
+            name: string;
+            direction?: components["schemas"]["Direction"];
+        };
+        CategoryInputDto: {
+            name: string;
+            /** @description Направление для отчётов (ОТЧ-01) */
+            direction?: components["schemas"]["Direction"];
+        };
+        ServiceDto: {
+            id: string;
+            code: string;
+            name: string;
+            category: string;
+            durationMin: number;
+            /** @description Цена на сегодня по часам клиники */
+            priceKop: number;
+            idsKind: components["schemas"]["IdsKind"];
+            specialty?: string;
+            consultation: boolean;
+            summary?: string;
+            doctorNote?: string;
+            includes: string[];
+            /** @description В архиве: нужна старым планам и визитам, выбрать заново нельзя */
+            archived: boolean;
+        };
+        DiagnosisDto: {
+            code: string;
+            name: string;
+        };
+        Icd10RowDto: {
+            code: string;
+            name: string;
+            /** @description false — код отменён в НСИ */
+            active?: boolean;
+        };
+        Icd10ImportDto: {
+            rows: components["schemas"]["Icd10RowDto"][];
+        };
+        Icd10ResultDto: {
+            /** @description Сколько диагнозов теперь можно выбрать */
+            available: number;
+            added: number;
+            changed: number;
+        };
+        CancelReasonDto: {
+            id: string;
+            name: string;
+            active: boolean;
+            forCancel: boolean;
+            forReschedule: boolean;
+        };
+        CancelReasonInputDto: {
+            name: string;
+            /** @description Показывать при отмене */
+            forCancel: boolean;
+            /** @description Показывать при переносе */
+            forReschedule: boolean;
+        };
+        ActiveDto: {
+            active: boolean;
+        };
+        LeadSourceDto: {
+            id: string;
+            name: string;
+            active: boolean;
+        };
+        LeadSourceInputDto: {
+            name: string;
+        };
+        RosterPeriodDto: {
+            /** @description YYYY-MM */
+            month: string;
+            /** @enum {string} */
+            status: "draft" | "approved";
+            /** Format: date-time */
+            approvedAt?: string;
+            approvedBy?: string;
+            version: number;
+        };
+        /** @enum {string} */
+        RosterCellKind: "work" | "vacation" | "sick" | "unpaid" | "no_show";
+        WorkShiftDto: {
+            /** @description Минуты от полуночи по времени клиники, шаг 15 */
+            from: number;
+            to: number;
+            /** @description Обязателен у врача, у ассистента желателен, у остальных не хранится */
+            roomId?: string;
+        };
+        RosterCellDto: {
+            kind: components["schemas"]["RosterCellKind"];
+            shifts?: components["schemas"]["WorkShiftDto"][];
+            /** @description Должность на день смены, только при kind = work */
+            position?: components["schemas"]["Position"];
+        };
+        RosterRowDto: {
+            employeeId: string;
+            name: string;
+            position: components["schemas"]["Position"];
+            positionText: string;
+            /** @description YYYY-MM-DD */
+            dismissedAt?: string;
+            /** @description Утверждённый план по датам. В черновике пуст */
+            plan: {
+                [key: string]: components["schemas"]["RosterCellDto"];
+            };
+            /** @description Черновик графика, после утверждения — табель. Нет даты — выходной */
+            days: {
+                [key: string]: components["schemas"]["RosterCellDto"];
+            };
+        };
+        RosterCorrectionDto: {
+            id: string;
+            employeeId: string;
+            /** @description YYYY-MM-DD */
+            date: string;
+            before: components["schemas"]["RosterCellDto"] | null;
+            after: components["schemas"]["RosterCellDto"] | null;
+            reason: string;
+            comment?: string;
+            /** Format: date-time */
+            at: string;
+            who: string;
+        };
+        StrandedVisitDto: {
+            id: string;
+            /** Format: date-time */
+            start: string;
+            patientName: string;
+            doctorName: string;
+        };
+        RosterViewDto: {
+            period: components["schemas"]["RosterPeriodDto"];
+            rows: components["schemas"]["RosterRowDto"][];
+            /** @description Свежие сверху. Без права roster.manage пусто: в причинах бывают личные сведения */
+            corrections: components["schemas"]["RosterCorrectionDto"][];
+            /** @description Предстоящие визиты месяца, у которых врача нет в смене */
+            strandedVisits: components["schemas"]["StrandedVisitDto"][];
+        };
+        RosterCellInputDto: {
+            kind: components["schemas"]["RosterCellKind"];
+            /** @description Только при kind = work: один или два интервала, обед — разрыв между ними */
+            shifts?: components["schemas"]["WorkShiftDto"][];
+        };
+        RosterChangeDto: {
+            employeeId: string;
+            /** @description Дни этого месяца, YYYY-MM-DD */
+            dates: string[];
+            /** @description null — выходной */
+            cell: components["schemas"]["RosterCellInputDto"] | null;
+            /** @description Обязательна после утверждения. Одна из: Болезнь, Отпуск или отгул, Замена коллеги, Дополнительная работа, Опоздание или ранний уход, Неявка, Новый сотрудник, Изменение графика клиники, Ошибка в графике, Другое */
+            reason?: string;
+            /** @description Обязателен для причины «Другое» */
+            comment?: string;
+            /** @description Управляющая видела, что записанные пациенты останутся без врача */
+            confirmVisits?: boolean;
+        };
+        RosterChangedDto: {
+            /** @description Сколько дней изменилось */
+            changed: number;
+        };
+        ApproveRosterDto: {
+            /** @description Версия, которую управляющая видела на экране */
+            version: number;
+        };
+        RoomDto: {
+            id: string;
+            name: string;
+        };
+        /** @enum {string} */
+        AppointmentStatus: "booked" | "confirmed" | "arrived" | "in_chair" | "completed" | "no_show" | "cancelled";
+        VisitMoveDto: {
+            /** Format: date-time */
+            at: string;
+            /** Format: date-time */
+            fromStart: string;
+            /** Format: date-time */
+            toStart: string;
+            reason: string;
+            who?: string;
+        };
+        ActiveComplaintDto: {
+            text: string;
+        };
+        /** @enum {string} */
+        PaymentState: "none" | "unpaid" | "partial" | "paid" | "credited";
+        AppointmentViewDto: {
+            id: string;
+            patientId: string;
+            doctorId: string;
+            roomId: string;
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            end: string;
+            status: components["schemas"]["AppointmentStatus"];
+            title: string;
+            serviceIds: string[];
+            source?: string;
+            /** @description До этого визита у пациента не было завершённых приёмов */
+            firstVisit: boolean;
+            createdBy?: string;
+            /** Format: date-time */
+            cancelRequestedAt?: string;
+            /** Format: date-time */
+            confirmedAt?: string;
+            /** @description Пусто при confirmedAt — ответил сам пациент */
+            confirmedBy?: string;
+            /** Format: date-time */
+            arrivedAt?: string;
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            closedAt?: string;
+            emergencyReason?: string;
+            /** Format: date-time */
+            treatmentDeclinedAt?: string;
+            planId?: string;
+            cancelReason?: string;
+            cancelledBy?: string;
+            /** Format: date-time */
+            cancelledAt?: string;
+            reschedules?: components["schemas"]["VisitMoveDto"][];
+            version: number;
+            patientShortName: string;
+            patientFullName: string;
+            patientPhone: string;
+            /** Format: date */
+            patientBirthDate: string;
+            hasMedicalAlert: boolean;
+            markers: components["schemas"]["MarkerCode"][];
+            activeComplaint?: components["schemas"]["ActiveComplaintDto"];
+            payment: components["schemas"]["PaymentState"];
+            dueKop: number;
+            adminDocsReady: boolean;
+            /** @description Каких ИДС не хватает на услуги визита */
+            missingIds: string[];
+        };
+        ShiftDto: {
+            doctorId: string;
+            roomId: string;
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            end: string;
+        };
+        RoomBlockDto: {
+            roomId: string;
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            end: string;
+            reason: string;
+        };
+        DayGridDto: {
+            /** Format: date */
+            date: string;
+            appointments: components["schemas"]["AppointmentViewDto"][];
+            shifts: components["schemas"]["ShiftDto"][];
+            blocks: components["schemas"]["RoomBlockDto"][];
+        };
+        DayLoadDto: {
+            /** Format: date */
+            date: string;
+            shiftMin: number;
+            busyMin: number;
+            visits: number;
+        };
+        FreeSlotDto: {
+            /** Format: date-time */
+            start: string;
+            doctorId: string;
+            roomId: string;
+        };
+        FreeDayDto: {
+            /** Format: date */
+            date: string;
+            /** @description У подходящих врачей в этот день есть смена */
+            working: boolean;
+            /** @description Все возможные начала визита, шаг 15 минут */
+            slots: components["schemas"]["FreeSlotDto"][];
+            /** @description Сколько таких визитов ещё поместится */
+            capacity: number;
+        };
+        VisitComplaintDto: {
+            text: string;
+        };
+        NewAppointmentDto: {
+            roomId: string;
+            /** Format: date-time */
+            start: string;
+            durationMin: number;
+            patientId: string;
+            serviceIds: string[];
+            /** @description Как визит назван в сетке: услуга, для позиции плана — с зубом */
+            title: string;
+            /** @description Действующее значение справочника источников */
+            source: string;
+            /** @description Создаёт активную жалобу, привязанную к визиту */
+            complaint?: components["schemas"]["VisitComplaintDto"];
+            /** @description Строка листа ожидания, которую закрывает этот визит */
+            waitlistId?: string;
+            /** @description Визит в рамках плана лечения. Нужно право plan.view */
+            planId?: string;
+        };
+        RescheduleDto: {
+            roomId: string;
+            /** Format: date-time */
+            start: string;
+            durationMin: number;
+            version: number;
+            /** @description Действующая причина переноса из справочника */
+            reason: string;
+        };
+        WaitlistTargetDto: {
+            specialty: string;
+            /** @description Пусто — любой врач специализации */
+            doctorId?: string;
+            /** Format: date */
+            periodFrom: string;
+            /** Format: date */
+            periodTo: string;
+            note?: string;
+        };
+        SetStatusDto: {
+            to: components["schemas"]["AppointmentStatus"];
+            version: number;
+            /** @description Для отмены обязательна: действующая причина из справочника */
+            reason?: string;
+            /** @description Только с отменой: визит отменяется и пациент вносится в лист вместе или ничего не меняется */
+            waitlist?: components["schemas"]["WaitlistTargetDto"];
+        };
+        CancelRequestDto: {
+            /** @description true — отменить визит, false — пациент придёт */
+            accept: boolean;
+        };
+        ScriptAckDto: {
+            version: number;
+        };
+        CancelledVisitDto: {
+            appointmentId: string;
+            title: string;
+            /** Format: date-time */
+            start: string;
+        };
+        WaitlistItemDto: {
+            id: string;
+            patientId: string;
+            patientName: string;
+            patientPhone: string;
+            markers: components["schemas"]["MarkerCode"][];
+            specialty: string;
+            doctorId?: string;
+            doctorName?: string;
+            /** Format: date */
+            periodFrom: string;
+            /** Format: date */
+            periodTo: string;
+            complaint?: string;
+            note?: string;
+            cancelledVisit?: components["schemas"]["CancelledVisitDto"];
+            /** @enum {string} */
+            status: "waiting" | "booked" | "removed";
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: string;
+        };
+        NewWaitlistEntryDto: {
+            specialty: string;
+            /** @description Пусто — любой врач специализации */
+            doctorId?: string;
+            /** Format: date */
+            periodFrom: string;
+            /** Format: date */
+            periodTo: string;
+            note?: string;
+            patientId: string;
+            complaint?: string;
+        };
+        RemoveWaitlistEntryDto: {
+            reason: string;
+        };
+        BookingScriptDto: {
+            version: number;
+            text: string;
+            firstVisitText: string;
+        };
+        BookingInfoDto: {
+            clinicAddress: string;
+            bookingScript: components["schemas"]["BookingScriptDto"];
+        };
+        /** @enum {string} */
+        PlanStatus: "draft" | "agreed" | "in_progress" | "completed" | "cancelled";
+        AddedOnVisitDto: {
+            appointmentId: string;
+            /** Format: date-time */
+            at: string;
+        };
+        PlanItemDto: {
+            id: string;
+            stage: string;
+            /** @description Номера FDI через запятую; пусто — без зуба */
+            tooth: string;
+            serviceId: string;
+            name: string;
+            /** @description Состав на момент добавления (ПРС-04) */
+            includes: string[];
+            /** @description Какой ИДС нужен: снимок, услуга могла уйти в архив */
+            idsKind: components["schemas"]["IdsKind"];
+            consultation: boolean;
+            priceKop: number;
+            /** @enum {string} */
+            state: "planned" | "done";
+            /** Format: date-time */
+            doneAt?: string;
+            paidKop: number;
+            /** @description Скидка и возврат после подписания сметы: цена позиции в плане не меняется */
+            discountKop?: number;
+            addedOnVisit?: components["schemas"]["AddedOnVisitDto"];
+            /**
+             * Format: date-time
+             * @description Добавлена в подписанный план и ждёт подписи пациента
+             */
+            pendingSince?: string;
+        };
+        SignedEstimateBriefDto: {
+            revision: number;
+            /** Format: date-time */
+            signedAt: string;
+            totalKop: number;
+        };
+        TreatmentPlanDto: {
+            id: string;
+            number: number;
+            title: string;
+            patientId: string;
+            doctorId: string;
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description Первая подпись сметы
+             */
+            agreedAt?: string;
+            status: components["schemas"]["PlanStatus"];
+            stages: string[];
+            items: components["schemas"]["PlanItemDto"][];
+            /** @description Передаётся при подписи: подписать можно только то, что было на экране */
+            version: number;
+            /** @description Подписанные версии сметы по порядку */
+            signed: components["schemas"]["SignedEstimateBriefDto"][];
+        };
+        SignedItemDto: {
+            id: string;
+            code: string;
+            name: string;
+            tooth: string;
+            includes: string[];
+            priceKop: number;
+        };
+        SignedStageDto: {
+            title: string;
+            items: components["schemas"]["SignedItemDto"][];
+        };
+        SignedEstimateDto: {
+            revision: number;
+            /** Format: date-time */
+            signedAt: string;
+            totalKop: number;
+            planNumber: number;
+            title: string;
+            patientId: string;
+            patientName: string;
+            doctorName: string;
+            /** @description Кто отметил подпись пациента */
+            recordedBy: string;
+            stages: components["schemas"]["SignedStageDto"][];
+        };
+        AddPlanItemDto: {
+            serviceId: string;
+            /** @description Нет такого этапа — создаётся. Не указан — первый */
+            stage?: string;
+            /** @description «36», «36, 37», «14–16» */
+            tooth?: string;
+            /** @description Быстрое изменение плана в идущем приёме (ПЛН-06) */
+            appointmentId?: string;
+        };
+        AddPlanStageDto: {
+            title: string;
+        };
+        AgreePlanDto: {
+            /** @description Версия плана, которую распечатали и подписали */
+            version: number;
+        };
+        PlanBriefDto: {
+            id: string;
+            number: number;
+            title: string;
+            doctorId: string;
+            status: components["schemas"]["PlanStatus"];
+            doneCount: number;
+            itemCount: number;
+            totalKop: number;
+            paidKop: number;
+        };
+        DentalChartDto: {
+            id: string;
+            patientId: string;
+            appointmentId?: string;
+            planId?: string;
+            /** Format: date-time */
+            takenAt: string;
+            /** @description Номер FDI → состояние зуба */
+            teeth: {
+                [key: string]: "H" | "C" | "P" | "Pt" | "Pd" | "Cr" | "Vk" | "I" | "R" | "O" | "U";
+            };
+        };
+        SaveChartDto: {
+            patientId: string;
+            planId: string;
+            /** @description Идущий приём по этому плану: снимок попадёт в его запись */
+            appointmentId?: string;
+            /** @description Номер FDI → состояние зуба */
+            teeth: {
+                [key: string]: "H" | "C" | "P" | "Pt" | "Pd" | "Cr" | "Vk" | "I" | "R" | "O" | "U";
+            };
+        };
+        NewTreatmentDto: {
+            title: string;
+            /** @description Острая боль: план пустой, врач сразу идёт в приём */
+            urgent?: boolean;
+        };
+        StartVisitDto: {
+            /** @description В рамках лечения: незавершённый план этого пациента */
+            planId?: string;
+            /** @description Новое лечение: создаётся черновик плана */
+            newPlan?: components["schemas"]["NewTreatmentDto"];
+            /** @description Экстренный приём без согласия (ч. 9 ст. 20 323-ФЗ) */
+            emergencyReason?: string;
+        };
+        StartVisitResultDto: {
+            planId: string;
+            /**
+             * @description Куда вести врача: на формирование плана или сразу в приём
+             * @enum {string}
+             */
+            next: "plan" | "visit";
+        };
+        EncounterDiagnosisDto: {
+            code: string;
+            name: string;
+            tooth?: string;
+        };
+        EncounterDto: {
+            appointmentId: string;
+            complaints: string;
+            anamnesis: string;
+            objective: string;
+            treatment: string;
+            recommendations: string;
+            diagnoses: components["schemas"]["EncounterDiagnosisDto"][];
+            recallWeeks: number | null;
+            /** Format: date-time */
+            draftSavedAt?: string;
+            /** @description 0 — приём ещё не закрыт */
+            versions: number;
+        };
+        RenderedServiceDto: {
+            id: string;
+            appointmentId: string;
+            patientId: string;
+            serviceId: string;
+            planItemId: string;
+            name: string;
+            tooth?: string;
+            qty: number;
+            priceKop: number;
+            /** @description Скидка и возврат */
+            discountKop?: number;
+            /** @enum {string} */
+            source: "plan";
+            sourceNote: string;
+            includes: string[];
+            /** Format: date-time */
+            renderedAt: string;
+            paidKop: number;
+        };
+        EncounterViewDto: {
+            appointment: components["schemas"]["AppointmentViewDto"];
+            encounter: components["schemas"]["EncounterDto"];
+            services: components["schemas"]["RenderedServiceDto"][];
+            /** @description Все снимки формулы пациента, свежие сверху */
+            charts: components["schemas"]["DentalChartDto"][];
+            medicalAlerts: string[];
+            plan?: components["schemas"]["TreatmentPlanDto"];
+        };
+        DiagnosisInputDto: {
+            code: string;
+            tooth?: string;
+        };
+        EncounterInputDto: {
+            complaints: string;
+            anamnesis: string;
+            objective: string;
+            treatment: string;
+            recommendations: string;
+            /** @description Название сервер берёт из справочника */
+            diagnoses: components["schemas"]["DiagnosisInputDto"][];
+            recallWeeks: number | null;
+        };
+        DraftSavedDto: {
+            /** Format: date-time */
+            savedAt: string;
+        };
+        CloseServiceDto: {
+            serviceId: string;
+            /** @description Позиция плана. Пусто — только консультация при отказе от лечения (ПЛН-07) */
+            planItemId?: string;
+        };
+        CloseEncounterDto: {
+            complaints: string;
+            anamnesis: string;
+            objective: string;
+            treatment: string;
+            recommendations: string;
+            /** @description Название сервер берёт из справочника */
+            diagnoses: components["schemas"]["DiagnosisInputDto"][];
+            recallWeeks: number | null;
+            /** @description Цену, зуб и состав сервер берёт из плана */
+            services: components["schemas"]["CloseServiceDto"][];
+        };
+        DiarySnippetDto: {
+            title: string;
+            /** @enum {string} */
+            field: "complaints" | "objective" | "treatment" | "recommendations";
+            text: string;
+        };
+        ToPayItemDto: {
+            appointmentId: string;
+            patientId: string;
+            patientName: string;
+            doctorName: string;
+            roomName: string;
+            /** Format: date-time */
+            closedAt: string;
+            visitDueKop: number;
+            /** @description Долг за прошлое, который можно погасить вместе с визитом */
+            debtKop: number;
+        };
+        PaymentLineDto: {
+            renderedServiceId: string;
+            name: string;
+            tooth?: string;
+            sourceNote: string;
+            dueKop: number;
+            /** @description Услуга этого визита, ещё не переведённая в долг */
+            today: boolean;
+        };
+        VisitDiscountDto: {
+            id: string;
+            percent: number;
+            /** @enum {string} */
+            status: "pending" | "approved" | "declined";
+            decidedBy?: string;
+        };
+        PaymentContextDto: {
+            appointment: components["schemas"]["AppointmentViewDto"];
+            doctorName: string;
+            lines: components["schemas"]["PaymentLineDto"][];
+            advanceKop: number;
+            patientEmail?: string;
+            /** @description Последний запрос разовой скидки на этот визит */
+            discountRequest?: components["schemas"]["VisitDiscountDto"];
+        };
+        /** @enum {string} */
+        TenderMethod: "cash" | "card" | "sbp" | "advance";
+        TenderDto: {
+            kind: components["schemas"]["TenderMethod"];
+            amountKop: number;
+        };
+        PayDto: {
+            appointmentId: string;
+            /** @description Типовая скидка или согласованная разовая */
+            discountId?: string;
+            tenders: components["schemas"]["TenderDto"][];
+            /** @description Сумма к оплате на экране, до скидки. Изменилась — оплата не проводится */
+            expectedDueKop: number;
+            /** @description Телефон или e-mail из карточки пациента */
+            eReceiptTo?: string;
+        };
+        /** @enum {string} */
+        FiscalAttribute: "Аванс" | "Предоплата 100%" | "Предоплата" | "Полный расчёт" | "Частичный расчёт и кредит" | "Передача в кредит" | "Оплата кредита" | "Полный расчёт, зачёт предоплаты";
+        ReceiptLineDto: {
+            name: string;
+            amountKop: number;
+            paidKop: number;
+            attribute: components["schemas"]["FiscalAttribute"];
+        };
+        /** @enum {string} */
+        MoneyMethod: "cash" | "card" | "sbp";
+        ReceiptTenderDto: {
+            method: components["schemas"]["MoneyMethod"];
+            amountKop: number;
+        };
+        ReceiptDto: {
+            id: string;
+            number: string;
+            /** Format: date-time */
+            createdAt: string;
+            patientId: string;
+            /** @description Возврат денег пациенту */
+            refund: boolean;
+            lines: components["schemas"]["ReceiptLineDto"][];
+            /** @description Деньги. Зачёт аванса сюда не входит */
+            tenders: components["schemas"]["ReceiptTenderDto"][];
+            advanceKop: number;
+            /** @enum {string} */
+            status: "pending" | "done" | "needs_correction";
+        };
+        CreditDto: {
+            appointmentId: string;
+        };
+        MoneyTenderDto: {
+            kind: components["schemas"]["MoneyMethod"];
+            amountKop: number;
+        };
+        AdvanceDto: {
+            patientId: string;
+            tenders: components["schemas"]["MoneyTenderDto"][];
+            /** @description Аванс пациента на экране. Изменился — операция не проводится */
+            expectedAdvanceKop: number;
+        };
+        RefundLineDto: {
+            /** @description Пусто — возврат аванса */
+            renderedServiceId?: string;
+            amountKop: number;
+        };
+        RefundDto: {
+            paymentId: string;
+            lines: components["schemas"]["RefundLineDto"][];
+            reason: string;
+            /** @description Сколько по этой оплате можно вернуть на экране. Изменилось — возврат не проводится */
+            expectedLeftKop: number;
+        };
+        RefundableLineDto: {
+            renderedServiceId?: string;
+            name: string;
+            leftKop: number;
+        };
+        RefundableDto: {
+            paymentId: string;
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            kind: "payment" | "advance";
+            leftKop: number;
+            lines: components["schemas"]["RefundableLineDto"][];
+            /** @description Куда вернутся деньги, по порядку */
+            tenders: components["schemas"]["TenderDto"][];
+        };
+        CashShiftDto: {
+            open: boolean;
+            number: number;
+            /** Format: date-time */
+            openedAt: string;
+            cashier: string;
+            /** @description Больше 24 часов: касса чеки не пробьёт, смену надо закрыть */
+            expired: boolean;
+        };
+        ClinicStatusDto: {
+            cashShift: components["schemas"]["CashShiftDto"] | null;
+            fiscalOnline: boolean;
+            gatewayOnline: boolean;
+        };
+        MethodSumsDto: {
+            cash: number;
+            card: number;
+            sbp: number;
+        };
+        ShiftTotalsDto: {
+            number: number;
+            /** @description Принято, копейки */
+            received: components["schemas"]["MethodSumsDto"];
+            /** @description Возвращено, копейки */
+            refunded: components["schemas"]["MethodSumsDto"];
+        };
+        CloseShiftDto: {
+            /** @description Номер смены на экране */
+            number: number;
+        };
+        FiscalProblemDto: {
+            id: string;
+            number: string;
+            /** Format: date-time */
+            createdAt: string;
+            title: string;
+            patientName?: string;
+            amountKop: number;
+            error?: string;
+            /** @description В очереди: чек печатается или чек коррекции уже отправлен */
+            inProgress: boolean;
+        };
+        DiscountPresetDto: {
+            id: string;
+            name: string;
+            percent: number;
+            maxKop?: number;
+            active: boolean;
+        };
+        DiscountPresetInputDto: {
+            name: string;
+            percent: number;
+            /** @description Предел скидки на визит */
+            maxKop?: number;
+        };
+        PresetActiveDto: {
+            active: boolean;
+        };
+        DiscountRequestInputDto: {
+            appointmentId: string;
+            percent: number;
+            reason: string;
+        };
+        DiscountRequestedDto: {
+            requestId: string;
+        };
+        DiscountRequestDto: {
+            id: string;
+            appointmentId: string;
+            patientName: string;
+            visitDueKop: number;
+            percent: number;
+            reason: string;
+            requestedBy: string;
+            /** Format: date-time */
+            requestedAt: string;
+        };
+        DiscountDecisionDto: {
+            approve: boolean;
+        };
+    };
     responses: never;
     parameters: never;
     requestBodies: never;
@@ -41,8 +2887,3671 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Сервис жив */
+            /** @description Сервис жив, БД отвечает */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description БД недоступна */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AuthController_login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginDto"];
+            };
+        };
+        responses: {
+            /** @description Сессия в cookie mm_session. Дальше GET /auth/me */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AuthController_logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AuthController_me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AuthController_changePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordDto"];
+            };
+        };
+        responses: {
+            /** @description Пароль сменён, остальные сеансы пользователя закрыты */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeesController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateEmployeeDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedEmployeeDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeesController_events: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description История изменений сотрудников и входов, свежие сверху */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffEventDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeesController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmployeeInputDto"];
+            };
+        };
+        responses: {
+            /** @description Карточка сохраняется целиком */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeesController_dismiss: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonDto"];
+            };
+        };
+        responses: {
+            /** @description Вход заблокирован, сеансы закрыты, будущие смены сняты */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeesController_rehire: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UsersController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UsersController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateUserDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssuedPasswordDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UsersController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccessInputDto"];
+            };
+        };
+        responses: {
+            /** @description Смена ролей закрывает сеансы пользователя */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UsersController_resetPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssuedPasswordDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UsersController_block: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UsersController_unblock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DoctorsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Без телефонов и почты */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DoctorDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientsController_search: {
+        parameters: {
+            query?: {
+                /** @description Части ФИО или телефона */
+                q?: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Не больше 50, с активной жалобой сверху */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PatientListItemDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPatientDto"];
+            };
+        };
+        responses: {
+            /** @description Возможный дубль — 409 POSSIBLE_DUPLICATE, повтор с force создаёт карточку */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PatientDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientsController_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Состав зависит от прав. Открытие пишется в журнал действий */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PatientSummaryDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePatientDto"];
+            };
+        };
+        responses: {
+            /** @description Меняются только переданные поля */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientsController_timeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineEventDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientsController_setMarkers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkersInputDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientsController_addComplaint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComplaintInputDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComplaintDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientsController_resolveComplaint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                complaintId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveComplaintDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientsController_markDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkDocumentDto"];
+            };
+        };
+        responses: {
+            /** @description ИДС подписывает врач (consent.ids.sign), остальное — patient.edit */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientsController_saveHealthForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HealthFormInputDto"];
+            };
+        };
+        responses: {
+            /** @description Новая версия анкеты, прежние сохраняются */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientsController_confirmHealthForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmHealthFormDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientsController_addAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertInputDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DoctorAlertDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientsController_removeAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                alertId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveAlertDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientsController_reviewSubmission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                submissionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewSubmissionDto"];
+            };
+        };
+        responses: {
+            /** @description Принятые поля переносятся в карточку, остальные отклоняются */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MarkersController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarkerTypeDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ServicesController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Весь прейскурант с черновиками, архивом и историей цен */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PricelistServiceDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ServicesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceInputDto"];
+            };
+        };
+        responses: {
+            /** @description Новая услуга — черновик, пока её не включат */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ServicesController_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportDto"];
+            };
+        };
+        responses: {
+            /** @description Всё или ничего. dryRun показывает изменения и ошибки, ничего не сохраняя */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResultDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ServicesController_activate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceIdsDto"];
+            };
+        };
+        responses: {
+            /** @description Включает заполненные услуги, в том числе из архива */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ServicesController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateServiceDto"];
+            };
+        };
+        responses: {
+            /** @description Карточка и состав сохраняются целиком */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ServicesController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ServicesController_setPrice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceInputDto"];
+            };
+        };
+        responses: {
+            /** @description Цена с даты. На ту же дату — исправляет */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ServicesController_cancelPrice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                from: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Отменяет цену, которая ещё не вступила в силу */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ServiceCategoriesController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ServiceCategoriesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryInputDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ServiceCategoriesController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryInputDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DirectoriesController_services: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Действующие и архивные услуги с ценой на сегодня */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DirectoriesController_icd10: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Стоматологический раздел МКБ-10 (ДНВ-03) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosisDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DirectoriesController_importIcd10: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Icd10ImportDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Icd10ResultDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DirectoriesController_cancelReasons: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Вместе с выключенными */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelReasonDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DirectoriesController_addCancelReason: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelReasonInputDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DirectoriesController_setCancelReason: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActiveDto"];
+            };
+        };
+        responses: {
+            /** @description Включить или выключить */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DirectoriesController_leadSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Вместе с выключенными */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadSourceDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DirectoriesController_addLeadSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeadSourceInputDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DirectoriesController_setLeadSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActiveDto"];
+            };
+        };
+        responses: {
+            /** @description Включить или выключить */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RosterController_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description YYYY-MM */
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RosterViewDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RosterController_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description YYYY-MM */
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RosterChangeDto"];
+            };
+        };
+        responses: {
+            /** @description После утверждения нужны право roster.manage и причина. Меняются все дни или ни один */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RosterChangedDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RosterController_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description YYYY-MM */
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveRosterDto"];
+            };
+        };
+        responses: {
+            /** @description График стал табелем, запись на месяц открыта. Возврата в черновик нет */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RoomsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ScheduleController_grid: {
+        parameters: {
+            query: {
+                /** @description Первый день, время клиники */
+                from: string;
+                /** @description Последний день включительно, не больше 62 дней */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Визиты, смены и перерывы по дням */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayGridDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ScheduleController_load: {
+        parameters: {
+            query: {
+                /** @description Первый день, время клиники */
+                from: string;
+                /** @description Последний день включительно, не больше 62 дней */
+                to: string;
+                doctorId?: string;
+                specialty?: string;
+                roomId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayLoadDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ScheduleController_free: {
+        parameters: {
+            query: {
+                /** @description Первый день, время клиники */
+                from: string;
+                /** @description Последний день включительно, не больше 62 дней */
+                to: string;
+                durationMin: number;
+                specialty?: string;
+                doctorId?: string;
+                /** @description Перенос: этот визит не занимает своё время, а прежнее время не предлагается */
+                movingId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Дни со свободным временем под визит нужной длины (КЦ-02) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FreeDayDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ScheduleController_doctorDay: {
+        parameters: {
+            query: {
+                date: string;
+            };
+            header?: never;
+            path: {
+                doctorId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Визиты врача за день */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppointmentViewDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AppointmentsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewAppointmentDto"];
+            };
+        };
+        responses: {
+            /** @description Врач определяется сменой в кабинете. Время занято — 409 APPOINTMENT_OVERLAP */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppointmentViewDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AppointmentsController_one: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppointmentViewDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AppointmentsController_reschedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RescheduleDto"];
+            };
+        };
+        responses: {
+            /** @description Перенос. Новое время начала сбрасывает подтверждение */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AppointmentsController_setStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetStatusDto"];
+            };
+        };
+        responses: {
+            /** @description «Пришёл» и «Не пришёл» — appointment.arrive, остальное — appointment.manage. «Записан» после «Пришёл» и «Не пришёл» снимает ошибочную отметку: только в день визита и до начала приёма, право appointment.arrive. «В кресле» и «Завершён» ставит приём */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AppointmentsController_resolveCancelRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelRequestDto"];
+            };
+        };
+        responses: {
+            /** @description Ответ на просьбу пациента отменить визит */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AppointmentsController_acknowledgeScript: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScriptAckDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientAppointmentsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Все записи пациента, свежие сверху. Открытие пишется в журнал действий */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppointmentViewDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    WaitlistController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WaitlistItemDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    WaitlistController_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewWaitlistEntryDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WaitlistItemDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    WaitlistController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveWaitlistEntryDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BookingInfoController_info: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingInfoDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlansController_ofPatient: {
+        parameters: {
+            query: {
+                patientId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Все планы пациента, старые сверху */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TreatmentPlanDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlansController_one: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TreatmentPlanDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlansController_signed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                revision: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Смета в том виде, в каком её подписал пациент */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignedEstimateDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlansController_addItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddPlanItemDto"];
+            };
+        };
+        responses: {
+            /** @description Цену и состав берёт сервер. В подписанном плане позиция ждёт подписи */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlansController_addStage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddPlanStageDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlansController_agree: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgreePlanDto"];
+            };
+        };
+        responses: {
+            /** @description Подпись сметы целиком или её изменения. План изменился после печати — 409 VERSION_CONFLICT */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientTreatmentController_activePlans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Незавершённые лечения для карточки. Без права plan.view список пуст */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanBriefDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientTreatmentController_dentalCharts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Снимки формулы, свежие сверху */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DentalChartDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DentalChartsController_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveChartDto"];
+            };
+        };
+        responses: {
+            /** @description Снимок этого приёма или сегодняшний снимок плана перезаписывается, прежние остаются */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    StartVisitController_start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartVisitDto"];
+            };
+        };
+        responses: {
+            /** @description Нужен ровно один из planId и newPlan (ПЛН-05) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartVisitResultDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EncountersController_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EncounterViewDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EncountersController_saveDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EncounterInputDto"];
+            };
+        };
+        responses: {
+            /** @description Черновик дневника. Версия появляется при закрытии приёма */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftSavedDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EncountersController_close: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseEncounterDto"];
+            };
+        };
+        responses: {
+            /** @description Оказать можно только подписанные позиции плана этого приёма (ПЛН-06) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EncountersController_decline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Пациент отказался от лечения: дальше только консультация (ПЛН-07) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DiarySnippetsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Свои шаблоны дневника (ДНВ-02) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiarySnippetDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PaymentsController_toPay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Закрытые приёмы, которые ждут кассира */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToPayItemDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PaymentsController_context: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentContextDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PaymentsController_pay: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID операции. Повтор с тем же ключом вернёт прежний результат */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayDto"];
+            };
+        };
+        responses: {
+            /** @description Чеки. Остаток визита уходит в долг */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PaymentsController_credit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreditDto"];
+            };
+        };
+        responses: {
+            /** @description Чек «Передача в кредит». Повтор возвращает тот же чек */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PaymentsController_advance: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID операции. Повтор с тем же ключом вернёт прежний результат */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdvanceDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PaymentsController_refund: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID операции. Повтор с тем же ключом вернёт прежний результат */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefundDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PaymentsController_refundable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundableDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PaymentsController_receipts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Свежие сверху */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CashShiftsController_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicStatusDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CashShiftsController_totals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShiftTotalsDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CashShiftsController_open: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CashShiftsController_close: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseShiftDto"];
+            };
+        };
+        responses: {
+            /** @description Печатается Z-отчёт. Пока в «К оплате» есть пациенты, смена не закрывается */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CashShiftsController_x: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FiscalController_problems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Непробитые чеки (КСС-07) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FiscalProblemDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FiscalController_correct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Сначала сверяется с кассой: напечатанный чек второй раз не пробивается */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DiscountsController_presets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Вместе с выключенными */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscountPresetDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DiscountsController_addPreset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscountPresetInputDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DiscountsController_setPreset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresetActiveDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DiscountsController_pending: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ждут решения управляющей */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscountRequestDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DiscountsController_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscountRequestInputDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscountRequestedDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DiscountsController_decide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscountDecisionDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

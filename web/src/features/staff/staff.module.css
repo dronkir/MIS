@@ -1,0 +1,30 @@
+.roles {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.roles legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.role {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.password {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 16px;
+}
+.password dd {
+  margin: 0;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 18px;
+  user-select: all;
+}

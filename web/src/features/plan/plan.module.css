@@ -1,0 +1,84 @@
+.muted {
+  font-size: 13px;
+  color: var(--c-muted);
+}
+.kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.stage th {
+  background: var(--c-bg);
+  color: var(--c-text);
+  font-size: 13px;
+  font-weight: 700;
+}
+.addRow {
+  display: grid;
+  grid-template-columns: 200px 90px minmax(0, 1fr) auto;
+  gap: 8px;
+}
+@media (max-width: 900px) {
+  .addRow {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.grow {
+  min-width: 0;
+}
+.tableTools {
+  display: flex;
+  justify-content: flex-end;
+}
+.preview {
+  margin-top: 8px;
+}
+.visitStep {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.stageRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+.stageRow .grow {
+  flex: 1;
+}
+.chartHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.signedList {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.signedList li {
+  display: grid;
+  grid-template-columns: minmax(0, 220px) 110px auto;
+  gap: 12px;
+  padding: 6px 0;
+  border-top: 1px solid var(--c-border);
+}
+.printSign {
+  display: none;
+}
+@media print {
+  .printSign {
+    display: grid;
+    gap: 24px;
+    margin-top: 24px;
+  }
+}
+.state {
+  display: grid;
+  gap: 16px;
+}
