@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
 import { useParams } from 'react-router';
+import { fatal } from '../../data/connection';
 import { useSignedEstimate } from '../../data/queries';
 import { formatKop } from '../../domain/money';
 import { formatDate, hhmm } from '../../domain/time';
@@ -12,7 +13,7 @@ export function SignedEstimatePage() {
   const { planId = '', revision = '' } = useParams();
   const estimate = useSignedEstimate(planId, Number(revision));
   if (estimate.isLoading) return <Loading what="Открываю смету" />;
-  if (estimate.error || !estimate.data) return <ErrorState error={estimate.error} />;
+  if (fatal(estimate.error) || !estimate.data) return <ErrorState error={estimate.error} />;
   const e = estimate.data;
 
   return (

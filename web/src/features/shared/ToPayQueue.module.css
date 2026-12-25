@@ -53,3 +53,44 @@
   font-weight: 400;
   color: var(--c-warn);
 }
+
+/* Одна строка над сеткой расписания. */
+.none {
+  color: var(--c-muted);
+  font-size: 13px;
+}
+.line {
+  display: inline-flex;
+  gap: 12px;
+  align-items: center;
+  min-height: var(--control-h);
+  padding: 0 0 0 12px;
+  border-radius: var(--radius);
+  background: var(--c-attention-bg);
+  color: var(--c-attention-fg);
+}
+.fold {
+  position: relative;
+}
+.fold summary {
+  padding-right: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+.popup {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 4px);
+  left: 0;
+  width: 640px;
+  max-width: calc(100vw - 32px);
+  max-height: 60vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-l);
+  background: var(--c-surface);
+  box-shadow: var(--shadow-pop);
+}

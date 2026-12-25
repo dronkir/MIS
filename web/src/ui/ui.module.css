@@ -67,6 +67,9 @@
 .badge {
   display: inline-flex;
   align-items: center;
+  /* В колонке flex или grid бейдж не растягивается на всю ширину. */
+  width: fit-content;
+  justify-self: start;
   gap: 4px;
   border-radius: var(--radius-s);
   padding: 2px 8px;
@@ -114,8 +117,9 @@
   gap: var(--space-3);
   min-width: 0;
 }
+/* Рамка синим цветом означает только фокус клавиатуры, поэтому главная карточка выделена тенью. */
 .cardAccent {
-  border: 2px solid var(--c-primary);
+  box-shadow: 0 2px 10px rgb(26 29 35 / 10%);
 }
 .cardHead {
   display: flex;
@@ -234,10 +238,10 @@ textarea.control {
   font-weight: 500;
 }
 .segment input:checked + span {
-  background: var(--c-text);
-  border-color: var(--c-text);
-  color: #fff;
-  font-weight: 600;
+  background: var(--c-primary-bg);
+  border-color: var(--c-primary-bg);
+  color: var(--c-primary-hover);
+  font-weight: 700;
 }
 .segment input:focus-visible + span {
   outline: 3px solid var(--c-focus);
@@ -269,12 +273,48 @@ textarea.control {
   color: var(--c-text);
 }
 
+/* ---------- Правила под знаком вопроса ---------- */
+.rules {
+  font-size: 13px;
+  color: var(--c-muted);
+}
+.rules summary {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 28px;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 600;
+}
+.rules summary::before {
+  content: '?';
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--c-border-strong);
+  border-radius: 50%;
+  font-size: 12px;
+}
+.rules > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 0 4px 24px;
+}
+
 /* ---------- Таблица ---------- */
 .tableWrap {
   overflow-x: auto;
   border: 1px solid var(--c-border);
   border-radius: var(--radius-l);
   background: var(--c-surface);
+}
+/* Таблица внутри карточки: одной рамки достаточно. */
+.card .tableWrap {
+  border: 0;
+  border-radius: 0;
 }
 .table th {
   text-align: left;
@@ -288,7 +328,7 @@ textarea.control {
 .table td {
   padding: 10px 12px;
   border-bottom: 1px solid var(--c-divider);
-  vertical-align: top;
+  vertical-align: middle;
 }
 .table tr:last-child td {
   border-bottom: 0;
@@ -340,9 +380,9 @@ textarea.control {
   color: var(--c-ok);
 }
 .stepCurrent {
-  background: var(--c-text);
-  border-color: var(--c-text);
-  color: #fff;
+  background: var(--c-primary-bg);
+  border-color: var(--c-primary-bg);
+  color: var(--c-primary-hover);
   font-weight: 600;
 }
 
@@ -350,7 +390,7 @@ textarea.control {
 .kpi {
   background: var(--c-surface);
   border: 1px solid var(--c-border);
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   padding: 10px 14px;
   display: flex;
   flex-direction: column;
@@ -487,8 +527,8 @@ textarea.control {
 }
 .markersCompact .marker {
   padding: 0 5px;
-  font-size: 10px;
-  line-height: 14px;
+  font-size: 12px;
+  line-height: 16px;
 }
 
 /* ФИО врача с карточкой (замечания 2–3). */

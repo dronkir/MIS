@@ -83,7 +83,7 @@ export function RemindersPage() {
                     {r.unit}
                     <input className={controlClass} type="number" min={1} value={r.value} onChange={(e) => setRule(i, { value: Number(e.target.value) })} />
                   </label>
-                  <Button variant={editing === i ? 'primary' : 'default'} aria-pressed={editing === i} onClick={() => setEditing(i)}>
+                  <Button className={editing === i ? 'is-selected' : undefined} aria-pressed={editing === i} onClick={() => setEditing(i)}>
                     Шаблон
                   </Button>
                 </li>
@@ -99,7 +99,7 @@ export function RemindersPage() {
                 до
                 <input className={controlClass} type="time" aria-label="Тихие часы: до" value={draft.quietTo} onChange={(e) => setDraft({ ...draft, quietTo: e.target.value })} />
               </div>
-              <span className={s.muted}>Напоминание, которое попадает в тихие часы, уходит в первое разрешённое время, но не позже начала визита (НПМ-01).</span>
+              <span className={s.muted}>Напоминание, которое попадает в тихие часы, уходит в первое разрешённое время, но не позже начала визита.</span>
             </Card>
             <Card aria-labelledby="ch-title">
               <h2 id="ch-title">Каналы</h2>

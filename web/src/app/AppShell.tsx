@@ -1,11 +1,15 @@
-import { Suspense, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { DATA_SOURCE } from '../data/api';
+import { useConnection } from '../data/connection';
+import { setDemoOffline } from '../data/mock/demoNetwork';
 import { useClinicStatus, useRecalls, useWaitlist } from '../data/queries';
 import { ROLE_LABEL } from '../domain/permissions';
+import { hhmm } from '../domain/time';
 import type { Permission, RoleCode } from '../domain/types';
 import { ChangePasswordModal } from '../features/auth/ChangePassword';
-import { Loading } from '../ui';
+import { Button, Loading } from '../ui';
 import { useSession } from './session';
 import s from './AppShell.module.css';
 
@@ -29,23 +33,58 @@ const NAV: NavItem[] = [
   { to: '/waitlist', label: 'Лист ожидания', permission: 'appointment.create', badge: 'waitlist' },
   { to: '/cashbox', label: 'Касса', permission: 'payment.create' },
   { to: '/recalls', label: 'Позвонить', permission: 'appointment.manage', badge: 'recalls' },
-  { to: '/templates', label: 'Мои шаблоны', permission: 'encounter.edit', clinical: true },
   { to: '/finance', label: 'Финансы', permission: 'finance.manage' },
   { to: '/materials', label: 'Материалы', permission: 'materials.manage' },
   { to: '/staff', label: 'Сотрудники', permission: 'staff.manage' },
   { to: '/pricelist', label: 'Прейскурант', permission: 'pricelist.manage' },
   { to: '/roster', label: 'График и табель', permission: 'roster.edit' },
   { to: '/reports', label: 'Отчёты', permission: 'report.view' },
-  { to: '/settings/reminders', label: 'Настройки', permission: 'settings.notifications' },
+  { to: '/settings/reminders', label: 'Напоминания', permission: 'settings.notifications' },
 ];
 
+/** Длинное меню управляющего делится на группы, короткому они ни к чему. */
+const GROUPS: { title: string; paths: string[] }[] = [
+  { title: 'Работа с пациентами', paths: ['/my-day', '/schedule', '/patients', '/waitlist', '/cashbox', '/recalls'] },
+  { title: 'Учёт', paths: ['/finance', '/materials', '/reports'] },
+  { title: 'Настройки', paths: ['/staff', '/pricelist', '/roster', '/settings/reminders'] },
+];
+const GROUP_FROM = 8;
+const groupOf = (i: NavItem) => GROUPS.findIndex((g) => g.paths.includes(i.to));
+
+/** Связь пропала: экран остаётся, но видно, на какое время данные. */
+function ConnectionBanner() {
+  const qc = useQueryClient();
+  const { now } = useSession();
+  const { online, lastOkAt } = useConnection();
+  const wasOnline = useRef(online);
+  useEffect(() => {
+    // Связь вернулась: за время обрыва могло измениться всё.
+    if (online && !wasOnline.current) void qc.invalidateQueries();
+    wasOnline.current = online;
+  }, [online, qc]);
+  if (online) return null;
+  return (
+    <div className={s.connection} role="alert">
+      <span>
+        <b>Нет связи с сервером.</b> На экране данные на {hhmm(DATA_SOURCE === 'demo' ? now : lastOkAt)}. Записать, отметить визит или принять оплату можно будет, когда связь вернётся: проверяем сами.
+      </span>
+      <Button onClick={() => void qc.invalidateQueries()}>Повторить</Button>
+    </div>
+  );
+}
+
 export function AppShell() {
+  const qc = useQueryClient();
   const { user, can, switchRole, signOut, roleLabel } = useSession();
   const [changing, setChanging] = useState(false);
   const status = useClinicStatus();
   const recalls = useRecalls();
   const waitlist = useWaitlist(can('appointment.create'));
-  const items = NAV.filter((i) => can(i.permission) && !(i.hideIf && can(i.hideIf)));
+  const allowed = NAV.filter((i) => can(i.permission) && !(i.hideIf && can(i.hideIf)));
+  const grouped = allowed.length >= GROUP_FROM;
+  const items = grouped ? [...allowed].sort((a, b) => groupOf(a) - groupOf(b)) : allowed;
+  const startsGroup = (n: number) => grouped && (n === 0 || groupOf(items[n]!) !== groupOf(items[n - 1]!));
+  const [demoOffline, setOffline] = useState(false);
 
   return (
     <div className={s.shell}>
@@ -55,8 +94,9 @@ export function AppShell() {
       <nav aria-label="Разделы" className={s.nav}>
         <div className={s.logo}>МиниМис</div>
         <ul className={s.navList}>
-          {items.map((i) => (
+          {items.map((i, n) => (
             <li key={i.label}>
+              {startsGroup(n) && <div className={s.navGroup}>{GROUPS[groupOf(i)]?.title}</div>}
               <NavLink to={i.to} className={({ isActive }) => (isActive ? `${s.navLink} ${s.active}` : s.navLink)}>
                 {i.label}
                 {i.badge === 'recalls' && (recalls.data?.length ?? 0) > 0 && (
@@ -106,10 +146,25 @@ export function AppShell() {
               </select>
             </label>
           )}
+          {DATA_SOURCE === 'demo' && (
+            <label className={s.demoCheck}>
+              <input
+                type="checkbox"
+                checked={demoOffline}
+                onChange={(e) => {
+                  setOffline(e.target.checked);
+                  setDemoOffline(e.target.checked);
+                  void qc.invalidateQueries();
+                }}
+              />
+              Демо: нет связи
+            </label>
+          )}
         </div>
       </nav>
       <ChangePasswordModal open={changing} onClose={() => setChanging(false)} />
       <main id="main" className={s.main} tabIndex={-1}>
+        <ConnectionBanner />
         <Suspense fallback={<Loading />}>
           <Outlet />
         </Suspense>

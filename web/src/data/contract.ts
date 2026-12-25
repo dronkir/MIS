@@ -38,6 +38,7 @@ import type {
   PatientSubmission,
   SubmissionField,
   Permission,
+  RecallOutcome,
   RecallTask,
   Receipt,
   ReminderSettings,
@@ -590,6 +591,8 @@ export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi,
   receiptsOf(patientId: string): Promise<Receipt[]>;
 
   recalls(): Promise<RecallTask[]>; // GET /recalls
+  /** Итог звонка. `nextDate` обязателен для `call_later`, `note` — для `declined`. */
+  logRecall(id: string, outcome: RecallOutcome, nextDate?: string, note?: string): Promise<void>; // POST /recalls/{id}/attempts
   reminderSettings(): Promise<ReminderSettings>;
   saveReminderSettings(s: ReminderSettings): Promise<void>;
   notificationLog(): Promise<NotificationLogEntry[]>; // GET /notifications

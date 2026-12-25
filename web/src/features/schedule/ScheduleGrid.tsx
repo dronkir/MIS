@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from 'react';
+import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import type { AppointmentView } from '../../data/contract';
 import { PAYMENT_LABEL, STATUS_LABEL } from '../../domain/appointment';
 import { clinicParts, hhmm } from '../../domain/time';
@@ -8,8 +8,10 @@ import s from './schedule.module.css';
 
 export const DAY_START_MIN = 9 * 60;
 export const DAY_END_MIN = 22 * 60;
-/** 15 минут = 16 px, как в макете. */
-const PX_PER_MIN = 16 / 15;
+/** 15 минут = 20 px: у визита на 30 минут целиком видны и пациент, и услуга. Тот же шаг у линий сетки в schedule.module.css. */
+const PX_PER_MIN = 20 / 15;
+/** Ниже этой высоты две строки не помещаются. */
+const TWO_LINES_PX = 34;
 
 const y = (iso: string) => (clinicParts(iso).minuteOfDay - DAY_START_MIN) * PX_PER_MIN;
 const h = (start: string, end: string) => (clinicParts(end).minuteOfDay - clinicParts(start).minuteOfDay) * PX_PER_MIN;
@@ -84,6 +86,22 @@ export function ScheduleGrid({ columns, markers, selectedId, onSelect, dense, gr
   const heightPx = (DAY_END_MIN - DAY_START_MIN) * PX_PER_MIN;
   const cols = `56px repeat(${Math.max(columns.length, 1)}, minmax(${groups ? 58 : dense ? 120 : 200}px, 1fr))`;
 
+  const nowIso = columns.find((c) => c.nowIso)?.nowIso;
+  const nowTop = nowIso ? y(nowIso) : -1;
+  const nowShown = nowTop > 0 && nowTop < heightPx;
+
+  // Сетка открывается на текущем часе, а не на утре.
+  const wrap = useRef<HTMLDivElement>(null);
+  const startAt = useRef(0);
+  startAt.current = nowShown ? nowTop - 120 : 0;
+  useEffect(() => {
+    // Высоту сетки страница узнаёт уже после первой отрисовки, до этого прокручивать нечего.
+    const frame = requestAnimationFrame(() => {
+      if (wrap.current) wrap.current.scrollTop = Math.max(0, startAt.current);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [label, nowShown]);
+
   const handleColumnClick = (e: MouseEvent<HTMLDivElement>, col: GridColumn) => {
     if (e.target !== e.currentTarget || !col.onEmpty) return;
     const rect = e.currentTarget.getBoundingClientRect();
@@ -91,7 +109,7 @@ export function ScheduleGrid({ columns, markers, selectedId, onSelect, dense, gr
   };
 
   return (
-    <div className={s.gridWrap} aria-label={label} role="region">
+    <div ref={wrap} className={s.gridWrap} aria-label={label} role="region" tabIndex={0}>
       <div className={s.gridHead} style={{ gridTemplateColumns: cols }}>
         {groups && groups.length > 0 && (
           <>
@@ -114,11 +132,17 @@ export function ScheduleGrid({ columns, markers, selectedId, onSelect, dense, gr
       </div>
       <div className={s.gridBody} style={{ gridTemplateColumns: cols }}>
         <div className={s.hours} style={{ height: heightPx }} aria-hidden="true">
-          {hours.map((m) => (
+          {/* Час рядом с отметкой «сейчас» уступает ей место. */}
+          {hours.filter((m) => !nowShown || Math.abs((m - DAY_START_MIN) * PX_PER_MIN - nowTop) > 14).map((m) => (
             <div key={m} className={s.hour} style={{ top: Math.max(0, (m - DAY_START_MIN) * PX_PER_MIN - 6) }}>
               {m / 60}:00
             </div>
           ))}
+          {nowShown && (
+            <div className={s.nowTime} style={{ top: nowTop - 9 }}>
+              {hhmm(nowIso!)}
+            </div>
+          )}
         </div>
         {columns.map((col) => {
           const list = [...col.appointments].sort((a, b) => a.start.localeCompare(b.start));
@@ -134,11 +158,7 @@ export function ScheduleGrid({ columns, markers, selectedId, onSelect, dense, gr
             >
               {col.bands.map((b) => (
                 <div key={b.start} className={s.band} style={{ top: y(b.start), height: h(b.start, b.end) }} aria-hidden="true">
-                  {!groups ? (
-                    <span className={s.bandLabel}>{b.label}</span>
-                  ) : (
-                    labelFitsAbove(b, list) && <span className={s.laneLabel}>{b.label}</span>
-                  )}
+                  {labelFitsAbove(b, list) && <span className={s.laneLabel}>{b.label}</span>}
                 </div>
               ))}
               {col.blocks.map((b) => (
@@ -146,6 +166,8 @@ export function ScheduleGrid({ columns, markers, selectedId, onSelect, dense, gr
                   {!groups && b.reason}
                 </div>
               ))}
+              {/* Линия «сейчас» под визитами: имя пациента важнее. Время подписано на шкале. */}
+              {nowY !== null && nowY > 0 && nowY < heightPx && <div className={s.now} style={{ top: nowY }} aria-hidden="true" />}
               {list.map((a) => {
                 const payment = a.status === 'completed' && a.payment !== 'none' ? `, ${PAYMENT_LABEL[a.payment].toLowerCase()}` : '';
                 const flag = a.cancelRequestedAt ? ', запрос на отмену' : '';
@@ -160,7 +182,7 @@ export function ScheduleGrid({ columns, markers, selectedId, onSelect, dense, gr
                         s.visit,
                         visitClass(a),
                         groups && s.laneVisit,
-                        (heightPx < 30 || dense) && s.compact,
+                        (heightPx < TWO_LINES_PX || dense) && s.compact,
                         a.cancelRequestedAt && s.cancelReq,
                         selectedId === a.id && s.selected,
                       ]
@@ -187,15 +209,14 @@ export function ScheduleGrid({ columns, markers, selectedId, onSelect, dense, gr
                             !
                           </span>
                         )}
-                        {heightPx >= 30 && !dense && !groups && <MarkerChips codes={chips} defs={markers} max={3} compact />}
+                        {heightPx >= TWO_LINES_PX && !dense && !groups && <MarkerChips codes={chips} defs={markers} max={3} compact />}
                       </span>
-                      {(heightPx < 30 || dense) && !groups && chips.length > 0 && <MarkerChips codes={chips} defs={markers} max={1} compact />}
-                      {!groups && <span className={s.visitSvc}>{a.cancelRequestedAt ? `Запрос на отмену · ${a.title}` : a.title}</span>}
+                      {(heightPx < TWO_LINES_PX || dense) && !groups && chips.length > 0 && <MarkerChips codes={chips} defs={markers} max={1} compact />}
+                      {!groups && !dense && <span className={s.visitSvc}>{a.cancelRequestedAt ? `Запрос на отмену · ${a.title}` : a.title}</span>}
                     </button>
                   </div>
                 );
               })}
-              {nowY !== null && nowY > 0 && nowY < heightPx && <div className={s.now} style={{ top: nowY }} aria-hidden="true" />}
             </div>
           );
         })}

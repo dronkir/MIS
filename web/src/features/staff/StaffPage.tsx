@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
+import { fatal } from '../../data/connection';
 import type { IssuedPassword } from '../../data/contract';
 import { useStaff } from '../../data/queries';
 import { Button, Callout, ErrorState, Loading, Modal, PageHeader, TabPanel, Tabs } from '../../ui';
@@ -26,7 +27,7 @@ export function StaffPage() {
   };
 
   if (data.isLoading) return <Loading />;
-  if (data.error || !data.data) return <ErrorState error={data.error} />;
+  if (fatal(data.error) || !data.data) return <ErrorState error={data.error} />;
 
   return (
     <>

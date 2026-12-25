@@ -53,3 +53,6 @@ export function checkBirthDate(value: string, today: string): { iso: string } | 
   if (ageOn(iso, today) > 120) return { error: 'Проверьте год рождения' };
   return { iso };
 }
+
+/** Ссылка, по которой телефон или программа телефонии сразу набирает номер. */
+export const telHref = (phone: string) => `tel:${phone.replace(/[^+\d]/g, '')}`;

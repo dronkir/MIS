@@ -715,7 +715,7 @@ export const clinicStatus: ClinicStatus = {
 };
 
 export const recalls: RecallTask[] = [
-  { id: 'rc1', patientId: 'p-ershov', patientName: 'Ершов И. С.', reason: 'Врач назначил контроль через 2 недели, не записан', dueDate: '2027-02-06' },
+  { id: 'rc1', patientId: 'p-ershov', patientName: 'Ершов И. С.', patientPhone: '', reason: 'Врач назначил контроль через 2 недели, не записан', dueDate: '2027-02-06', attempts: [] },
 ];
 
 export const reminderSettings: ReminderSettings = {

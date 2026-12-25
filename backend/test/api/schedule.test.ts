@@ -319,6 +319,34 @@ describeApi('Запись (РАС, КЦ)', (clinic) => {
       expect((await status(a.id, 'no_show', 1)).body).toMatchObject({ code: 'INVALID_STATUS', detail: expect.stringContaining('ещё не наступило') });
     });
 
+    it('ошибочную отметку «Пришёл» и «Не пришёл» администратор возвращает, подтверждение и жалоба остаются', async () => {
+      const { id, patientId } = await current(5);
+      await clinic.db.updateTable('appointment').set({ status: 'confirmed', confirmed_at: sql<Date>`now()` }).where('id', '=', id).execute();
+      await clinic.db.insertInto('patient_complaint').values({ patient_id: patientId, appointment_id: id, text: 'Болит зуб', created_by: admin.person.userId }).execute();
+      await ok(status(id, 'arrived', 1));
+      expect((await status(id, 'booked', 2, {}, operator)).body.code).toBe('PERMISSION_DENIED');
+      await ok(status(id, 'booked', 2));
+      const v = await get(id);
+      expect(v).toMatchObject({ status: 'confirmed', confirmedAt: expect.any(String) });
+      expect(v).not.toHaveProperty('arrivedAt');
+      await ok(status(id, 'no_show', 3));
+      await ok(status(id, 'booked', 4));
+      expect(await get(id)).toMatchObject({ status: 'confirmed', activeComplaint: { text: 'Болит зуб' } });
+    });
+
+    it('«Не пришёл» не вернуть, если время уже отдали, а вчерашнюю отметку не вернуть совсем', async () => {
+      const a = await current(5);
+      await ok(status(a.id, 'no_show', 1));
+      const { room_id, doctor_id } = await clinic.db.selectFrom('appointment').select(['room_id', 'doctor_id']).where('id', '=', a.id).executeTakeFirstOrThrow();
+      await clinic.db
+        .insertInto('appointment')
+        .values({ clinic_id: clinic.clinicId, patient_id: await patient(), doctor_id, room_id, status: 'booked', title: 'Осмотр', period: sql<string>`tstzrange(now(), now() + interval '30 minutes')` })
+        .execute();
+      expect((await status(a.id, 'booked', 2)).body).toMatchObject({ code: 'APPOINTMENT_OVERLAP', detail: expect.stringContaining('другому пациенту') });
+      const old = await current(2 * 24 * 60, 'no_show');
+      expect((await status(old.id, 'booked', 1)).body).toMatchObject({ code: 'INVALID_STATUS', detail: expect.stringContaining('в день визита') });
+    });
+
     it('запрос пациента на отмену: «придёт» подтверждает, «отменить» освобождает время, второй раз не обработать', async () => {
       const [a, b] = [await book(9), await book(11)];
       await askCancel(a.id);

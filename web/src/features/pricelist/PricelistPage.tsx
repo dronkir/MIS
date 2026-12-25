@@ -1,4 +1,5 @@
 import { useNavigate, useParams } from 'react-router';
+import { fatal } from '../../data/connection';
 import { usePricelist } from '../../data/queries';
 import { ErrorState, Loading, PageHeader, TabPanel, Tabs } from '../../ui';
 import s from '../shared/backoffice.module.css';
@@ -18,7 +19,7 @@ export function PricelistPage() {
   const tab: Tab = params.tab && params.tab in TABS ? (params.tab as Tab) : 'services';
 
   if (data.isLoading) return <Loading />;
-  if (data.error || !data.data) return <ErrorState error={data.error} />;
+  if (fatal(data.error) || !data.data) return <ErrorState error={data.error} />;
   const view = data.data;
 
   return (

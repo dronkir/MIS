@@ -88,7 +88,7 @@
   margin-right: 6px;
 }
 .toothNum {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--c-muted);
 }
 .toothCode {
@@ -97,7 +97,7 @@
   min-height: 18px;
 }
 .toothSelected {
-  border: 3px solid var(--c-primary);
+  border: 3px solid var(--c-text);
 }
 .toothChanged {
   outline: 2px dashed var(--c-warn);
@@ -171,7 +171,9 @@
   font-size: 13px;
 }
 .statusOpt input:checked + span {
-  border: 2px solid var(--c-primary);
+  border-color: var(--c-primary-bg);
+  background: var(--c-primary-bg);
+  color: var(--c-primary-hover);
   font-weight: 700;
 }
 .statusOpt input:focus-visible + span {
@@ -346,7 +348,7 @@
   margin-top: 8px;
   padding: 10px 12px;
   border: 1px dashed var(--c-border);
-  border-radius: 10px;
+  border-radius: var(--radius-l);
 }
 .quickPlan summary {
   cursor: pointer;
@@ -361,5 +363,64 @@
   margin-top: 8px;
   padding: 8px;
   background: var(--c-warn-bg);
-  border-radius: 8px;
+  border-radius: var(--radius);
+}
+/* Диагноз: зуб выбирается явно, рядом с поиском. */
+.dxRow {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 8px;
+}
+.dxList button:disabled {
+  color: var(--c-muted);
+  cursor: not-allowed;
+}
+.needTooth {
+  color: var(--c-warn);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Итог и закрытие приёма всегда на виду, как бы длинен ни был дневник. */
+.closeBar {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 16px;
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-l) var(--radius-l) 0 0;
+  box-shadow: 0 -6px 18px rgb(26 29 35 / 10%);
+}
+.closeRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+.closeRow button {
+  margin-left: auto;
+}
+.saveNote {
+  color: var(--c-muted);
+  font-size: 13px;
+}
+.unsaved {
+  color: var(--c-danger);
+  font-weight: 600;
+  font-size: 13px;
+}
+.errorLink {
+  display: block;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }

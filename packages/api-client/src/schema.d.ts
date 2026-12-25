@@ -4567,7 +4567,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description «Пришёл» и «Не пришёл» — appointment.arrive, остальное — appointment.manage. «В кресле» и «Завершён» ставит приём */
+            /** @description «Пришёл» и «Не пришёл» — appointment.arrive, остальное — appointment.manage. «Записан» после «Пришёл» и «Не пришёл» снимает ошибочную отметку: только в день визита и до начала приёма, право appointment.arrive. «В кресле» и «Завершён» ставит приём */
             204: {
                 headers: {
                     [name: string]: unknown;

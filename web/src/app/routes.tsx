@@ -77,7 +77,7 @@ const routes: RouteObject[] = [
       { path: 'reports/:name?', element: g('report.view', <ReportsPage />) },
       {
         path: 'templates',
-        element: <PlaceholderPage title="Мои шаблоны" text="Редактор шаблонов дневника (ДНВ-02) — следующий раунд дизайна. Сейчас шаблоны вставляются из меню «Мои шаблоны» на экране приёма." />,
+        element: <PlaceholderPage title="Мои шаблоны" text="Редактор шаблонов дневника готовим. Сейчас шаблоны вставляются из меню «Мои шаблоны» на экране приёма." />,
       },
       { path: '*', element: <NotFound /> },
     ],

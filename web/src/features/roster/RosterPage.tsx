@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useSession } from '../../app/session';
+import { fatal } from '../../data/connection';
 import { useDirectory, useRoster } from '../../data/queries';
 import { ABSENCES, type AbsenceKind, cellText, hoursText, monthDates, rosterTotals, shiftMonth } from '../../domain/roster';
 import { formatDate, formatDayMonth, formatMonth, hhmm } from '../../domain/time';
@@ -24,7 +25,7 @@ export function RosterPage() {
   const [approving, setApproving] = useState(false);
 
   if (roster.isLoading || dir.isLoading) return <Loading />;
-  if (roster.error || dir.error || !roster.data || !dir.data) return <ErrorState error={roster.error ?? dir.error} />;
+  if (fatal(roster.error) || fatal(dir.error) || !roster.data || !dir.data) return <ErrorState error={roster.error ?? dir.error} />;
 
   const view = roster.data;
   const { period } = view;

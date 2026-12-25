@@ -43,7 +43,8 @@
   border-color: var(--c-primary);
 }
 .steps .stepCurrent button {
-  border: 2px solid var(--c-primary);
+  border-color: var(--c-primary-bg);
+  background: var(--c-primary-bg);
   color: var(--c-text);
 }
 .stepName {
@@ -142,7 +143,9 @@
   border: 2px solid var(--c-border-strong);
 }
 .selected {
-  border: 2px solid var(--c-primary);
+  border-color: var(--c-primary-bg);
+  background: var(--c-primary-bg);
+  color: var(--c-primary-hover);
 }
 .doctors {
   display: flex;
@@ -184,7 +187,7 @@
   background: var(--c-primary-bg);
 }
 .time.selected {
-  border: 2px solid var(--c-primary);
+  border-color: var(--c-primary-bg);
   background: var(--c-primary-bg);
 }
 .check {

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
-import type { FreeDaysQuery, ReportQuery, ScheduleFilter } from './contract';
+import { ApiError, type FreeDaysQuery, type ReportQuery, type ScheduleFilter } from './contract';
 
 /** Ключи запросов в одном месте: инвалидация после мутаций не должна расходиться со списком запросов. */
 export const qk = {
@@ -99,10 +99,20 @@ export const useRecalls = () => useQuery({ queryKey: qk.recalls, queryFn: api.re
 export const useReminderSettings = () => useQuery({ queryKey: qk.reminderSettings, queryFn: api.reminderSettings });
 export const useNotificationLog = () => useQuery({ queryKey: qk.notificationLog, queryFn: api.notificationLog });
 
+/** Отказы, которые значат, что на экране устаревшие данные. */
+const STALE_CODES = ['VERSION_CONFLICT', 'INVALID_STATUS', 'APPOINTMENT_OVERLAP'];
+
 /** Мутация, после которой обновляются все операционные экраны. */
 export function useOperationalMutation<TArgs, TResult>(fn: (args: TArgs) => Promise<TResult>) {
   const invalidate = useInvalidateOperational();
-  return useMutation({ mutationFn: fn, onSuccess: () => invalidate() });
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => invalidate(),
+    // Запись изменил кто-то другой: показываем её новое состояние сразу, не дожидаясь очередного опроса.
+    onError: (e) => {
+      if (e instanceof ApiError && STALE_CODES.includes(e.code)) void invalidate();
+    },
+  });
 }
 export const useRange = (from: string, to: string, enabled = true) =>
   useQuery({ queryKey: qk.range(from, to), queryFn: () => api.range(from, to), enabled, refetchInterval: 30_000 });
