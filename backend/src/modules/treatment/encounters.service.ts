@@ -6,6 +6,7 @@ import { type Db, InjectDb, type Trx } from '../../db/database';
 import type { Encounter } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { type Actor, can } from '../auth/actor';
+import { LedgerService } from '../billing/ledger.service';
 import { PatientReader } from '../patients/patient-reader';
 import { DOC_LABEL, PatientsService } from '../patients/patients.service';
 import type { SignedKind } from '../patients/patients.dto';
@@ -50,6 +51,7 @@ export class EncountersService {
     private readonly planReader: PlanReader,
     private readonly encounterReader: EncounterReader,
     private readonly charts: ChartsService,
+    private readonly ledger: LedgerService,
   ) {}
 
   // ---------------------------------------------------------------- чтение
@@ -167,10 +169,12 @@ export class EncountersService {
       const plan = await this.planReader.lock(trx, actor.clinicId, e.plan_id);
 
       const items = await this.itemsToRender(trx, actor, e, plan.number, input.services);
-      await trx
+      const rendered = await trx
         .insertInto('rendered_service')
         .values(items.map((i) => ({ clinic_id: actor.clinicId, encounter_id: e.id, patient_id: e.patient_id, doctor_id: e.doctor_id, plan_id: e.plan_id, plan_item_id: i.id, service_id: i.service_id, unit_price_kop: i.unit_price_kop })))
+        .returning('id')
         .execute();
+      await this.ledger.charge(trx, rendered.map((r) => r.id));
       await trx.updateTable('treatment_plan_item').set({ status: 'done' }).where('id', 'in', items.map((i) => i.id)).execute();
       // Черновик остаётся черновиком: консультация при отказе и экстренная помощь подписи не заменяют.
       await this.plans.touch(trx, e.plan_id, plan.status === 'agreed' ? 'in_progress' : undefined);

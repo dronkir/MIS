@@ -105,7 +105,7 @@ describe('Цифры сходятся между собой', () => {
     const before = await get('revenue');
     const [visit] = await api.toPay();
     const due = (await api.paymentContext(visit.appointmentId)).lines.reduce((n, l) => n + l.dueKop, 0);
-    await api.pay({ appointmentId: visit.appointmentId, discountPercent: 0, idempotencyKey: 'r1', tenders: [{ kind: 'cash', amountKop: due }] });
+    await api.pay({ appointmentId: visit.appointmentId, expectedDueKop: due, idempotencyKey: 'r1', tenders: [{ kind: 'cash', amountKop: due }] });
     const after = await get('revenue');
     expect(kpi(after, 'Выручка')).toBe(kpi(before, 'Выручка'));
     expect(kpi(after, 'Получено денег по чекам')).toBe(Number(kpi(before, 'Получено денег по чекам')) + due);

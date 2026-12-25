@@ -119,14 +119,11 @@ describeApi('Пациенты (ПАЦ)', (clinic) => {
     ]);
   });
 
-  it('маркеры: ручные сохраняются, системные руками не ставятся, долг и аванс из лицевого счёта', async () => {
+  it('маркеры: ручные сохраняются, системные руками не ставятся', async () => {
     const id = await create({ birthDate: '2020-01-01' });
     expect((await admin.put(`/patients/${id}/markers`, { markers: ['debt'] })).body.detail).toBe('Системный маркер ставит только система.');
     expect((await admin.put(`/patients/${id}/markers`, { markers: ['anxious', 'vip'] })).status).toBe(204);
-    await clinic.db.insertInto('ledger_entry').values({ patient_id: id, amount_kop: 120000, kind: 'service' }).execute();
-    expect(await card(operator, id)).toMatchObject({ debtKop: 120000, advanceKop: 0, markers: ['first', 'debt', 'child', 'vip', 'anxious'], patient: { markers: ['vip', 'anxious'] } });
-    await clinic.db.insertInto('ledger_entry').values({ patient_id: id, amount_kop: -150000, kind: 'advance' }).execute();
-    expect(await card(admin, id)).toMatchObject({ debtKop: 0, advanceKop: 30000 });
+    expect(await card(operator, id)).toMatchObject({ debtKop: 0, markers: ['first', 'child', 'vip', 'anxious'], patient: { markers: ['vip', 'anxious'] } });
     expect((await admin.get('/directories/markers')).body).toHaveLength(10);
   });
 

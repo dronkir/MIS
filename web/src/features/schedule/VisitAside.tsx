@@ -42,7 +42,10 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
       },
     );
 
+  const isPast = appt.start.slice(0, 10) < today;
   const debt = summary.data?.debtKop ?? 0;
+  // Переведённое в долг и неоплаченное за прошлые дни уже входит в долг пациента.
+  const visitDue = appt.payment === 'unpaid' && !isPast ? appt.dueKop : 0;
   const plans = summary.data?.activePlans ?? [];
   const plan = plans.find((x) => x.id === appt.planId);
   const visitStarted = new Date(appt.start) <= new Date(now);
@@ -51,7 +54,6 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
   const canArrive = canTransition(appt.status, 'arrived', can);
   // Первичный пациент или не хватает документов — сначала «Оформление прихода» (К-2).
   const arrivalNeedsForm = appt.firstVisit || !appt.adminDocsReady;
-  const isPast = appt.start.slice(0, 10) < today;
 
   return (
     <Card accent aria-label="Выбранный визит">
@@ -107,11 +109,11 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
         </div>
       )}
 
-      {appt.status === 'completed' && appt.dueKop > 0 && can('payment.create') && (
+      {appt.status === 'completed' && visitDue + debt > 0 && can('payment.create') && (
         <>
           <div>
-            К оплате <b>{formatKop(appt.dueKop + debt)}</b>
-            {debt > 0 && ` (визит ${formatKop(appt.dueKop)} + долг ${formatKop(debt)})`}
+            К оплате <b>{formatKop(visitDue + debt)}</b>
+            {debt > 0 && visitDue > 0 && ` (визит ${formatKop(visitDue)} + долг ${formatKop(debt)})`}
           </div>
           <LinkButton to={`/payment/${appt.id}`} variant="primary" size="lg" block>
             Принять оплату

@@ -703,13 +703,12 @@ export const diarySnippets: { title: string; field: keyof Pick<Encounter, 'compl
 ];
 
 export const discountPresets: DiscountPreset[] = [
-  { id: 'none', name: 'Без скидки', percent: 0 },
-  { id: 'repeat', name: 'Повторный пациент, 5%', percent: 5 },
-  { id: 'staff', name: 'Сотрудник клиники, 15%', percent: 15 },
+  { id: 'repeat', name: 'Повторный пациент', percent: 5, active: true },
+  { id: 'staff', name: 'Сотрудник клиники', percent: 15, maxKop: rub(3000), active: true },
 ];
 
 export const clinicStatus: ClinicStatus = {
-  cashShift: { open: true, number: 4, openedAt: today('08:52'), cashier: 'администратор' },
+  cashShift: { open: true, number: 4, openedAt: today('08:52'), cashier: 'администратор', expired: false },
   fiscalOnline: true,
   gatewayOnline: true,
 };

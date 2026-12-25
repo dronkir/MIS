@@ -207,6 +207,31 @@ DO $$ BEGIN RAISE NOTICE 'OK 12b: consultation without signature when treatment 
 SELECT pg_temp.must_fail('12c: decline withdrawn', '23514', $q$ UPDATE encounter SET treatment_declined_at = NULL, treatment_declined_by = NULL WHERE id = pg_temp.id('7a9') $q$);
 
 \o
+-- 18. КСС: деньги неизменны, оплатить больше цены, вернуть больше принятого и зачесть чужой аванс нельзя
+INSERT INTO cash_shift (id, clinic_id, number, opened_by) VALUES (pg_temp.id('5f'), pg_temp.id('c1'), 1, pg_temp.id('e9'));
+CREATE FUNCTION pg_temp.pay(p text, k text, patient text, kop bigint, m text DEFAULT 'cash', of text DEFAULT NULL) RETURNS void LANGUAGE sql AS $$
+  INSERT INTO payment (id, clinic_id, patient_id, cash_shift_id, kind, amount_kop, refund_of, comment, created_by, idempotency_key, fingerprint)
+    VALUES (pg_temp.id(p), pg_temp.id('c1'), pg_temp.id(patient), pg_temp.id('5f'), k, kop, pg_temp.id(of), 'x', pg_temp.id('e9'), pg_temp.id(p), '{}');
+  INSERT INTO payment_tender (payment_id, method, amount_kop) VALUES (pg_temp.id(p), m, kop) $$;
+CREATE FUNCTION pg_temp.allot(p text, item text, kop bigint) RETURNS void LANGUAGE sql AS $$
+  INSERT INTO payment_allocation (payment_id, rendered_service_id, amount_kop) SELECT pg_temp.id(p), id, kop FROM rendered_service WHERE plan_item_id = pg_temp.id(item) $$;
+\o /dev/null
+SELECT pg_temp.pay('8a1', 'payment', 'e1', 60);
+SELECT pg_temp.allot('8a1', '611', 60);
+SELECT pg_temp.must_fail('18a: second open shift', '23505', $q$ INSERT INTO cash_shift (clinic_id, number, opened_by) VALUES (pg_temp.id('c1'), 2, pg_temp.id('e9')) $q$);
+SELECT pg_temp.must_fail('18b: same idempotency key', '23505', $q$ INSERT INTO payment (clinic_id, patient_id, cash_shift_id, kind, amount_kop, created_by, idempotency_key, fingerprint)
+  VALUES (pg_temp.id('c1'), pg_temp.id('e1'), pg_temp.id('5f'), 'payment', 60, pg_temp.id('e9'), pg_temp.id('8a1'), '{}') $q$);
+SELECT pg_temp.pay('8a2', 'payment', 'e1', 60);
+SELECT pg_temp.must_fail('18c: paid more than the price', '23514', $q$ SELECT pg_temp.allot('8a2', '611', 60) $q$);
+SELECT pg_temp.must_fail('18d: payment of another patient', '23514', $q$ SELECT pg_temp.allot('8a2', '633', 60) $q$);
+SELECT pg_temp.must_fail('18e: discount below the paid amount', '23514', $q$ UPDATE rendered_service SET discount_kop = 50, discount_by = pg_temp.id('e9'), discount_comment = 'x' WHERE plan_item_id = pg_temp.id('611') $q$);
+SELECT pg_temp.pay('8a3', 'refund', 'e1', 70, 'cash', '8a1');
+SELECT pg_temp.must_fail('18f: refund above the paid amount', '23514', $q$ SELECT pg_temp.allot('8a3', '611', 70) $q$);
+SELECT pg_temp.must_fail('18g: advance that was never paid', '23514', $q$ SELECT pg_temp.pay('8a4', 'payment', 'e1', 10, 'advance') $q$);
+SELECT pg_temp.must_fail('18h: payment changed', 'P0001', $q$ UPDATE payment SET amount_kop = 1 $q$);
+SELECT pg_temp.must_fail('18i: allocation deleted', 'P0001', $q$ DELETE FROM payment_allocation $q$);
+
+\o
 -- 13. АДМ-03: цепочка хэшей журнала. Подмена строки в обход триггеров видна при проверке.
 INSERT INTO audit_log (action, entity, summary) VALUES ('update', 'employee', 'раз'), ('update', 'employee', 'два');
 DO $$ BEGIN

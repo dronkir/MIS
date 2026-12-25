@@ -21,6 +21,10 @@ export const qk = {
   toPay: ['to-pay'] as const,
   payment: (id: string) => ['payment', id] as const,
   receiptsOf: (id: string) => ['receipts-of', id] as const,
+  refundable: (id: string) => ['refundable', id] as const,
+  shiftTotals: ['shift-totals'] as const,
+  fiscalProblems: ['fiscal-problems'] as const,
+  discountRequests: ['discount-requests'] as const,
   recalls: ['recalls'] as const,
   reminderSettings: ['reminder-settings'] as const,
   notificationLog: ['notification-log'] as const,
@@ -54,6 +58,11 @@ const OPERATIONAL_KEYS = [
   'to-pay',
   'payment',
   'receipts-of',
+  'refundable',
+  'clinic-status',
+  'shift-totals',
+  'fiscal-problems',
+  'discount-requests',
   'recalls',
   'range',
   'load',
@@ -92,7 +101,13 @@ export const useChartsOf = (patientId: string | undefined) =>
 export const usePlansOf = (patientId: string, enabled = true) =>
   useQuery({ queryKey: qk.plansOf(patientId), queryFn: () => api.plansOf(patientId), enabled });
 export const useToPay = () => useQuery({ queryKey: qk.toPay, queryFn: api.toPay, refetchInterval: 15_000 });
-export const usePaymentContext = (id: string) => useQuery({ queryKey: qk.payment(id), queryFn: () => api.paymentContext(id) });
+export const usePaymentContext = (id: string) => 
+  // Ждём ответа управляющей на разовую скидку: он приходит с другого рабочего места.
+  useQuery({ queryKey: qk.payment(id), queryFn: () => api.paymentContext(id), refetchInterval: (q) => (q.state.data?.discountRequest?.status === 'pending' ? 10_000 : false) });
+export const useRefundable = (patientId: string) => useQuery({ queryKey: qk.refundable(patientId), queryFn: () => api.refundable(patientId) });
+export const useShiftTotals = (enabled: boolean) => useQuery({ queryKey: qk.shiftTotals, queryFn: api.cashShiftTotals, enabled, refetchInterval: 30_000 });
+export const useFiscalProblems = (enabled = true) => useQuery({ queryKey: qk.fiscalProblems, queryFn: api.fiscalProblems, enabled, refetchInterval: 15_000 });
+export const useDiscountRequests = (enabled: boolean) => useQuery({ queryKey: qk.discountRequests, queryFn: api.discountRequests, enabled, refetchInterval: 15_000 });
 export const useReceiptsOf = (patientId: string, enabled = true) =>
   useQuery({ queryKey: qk.receiptsOf(patientId), queryFn: () => api.receiptsOf(patientId), enabled });
 export const useRecalls = () => useQuery({ queryKey: qk.recalls, queryFn: api.recalls });

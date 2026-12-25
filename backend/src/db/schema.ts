@@ -135,7 +135,8 @@ export interface CashShift {
   closed_by: string | null;
   fn_shift_number: number | null;
   id: Generated<string>;
-  kkt_serial: string;
+  kkt_serial: string | null;
+  number: number;
   opened_at: Generated<Timestamp>;
   opened_by: string;
   z_report: Json | null;
@@ -184,6 +185,29 @@ export interface DentalChartTooth {
   details: Generated<Json>;
   status_id: string;
   tooth: number;
+}
+
+export interface DiscountPreset {
+  clinic_id: string;
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  is_active: Generated<boolean>;
+  max_kop: number | null;
+  name: string;
+  percent: number;
+}
+
+export interface DiscountRequest {
+  appointment_id: string;
+  clinic_id: string;
+  decided_at: Timestamp | null;
+  decided_by: string | null;
+  id: Generated<string>;
+  percent: number;
+  reason: string;
+  requested_at: Generated<Timestamp>;
+  requested_by: string;
+  status: Generated<string>;
 }
 
 export interface DoctorShift {
@@ -299,18 +323,26 @@ export interface FileObject {
 }
 
 export interface FiscalReceipt {
+  appointment_id: string | null;
   attempts: Generated<number>;
+  cash_shift_id: string;
+  clinic_id: string;
+  content: Json | null;
+  corrects: string | null;
   created_at: Generated<Timestamp>;
+  created_by: string;
   fd_number: number | null;
   fiscal_sign: string | null;
   fn_number: string | null;
   id: Generated<string>;
   last_error: string | null;
   operation: string;
-  payment_id: string;
-  payment_object_method: string;
+  patient_id: string | null;
+  payment_id: string | null;
   receipt_at: Timestamp | null;
-  request: Json;
+  request: Json | null;
+  result: Json | null;
+  seq: Generated<number>;
   status: Generated<FiscalStatus>;
   updated_at: Generated<Timestamp>;
 }
@@ -501,6 +533,12 @@ export interface PatientMarker {
   patient_id: string;
 }
 
+export interface PatientMoney {
+  advance_kop: number | null;
+  debt_kop: number | null;
+  patient_id: string | null;
+}
+
 export interface PatientSubmission {
   accepted_fields: string[] | null;
   channel: string;
@@ -516,12 +554,15 @@ export interface PatientSubmission {
 
 export interface Payment {
   amount_kop: number;
-  cash_shift_id: string | null;
+  appointment_id: string | null;
+  cash_shift_id: string;
   clinic_id: string;
   comment: string | null;
   created_at: Generated<Timestamp>;
   created_by: string;
+  fingerprint: Json;
   id: Generated<string>;
+  idempotency_key: string;
   kind: string;
   patient_id: string;
   refund_of: string | null;
@@ -556,6 +597,7 @@ export interface RecallTask {
 export interface RenderedService {
   cancelled_at: Timestamp | null;
   clinic_id: string;
+  credited_at: Timestamp | null;
   discount_by: string | null;
   discount_comment: string | null;
   discount_kop: Generated<number>;
@@ -815,6 +857,8 @@ export interface DB {
   confirm_token: ConfirmToken;
   dental_chart: DentalChart;
   dental_chart_tooth: DentalChartTooth;
+  discount_preset: DiscountPreset;
+  discount_request: DiscountRequest;
   doctor_shift: DoctorShift;
   document_template: DocumentTemplate;
   employee: Employee;
@@ -840,6 +884,7 @@ export interface DB {
   patient_document: PatientDocument;
   patient_guardian: PatientGuardian;
   patient_marker: PatientMarker;
+  patient_money: PatientMoney;
   patient_submission: PatientSubmission;
   payment: Payment;
   payment_allocation: PaymentAllocation;

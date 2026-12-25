@@ -1,20 +1,255 @@
-import { useClinicStatus } from '../../data/queries';
-import { hhmm } from '../../domain/time';
-import { Callout, Card, PageHeader } from '../../ui';
+import { useState } from 'react';
+import { useSession } from '../../app/session';
+import { api, DATA_SOURCE } from '../../data/api';
+import type { MethodSums } from '../../data/contract';
+import { setMockFiscalOnline } from '../../data/mock/mockApi';
+import { useClinicStatus, useDiscountRequests, useFiscalProblems, useOperationalMutation, useShiftTotals, useToPay } from '../../data/queries';
+import { formatKop } from '../../domain/money';
+import { formatDate, hhmm } from '../../domain/time';
+import type { ClinicStatus } from '../../domain/types';
+import { Badge, Button, Callout, Card, ErrorState, Loading, Modal, numClass, PageHeader, Table, useToast } from '../../ui';
 import { ToPayQueue } from '../shared/ToPayQueue';
+import s from './payment.module.css';
 
 export function CashboxPage() {
   const status = useClinicStatus();
+  const { can } = useSession();
   const shift = status.data?.cashShift;
   return (
     <>
-      <PageHeader title="Касса" meta={shift?.open ? <span>Смена № {shift.number} открыта в {hhmm(shift.openedAt)}</span> : <span>Смена закрыта</span>} />
+      <PageHeader title="Касса" meta={status.data && (shift ? <span>Смена № {shift.number} открыта {formatDate(shift.openedAt)} в {hhmm(shift.openedAt)}</span> : <span>Смена закрыта</span>)} />
+      {can('discount.approve') && <DiscountRequests />}
       <ToPayQueue />
-      <Card>
-        <Callout tone="info" title="Открытие и закрытие смены, X- и Z-отчёты, возвраты">
-          Следующий раунд дизайна (КСС-05). Закрыть смену нельзя, пока в очереди «К оплате» есть пациенты.
-        </Callout>
-      </Card>
+      <Problems />
+      {status.isLoading && <Loading />}
+      {status.error && !status.data && <ErrorState error={status.error} />}
+      {status.data && <Shift status={status.data} />}
+      {DATA_SOURCE === 'demo' && status.data && <DemoFiscal online={status.data.fiscalOnline} />}
     </>
+  );
+}
+
+const METHODS: [keyof MethodSums, string][] = [
+  ['cash', 'Наличные'],
+  ['card', 'Карта'],
+  ['sbp', 'СБП'],
+];
+const total = (m: MethodSums) => m.cash + m.card + m.sbp;
+
+/** КСС-05: открытие, итоги, X-отчёт и закрытие с Z-отчётом. */
+function Shift({ status: { cashShift, fiscalOnline } }: { status: ClinicStatus }) {
+  const toast = useToast();
+  const waiting = useToPay().data?.length ?? 0;
+  const totals = useShiftTotals(cashShift !== null).data;
+  const [closing, setClosing] = useState(false);
+  const open = useOperationalMutation(api.openCashShift);
+  const close = useOperationalMutation(api.closeCashShift);
+  const x = useOperationalMutation(api.printXReport);
+
+  if (!cashShift)
+    return (
+      <Card accent aria-labelledby="shift-title">
+        <h2 id="shift-title">Кассовая смена закрыта</h2>
+        <span className={s.muted}>Без открытой смены нельзя принять оплату, аванс и сделать возврат.</span>
+        <div className={s.row}>
+          <Button variant="primary" disabled={open.isPending} onClick={() => open.mutate(undefined, { onSuccess: () => toast.notify('Смена открыта.'), onError: toast.fail })}>
+            Открыть смену
+          </Button>
+        </div>
+      </Card>
+    );
+
+  return (
+    <Card aria-labelledby="shift-title">
+      <div className={s.row}>
+        <h2 id="shift-title">Смена № {cashShift.number}</h2>
+        <Badge tone={fiscalOnline ? 'ok' : 'danger'}>{fiscalOnline ? 'Касса АТОЛ на связи' : 'Касса недоступна'}</Badge>
+      </div>
+      {cashShift.expired && <Callout tone="danger">Смена открыта больше суток: касса не пробьёт ни одного чека. Закройте её и откройте новую.</Callout>}
+      {totals && (
+        <Table caption="Итоги смены по данным МиниМис">
+          <thead>
+            <tr>
+              <th>Способ</th>
+              <th className={numClass}>Принято</th>
+              <th className={numClass}>Возвращено</th>
+              <th className={numClass}>Итого</th>
+            </tr>
+          </thead>
+          <tbody>
+            {METHODS.map(([m, label]) => (
+              <tr key={m}>
+                <td>{label}</td>
+                <td className={numClass}>{formatKop(totals.received[m])}</td>
+                <td className={numClass}>{formatKop(totals.refunded[m])}</td>
+                <td className={numClass}>{formatKop(totals.received[m] - totals.refunded[m])}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td>
+                <b>Всего</b>
+              </td>
+              <td className={numClass}>{formatKop(total(totals.received))}</td>
+              <td className={numClass}>{formatKop(total(totals.refunded))}</td>
+              <td className={numClass}>
+                <b>{formatKop(total(totals.received) - total(totals.refunded))}</b>
+              </td>
+            </tr>
+          </tfoot>
+        </Table>
+      )}
+      <div className={s.row}>
+        <Button disabled={!fiscalOnline || x.isPending} onClick={() => x.mutate(undefined, { onSuccess: () => toast.notify('X-отчёт отправлен на кассу.'), onError: toast.fail })}>
+          Напечатать X-отчёт
+        </Button>
+        <Button disabled={waiting > 0 && !cashShift.expired} onClick={() => setClosing(true)}>
+          Закрыть смену
+        </Button>
+        {waiting > 0 && !cashShift.expired && <span className={s.muted}>Закрыть нельзя: в очереди «К оплате» пациентов: {waiting}.</span>}
+      </div>
+      <Modal open={closing} title={`Закрыть смену № ${cashShift.number}?`} onClose={() => setClosing(false)}>
+        <p>
+          {fiscalOnline ? 'Касса напечатает Z-отчёт.' : 'Касса не на связи: Z-отчёт не напечатается и останется в списке «Касса не напечатала».'} Оплаты после этого примет только новая смена.
+        </p>
+        {totals && (
+          <p>
+            Наличных за смену, без размена: <b>{formatKop(totals.received.cash - totals.refunded.cash)}</b>. Пересчитайте ящик.
+          </p>
+        )}
+        <div className={s.row}>
+          <Button
+            variant="primary"
+            disabled={close.isPending}
+            onClick={() =>
+              close.mutate(cashShift.number, {
+                onSuccess: () => toast.notify('Смена закрыта.'),
+                onError: toast.fail,
+                onSettled: () => setClosing(false),
+              })
+            }
+          >
+            Закрыть смену
+          </Button>
+          <Button onClick={() => setClosing(false)}>Отмена</Button>
+        </div>
+      </Modal>
+    </Card>
+  );
+}
+
+/** КСС-07: деньги приняты, а чека нет. */
+function Problems() {
+  const { data = [] } = useFiscalProblems();
+  const toast = useToast();
+  const punch = useOperationalMutation(api.correctReceipt);
+  if (data.length === 0) return null;
+  return (
+    <Card aria-labelledby="problems-title">
+      <h2 id="problems-title">Касса не напечатала: {data.length}</h2>
+      <span className={s.muted}>Деньги в МиниМис уже учтены. Перед печатью сервер спросит кассу, не пробит ли чек, поэтому второй такой же не появится.</span>
+      <Table caption="Документы, которые касса не напечатала">
+        <thead>
+          <tr>
+            <th>Документ</th>
+            <th>Пациент</th>
+            <th className={numClass}>Сумма</th>
+            <th>Причина</th>
+            <th>
+              <span className="visually-hidden">Действия</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.map((p) => (
+            <tr key={p.id}>
+              <td>
+                {p.title}
+                <span className={s.muted}>
+                  № {p.number}, {formatDate(p.createdAt)} {hhmm(p.createdAt)}
+                </span>
+              </td>
+              <td>{p.patientName ?? '—'}</td>
+              <td className={numClass}>{p.patientName ? formatKop(p.amountKop) : '—'}</td>
+              <td>{p.error ?? '—'}</td>
+              <td>
+                {p.inProgress ? (
+                  <Badge tone="info">Печатается</Badge>
+                ) : (
+                  <Button disabled={punch.isPending} onClick={() => punch.mutate(p.id, { onSuccess: () => toast.notify('Отправлено на кассу.'), onError: toast.fail })}>
+                    {p.patientName ? 'Пробить чеком коррекции' : 'Повторить'}
+                  </Button>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </Table>
+    </Card>
+  );
+}
+
+/** КСС-06: разовую скидку управляющая согласует под своей учётной записью, а не паролем на ресепшене. */
+function DiscountRequests() {
+  const { data = [] } = useDiscountRequests(true);
+  const toast = useToast();
+  const decide = useOperationalMutation((a: { id: string; approve: boolean }) => api.decideDiscount(a.id, a.approve));
+  if (data.length === 0) return null;
+  const run = (id: string, approve: boolean) => decide.mutate({ id, approve }, { onSuccess: () => toast.notify(approve ? 'Скидка согласована.' : 'Скидка отклонена.'), onError: toast.fail });
+  return (
+    <Card accent aria-labelledby="requests-title">
+      <h2 id="requests-title">Просят разовую скидку: {data.length}</h2>
+      <Table caption="Запросы разовой скидки">
+        <thead>
+          <tr>
+            <th>Пациент</th>
+            <th className={numClass}>Визит</th>
+            <th className={numClass}>Скидка</th>
+            <th>Причина</th>
+            <th>Кто просит</th>
+            <th>
+              <span className="visually-hidden">Действия</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.map((d) => (
+            <tr key={d.id}>
+              <td>{d.patientName}</td>
+              <td className={numClass}>{formatKop(d.visitDueKop)}</td>
+              <td className={numClass}>{d.percent} %</td>
+              <td>{d.reason}</td>
+              <td>
+                {d.requestedBy}, {hhmm(d.requestedAt)}
+              </td>
+              <td>
+                <div className={s.row}>
+                  <Button variant="primary" disabled={decide.isPending} onClick={() => run(d.id, true)}>
+                    Согласовать
+                  </Button>
+                  <Button disabled={decide.isPending} onClick={() => run(d.id, false)}>
+                    Отклонить
+                  </Button>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </Table>
+    </Card>
+  );
+}
+
+function DemoFiscal({ online }: { online: boolean }) {
+  const set = useOperationalMutation(async (value: boolean) => setMockFiscalOnline(value));
+  return (
+    <Card>
+      <label className={s.check}>
+        <input type="checkbox" checked={!online} onChange={(e) => set.mutate(!e.target.checked)} />
+        Демо: касса АТОЛ не на связи
+      </label>
+      <span className={s.muted}>Только в демо. Оплаты сохранятся без чека и появятся в списке «Касса не напечатала».</span>
+    </Card>
   );
 }

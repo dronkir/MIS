@@ -4,7 +4,7 @@ import { NavLink, Outlet } from 'react-router';
 import { DATA_SOURCE } from '../data/api';
 import { useConnection } from '../data/connection';
 import { setDemoOffline } from '../data/mock/demoNetwork';
-import { useClinicStatus, useRecalls, useWaitlist } from '../data/queries';
+import { useClinicStatus, useDiscountRequests, useFiscalProblems, useRecalls, useWaitlist } from '../data/queries';
 import { ROLE_LABEL } from '../domain/permissions';
 import { hhmm } from '../domain/time';
 import type { Permission, RoleCode } from '../domain/types';
@@ -19,7 +19,7 @@ interface NavItem {
   permission: Permission;
   /** Пункт только для рабочих мест врача и ассистента. */
   clinical?: boolean;
-  badge?: 'recalls' | 'waitlist';
+  badge?: 'recalls' | 'waitlist' | 'cashbox';
   /** Скрыть пункт, если у роли есть это право (у неё другой пункт на тот же экран). */
   hideIf?: Permission;
 }
@@ -31,7 +31,7 @@ const NAV: NavItem[] = [
   { to: '/schedule', label: 'Расписание', permission: 'appointment.create' },
   { to: '/patients', label: 'Пациенты', permission: 'patient.view' },
   { to: '/waitlist', label: 'Лист ожидания', permission: 'appointment.create', badge: 'waitlist' },
-  { to: '/cashbox', label: 'Касса', permission: 'payment.create' },
+  { to: '/cashbox', label: 'Касса', permission: 'payment.create', badge: 'cashbox' },
   { to: '/recalls', label: 'Позвонить', permission: 'appointment.manage', badge: 'recalls' },
   { to: '/finance', label: 'Финансы', permission: 'finance.manage' },
   { to: '/materials', label: 'Материалы', permission: 'materials.manage' },
@@ -80,6 +80,9 @@ export function AppShell() {
   const status = useClinicStatus();
   const recalls = useRecalls();
   const waitlist = useWaitlist(can('appointment.create'));
+  // Непробитые чеки видит кассир, запросы скидок — только управляющая.
+  const problems = useFiscalProblems(can('payment.create')).data?.filter((p) => !p.inProgress).length ?? 0;
+  const requests = useDiscountRequests(can('discount.approve')).data?.length ?? 0;
   const allowed = NAV.filter((i) => can(i.permission) && !(i.hideIf && can(i.hideIf)));
   const grouped = allowed.length >= GROUP_FROM;
   const items = grouped ? [...allowed].sort((a, b) => groupOf(a) - groupOf(b)) : allowed;
@@ -102,6 +105,11 @@ export function AppShell() {
                 {i.badge === 'recalls' && (recalls.data?.length ?? 0) > 0 && (
                   <span className={s.navBadge} aria-label={`, задач: ${recalls.data!.length}`}>
                     {recalls.data!.length}
+                  </span>
+                )}
+                {i.badge === 'cashbox' && problems + requests > 0 && (
+                  <span className={s.navBadge} aria-label={`, требуют внимания: ${problems + requests}`}>
+                    {problems + requests}
                   </span>
                 )}
                 {i.badge === 'waitlist' && (waitlist.data?.length ?? 0) > 0 && (

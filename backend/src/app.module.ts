@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { DbModule } from './db/database';
 import { AuditModule } from './modules/audit/audit.service';
 import { AuthModule } from './modules/auth/auth.module';
+import { BillingModule } from './modules/billing/billing.module';
 import { HealthController } from './modules/health/health.controller';
 import { PatientsModule } from './modules/patients/patients.module';
 import { PricelistModule } from './modules/pricelist/pricelist.module';
@@ -25,6 +26,7 @@ import { TreatmentModule } from './modules/treatment/treatment.module';
     RosterModule,
     ScheduleModule,
     TreatmentModule,
+    BillingModule,
   ],
   controllers: [HealthController],
 })

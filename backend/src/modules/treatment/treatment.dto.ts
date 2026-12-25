@@ -34,6 +34,7 @@ export class PlanItemDto {
   @ApiProperty({ enum: ['planned', 'done'] }) state!: 'planned' | 'done';
   @ApiPropertyOptional({ format: 'date-time' }) doneAt?: string;
   @ApiProperty() paidKop!: number;
+  @ApiPropertyOptional({ description: 'Скидка и возврат после подписания сметы: цена позиции в плане не меняется' }) discountKop?: number;
   @ApiPropertyOptional({ type: AddedOnVisitDto }) addedOnVisit?: AddedOnVisitDto;
   @ApiPropertyOptional({ format: 'date-time', description: 'Добавлена в подписанный план и ждёт подписи пациента' }) pendingSince?: string;
 }
@@ -263,6 +264,7 @@ export class RenderedServiceDto {
   @ApiPropertyOptional() tooth?: string;
   @ApiProperty() qty!: number;
   @ApiProperty() priceKop!: number;
+  @ApiPropertyOptional({ description: 'Скидка и возврат' }) discountKop?: number;
   @ApiProperty({ enum: ['plan'] }) source!: 'plan';
   @ApiProperty() sourceNote!: string;
   @ApiProperty({ type: [String] }) includes!: string[];

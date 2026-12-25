@@ -110,25 +110,7 @@ export function planPayment(lines: ChargeLine[], tenders: Tender[]): PaymentPlan
       attribute: 'Оплата кредита',
     }));
 
-  const pool = TENDER_ORDER.map((kind) => ({
-    kind,
-    left: tenders.filter((t) => t.kind === kind).reduce((s, t) => s + t.amountKop, 0),
-  }));
-  const take = (amount: Kop): Tender[] => {
-    const out: Tender[] = [];
-    let need = amount;
-    for (const p of pool) {
-      if (need === 0) break;
-      const x = Math.min(p.left, need);
-      if (x > 0) {
-        out.push({ kind: p.kind, amountKop: x });
-        p.left -= x;
-        need -= x;
-      }
-    }
-    return out;
-  };
-
+  const take = takeFrom(tenders);
   const receipts: PlannedReceipt[] = [];
   if (todayLines.length > 0) {
     const paid = todayLines.reduce((s, l) => s + l.paidKop, 0);
@@ -145,13 +127,27 @@ export function planPayment(lines: ChargeLine[], tenders: Tender[]): PaymentPlan
   }
 
   const paidKop = planned.reduce((s, p) => s + p.paid, 0);
-  const advanceUsed = planned.reduce((s, p) => s + p.fromAdvance, 0);
   return {
     receipts,
     paidKop,
     dueKop,
     creditKop: dueKop - paidKop,
-    overpayKop: moneyKop - (paidKop - advanceUsed),
+    // Аванс сверх услуг визита — тоже излишек: сервер такую оплату не проведёт.
+    overpayKop: moneyLeft + advanceLeft,
+  };
+}
+
+/** Берёт сумму из способов по порядку, каждый раз продолжая с остатка. */
+export function takeFrom(tenders: Tender[]): (amountKop: Kop) => Tender[] {
+  const pool = TENDER_ORDER.map((kind) => ({ kind, left: tenders.filter((t) => t.kind === kind).reduce((s, t) => s + t.amountKop, 0) }));
+  return (amountKop) => {
+    let need = amountKop;
+    return pool.flatMap((p) => {
+      const x = Math.min(p.left, need);
+      p.left -= x;
+      need -= x;
+      return x > 0 ? [{ kind: p.kind, amountKop: x }] : [];
+    });
   };
 }
 
@@ -160,8 +156,12 @@ export function changeKop(cashDueKop: Kop, cashReceivedKop: Kop): Kop {
   return Math.max(0, cashReceivedKop - cashDueKop);
 }
 
-export function applyPercentDiscount(amountKop: Kop, percent: number): Kop {
-  // Скидка округляется до рубля в пользу пациента, чтобы в чеке не было копеек от процентов.
-  const discount = Math.ceil((amountKop * percent) / 100 / 100) * 100;
-  return Math.max(0, amountKop - discount);
+/** Скидка по строкам: до рубля в пользу пациента, но не больше предела на визит. Возвращает размер скидки. */
+export function discountOf(amountsKop: Kop[], percent: number, maxKop?: Kop | null): Kop[] {
+  let left = maxKop ?? Number.MAX_SAFE_INTEGER;
+  return amountsKop.map((amount) => {
+    const d = Math.min(amount, left, Math.ceil((amount * percent) / 100 / 100) * 100);
+    left -= d;
+    return d;
+  });
 }

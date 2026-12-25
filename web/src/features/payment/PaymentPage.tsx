@@ -1,11 +1,11 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useParams } from 'react-router';
 import { useSession } from '../../app/session';
 import { fatal } from '../../data/connection';
 import { api } from '../../data/api';
 import type { PaymentContext } from '../../data/contract';
-import { useClinicStatus, useDirectory, useOperationalMutation, usePaymentContext } from '../../data/queries';
-import { applyPercentDiscount, ATTRIBUTE_RULES, changeKop, planPayment, type Tender } from '../../domain/fiscal';
+import { useDirectory, useOperationalMutation, usePaymentContext } from '../../data/queries';
+import { ATTRIBUTE_RULES, discountOf, planPayment, type Tender } from '../../domain/fiscal';
 import { formatKop, kopToInput, parseRub } from '../../domain/money';
 import { hhmm } from '../../domain/time';
 import type { Receipt } from '../../domain/types';
@@ -27,13 +27,14 @@ import {
   TextField,
   useToast,
 } from '../../ui';
+import { AdvanceForm } from './AdvanceForm';
+import { CashReceived, isCashShort, METHOD_LABEL, ReceiptList, useMoneyOperation, useShift } from './MoneyOperation';
 import s from './payment.module.css';
+import { RefundForm } from './RefundForm';
 import { useConfirmedCredit } from './useConfirmedCredit';
 
 type Method = 'cash' | 'card' | 'sbp' | 'mixed';
 type Tab = 'visit' | 'advance' | 'refund';
-
-const METHOD_LABEL: Record<string, string> = { cash: 'наличные', card: 'карта', sbp: 'СБП', advance: 'зачёт аванса' };
 
 export function PaymentPage() {
   const { appointmentId = '' } = useParams();
@@ -67,26 +68,14 @@ export function PaymentPage() {
         onChange={setTab}
         tabs={[
           { value: 'visit', label: 'Оплата визита и долга' },
-          { value: 'advance', label: 'Аванс или предоплата по плану' },
+          { value: 'advance', label: 'Аванс' },
           ...(can('refund.create') ? [{ value: 'refund' as const, label: 'Возврат' }] : []),
         ]}
       />
       <TabPanel idPrefix="pay" value={tab}>
         {tab === 'visit' && <VisitPayment ctx={ctx.data} />}
-        {tab === 'advance' && (
-          <Card>
-            <Callout tone="info" title="Аванс и предоплата — следующая итерация">
-              Признак расчёта ставится автоматически: «Аванс» без перечня услуг или «Предоплата 100%» за этап плана. Форма появится вместе с эндпоинтом /payments (КСС-01).
-            </Callout>
-          </Card>
-        )}
-        {tab === 'refund' && (
-          <Card>
-            <Callout tone="info" title="Возврат — только управляющий">
-              Экран возврата в следующем раунде дизайна (см. «Следующий раунд» на холсте макетов).
-            </Callout>
-          </Card>
-        )}
+        {tab === 'advance' && <AdvanceForm patientId={a.patientId} advanceKop={ctx.data.advanceKop} />}
+        {tab === 'refund' && <RefundForm patientId={a.patientId} />}
       </TabPanel>
     </>
   );
@@ -95,22 +84,29 @@ export function PaymentPage() {
 function VisitPayment({ ctx }: { ctx: PaymentContext }) {
   const toast = useToast();
   const dir = useDirectory();
-  const status = useClinicStatus();
-  const [discountId, setDiscountId] = useState('none');
+  const { shift, ready: shiftOpen, fiscalOnline, notice: shiftNotice } = useShift();
+  const [discountId, setDiscountId] = useState('');
   const [method, setMethod] = useState<Method>('card');
   const [useAdvance, setUseAdvance] = useState(ctx.advanceKop > 0);
   const [single, setSingle] = useState('');
   const [cardIn, setCardIn] = useState('');
   const [cashIn, setCashIn] = useState('');
   const [received, setReceived] = useState('');
-  const [oneOff, setOneOff] = useState({ open: false, percent: '10', reason: '', requested: false });
+  const [oneOff, setOneOff] = useState({ open: false, percent: '10', reason: '' });
   const [result, setResult] = useState<Receipt[] | null>(null);
   const [eReceipt, setEReceipt] = useState<'none' | 'sms' | 'email'>('none');
-  // Один ключ на попытку оплаты: двойной клик или повтор после сбоя сети не создаст вторую оплату.
-  const idempotencyKey = useRef(crypto.randomUUID());
+  const [credited, setCredited] = useState(0);
 
-  const percent = dir.data?.discountPresets.find((d) => d.id === discountId)?.percent ?? 0;
-  const lines = ctx.lines.map((l) => ({ ...l, dueKop: l.today ? applyPercentDiscount(l.dueKop, percent) : l.dueKop }));
+  const presets = (dir.data?.discountPresets ?? []).filter((d) => d.active);
+  const request = ctx.discountRequest;
+  const approved = request?.status === 'approved' ? request : undefined;
+  const preset = presets.find((d) => d.id === discountId);
+  const discount = preset ?? (approved?.id === discountId ? approved : undefined);
+  const visitLines = ctx.lines.filter((l) => l.today);
+  const cuts = discount ? discountOf(visitLines.map((l) => l.dueKop), discount.percent, preset?.maxKop) : [];
+  const cutOf = new Map(visitLines.map((l, i) => [l.renderedServiceId, cuts[i] ?? 0]));
+  const fullKop = ctx.lines.reduce((n, l) => n + l.dueKop, 0);
+  const lines = ctx.lines.map((l) => ({ ...l, dueKop: l.dueKop - (cutOf.get(l.renderedServiceId) ?? 0) }));
   const dueKop = lines.reduce((n, l) => n + l.dueKop, 0);
   const todayDue = lines.filter((l) => l.today).reduce((n, l) => n + l.dueKop, 0);
   const advance = useAdvance ? Math.min(ctx.advanceKop, todayDue) : 0;
@@ -132,39 +128,25 @@ function VisitPayment({ ctx }: { ctx: PaymentContext }) {
     tenders,
   );
   const cashDue = tenders.filter((t) => t.kind === 'cash').reduce((n, t) => n + t.amountKop, 0);
-  const change = changeKop(cashDue, parseRub(received));
-  const cashShort = cashDue > 0 && received !== '' && parseRub(received) < cashDue;
+  const cashShort = cashDue > 0 && isCashShort(cashDue, received);
   const cardKop = tenders.filter((t) => t.kind === 'card' || t.kind === 'sbp').reduce((n, t) => n + t.amountKop, 0);
   const attrById = new Map(plan.receipts.flatMap((r) => r.lines).map((l) => [l.id, l.attribute]));
 
-  const pay = useOperationalMutation(api.pay);
+  const pay = useMoneyOperation(api.pay, (r) => {
+    setCredited(plan.creditKop);
+    setResult(r);
+  });
   const credit = useConfirmedCredit(ctx.appointment);
   const requestDiscount = useOperationalMutation(() => api.requestDiscount(ctx.appointment.id, Number(oneOff.percent), oneOff.reason));
 
-  const shiftOpen = Boolean(status.data?.cashShift?.open);
-  const fiscalOnline = Boolean(status.data?.fiscalOnline);
-  const gatewayOnline = Boolean(status.data?.gatewayOnline);
   const blocked = !shiftOpen || plan.overpayKop > 0 || plan.paidKop === 0 || cashShort;
 
   if (result) {
     return (
       <Card accent>
         <h2>Оплата проведена</h2>
-        {result.map((r) => (
-          <div key={r.id} className={s.receipt}>
-            <b>
-              Чек № {r.number}
-              {r.status !== 'done' && ' — не пробит, уйдёт чеком коррекции'}
-            </b>
-            {r.lines.map((l, i) => (
-              <span key={i}>
-                {l.name}: {formatKop(l.amountKop)} · «{l.attribute}»
-              </span>
-            ))}
-            <span className={s.muted}>Оплата: {r.tenders.map((t) => `${METHOD_LABEL[t.method]} ${formatKop(t.amountKop)}`).join(' + ') || 'без денег'}</span>
-          </div>
-        ))}
-        {plan.creditKop > 0 && <Callout tone="warn">В долг ушло {formatKop(plan.creditKop)}. Долг виден в карточке, в расписании и в отчёте «Должники».</Callout>}
+        <ReceiptList receipts={result} />
+        {credited > 0 && <Callout tone="warn">В долг ушло {formatKop(credited)}. Долг виден в карточке, в расписании и в отчёте «Должники».</Callout>}
         <div className={s.row}>
           <LinkButton to="/schedule" variant="primary">
             К расписанию
@@ -174,6 +156,20 @@ function VisitPayment({ ctx }: { ctx: PaymentContext }) {
       </Card>
     );
   }
+
+  // После потерянного ответа остаёмся на экране: надо забрать чек уже проведённой оплаты.
+  if (ctx.lines.length === 0 && !pay.busy)
+    return (
+      <Card accent>
+        <h2>Визит оплачен, долгов нет</h2>
+        <span className={s.muted}>Чеки пациента лежат в карточке, на вкладке «Оплаты».</span>
+        <div className={s.row}>
+          <LinkButton to={`/patients/${ctx.appointment.patientId}`} variant="primary">
+            Открыть карточку
+          </LinkButton>
+        </div>
+      </Card>
+    );
 
   return (
     <div className={s.layout}>
@@ -221,18 +217,19 @@ function VisitPayment({ ctx }: { ctx: PaymentContext }) {
           <h2 id="disc-title">Скидка</h2>
           <div className={s.row}>
             <SelectField label="Типовая скидка (список ведёт управляющий)" value={discountId} onChange={(e) => setDiscountId(e.target.value)} hint="Скидка применяется к услугам этого визита, не к долгу.">
-              {(dir.data?.discountPresets ?? []).map((d) => (
+              <option value="">Без скидки</option>
+              {presets.map((d) => (
                 <option key={d.id} value={d.id}>
-                  {d.name}
+                  {d.name}, {d.percent}%{d.maxKop ? `, до ${formatKop(d.maxKop)}` : ''}
                 </option>
               ))}
+              {approved && <option value={approved.id}>Разовая, {approved.percent}%, согласовано</option>}
             </SelectField>
-            <Button disabled={!gatewayOnline || oneOff.requested} onClick={() => setOneOff((o) => ({ ...o, open: !o.open }))} aria-expanded={oneOff.open}>
+            <Button disabled={request?.status === 'pending' || !!approved || visitLines.length === 0} onClick={() => setOneOff((o) => ({ ...o, open: !o.open }))} aria-expanded={oneOff.open}>
               Разовая скидка: запросить у управляющего
             </Button>
           </div>
-          {!gatewayOnline && <Callout tone="warn">Шлюз недоступен: запрос разовой скидки не уйдёт, доступны только типовые.</Callout>}
-          {oneOff.open && !oneOff.requested && (
+          {oneOff.open && (
             <div className={s.inline}>
               <TextField label="Размер, %" type="number" min={1} max={50} value={oneOff.percent} onChange={(e) => setOneOff((o) => ({ ...o, percent: e.target.value }))} />
               <TextField label="Причина *" value={oneOff.reason} onChange={(e) => setOneOff((o) => ({ ...o, reason: e.target.value }))} />
@@ -241,7 +238,7 @@ function VisitPayment({ ctx }: { ctx: PaymentContext }) {
                 onClick={() =>
                   requestDiscount.mutate(undefined, {
                     onSuccess: () => {
-                      setOneOff((o) => ({ ...o, requested: true, open: false }));
+                      setOneOff((o) => ({ ...o, open: false }));
                       toast.notify('Запрос отправлен управляющему. Пока ответа нет, можно провести оплату без скидки.');
                     },
                     onError: toast.fail,
@@ -252,9 +249,11 @@ function VisitPayment({ ctx }: { ctx: PaymentContext }) {
               </Button>
             </div>
           )}
-          {oneOff.requested && (
-            <Callout tone="info" role="status">
-              Запрос на {oneOff.percent}% отправлен управляющему. Ждём подтверждения в его учётной записи; в журнал пишутся оба.
+          {request && (
+            <Callout tone={request.status === 'approved' ? 'ok' : request.status === 'declined' ? 'warn' : 'info'} role="status">
+              {request.status === 'pending' && `Запрос на ${request.percent}% отправлен управляющему. Ждём подтверждения в его учётной записи; в журнал пишутся оба.`}
+              {request.status === 'approved' && `${request.decidedBy ?? 'Управляющая'}: скидка ${request.percent}% согласована. Выберите её в списке скидок.`}
+              {request.status === 'declined' && `${request.decidedBy ?? 'Управляющая'}: скидка ${request.percent}% отклонена.`}
             </Callout>
           )}
           <span className={s.muted}>Пароли и PIN управляющего на ресепшене не вводятся (НФ-06).</span>
@@ -297,14 +296,8 @@ function VisitPayment({ ctx }: { ctx: PaymentContext }) {
                 hint="Можно принять меньше: остаток уйдёт в долг с правильным признаком в чеке."
               />
             )}
-            {cashDue > 0 && <TextField label="Наличные, получено, ₽" inputMode="decimal" value={received} onChange={(e) => setReceived(e.target.value)} error={cashShort ? 'Получено меньше, чем нужно наличными' : undefined} />}
+            {cashDue > 0 && <CashReceived dueKop={cashDue} value={received} onChange={setReceived} />}
           </div>
-          {cashDue > 0 && received !== '' && !cashShort && (
-            <div className={s.change}>
-              <span>Сдача</span>
-              <b>{formatKop(change)}</b>
-            </div>
-          )}
           {plan.overpayKop > 0 && <Callout tone="danger" role="alert">Сумма больше долга на {formatKop(plan.overpayKop)}. Излишек оформляется отдельной операцией «Аванс».</Callout>}
           {plan.creditKop > 0 && plan.paidKop > 0 && <Callout tone="warn">Оплачено не всё: {formatKop(plan.creditKop)} уйдёт в долг. Пациент увидит это в чеке.</Callout>}
         </Card>
@@ -331,13 +324,12 @@ function VisitPayment({ ctx }: { ctx: PaymentContext }) {
             <span className={fiscalOnline ? s.dotOn : s.dotOff} aria-hidden="true" />
             <b>{fiscalOnline ? 'Касса АТОЛ на связи' : 'Касса недоступна'}</b>
           </div>
-          {status.data?.cashShift?.open ? (
+          {shift && shiftOpen && (
             <span className={s.muted}>
-              Смена № {status.data.cashShift.number} открыта в {hhmm(status.data.cashShift.openedAt)} · кассир: {status.data.cashShift.cashier}
+              Смена № {shift.number} открыта в {hhmm(shift.openedAt)} · кассир: {shift.cashier}
             </span>
-          ) : (
-            <Callout tone="danger">Кассовая смена закрыта. Откройте смену, чтобы принимать оплату.</Callout>
           )}
+          {shiftNotice}
           <ol className={s.planList}>
             {cardKop > 0 && (
               <li>
@@ -366,38 +358,33 @@ function VisitPayment({ ctx }: { ctx: PaymentContext }) {
               ...(ctx.patientEmail ? [{ value: 'email' as const, label: 'E-mail' }] : []),
             ]}
           />
+          {pay.lostNotice}
           <Button
             variant="primary"
             size="lg"
             block
-            disabled={blocked || pay.isPending}
+            disabled={blocked || pay.busy || credit.isPending}
             onClick={() =>
-              pay.mutate(
-                {
-                  appointmentId: ctx.appointment.id,
-                  discountPercent: percent,
-                  tenders,
-                  idempotencyKey: idempotencyKey.current,
-                  eReceiptTo: eReceipt === 'sms' ? ctx.appointment.patientPhone : eReceipt === 'email' ? ctx.patientEmail : undefined,
-                },
-                {
-                  onSuccess: (r) => {
-                    setResult(r);
-                    idempotencyKey.current = crypto.randomUUID();
-                  },
-                  onError: toast.fail,
-                },
-              )
+              pay.run({
+                appointmentId: ctx.appointment.id,
+                discountId: discount?.id,
+                expectedDueKop: fullKop,
+                tenders,
+                eReceiptTo: eReceipt === 'sms' ? ctx.appointment.patientPhone : eReceipt === 'email' ? ctx.patientEmail : undefined,
+              })
             }
           >
             {fiscalOnline ? `Провести оплату · ${formatKop(plan.paidKop)}` : `Сохранить без чека · ${formatKop(plan.paidKop)}`}
           </Button>
           <Button
             block
-            disabled={!shiftOpen || credit.isPending}
+            disabled={!shiftOpen || visitLines.length === 0 || pay.busy || credit.isPending}
             onClick={() =>
               credit.mutate(ctx.appointment.id, {
-                onSuccess: (r) => setResult([r]),
+                onSuccess: (r) => {
+                  setCredited(r.lines.reduce((n, l) => n + l.amountKop, 0));
+                  setResult([r]);
+                },
                 onError: toast.fail,
               })
             }

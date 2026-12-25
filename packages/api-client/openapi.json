@@ -3664,6 +3664,826 @@
           "directories"
         ]
       }
+    },
+    "/api/v1/payments/queue": {
+      "get": {
+        "operationId": "PaymentsController_toPay",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Закрытые приёмы, которые ждут кассира",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ToPayItemDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/appointments/{id}/payment": {
+      "get": {
+        "operationId": "PaymentsController_context",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentContextDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/payments": {
+      "post": {
+        "operationId": "PaymentsController_pay",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "UUID операции. Повтор с тем же ключом вернёт прежний результат",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Чеки. Остаток визита уходит в долг",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReceiptDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/payments/credit": {
+      "post": {
+        "operationId": "PaymentsController_credit",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreditDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Чек «Передача в кредит». Повтор возвращает тот же чек",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/payments/advance": {
+      "post": {
+        "operationId": "PaymentsController_advance",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "UUID операции. Повтор с тем же ключом вернёт прежний результат",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdvanceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReceiptDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/refunds": {
+      "post": {
+        "operationId": "PaymentsController_refund",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "UUID операции. Повтор с тем же ключом вернёт прежний результат",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReceiptDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/patients/{id}/refundable": {
+      "get": {
+        "operationId": "PaymentsController_refundable",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RefundableDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/patients/{id}/receipts": {
+      "get": {
+        "operationId": "PaymentsController_receipts",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Свежие сверху",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReceiptDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/cash-shifts/current": {
+      "get": {
+        "operationId": "CashShiftsController_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClinicStatusDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "cash-shifts"
+        ]
+      }
+    },
+    "/api/v1/cash-shifts/current/totals": {
+      "get": {
+        "operationId": "CashShiftsController_totals",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftTotalsDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "cash-shifts"
+        ]
+      }
+    },
+    "/api/v1/cash-shifts/open": {
+      "post": {
+        "operationId": "CashShiftsController_open",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "cash-shifts"
+        ]
+      }
+    },
+    "/api/v1/cash-shifts/close": {
+      "post": {
+        "operationId": "CashShiftsController_close",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseShiftDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Печатается Z-отчёт. Пока в «К оплате» есть пациенты, смена не закрывается"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "cash-shifts"
+        ]
+      }
+    },
+    "/api/v1/cash-shifts/x-report": {
+      "post": {
+        "operationId": "CashShiftsController_x",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "cash-shifts"
+        ]
+      }
+    },
+    "/api/v1/fiscal/receipts/problems": {
+      "get": {
+        "operationId": "FiscalController_problems",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Непробитые чеки (КСС-07)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FiscalProblemDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "fiscal"
+        ]
+      }
+    },
+    "/api/v1/fiscal/receipts/{id}/correction": {
+      "post": {
+        "operationId": "FiscalController_correct",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Сначала сверяется с кассой: напечатанный чек второй раз не пробивается"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "fiscal"
+        ]
+      }
+    },
+    "/api/v1/directories/discounts": {
+      "get": {
+        "operationId": "DiscountsController_presets",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Вместе с выключенными",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DiscountPresetDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "discounts"
+        ]
+      },
+      "post": {
+        "operationId": "DiscountsController_addPreset",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscountPresetInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "discounts"
+        ]
+      }
+    },
+    "/api/v1/directories/discounts/{id}": {
+      "patch": {
+        "operationId": "DiscountsController_setPreset",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PresetActiveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "discounts"
+        ]
+      }
+    },
+    "/api/v1/discount-requests": {
+      "post": {
+        "operationId": "DiscountsController_request",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscountRequestInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscountRequestedDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "discounts"
+        ]
+      },
+      "get": {
+        "operationId": "DiscountsController_pending",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Ждут решения управляющей",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DiscountRequestDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "discounts"
+        ]
+      }
+    },
+    "/api/v1/discount-requests/{id}/decision": {
+      "post": {
+        "operationId": "DiscountsController_decide",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscountDecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "discounts"
+        ]
+      }
     }
   },
   "info": {
@@ -6905,6 +7725,10 @@
           "paidKop": {
             "type": "number"
           },
+          "discountKop": {
+            "type": "number",
+            "description": "Скидка и возврат после подписания сметы: цена позиции в плане не меняется"
+          },
           "addedOnVisit": {
             "$ref": "#/components/schemas/AddedOnVisitDto"
           },
@@ -7460,6 +8284,10 @@
           "priceKop": {
             "type": "number"
           },
+          "discountKop": {
+            "type": "number",
+            "description": "Скидка и возврат"
+          },
           "source": {
             "type": "string",
             "enum": [
@@ -7691,6 +8519,771 @@
           "title",
           "field",
           "text"
+        ]
+      },
+      "ToPayItemDto": {
+        "type": "object",
+        "properties": {
+          "appointmentId": {
+            "type": "string"
+          },
+          "patientId": {
+            "type": "string"
+          },
+          "patientName": {
+            "type": "string"
+          },
+          "doctorName": {
+            "type": "string"
+          },
+          "roomName": {
+            "type": "string"
+          },
+          "closedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "visitDueKop": {
+            "type": "number"
+          },
+          "debtKop": {
+            "type": "number",
+            "description": "Долг за прошлое, который можно погасить вместе с визитом"
+          }
+        },
+        "required": [
+          "appointmentId",
+          "patientId",
+          "patientName",
+          "doctorName",
+          "roomName",
+          "closedAt",
+          "visitDueKop",
+          "debtKop"
+        ]
+      },
+      "PaymentLineDto": {
+        "type": "object",
+        "properties": {
+          "renderedServiceId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "tooth": {
+            "type": "string"
+          },
+          "sourceNote": {
+            "type": "string"
+          },
+          "dueKop": {
+            "type": "number"
+          },
+          "today": {
+            "type": "boolean",
+            "description": "Услуга этого визита, ещё не переведённая в долг"
+          }
+        },
+        "required": [
+          "renderedServiceId",
+          "name",
+          "sourceNote",
+          "dueKop",
+          "today"
+        ]
+      },
+      "VisitDiscountDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "percent": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "declined"
+            ]
+          },
+          "decidedBy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "percent",
+          "status"
+        ]
+      },
+      "PaymentContextDto": {
+        "type": "object",
+        "properties": {
+          "appointment": {
+            "$ref": "#/components/schemas/AppointmentViewDto"
+          },
+          "doctorName": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentLineDto"
+            }
+          },
+          "advanceKop": {
+            "type": "number"
+          },
+          "patientEmail": {
+            "type": "string"
+          },
+          "discountRequest": {
+            "description": "Последний запрос разовой скидки на этот визит",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VisitDiscountDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "appointment",
+          "doctorName",
+          "lines",
+          "advanceKop"
+        ]
+      },
+      "TenderMethod": {
+        "type": "string",
+        "enum": [
+          "cash",
+          "card",
+          "sbp",
+          "advance"
+        ]
+      },
+      "TenderDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TenderMethod"
+              }
+            ]
+          },
+          "amountKop": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "amountKop"
+        ]
+      },
+      "PayDto": {
+        "type": "object",
+        "properties": {
+          "appointmentId": {
+            "type": "string"
+          },
+          "discountId": {
+            "type": "string",
+            "description": "Типовая скидка или согласованная разовая"
+          },
+          "tenders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TenderDto"
+            }
+          },
+          "expectedDueKop": {
+            "type": "number",
+            "description": "Сумма к оплате на экране, до скидки. Изменилась — оплата не проводится"
+          },
+          "eReceiptTo": {
+            "type": "string",
+            "description": "Телефон или e-mail из карточки пациента"
+          }
+        },
+        "required": [
+          "appointmentId",
+          "tenders",
+          "expectedDueKop"
+        ]
+      },
+      "FiscalAttribute": {
+        "type": "string",
+        "enum": [
+          "Аванс",
+          "Предоплата 100%",
+          "Предоплата",
+          "Полный расчёт",
+          "Частичный расчёт и кредит",
+          "Передача в кредит",
+          "Оплата кредита",
+          "Полный расчёт, зачёт предоплаты"
+        ]
+      },
+      "ReceiptLineDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "amountKop": {
+            "type": "number"
+          },
+          "paidKop": {
+            "type": "number"
+          },
+          "attribute": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FiscalAttribute"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "amountKop",
+          "paidKop",
+          "attribute"
+        ]
+      },
+      "MoneyMethod": {
+        "type": "string",
+        "enum": [
+          "cash",
+          "card",
+          "sbp"
+        ]
+      },
+      "ReceiptTenderDto": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyMethod"
+              }
+            ]
+          },
+          "amountKop": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "method",
+          "amountKop"
+        ]
+      },
+      "ReceiptDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "patientId": {
+            "type": "string"
+          },
+          "refund": {
+            "type": "boolean",
+            "description": "Возврат денег пациенту"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceiptLineDto"
+            }
+          },
+          "tenders": {
+            "description": "Деньги. Зачёт аванса сюда не входит",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceiptTenderDto"
+            }
+          },
+          "advanceKop": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "done",
+              "needs_correction"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "createdAt",
+          "patientId",
+          "refund",
+          "lines",
+          "tenders",
+          "advanceKop",
+          "status"
+        ]
+      },
+      "CreditDto": {
+        "type": "object",
+        "properties": {
+          "appointmentId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "appointmentId"
+        ]
+      },
+      "MoneyTenderDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyMethod"
+              }
+            ]
+          },
+          "amountKop": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "amountKop"
+        ]
+      },
+      "AdvanceDto": {
+        "type": "object",
+        "properties": {
+          "patientId": {
+            "type": "string"
+          },
+          "tenders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MoneyTenderDto"
+            }
+          },
+          "expectedAdvanceKop": {
+            "type": "number",
+            "description": "Аванс пациента на экране. Изменился — операция не проводится"
+          }
+        },
+        "required": [
+          "patientId",
+          "tenders",
+          "expectedAdvanceKop"
+        ]
+      },
+      "RefundLineDto": {
+        "type": "object",
+        "properties": {
+          "renderedServiceId": {
+            "type": "string",
+            "description": "Пусто — возврат аванса"
+          },
+          "amountKop": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "amountKop"
+        ]
+      },
+      "RefundDto": {
+        "type": "object",
+        "properties": {
+          "paymentId": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RefundLineDto"
+            }
+          },
+          "reason": {
+            "type": "string"
+          },
+          "expectedLeftKop": {
+            "type": "number",
+            "description": "Сколько по этой оплате можно вернуть на экране. Изменилось — возврат не проводится"
+          }
+        },
+        "required": [
+          "paymentId",
+          "lines",
+          "reason",
+          "expectedLeftKop"
+        ]
+      },
+      "RefundableLineDto": {
+        "type": "object",
+        "properties": {
+          "renderedServiceId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "leftKop": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "leftKop"
+        ]
+      },
+      "RefundableDto": {
+        "type": "object",
+        "properties": {
+          "paymentId": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "payment",
+              "advance"
+            ]
+          },
+          "leftKop": {
+            "type": "number"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RefundableLineDto"
+            }
+          },
+          "tenders": {
+            "description": "Куда вернутся деньги, по порядку",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TenderDto"
+            }
+          }
+        },
+        "required": [
+          "paymentId",
+          "at",
+          "kind",
+          "leftKop",
+          "lines",
+          "tenders"
+        ]
+      },
+      "CashShiftDto": {
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "boolean"
+          },
+          "number": {
+            "type": "number"
+          },
+          "openedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cashier": {
+            "type": "string"
+          },
+          "expired": {
+            "type": "boolean",
+            "description": "Больше 24 часов: касса чеки не пробьёт, смену надо закрыть"
+          }
+        },
+        "required": [
+          "open",
+          "number",
+          "openedAt",
+          "cashier",
+          "expired"
+        ]
+      },
+      "ClinicStatusDto": {
+        "type": "object",
+        "properties": {
+          "cashShift": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CashShiftDto"
+              }
+            ]
+          },
+          "fiscalOnline": {
+            "type": "boolean"
+          },
+          "gatewayOnline": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cashShift",
+          "fiscalOnline",
+          "gatewayOnline"
+        ]
+      },
+      "MethodSumsDto": {
+        "type": "object",
+        "properties": {
+          "cash": {
+            "type": "number"
+          },
+          "card": {
+            "type": "number"
+          },
+          "sbp": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "cash",
+          "card",
+          "sbp"
+        ]
+      },
+      "ShiftTotalsDto": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "number"
+          },
+          "received": {
+            "description": "Принято, копейки",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MethodSumsDto"
+              }
+            ]
+          },
+          "refunded": {
+            "description": "Возвращено, копейки",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MethodSumsDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "number",
+          "received",
+          "refunded"
+        ]
+      },
+      "CloseShiftDto": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "number",
+            "description": "Номер смены на экране"
+          }
+        },
+        "required": [
+          "number"
+        ]
+      },
+      "FiscalProblemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
+          },
+          "patientName": {
+            "type": "string"
+          },
+          "amountKop": {
+            "type": "number"
+          },
+          "error": {
+            "type": "string"
+          },
+          "inProgress": {
+            "type": "boolean",
+            "description": "В очереди: чек печатается или чек коррекции уже отправлен"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "createdAt",
+          "title",
+          "amountKop",
+          "inProgress"
+        ]
+      },
+      "DiscountPresetDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "percent": {
+            "type": "number"
+          },
+          "maxKop": {
+            "type": "number"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "percent",
+          "active"
+        ]
+      },
+      "DiscountPresetInputDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "percent": {
+            "type": "number"
+          },
+          "maxKop": {
+            "type": "number",
+            "description": "Предел скидки на визит"
+          }
+        },
+        "required": [
+          "name",
+          "percent"
+        ]
+      },
+      "PresetActiveDto": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "active"
+        ]
+      },
+      "DiscountRequestInputDto": {
+        "type": "object",
+        "properties": {
+          "appointmentId": {
+            "type": "string"
+          },
+          "percent": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "appointmentId",
+          "percent",
+          "reason"
+        ]
+      },
+      "DiscountRequestedDto": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "requestId"
+        ]
+      },
+      "DiscountRequestDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "appointmentId": {
+            "type": "string"
+          },
+          "patientName": {
+            "type": "string"
+          },
+          "visitDueKop": {
+            "type": "number"
+          },
+          "percent": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "requestedBy": {
+            "type": "string"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "appointmentId",
+          "patientName",
+          "visitDueKop",
+          "percent",
+          "reason",
+          "requestedBy",
+          "requestedAt"
+        ]
+      },
+      "DiscountDecisionDto": {
+        "type": "object",
+        "properties": {
+          "approve": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "approve"
         ]
       }
     }

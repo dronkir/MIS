@@ -78,7 +78,7 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
       const byAccount = new Map<string, number>();
       for (const t of r.tenders) {
         const acc = t.method === 'cash' ? 'acc-till' : 'acc-transit';
-        byAccount.set(acc, (byAccount.get(acc) ?? 0) + t.amountKop);
+        byAccount.set(acc, (byAccount.get(acc) ?? 0) + (r.refund ? -1 : 1) * t.amountKop);
       }
       for (const [accountId, amountKop] of byAccount) {
         const key = `${date}-${accountId}`;

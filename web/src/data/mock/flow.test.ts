@@ -46,10 +46,10 @@ describe('Сквозной сценарий первичного пациент�
     const queue = await api.toPay();
     expect(queue.map((q) => q.appointmentId)).toContain(lebedev);
 
-    const receipts = await api.pay({ appointmentId: lebedev, discountPercent: 0, tenders: [{ kind: 'cash', amountKop: 150_000 }], idempotencyKey: 'k1' });
+    const receipts = await api.pay({ appointmentId: lebedev, expectedDueKop: 150_000, tenders: [{ kind: 'cash', amountKop: 150_000 }], idempotencyKey: 'k1' });
     expect(receipts[0].lines[0].attribute).toBe('Полный расчёт');
     // Повтор с тем же ключом не создаёт вторую оплату.
-    const again = await api.pay({ appointmentId: lebedev, discountPercent: 0, tenders: [{ kind: 'cash', amountKop: 150_000 }], idempotencyKey: 'k1' });
+    const again = await api.pay({ appointmentId: lebedev, expectedDueKop: 150_000, tenders: [{ kind: 'cash', amountKop: 150_000 }], idempotencyKey: 'k1' });
     expect(again[0].id).toBe(receipts[0].id);
     expect((await api.toPay()).map((q) => q.appointmentId)).not.toContain(lebedev);
   });

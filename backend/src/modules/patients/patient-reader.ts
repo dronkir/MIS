@@ -86,9 +86,9 @@ export class PatientReader {
     const childAfter = await this.adultBirthDate(db, actor);
     const rows = await db
       .selectFrom('patient as p')
-      .leftJoin('patient_balance as b', 'b.patient_id', 'p.id')
+      .innerJoin('patient_money as b', 'b.patient_id', 'p.id')
       .select(['p.id', 'p.last_name', 'p.first_name', 'p.middle_name', 'p.phone', 'p.birth_date', 'p.card_no'])
-      .select(sql<number>`coalesce(b.balance_kop, 0)::bigint`.as('balance'))
+      .select([sql<number>`b.debt_kop`.as('debt'), sql<number>`b.advance_kop`.as('advance')])
       .select((eb) => [
         eb.selectFrom('patient_complaint as c').select('c.text').whereRef('c.patient_id', '=', 'p.id').where('c.resolved_at', 'is', null).orderBy('c.created_at', 'desc').limit(1).as('complaint'),
         eb
@@ -119,7 +119,7 @@ export class PatientReader {
           ['medical', hasMedicalAlert],
           // Первичный = договор ещё не подписан: ему нужно «Оформление прихода».
           ['first', !p.signed.includes('contract')],
-          ['debt', p.balance > 0],
+          ['debt', p.debt > 0],
           ['child', p.birth_date > childAfter],
         ];
         return [
@@ -131,8 +131,8 @@ export class PatientReader {
             phone: p.phone,
             birthDate: p.birth_date,
             cardNo: cardNoOf(p),
-            debtKop: Math.max(p.balance, 0),
-            advanceKop: Math.max(-p.balance, 0),
+            debtKop: p.debt,
+            advanceKop: p.advance,
             hasMedicalAlert,
             markers: [...system.filter(([, on]) => on).map(([code]) => code), ...p.manual],
             activeComplaint: p.complaint === null ? undefined : { text: p.complaint },
