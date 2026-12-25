@@ -106,7 +106,7 @@ export class AppointmentsService {
 
   async create(actor: Actor, input: NewAppointmentDto): Promise<AppointmentViewDto> {
     if (input.planId) this.require(actor, 'plan.view');
-    const id = await this.booking(async (trx) => {
+    const id = await this.booking(actor, async (trx) => {
       await this.shifts.hold(trx, actor.clinicId);
       const slot = await this.slot(trx, actor, input);
       await this.patients.row(trx, actor, input.patientId, true);
@@ -145,7 +145,7 @@ export class AppointmentsService {
   }
 
   reschedule(actor: Actor, id: string, input: RescheduleDto): Promise<void> {
-    return this.booking(async (trx) => {
+    return this.booking(actor, async (trx) => {
       await this.shifts.hold(trx, actor.clinicId);
       const a = await this.lock(trx, actor, id);
       this.assertVersion(a, input.version);
@@ -201,7 +201,7 @@ export class AppointmentsService {
       if (to !== 'cancelled') throw invalid('В лист ожидания вносят только при отмене визита.');
       this.require(actor, 'appointment.create');
     }
-    return this.booking(async (trx) => {
+    return this.booking(actor, async (trx) => {
       if (input.waitlist) await this.shifts.hold(trx, actor.clinicId);
       const a = await this.lock(trx, actor, id);
       const undo = to === 'booked' && UNDOABLE.includes(a.status);
@@ -327,10 +327,17 @@ export class AppointmentsService {
 
   // ------------------------------------------------------------- внутреннее
 
-  /** РАС-04 окончательно решает БД: вторая из двух одновременных записей получает понятный отказ. */
-  private async booking<T>(fn: (trx: Trx) => Promise<T>, taken = 'Это время только что заняли. Выберите другое.'): Promise<T> {
+  /**
+   * РАС-04 окончательно решает БД: вторая из двух одновременных записей получает понятный отказ.
+   * Записи одной клиники идут по очереди: иначе вставки на одно время ждут друг друга,
+   * и PostgreSQL прерывает их взаимной блокировкой, без внятной причины для оператора.
+   */
+  private async booking<T>(actor: Actor, fn: (trx: Trx) => Promise<T>, taken = 'Это время только что заняли. Выберите другое.'): Promise<T> {
     try {
-      return await this.db.transaction().execute(fn);
+      return await this.db.transaction().execute(async (trx) => {
+        await sql`SELECT pg_advisory_xact_lock(hashtext('booking'), hashtext(${actor.clinicId}))`.execute(trx);
+        return fn(trx);
+      });
     } catch (e) {
       if ((e as { code?: string }).code === '23P01') throw new ApiException('APPOINTMENT_OVERLAP', taken);
       throw e;
