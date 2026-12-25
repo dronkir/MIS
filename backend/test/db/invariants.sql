@@ -108,8 +108,8 @@ END $$;
 DO $$ DECLARE plan uuid; stage uuid; inc text[]; BEGIN
   SELECT id INTO plan FROM treatment_plan WHERE patient_id = '00000000-0000-0000-0000-0000000000e1' AND title = 'Лечение 26';
   INSERT INTO treatment_plan_stage (plan_id, position, title) VALUES (plan, 99, 'Этап') RETURNING id INTO stage;
-  INSERT INTO treatment_plan_item (stage_id, service_id, tooth, unit_price_kop, includes)
-    SELECT stage, '00000000-0000-0000-0000-0000000000f2', 26, 550000, array_agg(name ORDER BY position)
+  INSERT INTO treatment_plan_item (plan_id, stage_id, service_id, code, name, ids_kind, is_consultation, teeth, unit_price_kop, includes)
+    SELECT plan, stage, '00000000-0000-0000-0000-0000000000f2', 'К-005', 'Лечение кариеса', 'therapy', false, '{26}', 550000, array_agg(name ORDER BY position)
     FROM service_component WHERE service_id = '00000000-0000-0000-0000-0000000000f2';
   UPDATE service_component SET name = 'Изменено в прейскуранте' WHERE position = 1;
   SELECT includes INTO inc FROM treatment_plan_item WHERE stage_id = stage;
@@ -117,94 +117,96 @@ DO $$ DECLARE plan uuid; stage uuid; inc text[]; BEGIN
   RAISE NOTICE 'OK 9b: plan item keeps composition snapshot';
 END $$;
 
--- 10. ПЛН-05: приём без плана и с планом другого пациента невозможен; услуга — только из плана приёма
-DO $$ DECLARE appt uuid; BEGIN
-  SELECT id INTO appt FROM appointment LIMIT 1;
-  INSERT INTO encounter (clinic_id, appointment_id, patient_id, doctor_id)
-    VALUES ('00000000-0000-0000-0000-0000000000c1', appt, '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000d1');
-  RAISE EXCEPTION 'FAIL: encounter without plan accepted';
-EXCEPTION WHEN not_null_violation THEN RAISE NOTICE 'OK 10a: encounter requires plan';
-END $$;
-DO $$ DECLARE appt uuid; plan uuid; BEGIN
-  INSERT INTO treatment_plan (clinic_id, patient_id, doctor_id, title)
-    VALUES ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-0000000000d1', 'Чужой план')
-    RETURNING id INTO plan;
-  SELECT id INTO appt FROM appointment LIMIT 1;
-  INSERT INTO encounter (clinic_id, appointment_id, patient_id, doctor_id, plan_id)
-    VALUES ('00000000-0000-0000-0000-0000000000c1', appt, '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000d1', plan);
-  RAISE EXCEPTION 'FAIL: plan of another patient accepted';
-EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 10b: encounter plan belongs to the patient';
-END $$;
-DO $$ DECLARE appt uuid; enc uuid; plan uuid; other_item uuid; BEGIN
-  SELECT id INTO appt FROM appointment LIMIT 1;
-  SELECT id INTO plan FROM treatment_plan WHERE title = 'Лечение 26';
-  INSERT INTO encounter (clinic_id, appointment_id, patient_id, doctor_id, plan_id)
-    VALUES ('00000000-0000-0000-0000-0000000000c1', appt, '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000d1', plan)
-    RETURNING id INTO enc;
-  -- позиция из второго плана того же пациента
-  INSERT INTO treatment_plan_stage (plan_id, position, title) VALUES ('00000000-0000-0000-0000-0000000000b2', 1, 'Ортопедия');
-  INSERT INTO treatment_plan_item (stage_id, service_id, unit_price_kop)
-    VALUES ((SELECT id FROM treatment_plan_stage WHERE plan_id = '00000000-0000-0000-0000-0000000000b2'), '00000000-0000-0000-0000-0000000000f2', 100)
-    RETURNING id INTO other_item;
-  INSERT INTO rendered_service (clinic_id, encounter_id, patient_id, doctor_id, service_id, plan_item_id, unit_price_kop)
-    VALUES ('00000000-0000-0000-0000-0000000000c1', enc, '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000f2', other_item, 100);
-  RAISE EXCEPTION 'FAIL: service from another plan accepted';
-EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 10c: rendered service only from encounter plan';
-END $$;
+-- 10. ПЛН-05: приём только по плану того же пациента. Шесть способов обхода из ревью архитектора 21.12 (п. 2.1)
+INSERT INTO app_user (id, employee_id, login, password_hash) VALUES
+  ('00000000-0000-0000-0000-0000000000e9', '00000000-0000-0000-0000-0000000000d2', 'doc-test', 'x');
+INSERT INTO appointment (id, clinic_id, patient_id, doctor_id, room_id, period) VALUES
+  ('00000000-0000-0000-0000-0000000000a8', '00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000e1',
+   '00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000a2', '[2027-02-10 10:00+03, 2027-02-10 11:00+03)'),
+  ('00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000e2',
+   '00000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-0000000000a2', '[2027-02-09 10:00+03, 2027-02-09 11:00+03)');
+INSERT INTO service (id, clinic_id, category_id, code, name, is_consultation) VALUES
+  ('00000000-0000-0000-0000-0000000000f3', '00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000f1', 'К-001', 'Консультация', true);
+-- b1 — лечение приёма a8, b2 — второе лечение того же пациента, b3 — план другого пациента
+INSERT INTO treatment_plan (id, clinic_id, patient_id, doctor_id, title) VALUES
+  ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000d1', 'План приёма'),
+  ('00000000-0000-0000-0000-0000000000b3', '00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-0000000000d2', 'Чужой план');
+INSERT INTO treatment_plan_stage (id, plan_id, position, title)
+  SELECT replace(id::text, '0000000000b', '0000000005b')::uuid, id, 1, 'Этап 1' FROM treatment_plan WHERE id::text LIKE '%0000000000b_';
+INSERT INTO treatment_plan_item (id, plan_id, stage_id, service_id, code, name, ids_kind, is_consultation, unit_price_kop)
+  SELECT x.id::uuid, p.id, replace(p.id::text, '0000000000b', '0000000005b')::uuid, s.id, s.code, s.name, 'therapy', s.is_consultation, 100
+    FROM (VALUES ('00000000-0000-0000-0000-000000000611', 'b1', 'f2'), ('00000000-0000-0000-0000-000000000612', 'b1', 'f2'),
+                 ('00000000-0000-0000-0000-000000000621', 'b2', 'f2'),
+                 ('00000000-0000-0000-0000-000000000631', 'b3', 'f2'), ('00000000-0000-0000-0000-000000000633', 'b3', 'f3')) x (id, plan, svc)
+    JOIN treatment_plan p ON p.id::text LIKE '%0' || x.plan JOIN service s ON s.id::text LIKE '%0' || x.svc;
 
--- 11. ПЛН-06: оказать можно только согласованную позицию плана приёма; экстренный приём — исключение
-DO $$ DECLARE enc uuid; item uuid; BEGIN
-  SELECT id INTO enc FROM encounter WHERE plan_id = (SELECT id FROM treatment_plan WHERE title = 'Лечение 26') LIMIT 1;
-  IF enc IS NULL THEN
-    INSERT INTO encounter (clinic_id, appointment_id, patient_id, doctor_id, plan_id)
-      VALUES ('00000000-0000-0000-0000-0000000000c1', (SELECT id FROM appointment LIMIT 1), '00000000-0000-0000-0000-0000000000e1',
-              '00000000-0000-0000-0000-0000000000d1', (SELECT id FROM treatment_plan WHERE title = 'Лечение 26'))
-      RETURNING id INTO enc;
-  END IF;
-  SELECT it.id INTO item FROM treatment_plan_item it JOIN treatment_plan_stage st ON st.id = it.stage_id
-   WHERE st.plan_id = (SELECT id FROM treatment_plan WHERE title = 'Лечение 26') LIMIT 1;
+-- Команда обязана упасть с указанным кодом ошибки.
+CREATE FUNCTION pg_temp.must_fail(label text, state text, cmd text) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
   BEGIN
-    INSERT INTO rendered_service (clinic_id, encounter_id, patient_id, doctor_id, service_id, plan_item_id, unit_price_kop)
-      VALUES ('00000000-0000-0000-0000-0000000000c1', enc, '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000f2', item, 550000);
-    RAISE EXCEPTION 'FAIL: unagreed plan item rendered';
-  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 11a: unagreed plan item rejected';
+    EXECUTE cmd;
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLSTATE <> state THEN RAISE EXCEPTION 'FAIL %: % %', label, SQLSTATE, SQLERRM; END IF;
+    RAISE NOTICE 'OK %', label;
+    RETURN;
   END;
-  UPDATE treatment_plan_item SET agreed_at = now() WHERE id = item;
-  INSERT INTO rendered_service (clinic_id, encounter_id, patient_id, doctor_id, service_id, plan_item_id, unit_price_kop)
-    VALUES ('00000000-0000-0000-0000-0000000000c1', enc, '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000f2', item, 550000);
-  RAISE NOTICE 'OK 11b: agreed plan item rendered';
+  RAISE EXCEPTION 'FAIL %: accepted', label;
 END $$;
+CREATE FUNCTION pg_temp.id(suffix text) RETURNS uuid LANGUAGE sql AS $$ SELECT (left('00000000-0000-0000-0000-000000000000', 36 - length(suffix)) || suffix)::uuid $$;
+CREATE FUNCTION pg_temp.start_visit(visit text, patient text, plan text) RETURNS uuid LANGUAGE sql AS $$
+  INSERT INTO encounter (id, clinic_id, appointment_id, patient_id, doctor_id, plan_id)
+    VALUES (pg_temp.id('7' || visit), pg_temp.id('c1'), pg_temp.id(visit), pg_temp.id(patient), pg_temp.id('d1'), pg_temp.id(plan)) RETURNING id $$;
+CREATE FUNCTION pg_temp.render(visit text, patient text, plan text, item text, svc text) RETURNS uuid LANGUAGE sql AS $$
+  INSERT INTO rendered_service (clinic_id, encounter_id, patient_id, doctor_id, plan_id, plan_item_id, service_id, unit_price_kop)
+    VALUES (pg_temp.id('c1'), pg_temp.id('7' || visit), pg_temp.id(patient), pg_temp.id('d1'), pg_temp.id(plan), pg_temp.id(item), pg_temp.id(svc), 100) RETURNING id $$;
+
+\o /dev/null
+SELECT pg_temp.must_fail('10a: encounter requires plan', '23502', $q$ SELECT pg_temp.start_visit('a8', 'e1', NULL) $q$);
+SELECT pg_temp.must_fail('10b: plan of another patient', '23503', $q$ SELECT pg_temp.start_visit('a8', 'e1', 'b3') $q$);
+SELECT pg_temp.must_fail('10c: visit of another patient', '23503', $q$ SELECT pg_temp.start_visit('a9', 'e1', 'b1') $q$);
+SELECT pg_temp.must_fail('10d: visit cannot refer to a plan of another patient', '23503', $q$ UPDATE appointment SET plan_id = pg_temp.id('b3') WHERE id = pg_temp.id('a8') $q$);
+SAVEPOINT closed_plan;
+UPDATE treatment_plan SET status = 'cancelled' WHERE id = pg_temp.id('b1');
+SELECT pg_temp.must_fail('10e: closed plan', '23514', $q$ SELECT pg_temp.start_visit('a8', 'e1', 'b1') $q$);
+ROLLBACK TO closed_plan;
+SELECT pg_temp.start_visit('a8', 'e1', 'b1');
+SELECT pg_temp.must_fail('10f: plan with an open encounter cannot be closed', '23514', $q$ UPDATE treatment_plan SET status = 'completed' WHERE id = pg_temp.id('b1') $q$);
+SELECT pg_temp.must_fail('10g: encounter cannot move to another plan', '23514', $q$ UPDATE encounter SET plan_id = pg_temp.id('b2') WHERE id = pg_temp.id('7a8') $q$);
+SELECT pg_temp.must_fail('10h: emergency cannot be added later', '23514', $q$ UPDATE encounter SET emergency_reason = 'Задним числом' WHERE id = pg_temp.id('7a8') $q$);
+SELECT pg_temp.must_fail('10i: plan cannot move to another patient', '23503', $q$ UPDATE treatment_plan SET patient_id = pg_temp.id('e2') WHERE id = pg_temp.id('b1') $q$);
+INSERT INTO treatment_plan_revision (plan_id, revision, content, total_kop, recorded_by) VALUES (pg_temp.id('b2'), 1, '{}', 100, pg_temp.id('e9'));
+UPDATE treatment_plan_item SET agreed_revision = 1 WHERE id = pg_temp.id('621');
+SELECT pg_temp.must_fail('10j: item of another plan', '23503', $q$ SELECT pg_temp.render('a8', 'e1', 'b1', '621', 'f2') $q$);
+SELECT pg_temp.must_fail('10k: item and plan of another treatment', '23503', $q$ SELECT pg_temp.render('a8', 'e1', 'b2', '621', 'f2') $q$);
+SELECT pg_temp.must_fail('10l: chart of another patient', '23503', $q$ INSERT INTO dental_chart (patient_id, plan_id, created_by) VALUES (pg_temp.id('e2'), pg_temp.id('b1'), pg_temp.id('e9')) $q$);
+
+-- 11. ПЛН-06: оказать можно только подписанную позицию и один раз. Подписанная смета неизменна (ревью, п. 2.2)
+SELECT pg_temp.must_fail('11a: unsigned item', '23514', $q$ SELECT pg_temp.render('a8', 'e1', 'b1', '611', 'f2') $q$);
+SELECT pg_temp.must_fail('11b: signature without a stored estimate', '23503', $q$ UPDATE treatment_plan_item SET agreed_revision = 1 WHERE id = pg_temp.id('611') $q$);
+INSERT INTO treatment_plan_revision (plan_id, revision, content, total_kop, recorded_by) VALUES (pg_temp.id('b1'), 1, '{}', 100, pg_temp.id('e9'));
+UPDATE treatment_plan_item SET agreed_revision = 1 WHERE id = pg_temp.id('611');
+SELECT pg_temp.must_fail('11c: another service under a plan item', '23503', $q$ SELECT pg_temp.render('a8', 'e1', 'b1', '611', 'f3') $q$);
+SELECT pg_temp.render('a8', 'e1', 'b1', '611', 'f2');
+DO $$ BEGIN RAISE NOTICE 'OK 11d: signed item rendered'; END $$;
+SELECT pg_temp.must_fail('11e: item rendered twice', '23505', $q$ SELECT pg_temp.render('a8', 'e1', 'b1', '611', 'f2') $q$);
+SELECT pg_temp.must_fail('11f: rendered service moved to an unsigned item', '23514', $q$ UPDATE rendered_service SET plan_item_id = pg_temp.id('612') WHERE plan_item_id = pg_temp.id('611') $q$);
+SELECT pg_temp.must_fail('11g: price of a plan item', '23514', $q$ UPDATE treatment_plan_item SET unit_price_kop = 1 WHERE id = pg_temp.id('612') $q$);
+SELECT pg_temp.must_fail('11h: signature removed', '23514', $q$ UPDATE treatment_plan_item SET agreed_revision = NULL WHERE id = pg_temp.id('611') $q$);
+SELECT pg_temp.must_fail('11i: plan item deleted', 'P0001', $q$ DELETE FROM treatment_plan_item WHERE id = pg_temp.id('612') $q$);
+SELECT pg_temp.must_fail('11j: signed estimate changed', 'P0001', $q$ UPDATE treatment_plan_revision SET total_kop = 1 $q$);
+SELECT pg_temp.must_fail('11k: signed estimate deleted', 'P0001', $q$ DELETE FROM treatment_plan_revision $q$);
 
 -- 12. ПЛН-07: «без лечения» — только консультация, она проходит без подписи плана
-DO $$ DECLARE enc uuid; plan uuid; stage uuid; cons_item uuid; treat_item uuid; usr uuid; BEGIN
-  INSERT INTO service (id, clinic_id, category_id, code, name, is_consultation) VALUES
-    ('00000000-0000-0000-0000-0000000000f3', '00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000f1', 'К-001', 'Консультация', true);
-  INSERT INTO treatment_plan (clinic_id, patient_id, doctor_id, title)
-    VALUES ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-0000000000d2', 'Отказ') RETURNING id INTO plan;
-  INSERT INTO treatment_plan_stage (plan_id, position, title) VALUES (plan, 1, 'Этап 1') RETURNING id INTO stage;
-  INSERT INTO treatment_plan_item (stage_id, service_id, unit_price_kop) VALUES (stage, '00000000-0000-0000-0000-0000000000f3', 150000) RETURNING id INTO cons_item;
-  INSERT INTO treatment_plan_item (stage_id, service_id, unit_price_kop, agreed_at) VALUES (stage, '00000000-0000-0000-0000-0000000000f2', 550000, now()) RETURNING id INTO treat_item;
-  INSERT INTO appointment (id, clinic_id, patient_id, doctor_id, room_id, period) VALUES
-    ('00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000e2',
-     '00000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-0000000000a2', '[2027-02-09 10:00+03, 2027-02-09 11:00+03)');
-  SELECT id INTO usr FROM app_user LIMIT 1;
-  IF usr IS NULL THEN
-    INSERT INTO app_user (employee_id, login, password_hash) VALUES ('00000000-0000-0000-0000-0000000000d2', 'doc-test', 'x') RETURNING id INTO usr;
-  END IF;
-  INSERT INTO encounter (clinic_id, appointment_id, patient_id, doctor_id, plan_id, treatment_declined_at, treatment_declined_by)
-    VALUES ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-0000000000e2',
-            '00000000-0000-0000-0000-0000000000d2', plan, now(), usr) RETURNING id INTO enc;
-  INSERT INTO rendered_service (clinic_id, encounter_id, patient_id, doctor_id, service_id, plan_item_id, unit_price_kop)
-    VALUES ('00000000-0000-0000-0000-0000000000c1', enc, '00000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-0000000000f3', cons_item, 150000);
-  RAISE NOTICE 'OK 12a: consultation without signature when treatment declined';
-  BEGIN
-    INSERT INTO rendered_service (clinic_id, encounter_id, patient_id, doctor_id, service_id, plan_item_id, unit_price_kop)
-      VALUES ('00000000-0000-0000-0000-0000000000c1', enc, '00000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-0000000000f2', treat_item, 550000);
-    RAISE EXCEPTION 'FAIL: treatment rendered after decline';
-  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 12b: treatment rejected after decline';
-  END;
-END $$;
+SELECT pg_temp.start_visit('a9', 'e2', 'b3');
+INSERT INTO treatment_plan_revision (plan_id, revision, content, total_kop, recorded_by) VALUES (pg_temp.id('b3'), 1, '{}', 100, pg_temp.id('e9'));
+UPDATE treatment_plan_item SET agreed_revision = 1 WHERE id = pg_temp.id('631');
+UPDATE encounter SET treatment_declined_at = now(), treatment_declined_by = pg_temp.id('e9') WHERE id = pg_temp.id('7a9');
+SELECT pg_temp.must_fail('12a: treatment after decline, even signed', '23514', $q$ SELECT pg_temp.render('a9', 'e2', 'b3', '631', 'f2') $q$);
+SELECT pg_temp.render('a9', 'e2', 'b3', '633', 'f3');
+DO $$ BEGIN RAISE NOTICE 'OK 12b: consultation without signature when treatment declined'; END $$;
+SELECT pg_temp.must_fail('12c: decline withdrawn', '23514', $q$ UPDATE encounter SET treatment_declined_at = NULL, treatment_declined_by = NULL WHERE id = pg_temp.id('7a9') $q$);
 
+\o
 -- 13. АДМ-03: цепочка хэшей журнала. Подмена строки в обход триггеров видна при проверке.
 INSERT INTO audit_log (action, entity, summary) VALUES ('update', 'employee', 'раз'), ('update', 'employee', 'два');
 DO $$ BEGIN

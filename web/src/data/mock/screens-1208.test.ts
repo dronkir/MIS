@@ -32,13 +32,15 @@ describe('Замечания 08.12: жалобы, маркеры, лист ож�
     await api.setStatus(a.id, 'arrived', v.version);
 
     as('doctor', 'Орлова Т. А.');
-    await api.startVisit(a.id, { kind: 'new', title: 'Острая боль', urgent: true });
+    const { planId } = await api.startVisit(a.id, { kind: 'new', title: 'Острая боль' });
+    const { items, version } = await api.plan(planId);
+    await api.agreePlan(planId, version);
     const enc = await api.encounter(a.id);
     expect(enc.encounter.complaints).toBe('Острая боль справа');
     await api.closeEncounter({
       appointmentId: a.id,
       encounter: { ...enc.encounter, treatment: 'Осмотр', diagnoses: [{ code: 'K02.1', name: 'Кариес дентина' }] },
-      services: [],
+      services: [{ serviceId: items[0].serviceId, name: items[0].name, qty: 1, priceKop: items[0].priceKop, source: 'plan', sourceNote: '', planItemId: items[0].id }],
     });
     as('admin');
     const after = await api.patientSummary('p-fedorov');

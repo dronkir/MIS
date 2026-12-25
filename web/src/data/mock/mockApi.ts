@@ -22,6 +22,7 @@ import type {
   RenderedService,
   RoomBlock,
   Shift,
+  SignedEstimate,
   TimelineEvent,
   TreatmentPlan,
   WaitlistEntry,
@@ -46,6 +47,8 @@ const db = {
   rendered: clone([...fx.renderedServices, ...history.rendered]),
   receipts: clone(allReceipts),
   plans: clone(fx.plans),
+  /** ПЛН-03: сметы в том виде, в каком их подписали. Только добавляются. */
+  signed: [] as { planId: string; estimate: SignedEstimate }[],
   charts: clone(fx.charts),
   encounters: clone(fx.encounters),
   recalls: clone(fx.recalls),
@@ -145,6 +148,21 @@ function view(a: Appointment): AppointmentView {
       .filter((k) => !isSigned(p, `ids_${k}`))
       .map((k) => IDS_LABEL[k]),
   };
+}
+
+function storeSigned(plan: TreatmentPlan, signedAt: string, recordedBy: string) {
+  const brief = { revision: plan.signed.length + 1, signedAt, totalKop: plan.items.reduce((s, i) => s + i.priceKop, 0) };
+  plan.signed.push(brief);
+  const stages = plan.stages
+    .map((title) => ({
+      title,
+      items: plan.items
+        .filter((i) => i.stage === title)
+        .map((i) => ({ id: i.id, code: fx.services.find((x) => x.id === i.serviceId)!.code, name: i.name, tooth: i.tooth, includes: [...(i.includes ?? [])], priceKop: i.priceKop })),
+    }))
+    .filter((x) => x.items.length > 0);
+  const doctorName = staff.doctors().find((e) => e.id === plan.doctorId)!.fullName;
+  db.signed.push({ planId: plan.id, estimate: { ...brief, planNumber: plan.number, title: plan.title, patientId: plan.patientId, patientName: fullName(patientById(plan.patientId)), doctorName, recordedBy, stages } });
 }
 
 type WaitlistTarget = Pick<NewWaitlistInput, 'specialty' | 'doctorId' | 'periodFrom' | 'periodTo'>;
@@ -265,6 +283,7 @@ const staff = createStaffMock({
     db.appointments.some((a) => a.doctorId === doctorId) || db.plans.some((p) => p.doctorId === doctorId) || roster.isScheduledDoctor(doctorId),
   endShifts: (employeeId) => roster.endShifts(employeeId),
 });
+for (const plan of db.plans) if (plan.agreedAt) storeSigned(plan, plan.agreedAt, employeeName(plan.doctorId));
 
 const roster = createRosterMock({
   require,
@@ -646,15 +665,17 @@ export const mockApi: MiniMisApi = {
         amountKop: paid,
       });
     }
-    for (const plan of db.plans.filter((x) => x.patientId === id && x.agreedAt)) {
-      events.push({
-        id: `pl-${plan.id}`,
-        at: plan.agreedAt!,
-        type: 'plan',
-        text: `План лечения № ${plan.number} «${plan.title}» согласован с пациентом`,
-        who: employeeName(plan.doctorId),
-        amountKop: plan.items.reduce((s, i) => s + i.priceKop, 0),
-      });
+    for (const plan of db.plans.filter((x) => x.patientId === id)) {
+      for (const v of plan.signed) {
+        events.push({
+          id: `pl-${plan.id}-${v.revision}`,
+          at: v.signedAt,
+          type: 'plan',
+          text: `План лечения № ${plan.number} «${plan.title}»: ${v.revision === 1 ? 'смета подписана пациентом' : `подписано изменение, версия ${v.revision}`}`,
+          who: employeeName(plan.doctorId),
+          amountKop: v.totalKop,
+        });
+      }
     }
     for (const d of p.documents.filter((x) => x.signedAt)) {
       const label = d.kind.startsWith('ids_') ? `ИДС: ${IDS_LABEL[d.kind.slice(4) as keyof typeof IDS_LABEL]}` : d.kind;
@@ -924,8 +945,10 @@ export const mockApi: MiniMisApi = {
           ? []
           : a.serviceIds.map((sid) => {
               const svc = fx.services.find((x) => x.id === sid)!;
-              return { id: nextId('pi'), stage, tooth: '', serviceId: svc.id, name: svc.name, includes: svc.includes && [...svc.includes], priceKop: svc.priceKop, state: 'planned' as const, paidKop: 0 };
+              return { id: nextId('pi'), stage, tooth: '', serviceId: svc.id, name: svc.name, includes: svc.includes && [...svc.includes], idsKind: svc.idsKind, consultation: Boolean(svc.consultation), priceKop: svc.priceKop, state: 'planned' as const, paidKop: 0 };
             }),
+        version: 1,
+        signed: [],
       };
       db.plans.push(plan);
       // Острая боль и экстренный приём: помощь сразу, план собирается из оказанного при закрытии.
@@ -985,6 +1008,8 @@ export const mockApi: MiniMisApi = {
     requireOwnVisit(a);
     if (a.status !== 'in_chair') throw new ApiError('INVALID_STATUS', 'Закрыть можно только начатый приём.');
     if (encounter.diagnoses.length === 0) throw new ApiError('VALIDATION', 'Укажите диагноз по МКБ-10.');
+    if (!encounter.treatment.trim()) throw new ApiError('VALIDATION', 'Заполните поле «Лечение».');
+    if (services.length === 0) throw new ApiError('VALIDATION', 'Добавьте оказанные услуги: без них администратор не сможет принять оплату.');
     const p = patientById(a.patientId);
     const missing = services
       .map((s) => fx.services.find((x) => x.id === s.serviceId)!)
@@ -1007,7 +1032,7 @@ export const mockApi: MiniMisApi = {
       if (!item && declined && isConsult(s.serviceId)) {
         const svc = fx.services.find((x) => x.id === s.serviceId)!;
         if (!plan.stages.includes(CONSULT_STAGE)) plan.stages.unshift(CONSULT_STAGE);
-        item = { id: nextId('pi'), stage: CONSULT_STAGE, tooth: '', serviceId: svc.id, name: svc.name, includes: svc.includes && [...svc.includes], priceKop: svc.priceKop, state: 'planned', paidKop: 0, addedOnVisit: { appointmentId: a.id, at: fx.DEMO_NOW } };
+        item = { id: nextId('pi'), stage: CONSULT_STAGE, tooth: '', serviceId: svc.id, name: svc.name, includes: svc.includes && [...svc.includes], idsKind: svc.idsKind, consultation: Boolean(svc.consultation), priceKop: svc.priceKop, state: 'planned', paidKop: 0, addedOnVisit: { appointmentId: a.id, at: fx.DEMO_NOW } };
         plan.items.push(item);
       }
       return { s, item };
@@ -1048,6 +1073,7 @@ export const mockApi: MiniMisApi = {
       item!.doneAt = fx.DEMO_NOW;
     }
     if (plan.status === 'agreed' && plan.items.some((x) => x.state === 'done')) plan.status = 'in_progress';
+    plan.version += 1;
     // ЗФ-05: формула правится в плане; в приём уходит снимок текущей формулы (для медкарты 043/у).
     if (!db.charts.some((c) => c.appointmentId === appointmentId)) {
       const last = db.charts.filter((c) => c.patientId === p.id).sort((x, y) => y.takenAt.localeCompare(x.takenAt))[0];
@@ -1101,6 +1127,8 @@ export const mockApi: MiniMisApi = {
       serviceId,
       name: s.name,
       includes: s.includes && [...s.includes],
+      idsKind: s.idsKind,
+      consultation: Boolean(s.consultation),
       priceKop: s.priceKop,
       state: 'planned',
       paidKop: 0,
@@ -1109,6 +1137,7 @@ export const mockApi: MiniMisApi = {
       // остальные позиции остаются согласованными, и лечение по ним не останавливается.
       pendingSince: plan.agreedAt ? fx.DEMO_NOW : undefined,
     });
+    plan.version += 1;
     return delay(undefined);
   },
 
@@ -1119,20 +1148,31 @@ export const mockApi: MiniMisApi = {
     const t = title.trim();
     if (!t) throw new ApiError('VALIDATION', 'Назовите этап.');
     if (!plan.stages.includes(t)) plan.stages.push(t);
+    plan.version += 1;
     return delay(undefined);
   },
 
-  async agreePlan(planId) {
+  async signedEstimate(planId, revision) {
+    require('plan.view');
+    const found = db.signed.find((x) => x.planId === planId && x.estimate.revision === revision);
+    if (!found) throw new ApiError('NOT_FOUND', 'Подписанная смета не найдена.');
+    return delay(clone(found.estimate));
+  },
+
+  async agreePlan(planId, version) {
     require('plan.edit');
     const plan = db.plans.find((p) => p.id === planId);
     if (!plan) throw new ApiError('NOT_FOUND', 'План не найден.');
     if (!ACTIVE_PLAN.includes(plan.status)) throw new ApiError('PLAN_CLOSED', 'План закрыт для изменений.');
     if (!hasUnsigned(plan)) throw new ApiError('INVALID_STATUS', 'Всё в плане уже подписано пациентом.');
     if (plan.items.length === 0) throw new ApiError('VALIDATION', 'В плане нет услуг: добавьте хотя бы одну.');
+    if (plan.version !== version) throw new ApiError('VERSION_CONFLICT', 'План изменился после того, как вы его открыли. Проверьте состав, распечатайте смету заново и получите подпись.');
     // Подпись сметы целиком (первый раз) или подпись изменения (новые позиции).
     plan.agreedAt ??= fx.DEMO_NOW;
     for (const i of plan.items) delete i.pendingSince;
     plan.status = plan.items.some((i) => i.state === 'done') ? 'in_progress' : 'agreed';
+    plan.version += 1;
+    storeSigned(plan, fx.DEMO_NOW, viewer.name);
     audit('plan.agreed', `план № ${plan.number}`);
     return delay(undefined);
   },

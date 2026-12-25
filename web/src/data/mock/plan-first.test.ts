@@ -6,6 +6,7 @@ import type { PlanBrief } from '../contract';
 import { DEMO_TODAY } from './fixtures';
 import { mockApi as api, setMockViewer } from './mockApi';
 
+const agree = async (planId: string) => api.agreePlan(planId, (await api.plan(planId)).version);
 const as = (role: RoleCode, name: string = role) => setMockViewer({ name, permissions: ROLE_PERMISSIONS[role], doctorId: 'd-orlova' });
 const lebedev = 'a6'; // первичный, консультация 12:00, Орлова
 
@@ -67,7 +68,7 @@ describe('ПЛН-05: приём начинается с выбора лечен�
     expect(plan.status).toBe('agreed');
     await expect(api.closeEncounter({ appointmentId: v.id, encounter, services: [fromPlan, { ...anest, planItemId: extra.id }] })).rejects.toMatchObject({ code: 'PLAN_NOT_AGREED' });
 
-    await api.agreePlan('plan-13');
+    await agree('plan-13');
     await api.closeEncounter({ appointmentId: v.id, encounter, services: [fromPlan, { ...anest, planItemId: extra.id }] });
 
     plan = await api.plan('plan-13');
@@ -92,9 +93,32 @@ describe('ПЛН-05: приём начинается с выбора лечен�
 
     await api.addPlanStage(r.planId, 'Этап 2. Терапия');
     await api.addPlanItem(r.planId, 'Этап 2. Терапия', 's-caries', '36');
-    await api.agreePlan(r.planId);
+    await agree(r.planId);
     expect((await api.plan(r.planId)).status).toBe('agreed');
     expect((await api.encounter(lebedev)).plan?.id).toBe(r.planId);
+  });
+});
+
+describe('ПЛН-03: подписанная смета', () => {
+  it('хранится снимком; изменение — новая версия, прежняя не меняется', async () => {
+    as('doctor', 'Орлова Т. А.');
+    const before = await api.signedEstimate('plan-12', 1);
+    expect(before.totalKop).toBe((await api.plan('plan-12')).signed[0].totalKop);
+    await api.addPlanItem('plan-12', 'Этап 1. Терапия', 's-caries', '36');
+    await agree('plan-12');
+    const plan = await api.plan('plan-12');
+    expect(plan.signed.map((v) => v.totalKop - before.totalKop)).toEqual([0, 550_000]);
+    expect(await api.signedEstimate('plan-12', 1)).toEqual(before);
+    await expect(api.signedEstimate('plan-12', 3)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('план изменился после печати: подпись не записывается', async () => {
+    as('doctor', 'Орлова Т. А.');
+    await api.addPlanItem('plan-12', 'Этап 1. Терапия', 's-hyg', '');
+    const { version } = await api.plan('plan-12');
+    await api.addPlanItem('plan-12', 'Этап 1. Терапия', 's-implant', '36');
+    await expect(api.agreePlan('plan-12', version)).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
+    await agree('plan-12');
   });
 });
 
@@ -117,7 +141,7 @@ describe('ПЛН-05: острая боль', () => {
     expect(item.stage).toBe('Неотложная помощь');
     const svc = { serviceId: 's-anest', name: item.name, qty: 1, priceKop: item.priceKop, source: 'plan' as const, sourceNote: '', planItemId: item.id };
     await expect(api.closeEncounter({ appointmentId: 'a7', encounter, services: [svc] })).rejects.toMatchObject({ code: 'PLAN_NOT_AGREED' });
-    await api.agreePlan(r.planId);
+    await agree(r.planId);
     await api.closeEncounter({ appointmentId: 'a7', encounter, services: [svc] });
     expect((await api.plan(r.planId)).items[0].state).toBe('done');
   });
@@ -194,7 +218,7 @@ describe('Решение 22.12: ассистент ничего не меняе�
     setMockViewer({ name: 'Ассистент', permissions: ROLE_PERMISSIONS.assistant, doctorId: 'd-orlova' });
     await expect(api.startVisit('a6', { kind: 'new', title: 'Консультация' })).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
     await expect(api.addPlanItem('plan-12', 'Этап 1. Терапия', 's-caries', '36')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
-    await expect(api.agreePlan('plan-12')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    await expect(agree('plan-12')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
     await expect(api.saveChart({ patientId: 'p-smirnova', planId: 'plan-12', teeth: {} })).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
     await expect(api.markDocument('p-smirnova', 'ids_surgery', 'sign')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
     await expect(api.declineTreatment('a6')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });

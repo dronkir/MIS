@@ -32,8 +32,8 @@ export async function staffNames(db: Db, userIds: (string | null)[]): Promise<Ma
 export const localDateTime = (d: Date, timezone: string) =>
   new Intl.DateTimeFormat('ru-RU', { timeZone: timezone, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d).replace(',', '');
 
-/** «Сегодня» клиники, а не сервера. */
-export async function clinicToday(trx: Trx, clinicId: string): Promise<string> {
+/** День клиники, а не сервера: сегодняшний или на указанный момент. */
+export async function clinicToday(trx: Trx, clinicId: string, at = new Date()): Promise<string> {
   const { timezone } = await trx.selectFrom('clinic').select('timezone').where('id', '=', clinicId).executeTakeFirstOrThrow();
-  return new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date());
+  return new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(at);
 }

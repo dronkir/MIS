@@ -27,12 +27,12 @@ export interface IdsSheetData {
  */
 export function collectIdsInterventions(
   kind: IdsKind,
-  sources: { serviceId: string; name: string; tooth?: string }[],
+  sources: { serviceId: string; name: string; tooth?: string; idsKind?: IdsKind }[],
   services: Pick<Service, 'id' | 'idsKind'>[],
 ): IdsIntervention[] {
   const out: IdsIntervention[] = [];
   for (const x of sources) {
-    if (services.find((v) => v.id === x.serviceId)?.idsKind !== kind) continue;
+    if ((x.idsKind ?? services.find((v) => v.id === x.serviceId)?.idsKind) !== kind) continue;
     // Услуга из записи (без зуба) не дублирует ту же услугу, уже указанную с зубом.
     if (out.some((o) => o.name === x.name && (o.tooth === x.tooth || !x.tooth))) continue;
     out.push({ name: x.name, tooth: x.tooth });

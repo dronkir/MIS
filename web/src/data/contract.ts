@@ -48,6 +48,7 @@ import type {
   RoomBlock,
   Service,
   Shift,
+  SignedEstimate,
   TimelineEvent,
   ToothStatus,
   TreatmentPlan,
@@ -570,13 +571,15 @@ export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi,
   plan(id: string): Promise<TreatmentPlan>; // GET /plans/{id}
   plansOf(patientId: string): Promise<TreatmentPlan[]>; // GET /plans?patientId=
   /** appointmentId — добавлено на приёме (быстрое изменение плана); после согласования позиция ждёт подписи пациента. */
-  addPlanItem(planId: string, stage: string, serviceId: string, tooth: string, appointmentId?: string): Promise<void>; // PATCH /plans/{id}
-  addPlanStage(planId: string, title: string): Promise<void>; // PATCH /plans/{id}
-  agreePlan(planId: string): Promise<void>; // POST /plans/{id}/agree — подпись сметы или изменения
+  addPlanItem(planId: string, stage: string, serviceId: string, tooth: string, appointmentId?: string): Promise<void>; // POST /plans/{id}/items
+  addPlanStage(planId: string, title: string): Promise<void>; // POST /plans/{id}/stages
+  /** Подпись сметы или изменения. version — редакция, которую видели на экране: план изменился — VERSION_CONFLICT. */
+  agreePlan(planId: string, version: number): Promise<void>; // POST /plans/{id}/agree
+  signedEstimate(planId: string, revision: number): Promise<SignedEstimate>; // GET /plans/{id}/signed/{revision}
   chartsOf(patientId: string): Promise<DentalChart[]>; // GET /patients/{id}/dental-charts
-  /** ЗФ-05: формула правится в плане лечения. В идущем приёме снимок привязывается и к приёму. */
   /** ПЛН-07: «Продолжить без лечения» — пациент отказался от лечения, в приёме только консультация. */
   declineTreatment(appointmentId: string): Promise<void>; // POST /encounters/{id}/decline-treatment
+  /** ЗФ-05: формула правится в плане лечения. В идущем приёме снимок привязывается и к приёму. */
   saveChart(input: { patientId: string; planId: string; appointmentId?: string; teeth: Partial<Record<number, ToothStatus>> }): Promise<void>; // POST /dental-charts
 
   toPay(): Promise<ToPayItem[]>; // GET /appointments?status=completed&unpaid=true

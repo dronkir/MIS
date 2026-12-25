@@ -11,8 +11,6 @@ import { createDb, type Db } from '../db/database';
 import { AuditService } from '../modules/audit/audit.service';
 import { hashPassword, temporaryPassword } from '../modules/auth/passwords';
 
-const audit = new AuditService();
-
 export async function createFirstManager(db: Db, args: string[]): Promise<string> {
   const [fio, login, phoneRaw, clinicName, legalName, inn, address] = args;
   if (!fio || !login || !phoneRaw || !clinicName || !legalName || !inn || !address) throw new Error('Не хватает данных: смотрите подсказку в начале файла manager.ts');
@@ -44,7 +42,7 @@ export async function createFirstManager(db: Db, args: string[]): Promise<string
       .columns(['user_id', 'role_id'])
       .expression((eb) => eb.selectFrom('role').select([sql<string>`${user.id}::uuid`.as('user_id'), 'id']).where('code', '=', 'manager'))
       .execute();
-    await audit.write(trx, {}, { action: 'create', entity: 'employee', entityId: employee.id, summary: 'первый управляющий создан с консоли сервера' });
+    await new AuditService(db).write(trx, {}, { action: 'create', entity: 'employee', entityId: employee.id, summary: 'первый управляющий создан с консоли сервера' });
   });
   return password;
 }
@@ -63,7 +61,7 @@ export async function resetFromConsole(db: Db, login: string | undefined): Promi
       .executeTakeFirst();
     if (!user) throw new Error('Такого логина нет или вход заблокирован');
     await trx.updateTable('user_session').set({ revoked_at: sql<Date>`now()` }).where('user_id', '=', user.id).where('revoked_at', 'is', null).execute();
-    await audit.write(trx, {}, { action: 'reset_password', entity: 'employee', entityId: user.employee_id, summary: 'пароль сброшен с консоли сервера' });
+    await new AuditService(db).write(trx, {}, { action: 'reset_password', entity: 'employee', entityId: user.employee_id, summary: 'пароль сброшен с консоли сервера' });
   });
   return password;
 }

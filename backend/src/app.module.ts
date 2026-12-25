@@ -8,6 +8,7 @@ import { PricelistModule } from './modules/pricelist/pricelist.module';
 import { RosterModule } from './modules/roster/roster.module';
 import { ScheduleModule } from './modules/schedule/schedule.module';
 import { StaffModule } from './modules/staff/staff.module';
+import { TreatmentModule } from './modules/treatment/treatment.module';
 
 /**
  * Модульный монолит: один процесс, модули по доменам (см. docs/architecture.md, раздел 3).
@@ -23,6 +24,7 @@ import { StaffModule } from './modules/staff/staff.module';
     PricelistModule,
     RosterModule,
     ScheduleModule,
+    TreatmentModule,
   ],
   controllers: [HealthController],
 })

@@ -107,14 +107,14 @@ function VisitEditor({
       return n;
     });
 
-  const hasIds = (svc: Service) => isSigned(patient, `ids_${svc.idsKind}`) || Boolean(a.emergencyReason);
+  const hasIds = (x: { idsKind: IdsKind }) => isSigned(patient, `ids_${x.idsKind}`) || Boolean(a.emergencyReason);
   const planItems = (view.plan?.items ?? []).filter((i) => i.state !== 'done' && !draft.some((d) => d.planItemId === i.id));
   // ПЛН-07: «Продолжить без лечения» — доступна только консультация, подпись плана для неё не нужна.
   const declined = Boolean(a.treatmentDeclinedAt);
-  const isConsult = (serviceId: string) => Boolean(services.find((x) => x.id === serviceId)?.consultation);
+  const isConsult = (x: DraftService) => (view.plan?.items.find((i) => i.id === x.planItemId) ?? services.find((v) => v.id === x.serviceId))?.consultation;
   // ПЛН-06: оказать можно только то, что пациент подписал в плане (экстренный приём — исключение).
   const agreed = (i: (typeof planItems)[number]) =>
-    declined ? isConsult(i.serviceId) : Boolean(a.emergencyReason) || isItemAgreed(view.plan!, i);
+    declined ? i.consultation : Boolean(a.emergencyReason) || isItemAgreed(view.plan!, i);
   // Консультации прейскуранта при отказе — только тех видов, которых ещё нет среди позиций плана.
   const extraConsults = declined
     ? services.filter((x) => x.consultation && !x.archived && !planItems.some((i) => i.serviceId === x.id) && !draft.some((d) => d.serviceId === x.id))
@@ -125,11 +125,10 @@ function VisitEditor({
     if (!key) return;
     if (key.startsWith('plan:')) {
       const item = view.plan!.items.find((i) => i.id === key.slice(5))!;
-      const svc = services.find((x) => x.id === item.serviceId)!;
-      if (!hasIds(svc) || !agreed(item)) return;
+      if (!hasIds(item) || !agreed(item)) return;
       setDraft((d) => [
         ...d,
-        { key, serviceId: svc.id, name: item.name, tooth: item.tooth, qty: 1, priceKop: item.priceKop, includes: item.includes, source: 'plan', sourceNote: `Из плана № ${view.plan!.number}, по цене плана`, planItemId: item.id },
+        { key, serviceId: item.serviceId, name: item.name, tooth: item.tooth, qty: 1, priceKop: item.priceKop, includes: item.includes, source: 'plan', sourceNote: `Из плана № ${view.plan!.number}, по цене плана`, planItemId: item.id },
       ]);
     } else if (key.startsWith('consult:') && declined) {
       const svc = services.find((x) => x.id === key.slice(8))!;
@@ -183,7 +182,7 @@ function VisitEditor({
     ...(view.plan?.items ?? []).filter((i) => i.state !== 'done'),
     ...a.serviceIds.map((id) => ({ serviceId: id, name: services.find((x) => x.id === id)?.name ?? '', tooth: undefined })),
   ];
-  const neededKinds = new Set(idsSources.map((x) => services.find((v) => v.id === x.serviceId)?.idsKind).filter(Boolean) as IdsKind[]);
+  const neededKinds = new Set(idsSources.map((x) => ('idsKind' in x ? x.idsKind : services.find((v) => v.id === x.serviceId)?.idsKind)).filter(Boolean) as IdsKind[]);
   const allKinds = Object.keys(IDS_LABEL) as IdsKind[];
   const idsRows = [...allKinds.filter((k) => neededKinds.has(k)), ...allKinds.filter((k) => !neededKinds.has(k))];
   const printIds = (kind: IdsKind) =>
@@ -303,12 +302,11 @@ function VisitEditor({
                     {planItems.length > 0 && (
                       <optgroup label={`План № ${view.plan!.number} «${view.plan!.title}»`}>
                         {planItems.map((i) => {
-                          const svc = services.find((x) => x.id === i.serviceId)!;
                           return (
-                            <option key={i.id} value={`plan:${i.id}`} disabled={!hasIds(svc) || !agreed(i)}>
+                            <option key={i.id} value={`plan:${i.id}`} disabled={!hasIds(i) || !agreed(i)}>
                               {i.tooth ? `${i.tooth} · ` : ''}
                               {i.name} · {formatKop(i.priceKop)}
-                              {!agreed(i) ? (declined ? ' — пациент отказался от лечения' : ' — ждёт подписи пациента') : !hasIds(svc) ? ` — нет ИДС: ${IDS_LABEL[svc.idsKind]}` : ''}
+                              {!agreed(i) ? (declined ? ' — пациент отказался от лечения' : ' — ждёт подписи пациента') : !hasIds(i) ? ` — нет ИДС: ${IDS_LABEL[i.idsKind]}` : ''}
                             </option>
                           );
                         })}
@@ -340,7 +338,7 @@ function VisitEditor({
                   onClick={() =>
                     decline.mutate(undefined, {
                       onSuccess: () => {
-                        setDraft((d) => d.filter((x) => isConsult(x.serviceId)));
+                        setDraft((d) => d.filter((x) => isConsult(x)));
                         toast.notify('Приём продолжается без лечения: доступна только консультация.');
                       },
                       onError: toast.fail,
@@ -407,12 +405,11 @@ function VisitEditor({
               </>
             )}
             {view.plan?.items
-              .filter((i) => i.state !== 'done')
-              .map((i) => services.find((x) => x.id === i.serviceId)!)
-              .filter((svc, idx, arr) => !hasIds(svc) && arr.indexOf(svc) === idx)
-              .map((svc) => (
-                <Callout key={svc.id} tone="danger">
-                  {svc.name} (план): нельзя добавить — нет ИДС на {IDS_LABEL[svc.idsKind]}. Распечатайте его в блоке «Согласия (ИДС)».
+              .filter((i) => i.state !== 'done' && !hasIds(i))
+              .filter((i, idx, arr) => arr.findIndex((x) => x.serviceId === i.serviceId) === idx)
+              .map((i) => (
+                <Callout key={i.id} tone="danger">
+                  {i.name} (план): нельзя добавить — нет ИДС на {IDS_LABEL[i.idsKind]}. Распечатайте его в блоке «Согласия (ИДС)».
                 </Callout>
               ))}
             <div className={s.total}>

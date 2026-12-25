@@ -15,6 +15,7 @@ export const qk = {
   doctorDay: (doctorId: string, date: string) => ['doctor-day', doctorId, date] as const,
   encounter: (id: string) => ['encounter', id] as const,
   plan: (id: string) => ['plan', id] as const,
+  signedEstimate: (planId: string, revision: number) => ['signed-estimate', planId, revision] as const,
   plansOf: (patientId: string) => ['plans-of', patientId] as const,
   chartsOf: (patientId: string) => ['charts-of', patientId] as const,
   toPay: ['to-pay'] as const,
@@ -84,6 +85,7 @@ export const useVisitsOf = (id: string) => useQuery({ queryKey: qk.visitsOf(id),
 export const useDoctorDay = (doctorId: string, date: string) =>
   useQuery({ queryKey: qk.doctorDay(doctorId, date), queryFn: () => api.doctorDay(doctorId, date), refetchInterval: 15_000 });
 export const useEncounter = (id: string) => useQuery({ queryKey: qk.encounter(id), queryFn: () => api.encounter(id) });
+export const useSignedEstimate = (planId: string, revision: number) => useQuery({ queryKey: qk.signedEstimate(planId, revision), queryFn: () => api.signedEstimate(planId, revision) });
 export const usePlan = (id: string) => useQuery({ queryKey: qk.plan(id), queryFn: () => api.plan(id) });
 export const useChartsOf = (patientId: string | undefined) =>
   useQuery({ queryKey: qk.chartsOf(patientId ?? ''), queryFn: () => api.chartsOf(patientId!), enabled: Boolean(patientId) });

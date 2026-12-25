@@ -62,6 +62,16 @@ export class DirectoriesService {
     return r.id;
   }
 
+  /** Коды → названия из справочника. Рубрику с подрубриками и выключенный код не принимает. */
+  async diagnosisNames(db: Db | Trx, codes: string[]): Promise<Map<string, string>> {
+    if (codes.length === 0) return new Map();
+    const rows = await db.selectFrom('icd10').select(['code', 'title']).where('code', 'in', codes).where('is_leaf', '=', true).where('is_active', '=', true).execute();
+    const names = new Map(rows.map((r) => [r.code, r.title]));
+    const unknown = codes.find((c) => !names.has(c));
+    if (unknown) throw invalid(`Диагноза ${unknown} нет в справочнике МКБ-10. Выберите из списка.`);
+    return names;
+  }
+
   // ------------------------------------------------------------- изменения
 
   addCancelReason(actor: Actor, input: CancelReasonInputDto): Promise<IdDto> {

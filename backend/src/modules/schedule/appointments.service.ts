@@ -12,6 +12,7 @@ import { DirectoriesService } from '../pricelist/directories.service';
 import { PricelistService } from '../pricelist/pricelist.service';
 import { RosterStore } from '../roster/roster.store';
 import { ShiftsService } from '../roster/shifts.service';
+import { PlanReader } from '../treatment/plan-reader';
 import { AppointmentReader } from './appointment.reader';
 import type { AppointmentStatus, AppointmentViewDto, NewAppointmentDto, RescheduleDto, SetStatusDto } from './schedule.dto';
 import { BREAK_REASON, clinicDays } from './schedule.service';
@@ -65,7 +66,7 @@ export interface Visit {
 }
 
 /**
- * Жизнь визита (РАС-03…07, КЦ-04). Порядок блокировок: график, визит, пациент, лист ожидания;
+ * Жизнь визита (РАС-03…07, КЦ-04). Порядок блокировок: график, визит, пациент, лист ожидания, план;
  * журнал действий — последним.
  */
 @Injectable()
@@ -81,6 +82,7 @@ export class AppointmentsService {
     private readonly shifts: ShiftsService,
     private readonly roster: RosterStore,
     private readonly waitlist: WaitlistService,
+    private readonly plans: PlanReader,
   ) {}
 
   // ---------------------------------------------------------------- чтение
@@ -107,7 +109,7 @@ export class AppointmentsService {
       const slot = await this.slot(trx, actor, input);
       await this.patients.row(trx, actor, input.patientId, true);
       if (input.waitlistId) await this.waitlist.lockForBooking(trx, actor, input.waitlistId, input.patientId);
-      if (input.planId) await this.assertPlan(trx, actor, input.planId, input.patientId);
+      if (input.planId) await this.plans.assertOpen(trx, actor.clinicId, input.patientId, input.planId);
       // Позиция плана остаётся в силе, даже если услугу потом убрали в архив.
       else await this.pricelist.quote(trx, actor.clinicId, input.serviceIds);
       const { id } = await trx
@@ -338,13 +340,6 @@ export class AppointmentsService {
       throw new ApiException('APPOINTMENT_OVERLAP', `${input.durationMin} минут не помещаются: в ${hhmm(clash.start)} ${where} уже есть визит.`);
     }
     return { doctorId, start, end };
-  }
-
-  /** Временное место: планы принадлежат блоку «План и приём», он заменит проверку своей. */
-  private async assertPlan(trx: Trx, actor: Actor, planId: string, patientId: string): Promise<void> {
-    const plan = await trx.selectFrom('treatment_plan').select('status').where('id', '=', planId).where('clinic_id', '=', actor.clinicId).where('patient_id', '=', patientId).executeTakeFirst();
-    if (!plan) throw notFound('План не найден у этого пациента.');
-    if (!['draft', 'agreed', 'in_progress'].includes(plan.status)) throw new ApiException('PLAN_CLOSED', 'Этот план уже закрыт. Выберите услугу из прейскуранта.');
   }
 
   private async cancel(trx: Trx, actor: Actor, a: Visit, reasonId: string, waitlist?: SetStatusDto['waitlist']): Promise<void> {

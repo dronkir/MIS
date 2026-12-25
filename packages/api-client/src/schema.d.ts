@@ -996,6 +996,230 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlansController_ofPatient"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plans/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlansController_one"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plans/{id}/signed/{revision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlansController_signed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plans/{id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PlansController_addItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plans/{id}/stages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PlansController_addStage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plans/{id}/agree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PlansController_agree"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/active-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PatientTreatmentController_activePlans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/dental-charts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PatientTreatmentController_dentalCharts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dental-charts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DentalChartsController_save"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/appointments/{id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["StartVisitController_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/encounters/{appointmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EncountersController_view"];
+        put: operations["EncountersController_saveDraft"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/encounters/{appointmentId}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EncountersController_close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/encounters/{appointmentId}/decline-treatment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EncountersController_decline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/directories/diary-snippets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DiarySnippetsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1304,6 +1528,7 @@ export interface components {
             type: "visit" | "payment" | "plan" | "document";
             text: string;
             who: string;
+            amountKop?: number;
             /** @description Второстепенное событие */
             muted?: boolean;
         };
@@ -1890,6 +2115,248 @@ export interface components {
         BookingInfoDto: {
             clinicAddress: string;
             bookingScript: components["schemas"]["BookingScriptDto"];
+        };
+        /** @enum {string} */
+        PlanStatus: "draft" | "agreed" | "in_progress" | "completed" | "cancelled";
+        AddedOnVisitDto: {
+            appointmentId: string;
+            /** Format: date-time */
+            at: string;
+        };
+        PlanItemDto: {
+            id: string;
+            stage: string;
+            /** @description Номера FDI через запятую; пусто — без зуба */
+            tooth: string;
+            serviceId: string;
+            name: string;
+            /** @description Состав на момент добавления (ПРС-04) */
+            includes: string[];
+            /** @description Какой ИДС нужен: снимок, услуга могла уйти в архив */
+            idsKind: components["schemas"]["IdsKind"];
+            consultation: boolean;
+            priceKop: number;
+            /** @enum {string} */
+            state: "planned" | "done";
+            /** Format: date-time */
+            doneAt?: string;
+            paidKop: number;
+            addedOnVisit?: components["schemas"]["AddedOnVisitDto"];
+            /**
+             * Format: date-time
+             * @description Добавлена в подписанный план и ждёт подписи пациента
+             */
+            pendingSince?: string;
+        };
+        SignedEstimateBriefDto: {
+            revision: number;
+            /** Format: date-time */
+            signedAt: string;
+            totalKop: number;
+        };
+        TreatmentPlanDto: {
+            id: string;
+            number: number;
+            title: string;
+            patientId: string;
+            doctorId: string;
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description Первая подпись сметы
+             */
+            agreedAt?: string;
+            status: components["schemas"]["PlanStatus"];
+            stages: string[];
+            items: components["schemas"]["PlanItemDto"][];
+            /** @description Передаётся при подписи: подписать можно только то, что было на экране */
+            version: number;
+            /** @description Подписанные версии сметы по порядку */
+            signed: components["schemas"]["SignedEstimateBriefDto"][];
+        };
+        SignedItemDto: {
+            id: string;
+            code: string;
+            name: string;
+            tooth: string;
+            includes: string[];
+            priceKop: number;
+        };
+        SignedStageDto: {
+            title: string;
+            items: components["schemas"]["SignedItemDto"][];
+        };
+        SignedEstimateDto: {
+            revision: number;
+            /** Format: date-time */
+            signedAt: string;
+            totalKop: number;
+            planNumber: number;
+            title: string;
+            patientId: string;
+            patientName: string;
+            doctorName: string;
+            /** @description Кто отметил подпись пациента */
+            recordedBy: string;
+            stages: components["schemas"]["SignedStageDto"][];
+        };
+        AddPlanItemDto: {
+            serviceId: string;
+            /** @description Нет такого этапа — создаётся. Не указан — первый */
+            stage?: string;
+            /** @description «36», «36, 37», «14–16» */
+            tooth?: string;
+            /** @description Быстрое изменение плана в идущем приёме (ПЛН-06) */
+            appointmentId?: string;
+        };
+        AddPlanStageDto: {
+            title: string;
+        };
+        AgreePlanDto: {
+            /** @description Версия плана, которую распечатали и подписали */
+            version: number;
+        };
+        PlanBriefDto: {
+            id: string;
+            number: number;
+            title: string;
+            doctorId: string;
+            status: components["schemas"]["PlanStatus"];
+            doneCount: number;
+            itemCount: number;
+            totalKop: number;
+            paidKop: number;
+        };
+        DentalChartDto: {
+            id: string;
+            patientId: string;
+            appointmentId?: string;
+            planId?: string;
+            /** Format: date-time */
+            takenAt: string;
+            /** @description Номер FDI → состояние зуба */
+            teeth: {
+                [key: string]: "H" | "C" | "P" | "Pt" | "Pd" | "Cr" | "Vk" | "I" | "R" | "O" | "U";
+            };
+        };
+        SaveChartDto: {
+            patientId: string;
+            planId: string;
+            /** @description Идущий приём по этому плану: снимок попадёт в его запись */
+            appointmentId?: string;
+            /** @description Номер FDI → состояние зуба */
+            teeth: {
+                [key: string]: "H" | "C" | "P" | "Pt" | "Pd" | "Cr" | "Vk" | "I" | "R" | "O" | "U";
+            };
+        };
+        NewTreatmentDto: {
+            title: string;
+            /** @description Острая боль: план пустой, врач сразу идёт в приём */
+            urgent?: boolean;
+        };
+        StartVisitDto: {
+            /** @description В рамках лечения: незавершённый план этого пациента */
+            planId?: string;
+            /** @description Новое лечение: создаётся черновик плана */
+            newPlan?: components["schemas"]["NewTreatmentDto"];
+            /** @description Экстренный приём без согласия (ч. 9 ст. 20 323-ФЗ) */
+            emergencyReason?: string;
+        };
+        StartVisitResultDto: {
+            planId: string;
+            /**
+             * @description Куда вести врача: на формирование плана или сразу в приём
+             * @enum {string}
+             */
+            next: "plan" | "visit";
+        };
+        EncounterDiagnosisDto: {
+            code: string;
+            name: string;
+            tooth?: string;
+        };
+        EncounterDto: {
+            appointmentId: string;
+            complaints: string;
+            anamnesis: string;
+            objective: string;
+            treatment: string;
+            recommendations: string;
+            diagnoses: components["schemas"]["EncounterDiagnosisDto"][];
+            recallWeeks: number | null;
+            /** Format: date-time */
+            draftSavedAt?: string;
+            /** @description 0 — приём ещё не закрыт */
+            versions: number;
+        };
+        RenderedServiceDto: {
+            id: string;
+            appointmentId: string;
+            patientId: string;
+            serviceId: string;
+            planItemId: string;
+            name: string;
+            tooth?: string;
+            qty: number;
+            priceKop: number;
+            /** @enum {string} */
+            source: "plan";
+            sourceNote: string;
+            includes: string[];
+            /** Format: date-time */
+            renderedAt: string;
+            paidKop: number;
+        };
+        EncounterViewDto: {
+            appointment: components["schemas"]["AppointmentViewDto"];
+            encounter: components["schemas"]["EncounterDto"];
+            services: components["schemas"]["RenderedServiceDto"][];
+            /** @description Все снимки формулы пациента, свежие сверху */
+            charts: components["schemas"]["DentalChartDto"][];
+            medicalAlerts: string[];
+            plan?: components["schemas"]["TreatmentPlanDto"];
+        };
+        DiagnosisInputDto: {
+            code: string;
+            tooth?: string;
+        };
+        EncounterInputDto: {
+            complaints: string;
+            anamnesis: string;
+            objective: string;
+            treatment: string;
+            recommendations: string;
+            /** @description Название сервер берёт из справочника */
+            diagnoses: components["schemas"]["DiagnosisInputDto"][];
+            recallWeeks: number | null;
+        };
+        DraftSavedDto: {
+            /** Format: date-time */
+            savedAt: string;
+        };
+        CloseServiceDto: {
+            serviceId: string;
+            /** @description Позиция плана. Пусто — только консультация при отказе от лечения (ПЛН-07) */
+            planItemId?: string;
+        };
+        CloseEncounterDto: {
+            complaints: string;
+            anamnesis: string;
+            objective: string;
+            treatment: string;
+            recommendations: string;
+            /** @description Название сервер берёт из справочника */
+            diagnoses: components["schemas"]["DiagnosisInputDto"][];
+            recallWeeks: number | null;
+            /** @description Цену, зуб и состав сервер берёт из плана */
+            services: components["schemas"]["CloseServiceDto"][];
+        };
+        DiarySnippetDto: {
+            title: string;
+            /** @enum {string} */
+            field: "complaints" | "objective" | "treatment" | "recommendations";
+            text: string;
         };
     };
     responses: never;
@@ -4342,6 +4809,526 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BookingInfoDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlansController_ofPatient: {
+        parameters: {
+            query: {
+                patientId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Все планы пациента, старые сверху */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TreatmentPlanDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlansController_one: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TreatmentPlanDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlansController_signed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                revision: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Смета в том виде, в каком её подписал пациент */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignedEstimateDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlansController_addItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddPlanItemDto"];
+            };
+        };
+        responses: {
+            /** @description Цену и состав берёт сервер. В подписанном плане позиция ждёт подписи */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlansController_addStage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddPlanStageDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlansController_agree: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgreePlanDto"];
+            };
+        };
+        responses: {
+            /** @description Подпись сметы целиком или её изменения. План изменился после печати — 409 VERSION_CONFLICT */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientTreatmentController_activePlans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Незавершённые лечения для карточки. Без права plan.view список пуст */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanBriefDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PatientTreatmentController_dentalCharts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Снимки формулы, свежие сверху */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DentalChartDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DentalChartsController_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveChartDto"];
+            };
+        };
+        responses: {
+            /** @description Снимок этого приёма или сегодняшний снимок плана перезаписывается, прежние остаются */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    StartVisitController_start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartVisitDto"];
+            };
+        };
+        responses: {
+            /** @description Нужен ровно один из planId и newPlan (ПЛН-05) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartVisitResultDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EncountersController_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EncounterViewDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EncountersController_saveDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EncounterInputDto"];
+            };
+        };
+        responses: {
+            /** @description Черновик дневника. Версия появляется при закрытии приёма */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftSavedDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EncountersController_close: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseEncounterDto"];
+            };
+        };
+        responses: {
+            /** @description Оказать можно только подписанные позиции плана этого приёма (ПЛН-06) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EncountersController_decline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Пациент отказался от лечения: дальше только консультация (ПЛН-07) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DiarySnippetsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Свои шаблоны дневника (ДНВ-02) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiarySnippetDto"][];
                 };
             };
             401: {

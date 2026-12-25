@@ -128,7 +128,7 @@ export const services: Service[] = [
 /** Позиция плана из составной услуги: имя, цена и состав фиксируются снимком на момент добавления. */
 const planItemOf = (id: string, stage: string, tooth: string, serviceId: string): PlanItem => {
   const svc = services.find((x) => x.id === serviceId)!;
-  return { id, stage, tooth, serviceId, name: svc.name, includes: svc.includes && [...svc.includes], priceKop: svc.priceKop, state: 'planned', paidKop: 0 };
+  return { id, stage, tooth, serviceId, name: svc.name, includes: svc.includes && [...svc.includes], idsKind: svc.idsKind, consultation: Boolean(svc.consultation), priceKop: svc.priceKop, state: 'planned', paidKop: 0 };
 };
 
 const allSigned = (date: string, extra: PatientDocument[] = []): PatientDocument[] => [
@@ -616,12 +616,14 @@ export const plans: TreatmentPlan[] = [
     status: 'in_progress',
     stages: ['Этап 1. Терапия', 'Этап 2. Ортопедия'],
     items: [
-      { id: 'pi-1', stage: 'Этап 1. Терапия', tooth: '46', serviceId: 's-endo1', name: 'Эндодонтическое лечение, 1-е посещение', priceKop: rub(7400), state: 'done', doneAt: at('2027-02-05', '12:05'), paidKop: 0 },
-      { id: 'pi-2', stage: 'Этап 1. Терапия', tooth: '46', serviceId: 's-endo2', name: 'Эндодонтическое лечение, 2-е посещение', priceKop: rub(7900), state: 'done', doneAt: today('11:52'), paidKop: 0 },
-      { id: 'pi-3', stage: 'Этап 1. Терапия', tooth: '46', serviceId: 's-restore', name: 'Восстановление коронковой части', priceKop: rub(6200), state: 'planned', paidKop: 0 },
+      { id: 'pi-1', stage: 'Этап 1. Терапия', tooth: '46', serviceId: 's-endo1', name: 'Эндодонтическое лечение, 1-е посещение', idsKind: 'endo', consultation: false, priceKop: rub(7400), state: 'done', doneAt: at('2027-02-05', '12:05'), paidKop: 0 },
+      { id: 'pi-2', stage: 'Этап 1. Терапия', tooth: '46', serviceId: 's-endo2', name: 'Эндодонтическое лечение, 2-е посещение', idsKind: 'endo', consultation: false, priceKop: rub(7900), state: 'done', doneAt: today('11:52'), paidKop: 0 },
+      { id: 'pi-3', stage: 'Этап 1. Терапия', tooth: '46', serviceId: 's-restore', name: 'Восстановление коронковой части', idsKind: 'therapy', consultation: false, priceKop: rub(6200), state: 'planned', paidKop: 0 },
       planItemOf('pi-4', 'Этап 1. Терапия', '26', 'k-05'),
       planItemOf('pi-5', 'Этап 2. Ортопедия', '46', 'k-20'),
     ],
+    version: 2,
+    signed: [], // подписанные сметы собирает mockApi из этих же позиций
   },
   {
     id: 'plan-13',
@@ -634,10 +636,12 @@ export const plans: TreatmentPlan[] = [
     status: 'agreed',
     stages: ['Этап 1. Эндодонтия', 'Этап 2. Восстановление'],
     items: [
-      { id: 'pi-13-1', stage: 'Этап 1. Эндодонтия', tooth: '26', serviceId: 's-endo1', name: 'Эндодонтическое лечение, 1-е посещение', priceKop: rub(7400), state: 'planned', paidKop: 0 },
-      { id: 'pi-13-2', stage: 'Этап 1. Эндодонтия', tooth: '26', serviceId: 's-endo2', name: 'Эндодонтическое лечение, 2-е посещение', priceKop: rub(7900), state: 'planned', paidKop: 0 },
-      { id: 'pi-13-3', stage: 'Этап 2. Восстановление', tooth: '26', serviceId: 's-restore', name: 'Восстановление коронковой части', priceKop: rub(6200), state: 'planned', paidKop: 0 },
+      { id: 'pi-13-1', stage: 'Этап 1. Эндодонтия', tooth: '26', serviceId: 's-endo1', name: 'Эндодонтическое лечение, 1-е посещение', idsKind: 'endo', consultation: false, priceKop: rub(7400), state: 'planned', paidKop: 0 },
+      { id: 'pi-13-2', stage: 'Этап 1. Эндодонтия', tooth: '26', serviceId: 's-endo2', name: 'Эндодонтическое лечение, 2-е посещение', idsKind: 'endo', consultation: false, priceKop: rub(7900), state: 'planned', paidKop: 0 },
+      { id: 'pi-13-3', stage: 'Этап 2. Восстановление', tooth: '26', serviceId: 's-restore', name: 'Восстановление коронковой части', idsKind: 'therapy', consultation: false, priceKop: rub(6200), state: 'planned', paidKop: 0 },
     ],
+    version: 2,
+    signed: [],
   },
   {
     id: 'plan-14',
@@ -649,6 +653,8 @@ export const plans: TreatmentPlan[] = [
     status: 'draft',
     stages: ['Этап 1. Ортопедия'],
     items: [planItemOf('pi-14-1', 'Этап 1. Ортопедия', '16', 'k-20')],
+    version: 1,
+    signed: [],
   },
 ];
 

@@ -7,6 +7,7 @@ import { PatientReader } from '../patients/patient-reader';
 import type { IdsKind } from '../patients/patients.dto';
 import { DOC_LABEL } from '../patients/patients.service';
 import { PricelistService } from '../pricelist/pricelist.service';
+import { EncounterReader } from '../treatment/encounter-reader';
 import type { AppointmentViewDto } from './schedule.dto';
 import { VisitsReader } from './visits.reader';
 
@@ -18,6 +19,7 @@ export class AppointmentReader {
     private readonly patients: PatientReader,
     private readonly pricelist: PricelistService,
     private readonly visits: VisitsReader,
+    private readonly encounters: EncounterReader,
   ) {}
 
   byIds(actor: Actor, ids: string[], db: Db = this.db): Promise<AppointmentViewDto[]> {
@@ -65,6 +67,7 @@ export class AppointmentReader {
       .execute();
 
     const moves = await this.visits.moves(db, { appointmentIds: rows.map((a) => a.id) });
+    const facts = await this.encounters.facts(db, rows.map((a) => a.id));
     const patients = await this.patients.briefs(actor, [...new Set(rows.map((a) => a.patient_id))], db);
     const idsKinds = await this.pricelist.idsKinds(db, [...new Set(rows.flatMap((a) => a.service_ids))]);
     const names = await staffNames(db, [...rows.flatMap((a) => [a.created_by, a.confirmed_by, a.cancelled_by]), ...moves.map((m) => m.by)]);
@@ -78,6 +81,7 @@ export class AppointmentReader {
       const hidden = !full && ['in_chair', 'completed'].includes(a.status);
       const kinds = new Set<IdsKind>(a.service_ids.flatMap((id) => idsKinds.get(id) ?? []));
       if (kinds.size === 0) kinds.add('therapy');
+      const fact = facts.get(a.id);
       const own = moves.filter((m) => m.appointmentId === a.id);
       return {
         id: a.id,
@@ -98,6 +102,8 @@ export class AppointmentReader {
         arrivedAt: iso(a.arrived_at),
         startedAt: iso(a.started_at),
         closedAt: iso(a.closed_at),
+        emergencyReason: full ? fact?.emergencyReason : undefined,
+        treatmentDeclinedAt: full ? fact?.treatmentDeclinedAt : undefined,
         planId: full ? (a.plan_id ?? undefined) : undefined,
         cancelReason: a.cancel_reason ?? undefined,
         cancelledBy: name(a.cancelled_by),
@@ -111,10 +117,8 @@ export class AppointmentReader {
         hasMedicalAlert: p.hasMedicalAlert,
         markers: p.markers,
         activeComplaint: p.activeComplaint,
-        // emergencyReason, treatmentDeclinedAt и суммы оказанных услуг добавляет блок «План и приём», оплату — «Касса».
-        // До них приёмов на сервере нет, поэтому платить не за что.
-        payment: 'none',
-        dueKop: 0,
+        payment: fact?.payment ?? 'none',
+        dueKop: fact?.dueKop ?? 0,
         adminDocsReady: p.adminDocsReady,
         // Какие согласия подписаны, оператор КЦ тоже не видит.
         missingIds: full ? [...kinds].filter((k) => !p.signedIds.includes(k)).map((k) => DOC_LABEL[`ids_${k}`].replace('ИДС: ', '')) : [],

@@ -18,7 +18,7 @@ export function QuickPlanChange({ plan, appointmentId, services, tooth }: { plan
   const [toothText, setToothText] = useState('');
   const stage = plan.stages[plan.stages.length - 1] ?? 'Этап 1';
   const add = useOperationalMutation(() => api.addPlanItem(plan.id, stage, serviceId, toothText.trim() || String(tooth), appointmentId));
-  const agree = useOperationalMutation(() => api.agreePlan(plan.id));
+  const agree = useOperationalMutation(() => api.agreePlan(plan.id, plan.version));
   const pending = plan.agreedAt ? plan.items.filter((i) => i.pendingSince) : plan.items;
   const unsigned = hasUnsigned(plan) && plan.items.length > 0;
   const svc = services.find((x) => x.id === serviceId);
