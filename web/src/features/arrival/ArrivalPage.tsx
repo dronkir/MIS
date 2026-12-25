@@ -214,7 +214,9 @@ export function ArrivalPage() {
             {!dataOk && <span className={s.muted}>Сначала сохраните данные: они подставляются в договор.</span>}
             <ul className={s.docs}>
               {ADMIN_DOCS.map((d) => {
-                const doc = findDoc(patient, d.kind);
+                const found = findDoc(patient, d.kind);
+                // Согласие отозвано: чтобы напоминания вернулись, пациент подписывает его заново.
+                const doc = d.kind === 'reminders_consent' && !patient.reminderChannel ? undefined : found;
                 return (
                   <li key={d.kind} className={s.doc}>
                     <span className={s.docName}>
@@ -281,7 +283,7 @@ export function ArrivalPage() {
               </li>
             </ul>
             <span className={s.muted}>
-              На листе согласия на напоминания напечатан QR-код Telegram-бота: пациент делится номером телефона, бот находит карточку. Если пациент не подключился, напоминания уходят по SMS.
+              Напоминания уходят по SMS и только с подписанным согласием. Пациент может отказаться в любой момент: ответить «СТОП» или сказать на ресепшене.
             </span>
           </Card>
         </div>

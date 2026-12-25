@@ -6,9 +6,10 @@ import type { AppointmentView } from '../../data/contract';
 import { canChangeConfirmation } from '../../domain/appointment';
 import { useOperationalMutation, useRecalls } from '../../data/queries';
 import { telHref } from '../../domain/masks';
-import { clinicParts, durationMin, hhmm } from '../../domain/time';
+import { clinicParts, durationMin, formatDayMonth, hhmm } from '../../domain/time';
 import { Button, Card, useToast } from '../../ui';
 import { CancelVisitModal } from '../shared/CancelVisitModal';
+import { useCancelRequests } from '../shared/useCancelRequests';
 import s from './schedule.module.css';
 
 /** Обзванивают по порядку, поэтому показываем ближайших, а остальных — числом. */
@@ -18,7 +19,8 @@ const UNCONFIRMED_SHOWN = 3;
 export function ActionList({ appointments, roomName }: { appointments: AppointmentView[]; roomName: (id: string) => string }) {
   const { can, now, today } = useSession();
   const toast = useToast();
-  const recalls = useRecalls();
+  const recalls = useRecalls(can('appointment.manage'));
+  const requested = useCancelRequests();
   const [cancelling, setCancelling] = useState<AppointmentView | null>(null);
   const resolve = useOperationalMutation((id: string) => api.resolveCancelRequest(id, false));
 
@@ -38,7 +40,10 @@ export function ActionList({ appointments, roomName }: { appointments: Appointme
       </div>
     );
 
-  const cancelRequests = appointments.filter((a) => a.cancelRequestedAt && ['booked', 'confirmed'].includes(a.status));
+  // Просьбы открытого дня и ближайшей недели: пациент отвечает накануне, а администратор смотрит сегодняшний журнал.
+  const ofDay = appointments.filter((a) => a.cancelRequestedAt && ['booked', 'confirmed'].includes(a.status));
+  const cancelRequests = [...ofDay, ...requested.filter((a) => !ofDay.some((x) => x.id === a.id))];
+  const when = (a: AppointmentView) => (clinicParts(a.start).date === today ? hhmm(a.start) : `${formatDayMonth(a.start)}, ${hhmm(a.start)}`);
   // Приход оформляет администратор. Оператору КЦ первичный пациент важен, только если не подтвердил визит.
   const canArrive = can('appointment.arrive');
   const firstVisits = appointments.filter((a) => canArrive && a.firstVisit && ['booked', 'confirmed'].includes(a.status));
@@ -67,9 +72,9 @@ export function ActionList({ appointments, roomName }: { appointments: Appointme
 
       {cancelRequests.map((a) => (
         <div key={a.id} className={s.todo}>
-          <span className={`${s.todoKind} ${s.kindWarn}`}>Запрос на отмену · ждёт {durationMin(a.cancelRequestedAt!, now)} мин</span>
+          <span className={`${s.todoKind} ${s.kindWarn}`}>Запрос на отмену · ждёт {Math.max(0, durationMin(a.cancelRequestedAt!, now))} мин</span>
           <span className={s.todoWho}>
-            {a.patientShortName}, {hhmm(a.start)}, {roomName(a.roomId).toLowerCase()}
+            {a.patientShortName}, {when(a)}, {roomName(a.roomId).toLowerCase()}
           </span>
           <span className={s.todoWhat}>Пациент ответил «Отменить» в {hhmm(a.cancelRequestedAt!)}. Слот занят, пока вы не отмените визит. Позвоните пациенту.</span>
           {can('appointment.manage') && (

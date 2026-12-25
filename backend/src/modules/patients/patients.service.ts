@@ -28,7 +28,7 @@ const now = sql<Date>`now()`;
 export const DOC_LABEL: Record<SignedKind | 'health_form', string> = {
   contract: 'Договор на платные медицинские услуги',
   pd_consent: 'Согласие на обработку персональных данных',
-  reminders_consent: 'Согласие на напоминания (SMS, Telegram)',
+  reminders_consent: 'Согласие на напоминания (SMS, MAX)',
   health_form: 'Анкета здоровья',
   ids_therapy: 'ИДС: осмотр, консультация, терапия',
   ids_endo: 'ИДС: эндодонтия',
@@ -302,7 +302,7 @@ export class PatientsService {
         return;
       }
       // Двойной клик или второй сотрудник: сегодняшняя подпись уже есть.
-      if (last?.today) return;
+      if (last?.today && !(kind === 'reminders_consent' && p.notify_channel === 'none')) return;
       const doc = await trx
         .insertInto('patient_document')
         .values({ patient_id: id, ...stored, signed_at: now, created_by: actor.userId })
@@ -316,6 +316,32 @@ export class PatientsService {
           .execute();
       }
       await this.log(trx, actor, id, 'create', `${DOC_LABEL[kind]}: подписан`, undefined, doc.id);
+    });
+  }
+
+  // ----------------------------------------------------------- напоминания
+
+  /** НПМ-06: пациент отказался от сообщений на ресепшене. Вернуть их можно только новой подписью. */
+  stopReminders(actor: Actor, id: string): Promise<void> {
+    return this.change(actor, id, async (trx, p) => {
+      if (p.notify_channel === 'none') return;
+      await trx.updateTable('patient').set({ notify_channel: 'none', notify_opt_out_at: now, updated_at: now }).where('id', '=', id).execute();
+      await this.log(trx, actor, id, 'update', 'согласие на напоминания отозвано');
+    });
+  }
+
+  /** Ответ «СТОП»: отписываются все пациенты с этим номером. Возвращает, сколько их. */
+  stopRemindersByPhone(phone: string): Promise<number> {
+    return this.db.transaction().execute(async (trx) => {
+      const rows = await trx
+        .updateTable('patient')
+        .set({ notify_channel: 'none', notify_opt_out_at: now, updated_at: now })
+        .where('phone', '=', phone)
+        .where('notify_channel', '<>', 'none')
+        .returning('id')
+        .execute();
+      for (const { id } of rows) await this.audit.write(trx, {}, { action: 'update', entity: 'patient', entityId: id, patientId: id, summary: 'пациент отказался от напоминаний ответом «СТОП»' });
+      return rows.length;
     });
   }
 

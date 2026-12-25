@@ -110,9 +110,9 @@ export const useFiscalProblems = (enabled = true) => useQuery({ queryKey: qk.fis
 export const useDiscountRequests = (enabled: boolean) => useQuery({ queryKey: qk.discountRequests, queryFn: api.discountRequests, enabled, refetchInterval: 15_000 });
 export const useReceiptsOf = (patientId: string, enabled = true) =>
   useQuery({ queryKey: qk.receiptsOf(patientId), queryFn: () => api.receiptsOf(patientId), enabled });
-export const useRecalls = () => useQuery({ queryKey: qk.recalls, queryFn: api.recalls });
+export const useRecalls = (enabled = true) => useQuery({ queryKey: qk.recalls, queryFn: api.recalls, enabled });
 export const useReminderSettings = () => useQuery({ queryKey: qk.reminderSettings, queryFn: api.reminderSettings });
-export const useNotificationLog = () => useQuery({ queryKey: qk.notificationLog, queryFn: api.notificationLog });
+export const useNotificationLog = () => useQuery({ queryKey: qk.notificationLog, queryFn: api.notificationLog, refetchInterval: 30_000 });
 
 /** Отказы, которые значат, что на экране устаревшие данные. */
 const STALE_CODES = ['VERSION_CONFLICT', 'INVALID_STATUS', 'APPOINTMENT_OVERLAP'];

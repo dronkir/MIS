@@ -4,6 +4,7 @@ import { AuditModule } from './modules/audit/audit.service';
 import { AuthModule } from './modules/auth/auth.module';
 import { BillingModule } from './modules/billing/billing.module';
 import { HealthController } from './modules/health/health.controller';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 import { PatientsModule } from './modules/patients/patients.module';
 import { PricelistModule } from './modules/pricelist/pricelist.module';
 import { RosterModule } from './modules/roster/roster.module';
@@ -27,6 +28,7 @@ import { TreatmentModule } from './modules/treatment/treatment.module';
     ScheduleModule,
     TreatmentModule,
     BillingModule,
+    NotificationsModule,
   ],
   controllers: [HealthController],
 })

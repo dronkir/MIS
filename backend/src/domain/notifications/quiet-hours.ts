@@ -12,6 +12,13 @@ export interface QuietHours {
 
 export const DEFAULT_QUIET_HOURS: QuietHours = { startMin: 22 * 60, endMin: 9 * 60 };
 
+/** Сейчас тихие часы: очередь ждёт утра. */
+export function inQuietHours(at: Date, tzOffsetMin: number, quiet: QuietHours): boolean {
+  const local = new Date(at.getTime() + tzOffsetMin * 60_000);
+  const minute = local.getUTCHours() * 60 + local.getUTCMinutes();
+  return quiet.startMin > quiet.endMin ? minute >= quiet.startMin || minute < quiet.endMin : minute >= quiet.startMin && minute < quiet.endMin;
+}
+
 /** Смещение часового пояса клиники в минутах (Москва = +180). Россия без перехода на летнее время. */
 export function scheduleReminder(
   visitStart: Date,
@@ -21,13 +28,7 @@ export function scheduleReminder(
 ): Date | null {
   const planned = new Date(visitStart.getTime() - minutesBefore * 60_000);
   const local = new Date(planned.getTime() + tzOffsetMin * 60_000);
-  const minuteOfDay = local.getUTCHours() * 60 + local.getUTCMinutes();
-
-  const inQuiet =
-    quiet.startMin > quiet.endMin
-      ? minuteOfDay >= quiet.startMin || minuteOfDay < quiet.endMin
-      : minuteOfDay >= quiet.startMin && minuteOfDay < quiet.endMin;
-  if (!inQuiet) return planned;
+  if (!inQuietHours(planned, tzOffsetMin, quiet)) return planned;
 
   // ближайший конец тихих часов в локальном времени
   const shiftedLocal = new Date(local);

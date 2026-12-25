@@ -8,8 +8,10 @@ import { canChangeConfirmation } from '../../domain/appointment';
 import { telHref } from '../../domain/masks';
 import { addDays, formatDate, formatDayMonth, hhmm } from '../../domain/time';
 import type { RecallOutcome, RecallTask } from '../../domain/types';
-import { Button, Card, Empty, ErrorState, LinkButton, Loading, Modal, PageHeader, Table, TextField, useToast } from '../../ui';
+import { Badge, Button, Card, Empty, ErrorState, LinkButton, Loading, Modal, PageHeader, Table, TextField, useToast } from '../../ui';
+import { CancelVisitModal } from '../shared/CancelVisitModal';
 import { ReasonModal } from '../shared/ReasonModal';
+import { useCancelRequests } from '../shared/useCancelRequests';
 import b from '../shared/backoffice.module.css';
 
 const OUTCOME: Record<RecallOutcome, string> = { no_answer: 'не дозвонились', call_later: 'просит перезвонить', declined: 'отказался' };
@@ -21,17 +23,80 @@ export function RecallsPage() {
   return (
     <>
       <PageHeader title="Позвонить" />
+      <CancelRequests />
       <Unconfirmed />
       <Recalls />
     </>
   );
 }
 
-const Phone = ({ value }: { value: string }) => (
-  <a href={telHref(value)} className={b.code}>
-    {value}
-  </a>
+/** Номер и предупреждение, если пациент просил ему не звонить. */
+const Phone = ({ value, noCalls }: { value: string; noCalls?: boolean }) => (
+  <>
+    <a href={telHref(value)} className={b.code}>
+      {value}
+    </a>
+    {noCalls && <Badge tone="warn">Просил не звонить</Badge>}
+  </>
 );
+
+function CancelRequests() {
+  const toast = useToast();
+  const list = useCancelRequests();
+  const doctors = useDirectory().data?.employees ?? [];
+  const [cancelling, setCancelling] = useState<AppointmentView | null>(null);
+  const keep = useOperationalMutation((a: AppointmentView) => api.resolveCancelRequest(a.id, false));
+  if (list.length === 0) return null;
+  return (
+    <Card aria-labelledby="cancel-title">
+      <h2 id="cancel-title">Просят отменить визит: {list.length}</h2>
+      <Table caption="Пациенты, которые ответили на напоминание «отменить»">
+        <thead>
+          <tr>
+            <th>Визит</th>
+            <th>Пациент</th>
+            <th>Телефон</th>
+            <th>Врач и услуга</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {list.map((a) => (
+            <tr key={a.id}>
+              <td className={b.code}>
+                {formatDayMonth(a.start)}, <b>{hhmm(a.start)}</b>
+              </td>
+              <td>
+                <Link to={`/patients/${a.patientId}`}>{a.patientFullName}</Link>
+              </td>
+              <td>
+                <Phone value={a.patientPhone} noCalls={a.markers.includes('no_calls')} />
+              </td>
+              <td>
+                {doctors.find((d) => d.id === a.doctorId)?.shortName}
+                <span className={b.muted}>{a.title}</span>
+              </td>
+              <td>
+                <div className={b.formActions}>
+                  <Button disabled={keep.isPending} onClick={() => keep.mutate(a, { onSuccess: () => toast.notify(`${a.patientShortName} придёт: запись подтверждена.`), onError: toast.fail })}>
+                    Пациент придёт
+                  </Button>
+                  <LinkButton variant="ghost" to={`/booking?reschedule=${a.id}`}>
+                    Перенести
+                  </LinkButton>
+                  <Button variant="danger" onClick={() => setCancelling(a)}>
+                    Отменить визит
+                  </Button>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </Table>
+      {cancelling && <CancelVisitModal visit={cancelling} initialReason="Просьба пациента" onClose={() => setCancelling(null)} />}
+    </Card>
+  );
+}
 
 function Unconfirmed() {
   const { today, now, can } = useSession();
@@ -71,7 +136,7 @@ function Unconfirmed() {
                   <Link to={`/patients/${a.patientId}`}>{a.patientFullName}</Link>
                 </td>
                 <td>
-                  <Phone value={a.patientPhone} />
+                  <Phone value={a.patientPhone} noCalls={a.markers.includes('no_calls')} />
                 </td>
                 <td>
                   {doctors.find((d) => d.id === a.doctorId)?.shortName}
@@ -135,7 +200,7 @@ function Recalls() {
                     <Link to={`/patients/${r.patientId}`} className={b.code}>{r.patientName}</Link>
                   </td>
                   <td>
-                    <Phone value={r.patientPhone} />
+                    <Phone value={r.patientPhone} noCalls={r.noCalls} />
                   </td>
                   <td>
                     {r.reason}
@@ -172,7 +237,7 @@ function Recalls() {
       {declined && (
         <ReasonModal
           title={`${declined.patientName}: отказ от повторного визита`}
-          text="Пациент уйдёт из списка. Причина останется в журнале действий."
+          text="Пациент уйдёт из списка. Причина останется в истории звонков."
           action="Записать отказ"
           onClose={() => setDeclined(null)}
           run={(note) => log.mutateAsync({ id: declined.id, outcome: 'declined', note })}

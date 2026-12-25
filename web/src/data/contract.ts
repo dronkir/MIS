@@ -657,7 +657,9 @@ export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi,
   removeDoctorAlert(patientId: string, alertId: string, reason: string): Promise<void>; // POST /patients/{id}/alerts/{aid}/remove
   /** Администратор сверил, что пациент ввёл сам: принятые поля переносятся в карточку, остальные отклоняются. */
   reviewSubmission(patientId: string, submissionId: string, accept: SubmissionField[], note?: string): Promise<void>; // POST /patients/{id}/submissions/{sid}/review
-  sendHealthFormLink(patientId: string): Promise<void>; // POST /patients/{id}/health-form/link (SMS/Telegram через шлюз)
+  /** НПМ-06: пациент отказался от напоминаний. Возвращает их новая подпись согласия. */
+  stopReminders(patientId: string): Promise<void>; // POST /patients/{id}/reminders/stop
+  sendHealthFormLink(patientId: string): Promise<void>; // POST /patients/{id}/health-form/link (SMS через шлюз)
 
   doctorDay(doctorId: string, date: string): Promise<AppointmentView[]>; // GET /schedule/doctors/{doctorId}?date=
   startVisit(appointmentId: string, treatment: VisitTreatment, emergencyReason?: string): Promise<StartVisitResult>; // POST /appointments/{id}/start {planId | newPlan}
@@ -682,7 +684,7 @@ export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi,
   recalls(): Promise<RecallTask[]>; // GET /recalls
   /** Итог звонка. `nextDate` обязателен для `call_later`, `note` — для `declined`. */
   logRecall(id: string, outcome: RecallOutcome, nextDate?: string, note?: string): Promise<void>; // POST /recalls/{id}/attempts
-  reminderSettings(): Promise<ReminderSettings>;
-  saveReminderSettings(s: ReminderSettings): Promise<void>;
+  reminderSettings(): Promise<ReminderSettings>; // GET /notifications/settings
+  saveReminderSettings(s: ReminderSettings): Promise<void>; // PUT /notifications/settings
   notificationLog(): Promise<NotificationLogEntry[]>; // GET /notifications
 }

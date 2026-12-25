@@ -106,7 +106,7 @@ export class AppointmentsService {
 
   async create(actor: Actor, input: NewAppointmentDto): Promise<AppointmentViewDto> {
     if (input.planId) this.require(actor, 'plan.view');
-    const id = await this.booking(async (trx) => {
+    const id = await this.booking(actor, async (trx) => {
       await this.shifts.hold(trx, actor.clinicId);
       const slot = await this.slot(trx, actor, input);
       await this.patients.row(trx, actor, input.patientId, true);
@@ -145,7 +145,7 @@ export class AppointmentsService {
   }
 
   reschedule(actor: Actor, id: string, input: RescheduleDto): Promise<void> {
-    return this.booking(async (trx) => {
+    return this.booking(actor, async (trx) => {
       await this.shifts.hold(trx, actor.clinicId);
       const a = await this.lock(trx, actor, id);
       this.assertVersion(a, input.version);
@@ -201,7 +201,7 @@ export class AppointmentsService {
       if (to !== 'cancelled') throw invalid('В лист ожидания вносят только при отмене визита.');
       this.require(actor, 'appointment.create');
     }
-    return this.booking(async (trx) => {
+    return this.booking(actor, async (trx) => {
       if (input.waitlist) await this.shifts.hold(trx, actor.clinicId);
       const a = await this.lock(trx, actor, id);
       const undo = to === 'booked' && UNDOABLE.includes(a.status);
@@ -252,6 +252,22 @@ export class AppointmentsService {
     });
   }
 
+  /**
+   * НПМ-03: пациент сам ответил на напоминание. «Приду» подтверждает визит и снимает его же просьбу об отмене.
+   * «Отменить» только просит: время держится, пока сотрудник не созвонится. Визит проверяет и блокирует вызывающий.
+   */
+  async patientAnswer(trx: Trx, clinicId: string, id: string, coming: boolean, channel: 'sms' | 'max'): Promise<void> {
+    const a = await this.lock(trx, { clinicId }, id);
+    // Повторный ответ и ответ после звонка администратора ничего не меняют.
+    if (coming ? a.status === 'confirmed' && !a.cancelRequested : a.cancelRequested) return;
+    const confirm = coming && a.status === 'booked';
+    await this.step(trx, { userId: null, channel }, a, confirm ? 'confirmed' : a.status, {
+      cancel_requested_at: coming ? null : now,
+      ...(confirm && { confirmed_at: now, confirmed_by: null }),
+    });
+    await this.audit.write(trx, {}, { action: 'update', entity: 'appointment', entityId: id, patientId: a.patientId, summary: coming ? 'пациент ответил на напоминание: придёт' : 'пациент ответил на напоминание: просит отменить' });
+  }
+
   /** Замечание 7: оператор озвучил пациенту обязательный текст. */
   acknowledgeScript(actor: Actor, id: string, version: number): Promise<void> {
     return this.db.transaction().execute(async (trx) => {
@@ -264,7 +280,7 @@ export class AppointmentsService {
   // ------------------------------------------------ для блока «План и приём»
 
   /** Визит своей клиники, заблокированный до конца транзакции. */
-  async lock(trx: Trx, actor: Actor, id: string): Promise<Visit> {
+  async lock(trx: Trx, actor: Pick<Actor, 'clinicId'>, id: string): Promise<Visit> {
     const a = await trx
       .selectFrom('appointment as a')
       .select(['a.id', 'a.patient_id', 'a.doctor_id', 'a.room_id', 'a.status', 'a.version', 'a.plan_id', 'a.cancel_requested_at'])
@@ -311,10 +327,17 @@ export class AppointmentsService {
 
   // ------------------------------------------------------------- внутреннее
 
-  /** РАС-04 окончательно решает БД: вторая из двух одновременных записей получает понятный отказ. */
-  private async booking<T>(fn: (trx: Trx) => Promise<T>, taken = 'Это время только что заняли. Выберите другое.'): Promise<T> {
+  /**
+   * РАС-04 окончательно решает БД: вторая из двух одновременных записей получает понятный отказ.
+   * Записи одной клиники идут по очереди: иначе вставки на одно время ждут друг друга,
+   * и PostgreSQL прерывает их взаимной блокировкой, без внятной причины для оператора.
+   */
+  private async booking<T>(actor: Actor, fn: (trx: Trx) => Promise<T>, taken = 'Это время только что заняли. Выберите другое.'): Promise<T> {
     try {
-      return await this.db.transaction().execute(fn);
+      return await this.db.transaction().execute(async (trx) => {
+        await sql`SELECT pg_advisory_xact_lock(hashtext('booking'), hashtext(${actor.clinicId}))`.execute(trx);
+        return fn(trx);
+      });
     } catch (e) {
       if ((e as { code?: string }).code === '23P01') throw new ApiException('APPOINTMENT_OVERLAP', taken);
       throw e;
@@ -371,11 +394,11 @@ export class AppointmentsService {
     await this.log(trx, actor, a.id, a.patientId, 'update', `визит отменён${waitlist ? ', пациент внесён в лист ожидания' : ''}`);
   }
 
-  private async step(trx: Trx, actor: Actor, a: Visit, to: AppointmentStatus, set: Record<string, unknown>, reasonId?: string): Promise<void> {
+  private async step(trx: Trx, by: { userId: string | null; channel?: string }, a: Visit, to: AppointmentStatus, set: Record<string, unknown>, reasonId?: string): Promise<void> {
     await trx.updateTable('appointment').set({ ...set, status: to, version: a.version + 1, updated_at: now }).where('id', '=', a.id).execute();
     await trx
       .insertInto('appointment_history')
-      .values({ appointment_id: a.id, changed_by: actor.userId, action: to === 'cancelled' ? 'cancel' : 'status', old_status: a.status, new_status: to, cancel_reason_id: reasonId })
+      .values({ appointment_id: a.id, changed_by: by.userId, channel: by.channel, action: to === 'cancelled' ? 'cancel' : 'status', old_status: a.status, new_status: to, cancel_reason_id: reasonId })
       .execute();
   }
 
