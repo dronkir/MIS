@@ -106,7 +106,7 @@
 | `fiscal` | КСС-04, 05, 07 | `fiscal_receipt` | АТОЛ |
 | `documents` | ДОК-01…03, ДНВ-06 | `document_template` | Gotenberg |
 | `reports` | ОТЧ-01…06 | только чтение (SQL-представления) | все |
-| `notifications` | НПМ-01…06 | `message_template`, `notification`, `confirm_token` | SMS, Telegram, schedule |
+| `notifications` | НПМ-01…06 | `reminder_settings`, `notification`, `gateway_status`, `recall_attempt` | SMS, Telegram, schedule |
 | `audit` | АДМ-03 | `audit_log` | — |
 
 Правило: модуль меняет только свои таблицы; чужие данные — через сервис модуля-владельца. Это позволит позже вынести, например, `notifications` в отдельный сервис без переписывания.
@@ -170,8 +170,9 @@ infra/           docker-compose, Caddy, резервное копировани�
 | `/fiscal/receipts?status=` | GET, POST `/{id}/retry`, `/{id}/correction` | КСС-07 |
 | `/documents/render` | POST → PDF | ДОК-01, ДНВ-06, ПЛН-04 |
 | `/reports/{name}?from=&to=&format=xlsx` | GET | ОТЧ-01…06 |
-| `/recalls` | GET, PATCH | ДНВ-07 |
-| `/notifications` | GET (журнал) | НПМ-06 |
+| `/recalls`, `/recalls/{id}/attempts` | GET, POST | ДНВ-07 |
+| `/notifications`, `/notifications/settings` | GET (журнал), GET и PUT | НПМ-01, 05, 06 |
+| `/patients/{id}/reminders/stop` | POST | НПМ-06, отказ на ресепшене |
 | `/audit?patientId=&userId=` | GET | АДМ-03 |
 
 ### 4.3. Публичный фасад (`/api/public/v1`) — для ссылок, терминала и приложения
@@ -220,7 +221,7 @@ Telegram на этапе 1 работает через **long polling** из `wo
 | Деньги | `rendered_service` (начисление) → `payment` + `payment_tender` (смешанная оплата) + `payment_allocation` (разнесение) | КСС-01 |
 | Долг/аванс | `ledger_entry` (неизменяемый журнал проводок), баланс = сумма; долг и аванс на экранах — представление `patient_money` (переведённое в кредит и неоплаченное за прошлые дни) | КСС-02, 03 |
 | Чек | `fiscal_receipt.id` = uuid задания в ДТО АТОЛ → повтор не пробьёт второй чек; статусы `pending/sent/done/error/needs_correction/corrected` | КСС-04, 07 |
-| Напоминания | `notification` с `send_after` (уже сдвинуто из тихих часов) и `UNIQUE(appointment_id, template_code)` | НПМ-01, 06 |
+| Напоминания | `notification` с `send_after` (уже сдвинуто из тихих часов) и `UNIQUE(appointment_id, template_code, visit_start)` | НПМ-01, 06 |
 | Журнал действий | `audit_log` с цепочкой хэшей; UPDATE/DELETE/TRUNCATE запрещены триггером | АДМ-03 |
 | Филиалы | `clinic_id` во всех бизнес-таблицах | задел |
 | ЕГИСЗ | `clinic.frmo_oid`, `employee.frmr_id`, `encounter_version.signature`, `appointment.egisz_status`, НМУ-код у услуги | задел, R2 |

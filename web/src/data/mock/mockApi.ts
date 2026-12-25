@@ -9,6 +9,7 @@ import { adminDocsReady, idsKindsFor, IDS_LABEL, isSigned, startGate } from '../
 import { questionsFor, syncHealthForm, validateAnswers } from '../../domain/healthForm';
 import { hasUnsigned, isItemAgreed } from '../../domain/plan';
 import { checkSlot, freeDay, PAST_DATE_TEXT } from '../../domain/schedule';
+import { settingsError } from '../../domain/sms';
 import { addDays, addMinutes, ageOn, clinicParts, durationMin, formatDate, hhmm } from '../../domain/time';
 import type {
   MarkerCode,
@@ -898,6 +899,14 @@ export const mockApi: MiniMisApi = {
     return delay(undefined);
   },
 
+  async stopReminders(patientId) {
+    require('patient.edit');
+    const p = patientById(patientId);
+    p.reminderChannel = null;
+    audit('reminders.stop', shortName(p));
+    return delay(undefined);
+  },
+
   async sendHealthFormLink(patientId) {
     require('patient.edit');
     const p = patientById(patientId);
@@ -1232,10 +1241,11 @@ export const mockApi: MiniMisApi = {
   },
 
   async recalls() {
+    require('appointment.manage');
     // БА-4: задача «позвонить» появляется, когда срок повторного визита наступил, а пациент не записан.
     return delay(
       clone(
-        db.recalls.map((r) => ({ ...r, patientPhone: patientById(r.patientId).phone })).filter(
+        db.recalls.map((r) => ({ ...r, patientPhone: patientById(r.patientId).phone, noCalls: patientById(r.patientId).markers.includes('no_calls') || undefined })).filter(
           (r) => r.attempts.at(-1)?.outcome !== 'declined' && r.dueDate <= fx.DEMO_TODAY && !db.appointments.some((a) => a.patientId === r.patientId && holdsSlot(a) && a.status !== 'completed' && a.start > fx.DEMO_NOW),
         ),
       ),
@@ -1261,6 +1271,8 @@ export const mockApi: MiniMisApi = {
 
   async saveReminderSettings(s) {
     require('settings.notifications');
+    const error = settingsError(s);
+    if (error) throw new ApiError('VALIDATION', error);
     db.reminderSettings = clone(s);
     return delay(undefined);
   },

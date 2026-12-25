@@ -514,7 +514,7 @@ export function BookingWizard() {
             </Callout>
           )}
           <span className={s.muted}>
-            {patient?.reminderChannel ? 'Пациенту уйдёт подтверждение.' : 'Согласия на напоминания нет: SMS не уйдёт. Попросите пациента записать время.'}
+            {patient?.reminderChannel ? 'Перед визитом пациенту уйдёт напоминание.' : 'Согласия на напоминания нет: SMS не уйдёт. Попросите пациента записать время.'}
           </span>
           <div className={w.nav}>
             {back}

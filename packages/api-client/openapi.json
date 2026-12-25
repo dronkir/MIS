@@ -1040,6 +1040,40 @@
         ]
       }
     },
+    "/api/v1/patients/{id}/reminders/stop": {
+      "post": {
+        "operationId": "PatientsController_stopReminders",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Пациент отказался от напоминаний. Возвращает их новая подпись согласия"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "patients"
+        ]
+      }
+    },
     "/api/v1/patients/{id}/health-form": {
       "put": {
         "operationId": "PatientsController_saveHealthForm",
@@ -4482,6 +4516,185 @@
         ],
         "tags": [
           "discounts"
+        ]
+      }
+    },
+    "/api/v1/recalls": {
+      "get": {
+        "operationId": "RecallsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Кому звонить сегодня: срок наступил, а пациент не записан",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RecallTaskDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "recalls"
+        ]
+      }
+    },
+    "/api/v1/recalls/{id}/attempts": {
+      "post": {
+        "operationId": "RecallsController_attempt",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecallAttemptInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Итог звонка. call_later убирает из списка до nextDate, declined — насовсем"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "recalls"
+        ]
+      }
+    },
+    "/api/v1/notifications": {
+      "get": {
+        "operationId": "NotificationsController_log",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Журнал отправки: последние 200, свежие сверху",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NotificationLogEntryDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/settings": {
+      "get": {
+        "operationId": "NotificationsController_view",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderSettingsDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "notifications"
+        ]
+      },
+      "put": {
+        "operationId": "NotificationsController_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReminderSettingsInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "notifications"
         ]
       }
     }
@@ -9284,6 +9497,283 @@
         },
         "required": [
           "approve"
+        ]
+      },
+      "RecallAttemptDto": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "no_answer",
+              "call_later",
+              "declined"
+            ]
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "by",
+          "outcome"
+        ]
+      },
+      "RecallTaskDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patientName": {
+            "type": "string"
+          },
+          "patientPhone": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Срок врача или день, когда пациент просил перезвонить"
+          },
+          "noCalls": {
+            "type": "boolean",
+            "description": "Маркер «Только сообщения, не звонить»"
+          },
+          "attempts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecallAttemptDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "patientId",
+          "patientName",
+          "patientPhone",
+          "reason",
+          "dueDate",
+          "attempts"
+        ]
+      },
+      "RecallAttemptInputDto": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "no_answer",
+              "call_later",
+              "declined"
+            ]
+          },
+          "nextDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Обязательна для call_later"
+          },
+          "note": {
+            "type": "string",
+            "description": "Обязателен для declined"
+          }
+        },
+        "required": [
+          "outcome"
+        ]
+      },
+      "NotificationLogEntryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "patientName": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "telegram",
+              "sms"
+            ],
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "sent",
+              "delivered",
+              "confirmed",
+              "cancel_request",
+              "failed",
+              "opted_out"
+            ],
+            "description": "sent — шлюз принял, отчёта о доставке ещё нет"
+          },
+          "error": {
+            "type": "string",
+            "description": "Почему не ушло"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "patientName",
+          "kind",
+          "channel",
+          "status"
+        ]
+      },
+      "ReminderRuleDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "visit_24h",
+              "visit_2h",
+              "recall"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "template": {
+            "type": "string",
+            "description": "Подстановки: {имя}, {дата}, {время}, {врач}, {адрес}"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "hint",
+          "unit",
+          "value",
+          "enabled",
+          "template"
+        ]
+      },
+      "ReminderSettingsDto": {
+        "type": "object",
+        "properties": {
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReminderRuleDto"
+            }
+          },
+          "quietFrom": {
+            "type": "string",
+            "example": "22:00"
+          },
+          "quietTo": {
+            "type": "string",
+            "example": "09:00"
+          },
+          "smsProvider": {
+            "type": "string",
+            "nullable": true,
+            "description": "null — шлюз не подключён, напоминания не уходят"
+          }
+        },
+        "required": [
+          "rules",
+          "quietFrom",
+          "quietTo",
+          "smsProvider"
+        ]
+      },
+      "ReminderRuleInputDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "visit_24h",
+              "visit_2h",
+              "recall"
+            ]
+          },
+          "value": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "template": {
+            "type": "string",
+            "description": "Подстановки: {имя}, {дата}, {время}, {врач}, {адрес}"
+          }
+        },
+        "required": [
+          "code",
+          "value",
+          "enabled",
+          "template"
+        ]
+      },
+      "ReminderSettingsInputDto": {
+        "type": "object",
+        "properties": {
+          "quietFrom": {
+            "type": "string",
+            "example": "22:00"
+          },
+          "quietTo": {
+            "type": "string",
+            "example": "09:00"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReminderRuleInputDto"
+            }
+          }
+        },
+        "required": [
+          "quietFrom",
+          "quietTo",
+          "rules"
         ]
       }
     }

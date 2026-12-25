@@ -4,6 +4,7 @@ import { NavLink, Outlet } from 'react-router';
 import { DATA_SOURCE } from '../data/api';
 import { useConnection } from '../data/connection';
 import { setDemoOffline } from '../data/mock/demoNetwork';
+import { useCancelRequests } from '../features/shared/useCancelRequests';
 import { useClinicStatus, useDiscountRequests, useFiscalProblems, useRecalls, useWaitlist } from '../data/queries';
 import { ROLE_LABEL } from '../domain/permissions';
 import { hhmm } from '../domain/time';
@@ -78,7 +79,9 @@ export function AppShell() {
   const { user, can, switchRole, signOut, roleLabel } = useSession();
   const [changing, setChanging] = useState(false);
   const status = useClinicStatus();
-  const recalls = useRecalls();
+  const recalls = useRecalls(can('appointment.manage'));
+  // Просьба отменить визит срочнее повторного: без неё в счётчике её не заметят до открытия раздела.
+  const toCall = (recalls.data?.length ?? 0) + useCancelRequests().length;
   const waitlist = useWaitlist(can('appointment.create'));
   // Непробитые чеки видит кассир, запросы скидок — только управляющая.
   const problems = useFiscalProblems(can('payment.create')).data?.filter((p) => !p.inProgress).length ?? 0;
@@ -102,9 +105,9 @@ export function AppShell() {
               {startsGroup(n) && <div className={s.navGroup}>{GROUPS[groupOf(i)]?.title}</div>}
               <NavLink to={i.to} className={({ isActive }) => (isActive ? `${s.navLink} ${s.active}` : s.navLink)}>
                 {i.label}
-                {i.badge === 'recalls' && (recalls.data?.length ?? 0) > 0 && (
-                  <span className={s.navBadge} aria-label={`, задач: ${recalls.data!.length}`}>
-                    {recalls.data!.length}
+                {i.badge === 'recalls' && toCall > 0 && (
+                  <span className={s.navBadge} aria-label={`, задач: ${toCall}`}>
+                    {toCall}
                   </span>
                 )}
                 {i.badge === 'cashbox' && problems + requests > 0 && (
@@ -138,7 +141,7 @@ export function AppShell() {
           )}
           {status.data && (
             <div>
-              Шлюз (SMS, Telegram):{' '}
+              Шлюз SMS:{' '}
               <span className={status.data.gatewayOnline ? s.online : s.offline}>{status.data.gatewayOnline ? 'на связи' : 'нет связи'}</span>
             </div>
           )}

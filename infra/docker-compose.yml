@@ -39,23 +39,18 @@ services:
       S3_SECRET_KEY: ${MINIO_PASSWORD}
       ATOL_URL: ${ATOL_URL}                 # Web-сервер ДТО на ПК ресепшена, локальная сеть
       ATOL_TAXATION: ${ATOL_TAXATION:-}
-      SMS_PROVIDER_URL: ${SMS_PROVIDER_URL}
-      SMS_API_KEY: ${SMS_API_KEY}
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
       GOTENBERG_URL: http://gotenberg:3000
     depends_on:
       migrate: { condition: service_completed_successfully }
 
-  worker:                                   # тот же образ: напоминания, Telegram long polling. С кассой говорит только api
+  worker:                                   # тот же образ: очередь напоминаний. С кассой говорит только api
     image: ${REGISTRY:-minimis}/backend:${VERSION:-latest}
     restart: unless-stopped
     environment:
       NODE_ENV: production
       WORKER: "1"
       DATABASE_URL: postgres://minimis:${DB_PASSWORD}@db:5432/minimis
-      SMS_PROVIDER_URL: ${SMS_PROVIDER_URL}
-      SMS_API_KEY: ${SMS_API_KEY}
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      SMS_GATEWAY: ${SMS_GATEWAY:-}         # пусто — напоминания выключены, test — журнал без отправки
     depends_on:
       migrate: { condition: service_completed_successfully }
 

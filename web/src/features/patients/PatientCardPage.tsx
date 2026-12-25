@@ -261,7 +261,8 @@ function Documents({ summary }: { summary: PatientSummary }) {
   const p = summary.patient;
   const kinds: DocumentKind[] = ['contract', 'pd_consent', 'reminders_consent', 'health_form'];
   const all = [...kinds, ...p.documents.map((d) => d.kind).filter((k) => !kinds.includes(k))];
-  const mark = useOperationalMutation((a: { kind: DocumentKind }) => api.markDocument(p.id, a.kind, 'scan'));
+  const mark = useOperationalMutation((a: { kind: DocumentKind; action?: 'sign' }) => api.markDocument(p.id, a.kind, a.action ?? 'scan'));
+  const stop = useOperationalMutation(() => api.stopReminders(p.id));
   return (
     <Table caption="Согласия и документы">
       <thead>
@@ -274,11 +275,27 @@ function Documents({ summary }: { summary: PatientSummary }) {
       <tbody>
         {all.map((k) => {
           const d = p.documents.find((x) => x.kind === k);
+          const reminders = k === 'reminders_consent' && Boolean(d?.signedAt);
+          // НПМ-06: подпись остаётся в истории, но сообщения больше не уходят.
+          const revoked = reminders && !p.reminderChannel;
           return (
             <tr key={k}>
               <td>{docLabel(k)}</td>
-              <td>{d?.signedAt ? <Badge tone="ok">Подписан {formatDate(d.signedAt)}{d.signedBy ? ` · ${d.signedBy}` : ''}</Badge> : <Badge tone="danger">Нет</Badge>}</td>
+              <td>{revoked ? <Badge tone="warn">Отозвано пациентом</Badge> : d?.signedAt ? <Badge tone="ok">Подписан {formatDate(d.signedAt)}{d.signedBy ? ` · ${d.signedBy}` : ''}</Badge> : <Badge tone="danger">Нет</Badge>}</td>
               <td>
+                {reminders && can('patient.edit') && (
+                  <Button
+                    variant="ghost"
+                    disabled={stop.isPending || mark.isPending}
+                    onClick={() =>
+                      revoked
+                        ? mark.mutate({ kind: k, action: 'sign' }, { onSuccess: () => toast.notify('Согласие подписано заново, напоминания включены.'), onError: toast.fail })
+                        : stop.mutate(undefined, { onSuccess: () => toast.notify('Напоминания выключены. Вернуть их можно новой подписью.'), onError: toast.fail })
+                    }
+                  >
+                    {revoked ? 'Подписал заново' : 'Отказался от напоминаний'}
+                  </Button>
+                )}
                 {k !== 'health_form' && d?.signedAt && !d.scanAttached && can('patient.edit') ? (
                   <Button variant="ghost" onClick={() => mark.mutate({ kind: k }, { onError: toast.fail })}>
                     Приложить скан

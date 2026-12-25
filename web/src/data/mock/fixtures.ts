@@ -501,6 +501,8 @@ export const appointments: Appointment[] = [
   // Январский визит Ковалёва, за который остался долг
   { ...appt('p-kovalev', 'd-orlova', 'r1', at('2027-01-28', '13:15'), 45, 'Лечение кариеса 15', ['s-caries'], 'completed', { closedAt: at('2027-01-28', '14:00') }), id: 'a-hist-kovalev' },
   // Будущие
+  // Ответил на напоминание накануне: просьба об отмене о завтрашнем визите видна уже сегодня.
+  appt('p-grigoriev', 'd-novikov', 'r2', at('2027-02-09', '18:00'), 60, 'Профгигиена', ['s-hyg'], 'booked', { cancelRequestedAt: today('11:20') }),
   appt('p-smirnova', 'd-orlova', 'r1', at('2027-02-22', '11:00'), 45, 'Восстановление 46', ['s-restore'], 'booked', { planId: 'plan-12' }),
 ];
 
@@ -726,7 +728,7 @@ export const reminderSettings: ReminderSettings = {
       unit: 'за, часов',
       value: 24,
       enabled: true,
-      template: '{имя}, напоминаем о визите {дата} в {время} к врачу {врач}. Адрес: {адрес}. Ответьте: 1 — приду, 2 — отменить.',
+      template: '{имя}, напоминаем о визите {дата} в {время}, врач {врач}. Адрес: {адрес}. Ответьте: 1 — приду, 2 — отменить.',
     },
     { code: 'visit_2h', name: 'Напоминание в день визита', hint: 'Без запроса подтверждения', unit: 'за, часов', value: 2, enabled: true, template: '{имя}, ждём вас сегодня в {время}. Адрес: {адрес}.' },
     {
@@ -741,16 +743,16 @@ export const reminderSettings: ReminderSettings = {
   ],
   quietFrom: '22:00',
   quietTo: '09:00',
-  smsProvider: '[ПРОВАЙДЕР]',
-  cancelRequestEscalationMin: 120,
+  smsProvider: 'тестовый, пациентам ничего не отправляется',
 };
 
 export const notificationLog: NotificationLogEntry[] = [
-  { id: 'n1', at: at('2027-02-07', '11:00'), patientName: 'Смирнова Е.', kind: 'За 24 часа', channel: 'telegram', status: 'confirmed' },
-  { id: 'n2', at: at('2027-02-07', '12:30'), patientName: 'Волкова Н.', kind: 'За 24 часа', channel: 'sms', status: 'cancel_request' },
-  { id: 'n3', at: at('2027-02-07', '13:45'), patientName: 'Соколов Г.', kind: 'За 24 часа', channel: 'sms', status: 'delivered' },
-  { id: 'n4', at: at('2027-02-07', '16:00'), patientName: 'Попова Л.', kind: 'За 24 часа', channel: 'sms', status: 'failed' },
-  { id: 'n5', at: at('2027-02-07', '17:30'), patientName: 'Медведева С.', kind: 'За 24 часа', channel: null, status: 'opted_out' },
+  { id: 'n1', at: at('2027-02-07', '11:00'), patientName: 'Смирнова Е.', kind: 'Напоминание о визите', channel: 'sms', status: 'confirmed' },
+  { id: 'n2', at: at('2027-02-07', '12:30'), patientName: 'Волкова Н.', kind: 'Напоминание о визите', channel: 'sms', status: 'cancel_request' },
+  { id: 'n3', at: at('2027-02-07', '13:45'), patientName: 'Соколов Г.', kind: 'Напоминание о визите', channel: 'sms', status: 'delivered' },
+  { id: 'n4', at: at('2027-02-07', '16:00'), patientName: 'Попова Л.', kind: 'Напоминание о визите', channel: 'sms', status: 'failed', error: 'Оператор не доставил сообщение.' },
+  { id: 'n6', at: at('2027-02-07', '17:00'), patientName: 'Ершов И.', kind: 'Повторный визит', channel: 'sms', status: 'sent' },
+  { id: 'n5', at: at('2027-02-07', '17:30'), patientName: 'Медведева С.', kind: 'Напоминание о визите', channel: null, status: 'opted_out' },
 ];
 
 export const clinicAddress = '[АДРЕС КЛИНИКИ]';
