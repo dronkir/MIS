@@ -53,7 +53,8 @@ export function tzOffset(timezone: string, at: Date): number {
   const p = Object.fromEntries(
     new Intl.DateTimeFormat('en-US', { timeZone: timezone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(at).map((x) => [x.type, Number(x.value)]),
   ) as Record<string, number>;
-  return Math.round((Date.UTC(p.year!, p.month! - 1, p.day, p.hour, p.minute) - at.getTime()) / 60_000);
+  // Обе части в целых минутах: секунды в разборе даты не участвуют.
+  return Date.UTC(p.year!, p.month! - 1, p.day, p.hour, p.minute) / 60_000 - Math.floor(at.getTime() / 60_000);
 }
 export const isQuiet = (s: Settings, timezone: string, at: Date) => inQuietHours(at, tzOffset(timezone, at), quietOf(s));
 

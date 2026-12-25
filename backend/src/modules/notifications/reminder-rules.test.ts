@@ -19,8 +19,11 @@ describe('Когда напоминать', () => {
     expect(window('visit_2h', '2027-02-08T09:30', withValue('visit_2h', 12))).toBeNull();
   });
   it('часовой пояс клиники', () => {
-    expect(tzOffset('Europe/Moscow', new Date())).toBe(180);
-    expect(tzOffset('Asia/Yekaterinburg', new Date())).toBe(300);
+    // Секунды не влияют: иначе во второй половине минуты смещение выходило на минуту меньше.
+    for (const at of ['2027-02-08T09:00:00Z', '2027-02-08T09:00:31Z', '2027-02-08T09:00:59.999Z']) {
+      expect(tzOffset('Europe/Moscow', new Date(at))).toBe(180);
+      expect(tzOffset('Asia/Yekaterinburg', new Date(at))).toBe(300);
+    }
   });
 });
 
