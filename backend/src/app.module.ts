@@ -6,6 +6,7 @@ import { HealthController } from './modules/health/health.controller';
 import { PatientsModule } from './modules/patients/patients.module';
 import { PricelistModule } from './modules/pricelist/pricelist.module';
 import { RosterModule } from './modules/roster/roster.module';
+import { ScheduleModule } from './modules/schedule/schedule.module';
 import { StaffModule } from './modules/staff/staff.module';
 
 /**
@@ -21,6 +22,7 @@ import { StaffModule } from './modules/staff/staff.module';
     PatientsModule,
     PricelistModule,
     RosterModule,
+    ScheduleModule,
   ],
   controllers: [HealthController],
 })

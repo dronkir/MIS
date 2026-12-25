@@ -524,14 +524,14 @@ export interface AuthApi {
 export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi, ReportsApi, PricelistApi {
   directory(): Promise<Directory>; // GET /directories/*
   clinicStatus(): Promise<ClinicStatus>; // GET /cash-shifts/current + статус шлюза
-  day(date: string): Promise<DayGrid>; // GET /schedule/grid?date=
-  range(from: string, to: string): Promise<DayGrid[]>; // GET /schedule/range?from&to
-  load(from: string, to: string, filter: ScheduleFilter): Promise<DayLoad[]>; // GET /schedule/load?from&to&doctorId&specialty
+  day(date: string): Promise<DayGrid>; // GET /schedule/grid?from&to (один день)
+  range(from: string, to: string): Promise<DayGrid[]>; // GET /schedule/grid?from&to
+  load(from: string, to: string, filter: ScheduleFilter): Promise<DayLoad[]>; // GET /schedule/load?from&to&doctorId&specialty&roomId
   acknowledgeScript(appointmentId: string, version: number): Promise<void>; // POST /appointments/{id}/script-ack (audit_log)
   appointment(id: string): Promise<AppointmentView>; // GET /appointments/{id}
   /** `waitlist` — только с `cancelled`: отмена и запись в лист ожидания проходят вместе или не проходят совсем. */
   setStatus(id: string, to: AppointmentStatus, version: number, reason?: string, waitlist?: CancelToWaitlist): Promise<void>; // POST /appointments/{id}/status
-  resolveCancelRequest(id: string, accept: boolean): Promise<void>; // POST /appointments/{id}/cancel
+  resolveCancelRequest(id: string, accept: boolean): Promise<void>; // POST /appointments/{id}/cancel-request
   /** Дни периода со свободным временем под визит нужной длины. */
   freeDays(q: FreeDaysQuery): Promise<FreeDay[]>; // GET /schedule/free
   createAppointment(input: NewAppointmentInput): Promise<Appointment>; // POST /appointments
@@ -561,7 +561,7 @@ export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi,
   reviewSubmission(patientId: string, submissionId: string, accept: SubmissionField[], note?: string): Promise<void>; // POST /patients/{id}/submissions/{sid}/review
   sendHealthFormLink(patientId: string): Promise<void>; // POST /patients/{id}/health-form/link (SMS/Telegram через шлюз)
 
-  doctorDay(doctorId: string, date: string): Promise<AppointmentView[]>; // GET /schedule/grid?doctorId=
+  doctorDay(doctorId: string, date: string): Promise<AppointmentView[]>; // GET /schedule/doctors/{doctorId}?date=
   startVisit(appointmentId: string, treatment: VisitTreatment, emergencyReason?: string): Promise<StartVisitResult>; // POST /appointments/{id}/start {planId | newPlan}
   encounter(appointmentId: string): Promise<EncounterView>; // GET /encounters/{id}
   saveDraft(appointmentId: string, encounter: Encounter): Promise<Iso>; // PUT /encounters/{id}

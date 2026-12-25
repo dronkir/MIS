@@ -1,48 +1,22 @@
 import { Injectable } from '@nestjs/common';
-import { sql } from 'kysely';
-import { shortNameOf } from '../../common/text';
 import type { Db } from '../../db/database';
+import { type UpcomingVisit, VisitsReader } from '../schedule/visits.reader';
+import { ShiftsService } from './shifts.service';
 
-export interface StrandedVisit {
-  id: string;
-  start: Date;
-  doctorId: string;
-  patientName: string;
-}
-
-/**
- * ГРФ-09: предстоящие визиты, у которых врача нет в смене.
- *
- * Временное место: appointment принадлежит блоку «Запись», patient — «Пациентам».
- * «Запись» заменяет этот класс вызовом своего сервиса.
- */
+/** ГРФ-09: предстоящие визиты, у которых врача нет в смене. */
 @Injectable()
 export class RosterVisits {
-  async stranded(db: Db, clinicId: string, month: string): Promise<StrandedVisit[]> {
-    const rows = await db
-      .selectFrom('appointment as a')
-      .innerJoin('clinic as c', 'c.id', 'a.clinic_id')
-      .innerJoin('patient as p', 'p.id', 'a.patient_id')
-      .select(['a.id', 'a.doctor_id', sql<Date>`lower(a.period)`.as('start'), 'p.last_name', 'p.first_name', 'p.middle_name'])
-      .where('a.clinic_id', '=', clinicId)
-      .where('a.status', 'in', ['booked', 'confirmed'])
-      .where(sql<boolean>`lower(a.period) > now()`)
-      .where(sql<string>`to_char(lower(a.period) AT TIME ZONE c.timezone, 'YYYY-MM')`, '=', month)
-      .where((eb) =>
-        eb.not(
-          eb.exists(
-            eb
-              .selectFrom('doctor_shift as s')
-              .select('s.id')
-              .whereRef('s.employee_id', '=', 'a.doctor_id')
-              .whereRef('s.room_id', '=', 'a.room_id')
-              .where('s.deleted_at', 'is', null)
-              .where(sql<boolean>`s.period @> a.period`),
-          ),
-        ),
-      )
-      .orderBy(sql`lower(a.period)`)
-      .execute();
-    return rows.map((r) => ({ id: r.id, start: r.start, doctorId: r.doctor_id, patientName: shortNameOf(r) }));
+  constructor(
+    private readonly visits: VisitsReader,
+    private readonly shifts: ShiftsService,
+  ) {}
+
+  async stranded(db: Db, clinicId: string, month: string): Promise<UpcomingVisit[]> {
+    const visits = await this.visits.upcoming(db, clinicId, month);
+    if (visits.length === 0) return [];
+    const [y, m] = month.split('-').map(Number) as [number, number];
+    const last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+    const shifts = (await this.shifts.list(clinicId, `${month}-01`, last, db)).map((s) => ({ ...s, start: new Date(s.start), end: new Date(s.end) }));
+    return visits.filter((v) => !shifts.some((s) => s.doctorId === v.doctorId && s.roomId === v.roomId && s.start <= v.start && v.end <= s.end));
   }
 }

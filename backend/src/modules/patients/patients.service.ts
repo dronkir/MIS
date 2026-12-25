@@ -1,11 +1,12 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { ApiException, invalid, notFound } from '../../common/errors';
-import { clinicToday, normalizePhone, shortNameOf } from '../../common/text';
+import { clinicToday, localDateTime, normalizePhone, shortNameOf, staffNames } from '../../common/text';
 import { type Db, InjectDb, type Trx } from '../../db/database';
 import { AuditService } from '../audit/audit.service';
 import { type Actor, can } from '../auth/actor';
 import type { Permission } from '../auth/permissions';
+import { VisitsReader } from '../schedule/visits.reader';
 import { documentKind, type Passport, PatientReader, type PatientRow, whoOf } from './patient-reader';
 import type {
   MarkDocumentDto,
@@ -59,6 +60,7 @@ export class PatientsService {
     @InjectDb() private readonly db: Db,
     private readonly audit: AuditService,
     private readonly reader: PatientReader,
+    private readonly visits: VisitsReader,
   ) {}
 
   // ---------------------------------------------------------------- чтение
@@ -80,11 +82,18 @@ export class PatientsService {
     return { patient, submission, markers: brief.markers, hasMedicalAlert: brief.hasMedicalAlert, debtKop: brief.debtKop, advanceKop: brief.advanceKop };
   }
 
-  /** ПАЦ-06. Пока здесь только документы: визиты, планы и оплаты добавляют блоки «Запись», «План и приём», «Касса». */
+  /** ПАЦ-06. Документы и переносы визитов. Приёмы, планы и оплаты добавляют блоки «План и приём» и «Касса». */
   async timeline(actor: Actor, id: string): Promise<TimelineEventDto[]> {
     await this.reader.row(this.db, actor, id);
     await this.logView(actor, id);
-    const [signings, forms] = await Promise.all([this.reader.signings(id), this.reader.healthFormFacts(id)]);
+    const [signings, forms, moves, { timezone }] = await Promise.all([
+      this.reader.signings(id),
+      this.reader.healthFormFacts(id),
+      this.visits.moves(this.db, { patientId: id }),
+      this.db.selectFrom('clinic').select('timezone').where('id', '=', actor.clinicId).executeTakeFirstOrThrow(),
+    ]);
+    const names = await staffNames(this.db, moves.map((m) => m.by));
+    const when = (d: Date) => localDateTime(d, timezone);
     const events: TimelineEventDto[] = [
       ...signings.map((d) => ({
         id: `d-${d.id}`,
@@ -94,6 +103,14 @@ export class PatientsService {
         who: whoOf(d) ?? 'Система',
       })),
       ...forms.map((h) => ({ id: `h-${h.id}`, at: h.filled_at.toISOString(), type: 'document' as const, text: `${DOC_LABEL.health_form} · заполнена`, who: whoOf(h) ?? 'Пациент' })),
+      ...moves.map((m) => ({
+        id: `m-${m.id}`,
+        at: m.at.toISOString(),
+        type: 'visit' as const,
+        text: `Перенесён с ${when(m.from)} на ${when(m.to)} · причина: ${m.reason.toLowerCase()}`,
+        who: (m.by && names.get(m.by)) || 'Система',
+        muted: true,
+      })),
     ];
     return events.sort((a, b) => b.at.localeCompare(a.at));
   }
@@ -209,6 +226,22 @@ export class PatientsService {
     return { id: c.id, text, status: 'active', createdAt: c.created_at.toISOString(), createdBy: actor.name, appointmentId };
   }
 
+  /** Для блока «Запись»: жалоба, принятая раньше (по телефону, в листе ожидания), закроется приёмом, на который записали. */
+  async attachComplaint(trx: Trx, patientId: string, appointmentId: string): Promise<void> {
+    await trx
+      .updateTable('patient_complaint')
+      .set({ appointment_id: appointmentId })
+      .where('id', '=', (eb) =>
+        eb.selectFrom('patient_complaint').select('id').where('patient_id', '=', patientId).where('resolved_at', 'is', null).where('appointment_id', 'is', null).orderBy('created_at', 'desc').limit(1),
+      )
+      .execute();
+  }
+
+  /** Визит не состоялся: его жалоба ждёт следующего. */
+  async releaseComplaints(trx: Trx, appointmentId: string): Promise<void> {
+    await trx.updateTable('patient_complaint').set({ appointment_id: null }).where('appointment_id', '=', appointmentId).where('resolved_at', 'is', null).execute();
+  }
+
   resolveComplaint(actor: Actor, id: string, complaintId: string, reason: string): Promise<void> {
     this.requireComplaintAccess(actor);
     return this.change(actor, id, async (trx) => {
@@ -276,8 +309,10 @@ export class PatientsService {
     return this.audit.write(trx, actor, { action, entity: 'patient', entityId, patientId, summary, diff });
   }
 
-  private async logView(actor: Actor, patientId: string): Promise<void> {
+  async logView(actor: Actor, patientId: string): Promise<void> {
     await this.db.transaction().execute(async (trx) => {
+      // Экран открывает карточку, историю и визиты одновременно: в журнале это одно открытие.
+      await sql`SELECT pg_advisory_xact_lock(hashtext(${actor.sessionId}), hashtext(${patientId}))`.execute(trx);
       const seen = await trx
         .selectFrom('audit_log')
         .select('id')

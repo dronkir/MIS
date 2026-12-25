@@ -131,6 +131,19 @@ export class StaffService {
     }));
   }
 
+  /** Врач своей клиники для листа ожидания. undefined — такого врача нет. */
+  async doctor(trx: Trx, actor: Actor, id: string): Promise<{ specialty: string; dismissed: boolean } | undefined> {
+    const e = await trx
+      .selectFrom('employee as e')
+      .innerJoin('specialty as s', 's.id', 'e.specialty_id')
+      .select(['s.name', 'e.fired_at'])
+      .where('e.id', '=', id)
+      .where('e.clinic_id', '=', actor.clinicId)
+      .where('e.is_doctor', '=', true)
+      .executeTakeFirst();
+    return e && { specialty: e.name, dismissed: e.fired_at !== null };
+  }
+
   /** Справочник врачей для всех ролей: без телефонов и почты (СОТ-01). Уволенные остаются ради истории. */
   async doctors(actor: Actor): Promise<DoctorDto[]> {
     const rows = await this.db
@@ -193,13 +206,15 @@ export class StaffService {
       const e = await this.workingEmployee(trx, actor, id);
       if (id === actor.employeeId) throw new ApiException('SELF', 'Нельзя уволить самого себя.');
       if (e.is_doctor) {
-        const visits = await this.workload.openVisits(trx, id);
-        if (visits > 0) {
+        await this.shifts.freeze(trx, actor.clinicId);
+        const { visits, waiting } = await this.workload.open(trx, id);
+        if (visits + waiting > 0) {
+          const parts = [visits > 0 && `предстоящих визитов: ${visits}`, waiting > 0 && `в листе ожидания: ${waiting}`].filter(Boolean).join(', ');
           throw new ApiException(
             'HAS_OPEN_WORK',
-            `За врачом числятся пациенты (предстоящих визитов: ${visits}). Сначала перенесите их. Закрыть вход можно сразу, на вкладке «Пользователи».`,
+            `За врачом числятся пациенты (${parts}). Сначала перенесите их. Закрыть вход можно сразу, на вкладке «Пользователи».`,
             HttpStatus.CONFLICT,
-            { visits },
+            { visits, waiting },
           );
         }
       }

@@ -159,6 +159,13 @@ export class PricelistService {
     });
   }
 
+  /** Виды вмешательства услуг, в том числе архивных: по ним визиту нужны ИДС. */
+  async idsKinds(db: Db, serviceIds: string[]): Promise<Map<string, IdsKind>> {
+    if (serviceIds.length === 0) return new Map();
+    const rows = await db.selectFrom('service').select(['id', 'ids_kind']).where('id', 'in', serviceIds).where('ids_kind', 'is not', null).execute();
+    return new Map(rows.map((r) => [r.id, r.ids_kind as IdsKind]));
+  }
+
   // --------------------------------------------------------------- разделы
 
   createCategory(actor: Actor, input: CategoryInputDto): Promise<IdDto> {

@@ -1,7 +1,8 @@
 import type { components, paths } from '@minimis/api-client';
 import { maskPhone } from '../../domain/masks';
+import { addMinutes } from '../../domain/time';
 import type { Patient } from '../../domain/types';
-import { ApiError, type AuthApi, type Me, type MiniMisApi, type PricelistApi, type RosterApi, type RosterView, type StaffApi } from '../contract';
+import { ApiError, type AppointmentView, type AuthApi, type DayGrid, type Me, type MiniMisApi, type PricelistApi, type RosterApi, type RosterView, type StaffApi } from '../contract';
 import { call, http } from './client';
 
 type MeDto = paths['/api/v1/auth/me']['get']['responses']['200']['content']['application/json'];
@@ -42,12 +43,53 @@ const staff: StaffApi = {
 type PatientDto = components['schemas']['PatientDto'];
 const toPatient = (p: PatientDto): Patient => ({ ...p, phone: maskPhone(p.phone) });
 
+/** Сервер отдаёт время в UTC, экраны сравнивают строки во времени клиники: приводим к одному виду. */
+const clinicTime = (iso: string) => addMinutes(iso, 0);
+const slotTime = <T extends { start: string }>(x: T): T => ({ ...x, start: clinicTime(x.start) });
+const spanTime = <T extends { start: string; end: string }>(x: T): T => ({ ...x, start: clinicTime(x.start), end: clinicTime(x.end) });
+const toVisit = (a: components['schemas']['AppointmentViewDto']): AppointmentView => ({
+  ...spanTime(a),
+  patientPhone: maskPhone(a.patientPhone),
+  reschedules: a.reschedules?.map((r) => ({ ...r, fromStart: clinicTime(r.fromStart), toStart: clinicTime(r.toStart) })),
+});
+const visitsOf = async (patientId: string) => (await call(http.GET('/api/v1/patients/{id}/appointments', byId(patientId)))).map(toVisit);
+const range = async (from: string, to: string): Promise<DayGrid[]> =>
+  (await call(http.GET('/api/v1/schedule/grid', { params: { query: { from, to } } }))).map((d) => ({
+    date: d.date,
+    appointments: d.appointments.map(toVisit),
+    shifts: d.shifts.map(spanTime),
+    blocks: d.blocks.map(spanTime),
+  }));
+
+type WaitlistItemDto = components['schemas']['WaitlistItemDto'];
+const toWaiting = (w: WaitlistItemDto) => ({ ...w, patientPhone: maskPhone(w.patientPhone), cancelledVisit: w.cancelledVisit && slotTime(w.cancelledVisit) });
+
+const schedule = {
+  range,
+  day: async (date) => (await range(date, date))[0],
+  load: (from, to, filter) => call(http.GET('/api/v1/schedule/load', { params: { query: { from, to, ...filter } } })),
+  freeDays: async (query) => (await call(http.GET('/api/v1/schedule/free', { params: { query } }))).map((d) => ({ ...d, slots: d.slots.map(slotTime) })),
+  doctorDay: async (doctorId, date) => (await call(http.GET('/api/v1/schedule/doctors/{doctorId}', { params: { path: { doctorId }, query: { date } } }))).map(toVisit),
+  appointment: async (id) => toVisit(await call(http.GET('/api/v1/appointments/{id}', byId(id)))),
+  createAppointment: async (input) => toVisit(await call(http.POST('/api/v1/appointments', { body: input }))),
+  reschedule: (id, roomId, start, durationMin, version, reason) =>
+    call(http.PATCH('/api/v1/appointments/{id}', { ...byId(id), body: { roomId, start, durationMin, version, reason } })),
+  setStatus: (id, to, version, reason, waitlist) => call(http.POST('/api/v1/appointments/{id}/status', { ...byId(id), body: { to, version, reason, waitlist } })),
+  resolveCancelRequest: (id, accept) => call(http.POST('/api/v1/appointments/{id}/cancel-request', { ...byId(id), body: { accept } })),
+  acknowledgeScript: (id, version) => call(http.POST('/api/v1/appointments/{id}/script-ack', { ...byId(id), body: { version } })),
+  visitsOf,
+  waitlist: async () => (await call(http.GET('/api/v1/waitlist'))).map(toWaiting),
+  addToWaitlist: async (input) => toWaiting(await call(http.POST('/api/v1/waitlist', { body: input }))),
+  removeFromWaitlist: (id, reason) => call(http.POST('/api/v1/waitlist/{id}/remove', { ...byId(id), body: { reason } })),
+} satisfies Partial<MiniMisApi>;
+
 const patients = {
   searchPatients: async (q) => (await call(http.GET('/api/v1/patients', { params: { query: { q } } }))).map((p) => ({ ...p, phone: maskPhone(p.phone) })),
   async patientSummary(id) {
-    const s = await call(http.GET('/api/v1/patients/{id}', byId(id)));
-    // Визиты подключит блок «Запись», планы — «План и приём»: до них этих данных на сервере нет.
-    return { ...s, patient: toPatient(s.patient), activePlans: [], upcoming: [] };
+    const [s, visits] = await Promise.all([call(http.GET('/api/v1/patients/{id}', byId(id))), visitsOf(id)]);
+    const upcoming = visits.filter((a) => new Date(a.start) >= new Date() && !['cancelled', 'no_show', 'completed'].includes(a.status)).reverse();
+    // Планы подключит блок «План и приём»: до него их на сервере нет.
+    return { ...s, patient: toPatient(s.patient), activePlans: [], upcoming };
   },
   timeline: (id) => call(http.GET('/api/v1/patients/{id}/timeline', byId(id))),
   createPatient: async (input) => toPatient(await call(http.POST('/api/v1/patients', { body: input }))),
@@ -107,7 +149,7 @@ const pricelist: PricelistApi = {
 
 /** Общий справочник экранов. Чего на сервере ещё нет, то пусто: каждый блок добавляет своё. */
 const directory: MiniMisApi['directory'] = async () => {
-  const [rooms, employees, services, icd10, cancelReasons, leadSources, markers] = await Promise.all([
+  const [rooms, employees, services, icd10, cancelReasons, leadSources, markers, booking] = await Promise.all([
     call(http.GET('/api/v1/directories/rooms')),
     call(http.GET('/api/v1/directories/doctors')),
     call(http.GET('/api/v1/directories/services')),
@@ -115,6 +157,7 @@ const directory: MiniMisApi['directory'] = async () => {
     call(http.GET('/api/v1/directories/cancel-reasons')),
     call(http.GET('/api/v1/directories/lead-sources')),
     call(http.GET('/api/v1/directories/markers')),
+    call(http.GET('/api/v1/directories/booking')),
   ]);
   const reasons = cancelReasons.filter((r) => r.active);
   return {
@@ -126,15 +169,14 @@ const directory: MiniMisApi['directory'] = async () => {
     rescheduleReasons: reasons.filter((r) => r.forReschedule).map((r) => r.name),
     leadSources: leadSources.filter((r) => r.active).map((r) => r.name),
     markers,
-    clinicAddress: '', // блок «Запись», как и текст для пациента
-    bookingScript: { version: 0, text: '', firstVisitText: '' },
+    ...booking,
     diarySnippets: [], // блок «План и приём»
     discountPresets: [], // блок «Касса»
   };
 };
 
 /** Блоки, у которых уже есть сервер. Новый блок добавляет сюда свои методы. */
-const connected: Partial<MiniMisApi> = { ...auth, ...staff, ...patients, ...roster, ...pricelist, directory };
+const connected: Partial<MiniMisApi> = { ...auth, ...staff, ...patients, ...schedule, ...roster, ...pricelist, directory };
 
 /** Остальные методы честно отвечают, что сервера ещё нет: демо-данные рядом с настоящими недопустимы. */
 export const httpApi = new Proxy(connected, {

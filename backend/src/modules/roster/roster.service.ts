@@ -5,6 +5,7 @@ import { shortNameOf } from '../../common/text';
 import { type Db, InjectDb, type Trx } from '../../db/database';
 import { AuditService } from '../audit/audit.service';
 import { type Actor, can } from '../auth/actor';
+import { PatientReader } from '../patients/patient-reader';
 import type { EmployeeDto, Position } from '../staff/staff.dto';
 import { StaffService } from '../staff/staff.service';
 import { CORRECTION_REASONS, dateText, OTHER_REASON, type RosterCell, sameCell, shiftText, timeText, type WorkShift } from './roster.cells';
@@ -35,6 +36,7 @@ export class RosterService {
     private readonly staff: StaffService,
     private readonly store: RosterStore,
     private readonly visits: RosterVisits,
+    private readonly patients: PatientReader,
   ) {}
 
   rooms(actor: Actor): Promise<RoomDto[]> {
@@ -56,6 +58,7 @@ export class RosterService {
           ? await trx.selectFrom('roster_correction').selectAll().where('clinic_id', '=', clinicId).where('month', '=', firstDay(month)).orderBy('id', 'desc').execute()
           : [];
         const stranded = await this.visits.stranded(trx, clinicId, month);
+        const patients = can(actor, 'patient.view') ? await this.patients.briefs(actor, [...new Set(stranded.map((v) => v.patientId))], trx) : undefined;
 
         const names = new Map(employees.map((e) => [e.id, nameOf(e)]));
         const name = (id: string | null) => (id && names.get(id)) || '—';
@@ -92,7 +95,7 @@ export class RosterService {
           strandedVisits: stranded.map((v) => ({
             id: v.id,
             start: v.start.toISOString(),
-            patientName: can(actor, 'patient.view') ? v.patientName : '—',
+            patientName: patients?.get(v.patientId)?.shortName ?? '—',
             doctorName: name(v.doctorId),
           })),
         };

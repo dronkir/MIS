@@ -47,7 +47,8 @@ INSERT INTO appointment (clinic_id, patient_id, doctor_id, room_id, period) VALU
 DO $$ BEGIN RAISE NOTICE 'OK 3: adjacent slot accepted'; END $$;
 
 -- 4. Отменённая запись освобождает слот
-UPDATE appointment SET status = 'cancelled' WHERE period = '[2027-02-08 10:00+03, 2027-02-08 11:00+03)';
+UPDATE appointment SET status = 'cancelled', cancelled_at = now(), cancel_reason_id = (SELECT id FROM cancel_reason WHERE code = 'other')
+ WHERE period = '[2027-02-08 10:00+03, 2027-02-08 11:00+03)';
 INSERT INTO appointment (clinic_id, patient_id, doctor_id, room_id, period) VALUES
   ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000e2',
    '00000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-0000000000a1',
@@ -281,6 +282,60 @@ DO $$ DECLARE svc uuid := '00000000-0000-0000-0000-0000000000f2'; BEGIN
     DELETE FROM service_price WHERE service_id = svc;
     RAISE EXCEPTION 'FAIL: price in force deleted';
   EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 16d: price in force cannot be deleted';
+  END;
+END $$;
+
+-- 17. РАС-05, РАС-06, РАС-09: отметки визита согласованы со статусом, визиты и лист ожидания не удаляются
+DO $$
+DECLARE
+  c uuid := '00000000-0000-0000-0000-0000000000c1';
+  p1 uuid := '00000000-0000-0000-0000-0000000000e1';
+  v uuid;
+  w uuid;
+  u uuid;
+  sp uuid := (SELECT id FROM specialty LIMIT 1);
+BEGIN
+  INSERT INTO appointment (clinic_id, patient_id, doctor_id, room_id, period) VALUES
+    (c, p1, '00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000a1', '[2027-02-20 10:00+03, 2027-02-20 11:00+03)')
+    RETURNING id INTO v;
+  BEGIN
+    UPDATE appointment SET status = 'cancelled', cancelled_at = now() WHERE id = v;
+    RAISE EXCEPTION 'FAIL: cancelled without a reason';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 17a: cancellation needs a reason'; END;
+  BEGIN
+    UPDATE appointment SET status = 'confirmed' WHERE id = v;
+    RAISE EXCEPTION 'FAIL: confirmed without a time';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 17b: confirmation keeps its time'; END;
+  BEGIN
+    DELETE FROM appointment WHERE id = v;
+    RAISE EXCEPTION 'FAIL: appointment deleted';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM LIKE 'FAIL%' THEN RAISE; END IF;
+    RAISE NOTICE 'OK 17c: appointment cannot be deleted';
+  END;
+  INSERT INTO app_user (employee_id, login, password_hash) VALUES ('00000000-0000-0000-0000-0000000000d1', 'inv17', 'x') RETURNING id INTO u;
+  INSERT INTO waitlist_entry (clinic_id, patient_id, specialty_id, period_from, period_to, created_by) VALUES (c, p1, sp, '2027-02-08', '2027-02-15', u) RETURNING id INTO w;
+  BEGIN
+    UPDATE waitlist_entry SET status = 'removed', removed_by = u, removed_at = now() WHERE id = w;
+    RAISE EXCEPTION 'FAIL: removed from the waitlist without a reason';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 17d: removal needs a reason'; END;
+  BEGIN
+    UPDATE waitlist_entry SET status = 'booked' WHERE id = w;
+    RAISE EXCEPTION 'FAIL: booked without an appointment';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 17e: booked entry points to its appointment'; END;
+  BEGIN
+    DELETE FROM waitlist_entry WHERE id = w;
+    RAISE EXCEPTION 'FAIL: waitlist entry deleted';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM LIKE 'FAIL%' THEN RAISE; END IF;
+    RAISE NOTICE 'OK 17f: waitlist entry cannot be deleted';
+  END;
+  BEGIN
+    UPDATE booking_script SET text = 'x';
+    RAISE EXCEPTION 'FAIL: script rewritten';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM LIKE 'FAIL%' THEN RAISE; END IF;
+    RAISE NOTICE 'OK 17g: script versions are immutable';
   END;
 END $$;
 
