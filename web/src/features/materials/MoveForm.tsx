@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import type { MaterialsView } from '../../data/contract';
@@ -15,6 +15,8 @@ export function MoveForm({ kind, view, fromId: initialFrom, onDone }: { kind: St
   const [toId, setToId] = useState('');
   const [reason, setReason] = useState('');
   const [lines, setLines] = useState([{ materialId: '', qty: '' }]);
+  // Один ключ на форму: двойной клик или повтор после сбоя не спишет товар дважды.
+  const key = useRef(crypto.randomUUID());
   const create = useOperationalMutation(api.createStockMove);
 
   const free = (materialId: string) => sumQty(availableFor(view.batches, fromId, materialId, today, kind, reason));
@@ -28,7 +30,7 @@ export function MoveForm({ kind, view, fromId: initialFrom, onDone }: { kind: St
 
   const submit = () =>
     create.mutate(
-      { kind, fromId, toId: toId || undefined, reason: reason || undefined, lines: lines.map((l) => ({ materialId: l.materialId, qty: Number(l.qty) })) },
+      { kind, fromId, toId: toId || undefined, reason: reason || undefined, lines: lines.map((l) => ({ materialId: l.materialId, qty: Number(l.qty) })), idempotencyKey: key.current },
       {
         onSuccess: () => {
           toast.notify(kind === 'transfer' ? 'Материалы перемещены.' : 'Материалы списаны.');
