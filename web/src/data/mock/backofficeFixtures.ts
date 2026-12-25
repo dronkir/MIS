@@ -12,7 +12,7 @@ const ASSISTANT = 'Ассистент (с Орловой Т. А.)';
 export const FINANCE_START = '2027-02-01';
 
 export const accounts: FinAccount[] = [
-  { id: 'acc-till', name: 'Касса ресепшена', kind: 'cash' },
+  { id: 'acc-till', name: 'Касса ресепшена', kind: 'till' },
   { id: 'acc-safe', name: 'Сейф', kind: 'cash' },
   { id: 'acc-transit', name: 'Карты и СБП в пути', kind: 'transit' },
   { id: 'acc-bank', name: 'Расчётный счёт', kind: 'bank' },

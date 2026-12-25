@@ -1,7 +1,7 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { sql } from 'kysely';
 import { ApiException, invalid, notFound } from '../../common/errors';
-import { fullNameOf, shortNameOf } from '../../common/text';
+import { fullNameOf, rub, shortNameOf } from '../../common/text';
 import { type Db, InjectDb, type Trx } from '../../db/database';
 import { AuditService } from '../audit/audit.service';
 import { type Actor, can } from '../auth/actor';
@@ -15,7 +15,6 @@ import { formatTeeth, parseTeeth } from './teeth';
 import type { AddPlanItemDto, PlanBriefDto, SignedEstimateDto, SignedStageDto, TreatmentPlanDto } from './treatment.dto';
 
 const FIRST_STAGE = 'Этап 1';
-const rub = (kop: number) => `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(kop / 100)} ₽`;
 
 type SignedContent = { title: string; patient: string; doctor: string; stages: SignedStageDto[] };
 

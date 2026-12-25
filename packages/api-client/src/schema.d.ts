@@ -1524,6 +1524,310 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceController_view"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/operations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FinanceController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/operations/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FinanceController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/periods/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FinanceController_close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/periods/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FinanceController_reopen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplies/{id}/offset-prepayment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FinanceController_offset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/materials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MaterialsController_view"];
+        put?: never;
+        post: operations["MaterialsController_addMaterial"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/materials/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["MaterialsController_updateMaterial"];
+        trace?: never;
+    };
+    "/api/v1/warehouses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MaterialsController_addWarehouse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/material-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MaterialsController_createOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/material-orders/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MaterialsController_decideOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/material-orders/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MaterialsController_cancelOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MaterialsController_createSupply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplies/{id}/check-prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MaterialsController_checkPrices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplies/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MaterialsController_cancelSupply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-moves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MaterialsController_move"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-moves/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MaterialsController_cancelMove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MaterialsController_count"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventories/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MaterialsController_decideCount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2868,6 +3172,361 @@ export interface components {
         };
         DiscountDecisionDto: {
             approve: boolean;
+        };
+        /**
+         * @description till — касса ресепшена, transit — карты и СБП до зачисления банком
+         * @enum {string}
+         */
+        FinAccountKind: "till" | "cash" | "transit" | "bank";
+        FinAccountDto: {
+            id: string;
+            name: string;
+            /** @description till — касса ресепшена, transit — карты и СБП до зачисления банком */
+            kind: components["schemas"]["FinAccountKind"];
+            balanceKop: number;
+        };
+        /** @enum {string} */
+        FinKind: "income" | "expense" | "transfer";
+        CancelledDto: {
+            /** Format: date-time */
+            at: string;
+            by: string;
+            reason: string;
+        };
+        FinOperationDto: {
+            id: string;
+            number: string;
+            kind: components["schemas"]["FinKind"];
+            /** Format: date */
+            date: string;
+            accountId: string;
+            toAccountId?: string;
+            /** @description У дня, когда вернули больше, чем приняли, сумма отрицательная */
+            amountKop: number;
+            category?: string;
+            counterparty?: string;
+            comment?: string;
+            supplyId?: string;
+            /** @description Комиссия этого перемещения */
+            transferId?: string;
+            /** @description Собрана из оплат пациентов за день: не правится и не отменяется */
+            auto?: boolean;
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            cancelled?: components["schemas"]["CancelledDto"];
+        };
+        PayableDto: {
+            supplyId: string;
+            supplier: string;
+            invoiceNo: string;
+            /** Format: date */
+            date: string;
+            totalKop: number;
+            /** @description 0 — оплачена полностью */
+            dueKop: number;
+            /** @description Закрыто зачётом предоплаты */
+            offsetKop: number;
+            /** @description Цены сверены с накладной: без этого оплатить нельзя */
+            checked: boolean;
+        };
+        PrepaymentDto: {
+            supplier: string;
+            leftKop: number;
+        };
+        FinanceDto: {
+            /**
+             * Format: date
+             * @description С этого дня ведётся учёт
+             */
+            startDate: string;
+            accounts: components["schemas"]["FinAccountDto"][];
+            /** @description Свежие сверху */
+            operations: components["schemas"]["FinOperationDto"][];
+            payables: components["schemas"]["PayableDto"][];
+            /** @description Ещё не зачтённые */
+            prepayments: components["schemas"]["PrepaymentDto"][];
+            suppliers: string[];
+            /**
+             * Format: date
+             * @description Период закрыт по этот день включительно
+             */
+            closedThrough?: string;
+        };
+        NewFinOperationDto: {
+            kind: components["schemas"]["FinKind"];
+            /**
+             * Format: date
+             * @description Не в будущем и не в закрытом периоде
+             */
+            date: string;
+            accountId: string;
+            /** @description Только для перемещения */
+            toAccountId?: string;
+            amountKop: number;
+            /** @description Комиссия банка при перемещении, сверх суммы со счёта-источника */
+            feeKop?: number;
+            /** @description Статья. Обязательна, кроме перемещений */
+            category?: string;
+            /** @description От кого или кому. Для предоплаты за материалы — поставщик, обязателен */
+            counterparty?: string;
+            comment?: string;
+            /** @description Какую поставку оплачиваем */
+            supplyId?: string;
+        };
+        ClosePeriodDto: {
+            /**
+             * Format: date
+             * @description По этот день включительно. Только прошедшие дни
+             */
+            through: string;
+        };
+        MaterialDto: {
+            id: string;
+            name: string;
+            category: string;
+            unit: string;
+            packUnit: string;
+            packSize: number;
+            minQty: number;
+            medicine: boolean;
+            /** @description Закупочная цена упаковки. Только с правом materials.cost.view */
+            packPriceKop?: number;
+        };
+        WarehouseDto: {
+            id: string;
+            name: string;
+        };
+        BatchDto: {
+            id: string;
+            materialId: string;
+            warehouseId: string;
+            lot: string;
+            /** Format: date */
+            expiry?: string;
+            qty: number;
+            supplyLineId: string;
+            /** @description Закупочная цена упаковки. Только с правом materials.cost.view */
+            packPriceKop?: number;
+        };
+        /** @enum {string} */
+        MaterialOrderStatus: "review" | "approved" | "partial" | "received" | "rejected" | "cancelled";
+        OrderLineDto: {
+            materialId: string;
+            packs: number;
+            receivedPacks: number;
+            /** @description Закупочная цена упаковки. Только с правом materials.cost.view */
+            packPriceKop?: number;
+        };
+        MaterialOrderDto: {
+            id: string;
+            number: string;
+            supplier: string;
+            status: components["schemas"]["MaterialOrderStatus"];
+            lines: components["schemas"]["OrderLineDto"][];
+            comment?: string;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: string;
+            /** Format: date-time */
+            decidedAt?: string;
+            decidedBy?: string;
+            /** @description Почему отклонён, отменён или закрыт с недопоставкой */
+            reason?: string;
+        };
+        SupplyLineDto: {
+            id: string;
+            materialId: string;
+            packs: number;
+            lot: string;
+            /** Format: date */
+            expiry?: string;
+            /** @description Закупочная цена упаковки. Только с правом materials.cost.view */
+            packPriceKop?: number;
+        };
+        SupplyDto: {
+            id: string;
+            number: string;
+            /** Format: date */
+            date: string;
+            supplier: string;
+            invoiceNo: string;
+            orderId?: string;
+            warehouseId: string;
+            lines: components["schemas"]["SupplyLineDto"][];
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description Цены сверены с накладной
+             */
+            pricesCheckedAt?: string;
+            cancelled?: components["schemas"]["CancelledDto"];
+        };
+        /** @enum {string} */
+        StockMoveKind: "transfer" | "writeoff";
+        MoveLotDto: {
+            batchId: string;
+            toBatchId?: string;
+            lot: string;
+            /** Format: date */
+            expiry?: string;
+            qty: number;
+        };
+        MoveLineDto: {
+            materialId: string;
+            qty: number;
+            /** @description Из каких партий взято: первой та, что раньше истекает */
+            lots: components["schemas"]["MoveLotDto"][];
+        };
+        StockMoveDto: {
+            id: string;
+            number: string;
+            kind: components["schemas"]["StockMoveKind"];
+            /** Format: date */
+            date: string;
+            fromId: string;
+            toId?: string;
+            reason?: string;
+            lines: components["schemas"]["MoveLineDto"][];
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            cancelled?: components["schemas"]["CancelledDto"];
+        };
+        /** @enum {string} */
+        InventoryStatus: "review" | "applied" | "rejected";
+        CountLineDto: {
+            batchId: string;
+            materialId: string;
+            lot: string;
+            /** Format: date */
+            expiry?: string;
+            expectedQty: number;
+            countedQty: number;
+            /** @description Закупочная цена упаковки. Только с правом materials.cost.view */
+            packPriceKop?: number;
+        };
+        InventoryDto: {
+            id: string;
+            number: string;
+            /** Format: date */
+            date: string;
+            warehouseId: string;
+            status: components["schemas"]["InventoryStatus"];
+            lines: components["schemas"]["CountLineDto"][];
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            decidedBy?: string;
+            reason?: string;
+        };
+        MaterialsDto: {
+            materials: components["schemas"]["MaterialDto"][];
+            warehouses: components["schemas"]["WarehouseDto"][];
+            suppliers: string[];
+            /** @description Только с остатком */
+            batches: components["schemas"]["BatchDto"][];
+            /** @description Свежие сверху, как и остальные документы */
+            orders: components["schemas"]["MaterialOrderDto"][];
+            supplies: components["schemas"]["SupplyDto"][];
+            moves: components["schemas"]["StockMoveDto"][];
+            inventories: components["schemas"]["InventoryDto"][];
+        };
+        NewMaterialDto: {
+            name: string;
+            /** @description Группа в справочнике */
+            category: string;
+            /** @description Минимум по клинике в единицах расхода */
+            minQty: number;
+            /** @description Лекарство: при приёмке обязательны серия и срок */
+            medicine?: boolean;
+            /** @description Единица расхода. Потом не меняется */
+            unit: string;
+            packUnit: string;
+            /** @description Единиц расхода в упаковке. Потом не меняется */
+            packSize: number;
+        };
+        MaterialPatchDto: {
+            name: string;
+            /** @description Группа в справочнике */
+            category: string;
+            /** @description Минимум по клинике в единицах расхода */
+            minQty: number;
+            /** @description Лекарство: при приёмке обязательны серия и срок */
+            medicine?: boolean;
+        };
+        NewWarehouseDto: {
+            name: string;
+        };
+        NewOrderLineDto: {
+            materialId: string;
+            packs: number;
+        };
+        NewOrderDto: {
+            supplier: string;
+            comment?: string;
+            lines: components["schemas"]["NewOrderLineDto"][];
+        };
+        DecisionDto: {
+            approve: boolean;
+            /** @description Обязательна при отказе */
+            reason?: string;
+        };
+        NewSupplyLineDto: {
+            materialId: string;
+            packs: number;
+            /** @description Серия. Пусто — не указана; для лекарства обязательна */
+            lot: string;
+            /**
+             * Format: date
+             * @description Годен до конца этого дня; для лекарства обязателен
+             */
+            expiry?: string;
+        };
+        NewSupplyDto: {
+            /** @description Без заказа принимает только управляющая */
+            orderId?: string;
+            /** @description Обязателен без заказа, иначе берётся из него */
+            supplier?: string;
+            invoiceNo: string;
+            /** Format: date */
+            date: string;
+            warehouseId: string;
+            /** @description Разные серии одного материала — разными строками */
+            lines: components["schemas"]["NewSupplyLineDto"][];
+        };
+        LinePriceDto: {
+            lineId: string;
+            packPriceKop: number;
+        };
+        CheckPricesDto: {
+            /** @description Цена каждой строки по накладной */
+            prices: components["schemas"]["LinePriceDto"][];
+        };
+        NewMoveLineDto: {
+            materialId: string;
+            /** @description В единицах расхода */
+            qty: number;
+        };
+        NewStockMoveDto: {
+            kind: components["schemas"]["StockMoveKind"];
+            fromId: string;
+            /** @description Только для перемещения */
+            toId?: string;
+            /** @description Причина списания: Расход на приёмах, Истёк срок годности, Брак или бой, Недостача */
+            reason?: string;
+            lines: components["schemas"]["NewMoveLineDto"][];
+        };
+        BatchCountDto: {
+            batchId: string;
+            countedQty: number;
+        };
+        NewInventoryDto: {
+            warehouseId: string;
+            /** @description Каждая партия склада. Нет товара — 0 */
+            counts: components["schemas"]["BatchCountDto"][];
         };
     };
     responses: never;
@@ -6536,6 +7195,698 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DiscountDecisionDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FinanceController_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FinanceController_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID операции. Повтор с тем же ключом вернёт прежний результат */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewFinOperationDto"];
+            };
+        };
+        responses: {
+            /** @description Остаток счёта не может стать отрицательным ни в один день */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FinanceController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonDto"];
+            };
+        };
+        responses: {
+            /** @description Комиссия отменяется вместе с перемещением. Строки из кассы не отменяются */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FinanceController_close: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClosePeriodDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FinanceController_reopen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonDto"];
+            };
+        };
+        responses: {
+            /** @description Причина остаётся в журнале действий */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FinanceController_offset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Зачёт предоплаты поставщику. Деньги со счёта второй раз не списываются */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MaterialsController_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Закупочных цен нет в ответе без права materials.cost.view */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialsDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MaterialsController_addMaterial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewMaterialDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MaterialsController_updateMaterial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MaterialPatchDto"];
+            };
+        };
+        responses: {
+            /** @description Единица и размер упаковки не меняются */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MaterialsController_addWarehouse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewWarehouseDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MaterialsController_createOrder: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID операции. Повтор с тем же ключом вернёт прежний результат */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewOrderDto"];
+            };
+        };
+        responses: {
+            /** @description Заказ управляющей согласован сразу, заказ ассистента ждёт её решения */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MaterialsController_decideOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MaterialsController_cancelOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonDto"];
+            };
+        };
+        responses: {
+            /** @description После согласования отменяет только управляющая */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MaterialsController_createSupply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewSupplyDto"];
+            };
+        };
+        responses: {
+            /** @description Повторная накладная поставщика за тот же год не принимается */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MaterialsController_checkPrices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckPricesDto"];
+            };
+        };
+        responses: {
+            /** @description Зачёт предоплаты снимается: сумма поставки изменилась */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MaterialsController_cancelSupply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MaterialsController_move: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID операции. Повтор с тем же ключом вернёт прежний результат */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewStockMoveDto"];
+            };
+        };
+        responses: {
+            /** @description Партии подбирает сервер: первой уходит та, что раньше истекает */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MaterialsController_cancelMove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonDto"];
+            };
+        };
+        responses: {
+            /** @description Ассистент отменяет только свои документы за сегодня */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MaterialsController_count: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewInventoryDto"];
+            };
+        };
+        responses: {
+            /** @description Остатки меняются сразу только у управляющей */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MaterialsController_decideCount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionDto"];
             };
         };
         responses: {

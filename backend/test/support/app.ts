@@ -1,4 +1,5 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { sql } from 'kysely';
 import { afterAll, beforeAll, describe } from 'vitest';
 import { createApp } from '../../src/create-app';
 import { createDb, type Db } from '../../src/db/database';
@@ -103,6 +104,7 @@ export function describeApi(name: string, fn: (clinic: TestClinic) => void): voi
       clinic.db = createDb(test.url);
       const c = await clinic.db.insertInto('clinic').values({ name: 'Тест', legal_name: 'ООО Тест', inn: '7700000000', address: 'Москва' }).returning('id').executeTakeFirstOrThrow();
       clinic.clinicId = c.id;
+      await sql`SELECT open_books(${c.id})`.execute(clinic.db);
     });
     afterAll(async () => {
       await clinic.db?.destroy();

@@ -450,6 +450,15 @@ export interface NewStockMove {
   toId?: string;
   reason?: string;
   lines: { materialId: string; qty: number }[];
+  /** Один на форму: повтор после обрыва связи не спишет товар второй раз. */
+  idempotencyKey: string;
+}
+
+export interface NewOrder {
+  supplier: string;
+  comment?: string;
+  lines: { materialId: string; packs: number }[];
+  idempotencyKey: string;
 }
 
 export type NewMaterial = Omit<Material, 'id' | 'packPriceKop'>;
@@ -494,13 +503,13 @@ export interface BackofficeApi {
   addMaterial(input: NewMaterial): Promise<void>; // POST /materials
   updateMaterial(id: string, patch: Pick<Material, 'name' | 'category' | 'minQty' | 'medicine'>): Promise<void>; // PATCH /materials/{id}
   addWarehouse(name: string): Promise<void>; // POST /warehouses
-  createOrder(input: { supplier: string; comment?: string; lines: { materialId: string; packs: number }[] }): Promise<void>; // POST /material-orders
+  createOrder(input: NewOrder): Promise<void>; // POST /material-orders (Idempotency-Key)
   decideOrder(id: string, approve: boolean, reason?: string): Promise<void>; // POST /material-orders/{id}/decision
   cancelOrder(id: string, reason: string): Promise<void>; // POST /material-orders/{id}/cancel
   createSupply(input: NewSupply): Promise<void>; // POST /supplies
   checkSupplyPrices(id: string, prices: { lineId: string; packPriceKop: Kop }[]): Promise<void>; // POST /supplies/{id}/check-prices
   cancelSupply(id: string, reason: string): Promise<void>; // POST /supplies/{id}/cancel
-  createStockMove(input: NewStockMove): Promise<void>; // POST /stock-moves
+  createStockMove(input: NewStockMove): Promise<void>; // POST /stock-moves (Idempotency-Key)
   cancelStockMove(id: string, reason: string): Promise<void>; // POST /stock-moves/{id}/cancel
   createInventory(warehouseId: string, counts: { batchId: string; countedQty: number }[]): Promise<void>; // POST /inventories
   decideInventory(id: string, approve: boolean, reason?: string): Promise<void>; // POST /inventories/{id}/decision

@@ -5,8 +5,8 @@ import type { Iso, Kop } from './types';
  * Это не бухгалтерия и не касса: оплату пациента по-прежнему проводит экран «Оплата».
  */
 
-/** transit — деньги по картам и СБП, которые банк ещё не зачислил на расчётный счёт. */
-export type AccountKind = 'cash' | 'transit' | 'bank';
+/** till — касса ресепшена; transit — деньги по картам и СБП, которые банк ещё не зачислил на расчётный счёт. */
+export type AccountKind = 'till' | 'cash' | 'transit' | 'bank';
 
 export interface FinAccount {
   id: string;
@@ -69,19 +69,25 @@ export function effectOn(op: FinOperation, accountId: string): Kop {
 export const balanceOf = (ops: FinOperation[], accountId: string): Kop => ops.reduce((n, o) => n + effectOn(o, accountId), 0);
 
 /**
- * Первый день, на конец которого остаток счёта отрицательный. Проверяем каждый день, а не только итог:
+ * Первый день, на конец которого остаток счёта уходит в минус. Проверяем каждый день, а не только итог:
  * иначе списание задним числом «съест» деньги, которых на счёте тогда ещё не было.
+ *
+ * before — операции до изменения. Минус, который был и без него (наличные вернули пациенту, а в кассу их
+ * ещё не внесли), не мешает операциям, которые его не увеличивают. Сервер: finance/balance.ts.
  */
-export function firstNegativeDay(ops: FinOperation[], accountId: string): string | null {
-  const byDay = new Map<string, Kop>();
-  for (const o of ops) {
-    const e = effectOn(o, accountId);
-    if (e !== 0) byDay.set(o.date, (byDay.get(o.date) ?? 0) + e);
-  }
+export function firstNegativeDay(ops: FinOperation[], accountId: string, before: FinOperation[] = []): string | null {
+  const byDay = (list: FinOperation[]) => {
+    const m = new Map<string, Kop>();
+    for (const o of list) m.set(o.date, (m.get(o.date) ?? 0) + effectOn(o, accountId));
+    return m;
+  };
+  const [now, was] = [byDay(ops), byDay(before)];
   let sum = 0;
-  for (const day of [...byDay.keys()].sort()) {
-    sum += byDay.get(day)!;
-    if (sum < 0) return day;
+  let sumBefore = 0;
+  for (const day of [...new Set([...now.keys(), ...was.keys()])].sort()) {
+    sum += now.get(day) ?? 0;
+    sumBefore += was.get(day) ?? 0;
+    if (sum < 0 && sum < sumBefore) return day;
   }
   return null;
 }

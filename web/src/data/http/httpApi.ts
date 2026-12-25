@@ -2,7 +2,7 @@ import type { components, paths } from '@minimis/api-client';
 import { maskPhone } from '../../domain/masks';
 import { addMinutes } from '../../domain/time';
 import type { Encounter, Patient, ToothStatus } from '../../domain/types';
-import { ApiError, type AppointmentView, type AuthApi, type BillingApi, type DayGrid, type Me, type MiniMisApi, type PricelistApi, type RosterApi, type RosterView, type StaffApi } from '../contract';
+import { ApiError, type AppointmentView, type AuthApi, type BackofficeApi, type BillingApi, type DayGrid, type Me, type MiniMisApi, type PricelistApi, type RosterApi, type RosterView, type StaffApi } from '../contract';
 import { call, http } from './client';
 
 type MeDto = paths['/api/v1/auth/me']['get']['responses']['200']['content']['application/json'];
@@ -222,6 +222,34 @@ const billing: BillingApi = {
   decideDiscount: (id, approve) => call(http.POST('/api/v1/discount-requests/{id}/decision', { ...byId(id), body: { approve } })),
 };
 
+const created = <T extends { createdAt: string }>(x: T): T => ({ ...x, createdAt: clinicTime(x.createdAt) });
+
+const backoffice: BackofficeApi = {
+  finance: () => call(http.GET('/api/v1/finance')),
+  createFinOperation: ({ idempotencyKey, ...body }) => call(http.POST('/api/v1/finance/operations', { ...keyed(idempotencyKey), body })),
+  cancelFinOperation: (id, reason) => call(http.POST('/api/v1/finance/operations/{id}/cancel', { ...byId(id), body: { reason } })),
+  offsetPrepayment: (supplyId) => call(http.POST('/api/v1/supplies/{id}/offset-prepayment', byId(supplyId))),
+  closePeriod: (through) => call(http.POST('/api/v1/finance/periods/close', { body: { through } })),
+  reopenPeriod: (reason) => call(http.POST('/api/v1/finance/periods/reopen', { body: { reason } })),
+  async materials() {
+    const v = await call(http.GET('/api/v1/materials'));
+    return { ...v, orders: v.orders.map(created) };
+  },
+  addMaterial: ({ name, category, unit, packUnit, packSize, minQty, medicine }) => call(http.POST('/api/v1/materials', { body: { name, category, unit, packUnit, packSize, minQty, medicine } })),
+  updateMaterial: (id, { name, category, minQty, medicine }) => call(http.PATCH('/api/v1/materials/{id}', { ...byId(id), body: { name, category, minQty, medicine } })),
+  addWarehouse: (name) => call(http.POST('/api/v1/warehouses', { body: { name } })),
+  createOrder: ({ idempotencyKey, ...body }) => call(http.POST('/api/v1/material-orders', { ...keyed(idempotencyKey), body })),
+  decideOrder: (id, approve, reason) => call(http.POST('/api/v1/material-orders/{id}/decision', { ...byId(id), body: { approve, reason } })),
+  cancelOrder: (id, reason) => call(http.POST('/api/v1/material-orders/{id}/cancel', { ...byId(id), body: { reason } })),
+  createSupply: (body) => call(http.POST('/api/v1/supplies', { body })),
+  checkSupplyPrices: (id, prices) => call(http.POST('/api/v1/supplies/{id}/check-prices', { ...byId(id), body: { prices } })),
+  cancelSupply: (id, reason) => call(http.POST('/api/v1/supplies/{id}/cancel', { ...byId(id), body: { reason } })),
+  createStockMove: ({ idempotencyKey, ...body }) => call(http.POST('/api/v1/stock-moves', { ...keyed(idempotencyKey), body })),
+  cancelStockMove: (id, reason) => call(http.POST('/api/v1/stock-moves/{id}/cancel', { ...byId(id), body: { reason } })),
+  createInventory: (warehouseId, counts) => call(http.POST('/api/v1/inventories', { body: { warehouseId, counts } })),
+  decideInventory: (id, approve, reason) => call(http.POST('/api/v1/inventories/{id}/decision', { ...byId(id), body: { approve, reason } })),
+};
+
 /** Общий справочник экранов. Чего на сервере ещё нет, то пусто: каждый блок добавляет своё. */
 const directory: MiniMisApi['directory'] = async () => {
   const [rooms, employees, services, icd10, cancelReasons, leadSources, markers, diarySnippets, booking, discountPresets] = await Promise.all([
@@ -253,7 +281,7 @@ const directory: MiniMisApi['directory'] = async () => {
 };
 
 /** Блоки, у которых уже есть сервер. Новый блок добавляет сюда свои методы. */
-const connected: Partial<MiniMisApi> = { ...auth, ...staff, ...patients, ...schedule, ...roster, ...pricelist, ...treatment, ...billing, directory };
+const connected: Partial<MiniMisApi> = { ...auth, ...staff, ...patients, ...schedule, ...roster, ...pricelist, ...treatment, ...billing, ...backoffice, directory };
 
 /** Остальные методы честно отвечают, что сервера ещё нет: демо-данные рядом с настоящими недопустимы. */
 export const httpApi = new Proxy(connected, {

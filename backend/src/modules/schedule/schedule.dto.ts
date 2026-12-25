@@ -1,7 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayNotEmpty, ArrayUnique, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsISO8601, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayNotEmpty, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsISO8601, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import { Trim } from '../../common/text';
+import { IsDay } from '../../common/validation';
 import { MARKER_CODES, type MarkerCode } from '../patients/patients.dto';
 
 export const STATUSES = ['booked', 'confirmed', 'arrived', 'in_chair', 'completed', 'no_show', 'cancelled'] as const;
@@ -9,7 +10,6 @@ export type AppointmentStatus = (typeof STATUSES)[number];
 export const PAYMENT_STATES = ['none', 'unpaid', 'partial', 'paid', 'credited'] as const;
 export type PaymentState = (typeof PAYMENT_STATES)[number];
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const PERIOD = { message: 'Проверьте период и длительность.' };
 const WAIT_PERIOD = { message: 'Проверьте желаемый период.' };
 const DURATION = { message: 'Длительность визита — от 5 минут до 8 часов.' };
@@ -24,10 +24,6 @@ const NOTE = { message: 'Комментарий: не больше 500 знак�
 const IsMoment = () => (target: object, key: string) => {
   IsISO8601({ strict: true }, START)(target, key);
   Matches(/T\d{2}:\d{2}(:00(\.0+)?)?(Z|[+-]\d{2}:\d{2})$/, START)(target, key);
-};
-const IsDay = (message: { message: string }) => (target: object, key: string) => {
-  Matches(DAY, message)(target, key);
-  IsDateString({ strict: true }, message)(target, key);
 };
 
 // ---------------------------------------------------------------- запросы
