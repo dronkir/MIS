@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from '../../data/api';
+import { fatal } from '../../data/connection';
 import type { Refundable } from '../../data/contract';
 import { useRefundable } from '../../data/queries';
 import { takeFrom } from '../../domain/fiscal';
@@ -16,7 +17,7 @@ export function RefundForm({ patientId }: { patientId: string }) {
   const [paymentId, setPaymentId] = useState<string | null>(null);
   const [done, setDone] = useState<Receipt[] | null>(null);
   if (isLoading) return <Loading />;
-  if (error || !data) return <ErrorState error={error} />;
+  if (fatal(error) || !data) return <ErrorState error={error} />;
   const chosen = data.find((p) => p.paymentId === paymentId);
 
   return (

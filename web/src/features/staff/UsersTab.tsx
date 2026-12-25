@@ -103,7 +103,7 @@ export function UsersTab({ view, grantTo, onIssued }: { view: StaffView; grantTo
                           </Button>
                         ) : (
                           u.id !== user.userId && (
-                            <Button variant="ghost" onClick={() => setBlocking(u)} aria-label={`Заблокировать: ${u.login}`}>
+                            <Button variant="danger" onClick={() => setBlocking(u)} aria-label={`Заблокировать: ${u.login}`}>
                               Заблокировать
                             </Button>
                           )

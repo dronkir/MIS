@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
+import { fatal } from '../../data/connection';
 import { useMaterials } from '../../data/queries';
 import { Empty, ErrorState, Loading, PageHeader, TabPanel, Tabs } from '../../ui';
 import s from '../shared/backoffice.module.css';
@@ -30,7 +31,7 @@ export function MaterialsPage() {
   };
 
   if (data.isLoading) return <Loading />;
-  if (data.error || !data.data) return <ErrorState error={data.error} />;
+  if (fatal(data.error) || !data.data) return <ErrorState error={data.error} />;
   const view = data.data;
   const waiting = view.orders.filter((o) => o.status === 'review').length;
 

@@ -7,6 +7,7 @@ import { DEMO_NOW, DEMO_TODAY } from '../data/mock/fixtures';
 import { setMockViewer } from '../data/mock/mockApi';
 import { ASSISTED_DOCTOR_ID, MANAGER_USER_ID } from '../data/mock/staffFixtures';
 import { ROLE_LABEL, ROLE_PERMISSIONS } from '../domain/permissions';
+import { flushDrafts, hasUnsavedDrafts } from '../data/visitDraft';
 import { clinicIso, clinicParts } from '../domain/time';
 import type { Permission, RoleCode } from '../domain/types';
 import { ChangePasswordScreen } from '../features/auth/ChangePassword';
@@ -130,10 +131,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       user: { ...me, role: me.roles[0]! },
       can: (p) => me.permissions.includes(p),
       switchRole: (role) => {
-        safeStorage.set(STORAGE_KEY, role);
-        apply(demoMe(role));
+        const go = () => {
+          safeStorage.set(STORAGE_KEY, role);
+          apply(demoMe(role));
+        };
+        // Дневник сохраняется от имени того, кто его писал, поэтому до смены роли.
+        if (hasUnsavedDrafts()) void flushDrafts().then(go);
+        else go();
       },
       signOut: async () => {
+        await flushDrafts();
         await api.logout().catch(() => undefined);
         apply(null);
       },
@@ -142,7 +149,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
   }, [me, clock, apply]);
 
-  if (me === undefined) return failure ? <ErrorState error={failure} /> : <Loading />;
+  if (me === undefined) return failure ? <ErrorState error={failure} onRetry={() => window.location.reload()} /> : <Loading />;
   if (!value || !me) return <LoginScreen expired={expired} onDone={apply} />;
   return (
     <SessionCtx.Provider value={value}>

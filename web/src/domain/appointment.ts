@@ -1,3 +1,4 @@
+import { clinicParts } from './time';
 import type { Appointment, AppointmentStatus, Permission, RenderedService } from './types';
 
 /** Названия статусов по РАС-05. «Оплачен / не оплачен» — не статус визита, а признак оплаты. */
@@ -69,7 +70,12 @@ export const TRANSITIONS: Partial<Record<AppointmentStatus, { to: AppointmentSta
     { to: 'no_show', permission: 'appointment.arrive' },
     { to: 'cancelled', permission: 'appointment.manage' },
   ],
-  arrived: [{ to: 'in_chair', permission: 'appointment.start' }],
+  arrived: [
+    { to: 'in_chair', permission: 'appointment.start' },
+    // Отметили не того пациента: canUndoArrival.
+    { to: 'booked', permission: 'appointment.arrive' },
+  ],
+  no_show: [{ to: 'booked', permission: 'appointment.arrive' }],
   in_chair: [{ to: 'completed', permission: 'encounter.edit' }],
 };
 
@@ -78,7 +84,13 @@ export const MOVABLE_STATUSES: AppointmentStatus[] = ['booked', 'confirmed'];
 
 /** Подтверждение имеет смысл только до начала визита: дальше решают «Пришёл» и «Не пришёл». */
 export function canChangeConfirmation(a: Pick<Appointment, 'status' | 'start'>, now: string, can: (p: Permission) => boolean): boolean {
-  return new Date(a.start) > new Date(now) && (canTransition(a.status, 'confirmed', can) || canTransition(a.status, 'booked', can));
+  return MOVABLE_STATUSES.includes(a.status) && new Date(a.start) > new Date(now) && (canTransition(a.status, 'confirmed', can) || canTransition(a.status, 'booked', can));
+}
+
+/** Ошибочную отметку можно вернуть, пока приём не начат и только в день визита: дальше на неё опираются отчёты. */
+export const UNDOABLE_STATUSES: AppointmentStatus[] = ['arrived', 'no_show'];
+export function canUndoArrival(a: Pick<Appointment, 'status' | 'start'>, today: string, can: (p: Permission) => boolean): boolean {
+  return UNDOABLE_STATUSES.includes(a.status) && clinicParts(a.start).date === today && canTransition(a.status, 'booked', can);
 }
 
 export function canTransition(from: AppointmentStatus, to: AppointmentStatus, can: (p: Permission) => boolean): boolean {

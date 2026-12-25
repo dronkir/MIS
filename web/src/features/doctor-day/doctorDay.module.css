@@ -28,7 +28,7 @@
   padding: 10px 14px;
   background: var(--c-surface);
   border: 1px solid var(--c-border);
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   text-align: left;
   cursor: pointer;
 }
@@ -36,10 +36,11 @@
   background: var(--c-surface-2);
 }
 .itemBlocked {
-  border: 2px solid var(--c-danger);
+  border-left: 4px solid var(--c-danger);
 }
 .itemSelected {
-  box-shadow: 0 0 0 3px var(--c-primary);
+  background: var(--c-primary-bg);
+  border-color: var(--c-primary-bg);
 }
 @media (max-width: 760px) {
   .item {
@@ -125,7 +126,7 @@
   min-height: 56px;
   padding: 10px 12px;
   border: 1px solid var(--c-border);
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   cursor: pointer;
 }
 .option input {
@@ -134,8 +135,8 @@
   margin-top: 2px;
 }
 .optionOn {
-  border-color: var(--c-primary);
-  box-shadow: 0 0 0 2px var(--c-primary);
+  background: var(--c-primary-bg);
+  border-color: var(--c-primary-bg);
 }
 .optionBody {
   display: flex;

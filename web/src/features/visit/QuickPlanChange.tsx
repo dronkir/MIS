@@ -5,6 +5,7 @@ import { formatKop } from '../../domain/money';
 import { hasUnsigned } from '../../domain/plan';
 import { groupByCategory } from '../../domain/services';
 import type { Service, TreatmentPlan } from '../../domain/types';
+import { NoToothNote } from '../shared/NoToothNote';
 import { Button, controlClass, LinkButton, useToast } from '../../ui';
 import s from './visit.module.css';
 
@@ -12,12 +13,14 @@ import s from './visit.module.css';
  * ПЛН-06: быстрое изменение плана прямо в приёме — для услуги сверх плана и острой боли.
  * Позиция добавляется в план по текущей цене и не может быть оказана, пока пациент не подпишет изменение.
  */
-export function QuickPlanChange({ plan, appointmentId, services, tooth }: { plan: TreatmentPlan; appointmentId: string; services: Service[]; tooth: number }) {
+export function QuickPlanChange({ plan, appointmentId, services, tooth }: { plan: TreatmentPlan; appointmentId: string; services: Service[]; tooth?: number }) {
   const toast = useToast();
   const [serviceId, setServiceId] = useState('');
-  const [toothText, setToothText] = useState('');
+  /** null — поле не трогали: в нём зуб, выбранный на формуле. */
+  const [typed, setTyped] = useState<string | null>(null);
+  const toothText = typed ?? (tooth ? String(tooth) : '');
   const stage = plan.stages[plan.stages.length - 1] ?? 'Этап 1';
-  const add = useOperationalMutation(() => api.addPlanItem(plan.id, stage, serviceId, toothText.trim() || String(tooth), appointmentId));
+  const add = useOperationalMutation(() => api.addPlanItem(plan.id, stage, serviceId, toothText.trim(), appointmentId));
   const agree = useOperationalMutation(() => api.agreePlan(plan.id, plan.version));
   const pending = plan.agreedAt ? plan.items.filter((i) => i.pendingSince) : plan.items;
   const unsigned = hasUnsigned(plan) && plan.items.length > 0;
@@ -30,7 +33,7 @@ export function QuickPlanChange({ plan, appointmentId, services, tooth }: { plan
         Добавленная услуга попадёт в план по прейскуранту ({stage}). Оказать её можно после подписи пациента: распечатайте план, пациент подписывает изменение, отметьте подпись.
       </p>
       <div className={s.addRow}>
-        <input className={controlClass} aria-label="Зуб" placeholder={`Зуб ${tooth}`} inputMode="numeric" value={toothText} onChange={(e) => setToothText(e.target.value)} />
+        <input className={controlClass} aria-label="Зуб" placeholder="Зуб" inputMode="numeric" value={toothText} onChange={(e) => setTyped(e.target.value)} />
         <select className={controlClass} aria-label="Услуга для плана" value={serviceId} onChange={(e) => setServiceId(e.target.value)}>
           <option value="">Услуга из прейскуранта…</option>
           {groupByCategory(services).map(([category, list]) => (
@@ -50,7 +53,7 @@ export function QuickPlanChange({ plan, appointmentId, services, tooth }: { plan
               onSuccess: () => {
                 toast.notify(`${svc?.name ?? 'Услуга'} добавлена в план. Нужна подпись пациента.`);
                 setServiceId('');
-                setToothText('');
+                setTyped(null);
               },
               onError: toast.fail,
             })
@@ -59,6 +62,7 @@ export function QuickPlanChange({ plan, appointmentId, services, tooth }: { plan
           Добавить в план
         </Button>
       </div>
+      {svc && !svc.consultation && !toothText.trim() && <NoToothNote />}
       {unsigned && (
         <div className={s.quickSign}>
           <span>

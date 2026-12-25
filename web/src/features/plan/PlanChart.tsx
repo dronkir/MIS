@@ -22,7 +22,7 @@ export function PlanChart({
   plan: TreatmentPlan;
   visitId?: string;
   editable: boolean;
-  tooth: number;
+  tooth?: number;
   onTooth: (n: number) => void;
 }) {
   const toast = useToast();
@@ -46,7 +46,7 @@ export function PlanChart({
         selected={tooth}
         onSelect={onTooth}
         marked={plannedTeeth(plan)}
-        onSetStatus={editable ? (st) => setTeeth({ ...shown, [tooth]: st }) : undefined}
+        onSetStatus={editable ? (st) => setTeeth({ ...shown, [tooth!]: st }) : undefined}
       />
       <span className={s.muted}>
         Выберите зуб — он подставится в «Добавить услугу в план». Зелёная полоса — зубы с невыполненными позициями плана.

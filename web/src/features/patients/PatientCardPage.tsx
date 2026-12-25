@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useSession } from '../../app/session';
+import { fatal } from '../../data/connection';
 import { api } from '../../data/api';
 import type { PatientSummary } from '../../data/contract';
 import { useDirectory, useOperationalMutation, usePatientSummary, usePlansOf, useReceiptsOf, useTimeline } from '../../data/queries';
@@ -49,7 +50,7 @@ export function PatientCardPage() {
   const markerDefs = useDirectory().data?.markers ?? [];
 
   if (summary.isLoading) return <Loading />;
-  if (summary.error || !summary.data) return <ErrorState error={summary.error} />;
+  if (fatal(summary.error) || !summary.data) return <ErrorState error={summary.error} />;
   const { patient, debtKop, advanceKop } = summary.data;
   const fullCard = can('patient.card.view');
 
@@ -171,7 +172,7 @@ export function PatientCardPage() {
               ))}
             </Card>
           )}
-          <p className={s.muted}>Каждое открытие карточки пишется в журнал действий (АДМ-03).</p>
+          <p className={s.muted}>Каждое открытие карточки пишется в журнал действий.</p>
         </aside>
       </div>
     </>
@@ -182,7 +183,7 @@ function History({ patientId }: { patientId: string }) {
   const [filter, setFilter] = useState<Filter>('all');
   const tl = useTimeline(patientId);
   if (tl.isLoading) return <Loading />;
-  if (tl.error) return <ErrorState error={tl.error} />;
+  if (tl.error && !tl.data) return <ErrorState error={tl.error} />;
   const rows = (tl.data ?? []).filter((e) => filter === 'all' || e.type === filter);
   return (
     <div className={s.stack}>
@@ -340,7 +341,7 @@ function Payments({ patientId, advanceKop }: { patientId: string; advanceKop: nu
   const [form, setForm] = useState<'advance' | 'refund' | null>(null);
   const toggle = (f: 'advance' | 'refund') => setForm((x) => (x === f ? null : f));
   if (receipts.isLoading) return <Loading />;
-  if (receipts.error || !receipts.data) return <ErrorState error={receipts.error} />;
+  if (fatal(receipts.error) || !receipts.data) return <ErrorState error={receipts.error} />;
   return (
     <div className={s.payments}>
       {can('payment.create') && (

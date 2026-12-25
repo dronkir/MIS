@@ -2,13 +2,16 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useSession } from '../../app/session';
 import { api } from '../../data/api';
+import { fatal, useOnline } from '../../data/connection';
 import type { CloseEncounterInput, EncounterView } from '../../data/contract';
 import { useDirectory, useEncounter, useOperationalMutation, usePatientSummary } from '../../data/queries';
+import { openVisitDraft, useVisitDraft, type DraftStatus } from '../../data/visitDraft';
+import { LOWER_JAW, UPPER_JAW } from '../../domain/dental';
 import { findDoc, IDS_LABEL, isSigned } from '../../domain/consents';
 import { formatKop } from '../../domain/money';
 import { isItemAgreed, plannedTeeth } from '../../domain/plan';
 import { ageOn, clinicParts, formatDate, hhmm } from '../../domain/time';
-import type { Diagnosis, Employee, Encounter, IdsKind, Patient, Service } from '../../domain/types';
+import type { Diagnosis, Employee, Encounter, IdsKind, Patient, PlanItem, Service } from '../../domain/types';
 import { Badge, Button, Callout, Card, controlClass, ErrorState, LinkButton, Loading, PageHeader, SelectField, TextArea, useToast } from '../../ui';
 import { StatusBadge } from '../shared/AppointmentBadges';
 import { DentalChart } from './DentalChart';
@@ -17,6 +20,24 @@ import { IncludesList, IncludesToggle } from '../shared/ServiceIncludes';
 import { collectIdsInterventions, useIdsPrint } from '../shared/IdsPrint';
 import s from './visit.module.css';
 import { HealthBanner } from '../shared/HealthBanner';
+
+/** `field` — имя поля, к которому ведёт замечание. */
+interface CloseError {
+  field: string;
+  text: string;
+}
+
+const focusField = (name: string) => {
+  const el = document.getElementsByName(name)[0];
+  el?.focus({ preventScroll: true });
+  el?.scrollIntoView?.({ block: 'center' });
+};
+
+function SaveStatus({ status, savedAt }: { status: DraftStatus; savedAt?: string }) {
+  if (status === 'failed') return <span className={s.unsaved}>Не сохранено. Текст остаётся на экране, сохраним, как появится связь</span>;
+  if (status !== 'saved') return <span className={s.saveNote}>Сохраняю…</span>;
+  return <span className={s.saveNote}>{savedAt ? `Сохранено в ${hhmm(savedAt)}` : 'Дневник сохраняется сам'}</span>;
+}
 
 type DraftService = CloseEncounterInput['services'][number] & { key: string };
 
@@ -27,6 +48,8 @@ const FIELDS: { key: keyof Pick<Encounter, 'complaints' | 'anamnesis' | 'objecti
   { key: 'treatment', label: 'Лечение', rows: 3 },
   { key: 'recommendations', label: 'Рекомендации', rows: 2 },
 ];
+
+const NO_TOOTH = 'none';
 
 const RECALL = [
   { v: '', label: 'Не назначать' },
@@ -42,11 +65,12 @@ export function VisitPage() {
   const enc = useEncounter(appointmentId);
   const summary = usePatientSummary(enc.data?.appointment.patientId);
   const dir = useDirectory();
-  if (enc.isLoading || dir.isLoading || summary.isLoading) return <Loading what="Открываю приём" />;
-  if (enc.error || !enc.data || !dir.data || !summary.data) return <ErrorState error={enc.error ?? summary.error ?? dir.error} />;
+  // Черновик открывается только на свежем ответе сервера: старая копия из кэша легла бы поверх сохранённого позже текста.
+  if (enc.isLoading || !enc.isFetchedAfterMount || dir.isLoading || summary.isLoading) return <Loading what="Открываю приём" />;
+  if (fatal(enc.error) || !enc.data || !dir.data || !summary.data) return <ErrorState error={enc.error ?? summary.error ?? dir.error} />;
   return (
     <VisitEditor
-      key={enc.data.appointment.version}
+      key={enc.data.appointment.id}
       view={enc.data}
       patient={summary.data.patient}
       services={dir.data.services}
@@ -89,15 +113,19 @@ function VisitEditor({
   const previous = view.charts.filter((c) => c.id !== current?.id);
   const teeth = current?.teeth ?? {};
   const marked = plannedTeeth(view.plan);
-  const [selectedTooth, setSelectedTooth] = useState(46);
+  /** '' значит «ещё не выбран»: зуб в диагноз и план попадает только по явному выбору врача. */
+  const [tooth, setTooth] = useState(() => (marked.length === 1 ? String(marked[0]) : ''));
+  const selectedTooth = Number(tooth) || undefined;
   const [compareId, setCompareId] = useState('');
   const compare = previous.find((c) => c.id === compareId);
 
-  const [encounter, setEncounter] = useState<Encounter>(view.encounter);
+  const online = useOnline();
+  const [store] = useState(() => openVisitDraft(user.userId, view.encounter));
+  const draftState = useVisitDraft(store);
+  const encounter = editable ? draftState.encounter : view.encounter;
+  const setEncounter = store.edit;
   const [dxQuery, setDxQuery] = useState('');
-  const [draft, setDraft] = useState<DraftService[]>([]);
-  const [addKey, setAddKey] = useState('');
-  const [closeErrors, setCloseErrors] = useState<string[]>([]);
+  const [closeErrors, setCloseErrors] = useState<CloseError[]>([]);
   const [openIncludes, setOpenIncludes] = useState<Set<string>>(new Set());
   const toggleIncludes = (key: string) =>
     setOpenIncludes((o) => {
@@ -108,13 +136,24 @@ function VisitEditor({
     });
 
   const hasIds = (x: { idsKind: IdsKind }) => isSigned(patient, `ids_${x.idsKind}`) || Boolean(a.emergencyReason);
-  const planItems = (view.plan?.items ?? []).filter((i) => i.state !== 'done' && !draft.some((d) => d.planItemId === i.id));
   // ПЛН-07: «Продолжить без лечения» — доступна только консультация, подпись плана для неё не нужна.
   const declined = Boolean(a.treatmentDeclinedAt);
-  const isConsult = (x: DraftService) => (view.plan?.items.find((i) => i.id === x.planItemId) ?? services.find((v) => v.id === x.serviceId))?.consultation;
   // ПЛН-06: оказать можно только то, что пациент подписал в плане (экстренный приём — исключение).
-  const agreed = (i: (typeof planItems)[number]) =>
-    declined ? i.consultation : Boolean(a.emergencyReason) || isItemAgreed(view.plan!, i);
+  const agreed = (i: PlanItem) => (declined ? i.consultation : Boolean(a.emergencyReason) || isItemAgreed(view.plan!, i));
+
+  // Выбранные услуги каждый раз сверяются с планом: выполненная, неподписанная или запрещённая отказом выпадает сама.
+  const draft = draftState.services.flatMap((key): DraftService[] => {
+    const [kind, id] = key.split(':');
+    if (kind === 'plan') {
+      const item = view.plan?.items.find((i) => i.id === id);
+      if (!item || item.state === 'done' || !hasIds(item) || !agreed(item)) return [];
+      return [{ key, serviceId: item.serviceId, name: item.name, tooth: item.tooth, qty: 1, priceKop: item.priceKop, includes: item.includes, source: 'plan', sourceNote: `Из плана № ${view.plan!.number}, по цене плана`, planItemId: item.id }];
+    }
+    const svc = services.find((x) => x.id === id);
+    if (!declined || !svc || !view.plan) return [];
+    return [{ key, serviceId: svc.id, name: svc.name, qty: 1, priceKop: svc.priceKop, includes: svc.includes, source: 'pricelist', sourceNote: `Без лечения: консультация, запишется в план № ${view.plan.number}` }];
+  });
+  const planItems = (view.plan?.items ?? []).filter((i) => i.state !== 'done' && !draft.some((d) => d.planItemId === i.id));
   // Консультации прейскуранта при отказе — только тех видов, которых ещё нет среди позиций плана.
   const extraConsults = declined
     ? services.filter((x) => x.consultation && !x.archived && !planItems.some((i) => i.serviceId === x.id) && !draft.some((d) => d.serviceId === x.id))
@@ -122,22 +161,7 @@ function VisitEditor({
   const decline = useOperationalMutation(() => api.declineTreatment(a.id));
 
   const addService = (key: string) => {
-    if (!key) return;
-    if (key.startsWith('plan:')) {
-      const item = view.plan!.items.find((i) => i.id === key.slice(5))!;
-      if (!hasIds(item) || !agreed(item)) return;
-      setDraft((d) => [
-        ...d,
-        { key, serviceId: item.serviceId, name: item.name, tooth: item.tooth, qty: 1, priceKop: item.priceKop, includes: item.includes, source: 'plan', sourceNote: `Из плана № ${view.plan!.number}, по цене плана`, planItemId: item.id },
-      ]);
-    } else if (key.startsWith('consult:') && declined) {
-      const svc = services.find((x) => x.id === key.slice(8))!;
-      setDraft((d) => [
-        ...d,
-        { key, serviceId: svc.id, name: svc.name, qty: 1, priceKop: svc.priceKop, includes: svc.includes, source: 'pricelist', sourceNote: `Без лечения: консультация, запишется в план № ${view.plan!.number}` },
-      ]);
-    }
-    setAddKey('');
+    if (key) store.setServices((keys) => [...new Set([...keys, key])]);
   };
 
   const shownServices = editable ? draft : view.services;
@@ -149,16 +173,15 @@ function VisitEditor({
     return icd10.filter((d) => d.code.toLowerCase().startsWith(q) || d.name.toLowerCase().includes(q)).slice(0, 6);
   }, [dxQuery, icd10]);
 
-  const saveDraft = useOperationalMutation(() => api.saveDraft(a.id, encounter));
   const close = useOperationalMutation(() =>
-    api.closeEncounter({ appointmentId: a.id, encounter, services: draft.map(({ key: _k, ...rest }) => rest) }),
+    store.close((text) => api.closeEncounter({ appointmentId: a.id, encounter: text, services: draft.map(({ key: _k, ...rest }) => rest) })),
   );
 
   const onClose = () => {
-    const errs: string[] = [];
-    if (encounter.diagnoses.length === 0) errs.push('Укажите диагноз по МКБ-10.');
-    if (draft.length === 0) errs.push('Добавьте оказанные услуги: без них администратор не сможет принять оплату.');
-    if (!encounter.treatment.trim()) errs.push('Заполните поле «Лечение».');
+    const errs: CloseError[] = [];
+    if (draft.length === 0) errs.push({ field: 'visit-service', text: 'Добавьте оказанные услуги: без них администратор не сможет принять оплату.' });
+    if (encounter.diagnoses.length === 0) errs.push({ field: 'visit-dx', text: 'Укажите диагноз по МКБ-10.' });
+    if (!encounter.treatment.trim()) errs.push({ field: 'visit-treatment', text: 'Заполните поле «Лечение».' });
     setCloseErrors(errs);
     if (errs.length > 0) return;
     close.mutate(undefined, {
@@ -247,7 +270,7 @@ function VisitEditor({
       {!editable && (
         <Callout tone="info">
           {a.status === 'completed'
-            ? `Приём закрыт${a.closedAt ? ` в ${hhmm(a.closedAt)}` : ''}. Исправления сохраняются новой версией, прежняя остаётся (ДНВ-04).`
+            ? `Приём закрыт${a.closedAt ? ` в ${hhmm(a.closedAt)}` : ''}. Исправления сохраняются новой версией, прежняя остаётся.`
             : ownVisit
               ? 'Приём ещё не начат: начните его на экране «Мои приёмы».'
               : 'Просмотр: это приём другого врача, править его может только лечащий врач.'}
@@ -280,7 +303,7 @@ function VisitEditor({
               teeth={teeth}
               compareWith={compare?.teeth}
               selected={selectedTooth}
-              onSelect={setSelectedTooth}
+              onSelect={(n) => setTooth(String(n))}
               marked={marked}
             />
             <span className={s.muted}>
@@ -297,7 +320,7 @@ function VisitEditor({
               <div className={s.addRow}>
                 <label className={s.grow}>
                   <span className="visually-hidden">Добавить услугу</span>
-                  <select className={controlClass} value={addKey} onChange={(e) => addService(e.target.value)}>
+                  <select className={controlClass} name="visit-service" value="" onChange={(e) => addService(e.target.value)}>
                     <option value="">{planItems.length > 0 || extraConsults.length > 0 ? 'Добавить услугу из плана…' : 'В плане нет невыполненных услуг'}</option>
                     {planItems.length > 0 && (
                       <optgroup label={`План № ${view.plan!.number} «${view.plan!.title}»`}>
@@ -337,10 +360,7 @@ function VisitEditor({
                   disabled={decline.isPending}
                   onClick={() =>
                     decline.mutate(undefined, {
-                      onSuccess: () => {
-                        setDraft((d) => d.filter((x) => isConsult(x)));
-                        toast.notify('Приём продолжается без лечения: доступна только консультация.');
-                      },
+                      onSuccess: () => toast.notify('Приём продолжается без лечения: доступна только консультация.'),
                       onError: toast.fail,
                     })
                   }
@@ -369,7 +389,7 @@ function VisitEditor({
                         <span>× {x.qty}</span>
                         <span className={s.price}>{formatKop(x.priceKop * x.qty)}</span>
                         {editable && (
-                          <Button variant="ghost" aria-label={`Убрать: ${x.name}`} onClick={() => setDraft((d) => d.filter((_, j) => j !== i))}>
+                          <Button variant="ghost" aria-label={`Убрать: ${x.name}`} onClick={() => store.setServices((keys) => keys.filter((k) => k !== rowKey))}>
                             ×
                           </Button>
                         )}
@@ -507,19 +527,33 @@ function VisitEditor({
               </div>
               {editable && (
                 <>
-                  <input className={controlClass} aria-label="Поиск диагноза: код или название" placeholder="Код или название, например K02 или кариес" value={dxQuery} onChange={(e) => setDxQuery(e.target.value)} />
+                  <div className={s.dxRow}>
+                    <select className={controlClass} aria-label="Зуб для диагноза" value={tooth} onChange={(e) => setTooth(e.target.value)}>
+                      <option value="">Зуб…</option>
+                      <option value={NO_TOOTH}>Без зуба</option>
+                      {[...UPPER_JAW, ...LOWER_JAW].map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                    <input className={controlClass} name="visit-dx" aria-label="Поиск диагноза: код или название" placeholder="Код или название, например K02 или кариес" value={dxQuery} onChange={(e) => setDxQuery(e.target.value)} />
+                  </div>
+                  {dxMatches.length > 0 && !tooth && <span className={s.needTooth}>Выберите зуб слева или на формуле. Если диагноз не про один зуб, выберите «Без зуба».</span>}
                   {dxMatches.length > 0 && (
                     <ul className={s.dxList}>
                       {dxMatches.map((d) => (
                         <li key={d.code}>
                           <button
                             type="button"
+                            disabled={!tooth}
                             onClick={() => {
-                              setEncounter((e) => ({ ...e, diagnoses: [...e.diagnoses, { ...d, tooth: String(selectedTooth) }] }));
+                              setEncounter((e) => ({ ...e, diagnoses: [...e.diagnoses, { ...d, tooth: selectedTooth ? tooth : undefined }] }));
                               setDxQuery('');
                             }}
                           >
-                            <b>{d.code}</b> {d.name} · зуб {selectedTooth}
+                            <b>{d.code}</b> {d.name}
+                            {selectedTooth ? ` · зуб ${selectedTooth}` : tooth ? ' · без зуба' : ''}
                           </button>
                         </li>
                       ))}
@@ -529,7 +563,7 @@ function VisitEditor({
               )}
             </div>
             {FIELDS.map((f) => (
-              <TextArea key={f.key} label={f.label} rows={f.rows} value={encounter[f.key]} readOnly={!editable} onChange={(e) => setField(f.key, e.target.value)} />
+              <TextArea key={f.key} name={`visit-${f.key}`} label={f.label} rows={f.rows} value={encounter[f.key]} readOnly={!editable} onChange={(e) => setField(f.key, e.target.value)} />
             ))}
             <SelectField
               label="Повторный визит через"
@@ -544,27 +578,6 @@ function VisitEditor({
                 </option>
               ))}
             </SelectField>
-            {closeErrors.length > 0 && (
-              <Callout tone="danger" role="alert" title="Приём нельзя закрыть">
-                {closeErrors.map((e) => (
-                  <span key={e}>{e}</span>
-                ))}
-              </Callout>
-            )}
-            {editable && (
-              <div className={s.actions}>
-                <Button
-                  size="lg"
-                  disabled={saveDraft.isPending}
-                  onClick={() => saveDraft.mutate(undefined, { onSuccess: () => toast.notify('Черновик сохранён.'), onError: toast.fail })}
-                >
-                  Сохранить черновик
-                </Button>
-                <Button variant="primary" size="lg" disabled={close.isPending} onClick={onClose}>
-                  Закрыть приём
-                </Button>
-              </div>
-            )}
             <span className={s.muted}>
               После закрытия правки сохраняются новой версией, прежняя остаётся. Печать: медкарта 043/у, рекомендации.{' '}
               {encounter.versions > 0 && `Версий: ${encounter.versions}.`}
@@ -573,6 +586,28 @@ function VisitEditor({
           </Card>
         </section>
       </div>
+      {editable && (
+        <div className={`${s.closeBar} no-print`} role="region" aria-label="Закрытие приёма">
+          {closeErrors.length > 0 && (
+            <Callout tone="danger" role="alert" title="Приём нельзя закрыть">
+              {closeErrors.map((e) => (
+                <button key={e.field} type="button" className={s.errorLink} onClick={() => focusField(e.field)}>
+                  {e.text}
+                </button>
+              ))}
+            </Callout>
+          )}
+          <div className={s.closeRow}>
+            <span>
+              Услуг: {draft.length} на <b>{formatKop(total)}</b>
+            </span>
+            <SaveStatus status={draftState.status} savedAt={draftState.savedAt} />
+            <Button variant="primary" size="lg" disabled={close.isPending || !online} onClick={onClose}>
+              {online ? 'Закрыть приём' : 'Нет связи, закрыть нельзя'}
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

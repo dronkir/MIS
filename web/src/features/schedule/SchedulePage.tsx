@@ -1,6 +1,13 @@
-import { useMemo, useState } from "react";
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useSession } from "../../app/session";
+import { fatal } from "../../data/connection";
 import type { AppointmentView, DayGrid } from "../../data/contract";
 import { useDay, useDirectory, useLoad, useRange } from "../../data/queries";
 import {
@@ -32,7 +39,6 @@ import {
   DoctorName,
   ErrorState,
   experienceText,
-  Kpi,
   LinkButton,
   Loading,
   Segmented,
@@ -55,7 +61,30 @@ const hh = (iso: string) => clinicParts(iso).hh;
 const byStart = (a: { start: string }, b: { start: string }) =>
   a.start.localeCompare(b.start);
 
+const MIN_GRID_PX = 420;
+/** Нижний отступ страницы из AppShell. */
+const PAGE_BOTTOM_PX = 40;
+
+/** Сколько места осталось от блока до низа окна: по нему сетка и панель визита прокручиваются сами, а страница стоит. */
+function useFitHeight() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [px, setPx] = useState<number>();
+  // Без списка зависимостей: над сеткой что-то появилось или исчезло, и место изменилось.
+  useLayoutEffect(() => {
+    const measure = () => {
+      if (!ref.current) return;
+      const top = ref.current.getBoundingClientRect().top + window.scrollY;
+      setPx(Math.max(MIN_GRID_PX, Math.floor(window.innerHeight - top - PAGE_BOTTOM_PX)));
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  });
+  return { ref, style: { "--fit": px ? `${px}px` : undefined } as CSSProperties };
+}
+
 export function SchedulePage() {
+  const fit = useFitHeight();
   const { today, now, can, user } = useSession();
   /** Врач и ассистент: журнал записи только для чтения, по умолчанию свои колонки. */
   const readOnly = !can("appointment.create");
@@ -160,7 +189,7 @@ export function SchedulePage() {
 
   if (dir.isLoading || day.isLoading)
     return <Loading what="Загружаю расписание" />;
-  if (dir.error || day.error || !dir.data || !day.data)
+  if (fatal(dir.error) || fatal(day.error) || !dir.data || !day.data)
     return <ErrorState error={dir.error ?? day.error} />;
 
   const rooms = dir.data.rooms;
@@ -374,11 +403,6 @@ export function SchedulePage() {
             ))}
           </select>
         </label>
-        {all && all.columns.length > 0 && (
-          <span className={s.rules}>
-            В каждом дне колонки по кабинетам, врачи смены подписаны сверху.
-          </span>
-        )}
         {readOnly && (
           <span className={s.rules}>
             Только просмотр. Записать, подтвердить, перенести или отменить визит может
@@ -387,15 +411,17 @@ export function SchedulePage() {
         )}
       </div>
 
-      {view === "day" && can("payment.create") && date === today && (
-        <ToPayQueue />
-      )}
-
       {view === "day" && (
         <div className={s.summary}>
-          {kpi.map((k) => (
-            <Kpi key={k.label} label={k.label} value={k.value} />
-          ))}
+          {can("payment.create") && date === today && <ToPayQueue compact />}
+          <dl className={s.kpis}>
+            {kpi.map((k) => (
+              <div key={k.label}>
+                <dt>{k.label}:</dt>
+                <dd>{k.value}</dd>
+              </div>
+            ))}
+          </dl>
           <Legend />
         </div>
       )}
@@ -419,7 +445,11 @@ export function SchedulePage() {
           />
         )
       ) : (
-        <div className={`${s.layout} ${weekAll && !selected ? s.layoutWide : ""}`}>
+        <div
+          ref={fit.ref}
+          style={fit.style}
+          className={`${s.layout} ${weekAll && !selected ? s.layoutWide : ""}`}
+        >
           {view === "day" ? (
             <ScheduleGrid
               label={
@@ -457,7 +487,7 @@ export function SchedulePage() {
               selectedId={selectedId}
               onSelect={select}
             />
-          ) : week.error ? (
+          ) : week.error && !week.data ? (
             <ErrorState error={week.error} />
           ) : week.isLoading || !week.data ? (
             <Loading what="Загружаю неделю" />
@@ -555,14 +585,17 @@ export function SchedulePage() {
 
 function Legend() {
   return (
-    <ul className={s.legend} aria-label="Обозначения статусов">
-      {LEGEND.map((l) => (
-        <li key={l.key}>
-          <span className={`${s.swatch} ${s[`st_${l.key}`]}`} />
-          {l.name}
-        </li>
-      ))}
-    </ul>
+    <details className={s.legendFold}>
+      <summary>Обозначения</summary>
+      <ul className={s.legend} aria-label="Обозначения статусов">
+        {LEGEND.map((l) => (
+          <li key={l.key}>
+            <span className={`${s.swatch} ${s[`st_${l.key}`]}`} />
+            {l.name}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

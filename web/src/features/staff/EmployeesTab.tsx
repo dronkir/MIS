@@ -128,7 +128,7 @@ export function EmployeesTab({ view, onIssued, onGrant }: { view: StaffView; onI
                             Изменить
                           </Button>
                           {(!u || u.id !== user.userId) && (
-                            <Button variant="ghost" onClick={() => setDismissing(e)} aria-label={`Уволить: ${shortNameOf(e)}`}>
+                            <Button variant="danger" onClick={() => setDismissing(e)} aria-label={`Уволить: ${shortNameOf(e)}`}>
                               Уволить
                             </Button>
                           )}

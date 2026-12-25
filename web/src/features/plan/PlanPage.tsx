@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useSession } from '../../app/session';
+import { fatal } from '../../data/connection';
 import { api } from '../../data/api';
 import { useDirectory, useOperationalMutation, usePatientSummary, usePlan } from '../../data/queries';
 import { formatKop } from '../../domain/money';
@@ -11,6 +12,7 @@ import { isSigned } from '../../domain/consents';
 import { Badge, Button, Callout, Card, controlClass, ErrorState, Kpi, LinkButton, Loading, numClass, PageHeader, Steps, Table, useToast } from '../../ui';
 import { hasUnsigned } from '../../domain/plan';
 import { PlanChart } from './PlanChart';
+import { NoToothNote } from '../shared/NoToothNote';
 import { IncludesList, IncludesToggle, printOnlyClass } from '../shared/ServiceIncludes';
 import s from './plan.module.css';
 import { HealthBanner } from '../shared/HealthBanner';
@@ -45,7 +47,7 @@ export function PlanPage() {
   const decline = useOperationalMutation(() => api.declineTreatment(visitId!));
 
   if (plan.isLoading || summary.isLoading || dir.isLoading) return <Loading />;
-  if (plan.error || !plan.data || !summary.data || !dir.data) return <ErrorState error={plan.error ?? summary.error} />;
+  if (fatal(plan.error) || !plan.data || !summary.data || !dir.data) return <ErrorState error={plan.error ?? summary.error} />;
 
   const p = plan.data;
   const patient = summary.data.patient;
@@ -105,7 +107,7 @@ export function PlanPage() {
                 {p.agreedAt ? 'Пациент подписал изменение' : 'Пациент подписал смету'}
               </Button>
             )}
-            {editable && <Button variant="danger" className="no-print" onClick={() => toast.notify('Отмена плана требует причины и подтверждения — экран в следующем раунде.')}>Отменить план</Button>}
+            {editable && <Button variant="danger" className="no-print" disabled title="Нужны причина и подтверждение: экран готовим">Отменить план · скоро</Button>}
           </>
         }
       />
@@ -157,7 +159,7 @@ export function PlanPage() {
         )}
         {p.agreedAt ? (
           <Callout tone="info">
-            Смета подписана {formatDate(p.agreedAt)}, цены зафиксированы. Изменение прейскуранта на этот план не влияет. Новые услуги добавляются по текущей цене и требуют подписи пациента под изменением (ПЛН-03, ПЛН-06).
+            Смета подписана {formatDate(p.agreedAt)}, цены зафиксированы. Изменение прейскуранта на этот план не влияет. Новые услуги добавляются по текущей цене и требуют подписи пациента под изменением.
           </Callout>
         ) : (
           <Callout tone="warn">Новый план ещё не подписан пациентом: распечатайте смету и получите подпись. До подписи услуги плана в приёме недоступны.</Callout>
@@ -178,7 +180,7 @@ export function PlanPage() {
           </ul>
         </Card>
       )}
-      {can('patient.medical.view') && <PlanChart key={p.id} plan={p} visitId={visitId} editable={editable} tooth={Number(add.tooth) || 46} onTooth={(n) => setAdd((a) => ({ ...a, tooth: String(n) }))} />}
+      {can('patient.medical.view') && <PlanChart key={p.id} plan={p} visitId={visitId} editable={editable} tooth={Number(add.tooth) || undefined} onTooth={(n) => setAdd((a) => ({ ...a, tooth: String(n) }))} />}
 
       <div className={s.kpis}>
         <Kpi label="Сумма плана" value={formatKop(total)} />
@@ -330,6 +332,7 @@ export function PlanPage() {
                 Добавить этап
               </Button>
             </div>
+            {addSvc && !addSvc.consultation && !add.tooth.trim() && <NoToothNote />}
             {addSvc?.includes && addSvc.includes.length > 0 && (
               <div className={s.preview}>
                 <span className={s.muted}>Добавится одной позицией за {formatKop(addSvc.priceKop)}. Что входит:</span>

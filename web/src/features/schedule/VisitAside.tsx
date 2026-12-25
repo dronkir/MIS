@@ -3,12 +3,13 @@ import { Link, useNavigate } from 'react-router';
 import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import type { AppointmentView } from '../../data/contract';
+import { useOnline } from '../../data/connection';
 import { useDirectory, useOperationalMutation, usePatientSummary } from '../../data/queries';
-import { canChangeConfirmation, canTransition, MOVABLE_STATUSES } from '../../domain/appointment';
+import { canChangeConfirmation, canTransition, canUndoArrival, MOVABLE_STATUSES } from '../../domain/appointment';
 import { formatKop } from '../../domain/money';
 import { ageOn, formatDate, hhmm } from '../../domain/time';
 import type { Employee } from '../../domain/types';
-import { Badge, Button, Callout, Card, DoctorName, experienceText, LinkButton, MarkerChips, useToast } from '../../ui';
+import { Badge, Button, Callout, Card, DoctorName, experienceText, LinkButton, MarkerChips, Rules, useToast } from '../../ui';
 import { PaymentBadge, StatusBadge } from '../shared/AppointmentBadges';
 import { CancelVisitModal } from '../shared/CancelVisitModal';
 import s from './schedule.module.css';
@@ -25,6 +26,7 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
   const navigate = useNavigate();
   const toast = useToast();
   const summary = usePatientSummary(appt.patientId);
+  const online = useOnline();
   const [cancelOpen, setCancelOpen] = useState(false);
 
   const setStatus = useOperationalMutation((to: VisitAction) => api.setStatus(appt.id, to, appt.version));
@@ -67,7 +69,6 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
             {doctor.specialty}, {experienceText(doctor.practiceSince, today)}
           </span>
         )}
-        {doctor?.bio && <span className={s.rules}>{doctor.bio}</span>}
       </div>
       <Link to={`/patients/${appt.patientId}`} className={s.patientLink}>
         {appt.patientFullName}
@@ -126,7 +127,7 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
             Оформить приход
           </LinkButton>
         ) : (
-          <Button variant="primary" size="lg" block disabled={setStatus.isPending} onClick={() => run('arrived', 'Отмечено: пришёл. Врач видит пациента в своём списке.')}>
+          <Button variant="primary" size="lg" block disabled={setStatus.isPending || !online} onClick={() => run('arrived', 'Отмечено: пришёл. Врач видит пациента в своём списке.')}>
             Пришёл
           </Button>
         ))}
@@ -138,6 +139,17 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
         </LinkButton>
       )}
 
+      {canUndoArrival(appt, today, can) && (
+        <Button
+          variant="ghost"
+          block
+          disabled={setStatus.isPending || !online}
+          onClick={() => run('booked', `Отметка «${appt.status === 'arrived' ? 'Пришёл' : 'Не пришёл'}» снята.`)}
+        >
+          {appt.status === 'arrived' ? 'Отметили по ошибке: снять «Пришёл»' : 'Пациент всё-таки пришёл: снять «Не пришёл»'}
+        </Button>
+      )}
+
       {appt.cancelRequestedAt && MOVABLE_STATUSES.includes(appt.status) && (
         <Callout tone="warn" title="Пациент просит отменить визит">
           <span>Запрос пришёл в {hhmm(appt.cancelRequestedAt)}. Позвоните пациенту: отмените визит или отметьте, что он придёт.</span>
@@ -146,7 +158,7 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
       {confirmable && (appt.status === 'booked' || appt.cancelRequestedAt) && (
         <Button
           block
-          disabled={setStatus.isPending || resolveRequest.isPending}
+          disabled={setStatus.isPending || resolveRequest.isPending || !online}
           onClick={() =>
             appt.cancelRequestedAt
               ? resolveRequest.mutate(undefined, { onSuccess: () => toast.notify(CONFIRMED), onError: toast.fail })
@@ -163,7 +175,7 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
         </div>
       )}
       {confirmable && appt.status === 'confirmed' && !appt.cancelRequestedAt && (
-        <Button variant="ghost" block disabled={setStatus.isPending} onClick={() => run('booked', 'Подтверждение снято, визит снова «Записан».')}>
+        <Button variant="ghost" block disabled={setStatus.isPending || !online} onClick={() => run('booked', 'Подтверждение снято, визит снова «Записан».')}>
           Снять подтверждение
         </Button>
       )}
@@ -175,12 +187,12 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
             Отменить
           </Button>
           {visitStarted && canTransition(appt.status, 'no_show', can) && (
-            <Button onClick={() => run('no_show', 'Отмечено: не пришёл.')}>Не пришёл</Button>
+            <Button disabled={setStatus.isPending || !online} onClick={() => run('no_show', 'Отмечено: не пришёл.')}>Не пришёл</Button>
           )}
         </div>
       )}
 
-      {cancelOpen && <CancelVisitModal visit={appt} initialReason={directory?.cancelReasons[0]} onClose={() => setCancelOpen(false)} />}
+      {cancelOpen && <CancelVisitModal visit={appt} initialReason={appt.cancelRequestedAt ? 'Просьба пациента' : ''} onClose={() => setCancelOpen(false)} />}
 
       {/* Журнал записи у врача: из своего визита — сразу к приёму. */}
       {ownVisit && can('patient.medical.view') && ['in_chair', 'completed'].includes(appt.status) && (
@@ -201,13 +213,11 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
       )}
 
       {!can('appointment.manage') && <p className={s.rules}>Подтвердить, перенести или отменить визит может администратор или оператор КЦ.</p>}
-      {can('appointment.manage') && !can('appointment.arrive') ? (
-        <p className={s.rules}>«Пришёл» и «Не пришёл» отмечает администратор в клинике. После отметки «Пришёл» перенести или отменить визит нельзя.</p>
-      ) : (
-        <p className={s.rules}>
-          Администратор ставит «Пришёл» (через оформление прихода у первичных) и «Не пришёл». «В кресле» ставит врач кнопкой «Начать приём», «Завершён» — закрытие приёма.
-        </p>
-      )}
+      <Rules title="Кто ставит статусы">
+        {can('appointment.manage') && !can('appointment.arrive')
+          ? '«Пришёл» и «Не пришёл» отмечает администратор в клинике. После отметки «Пришёл» перенести или отменить визит нельзя.'
+          : 'Администратор ставит «Пришёл» (через оформление прихода у первичных) и «Не пришёл». «В кресле» ставит врач кнопкой «Начать приём», «Завершён» — закрытие приёма.'}
+      </Rules>
     </Card>
   );
 }

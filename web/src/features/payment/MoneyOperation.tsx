@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
+import { isLost } from '../../data/connection';
 import { ApiError, type MoneyOperation } from '../../data/contract';
 import { useClinicStatus, useInvalidateOperational } from '../../data/queries';
 import { changeKop } from '../../domain/fiscal';
@@ -11,7 +12,7 @@ import s from './payment.module.css';
 export const METHOD_LABEL: Record<string, string> = { cash: 'наличные', card: 'карта', sbp: 'СБП', advance: 'зачёт аванса' };
 
 /** Ответа нет или он пришёл не от приложения: операция могла пройти. */
-const outcomeUnknown = (e: unknown) => !(e instanceof ApiError) || e.code === 'OFFLINE' || e.code === 'SERVER';
+const outcomeUnknown = (e: unknown) => !(e instanceof ApiError) || isLost(e);
 
 /**
  * Денежная операция. Двойной клик и повтор уходят с тем же ключом, поэтому деньги не спишутся дважды.

@@ -91,7 +91,7 @@ export class AppointmentsController {
   @Post(':id/status')
   @RequirePermission('schedule.view')
   @HttpCode(204)
-  @ApiNoContentResponse({ description: '«Пришёл» и «Не пришёл» — appointment.arrive, остальное — appointment.manage. «В кресле» и «Завершён» ставит приём' })
+  @ApiNoContentResponse({ description: '«Пришёл» и «Не пришёл» — appointment.arrive, остальное — appointment.manage. «Записан» после «Пришёл» и «Не пришёл» снимает ошибочную отметку: только в день визита и до начала приёма, право appointment.arrive. «В кресле» и «Завершён» ставит приём' })
   setStatus(@CurrentActor() actor: Actor, @Id() id: string, @Body() dto: SetStatusDto): Promise<void> {
     return this.appointments.setStatus(actor, id, dto);
   }

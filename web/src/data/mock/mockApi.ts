@@ -4,7 +4,7 @@
  * и версию записи; не отдаёт текст медпредупреждений без права patient.medical.view.
  * Данные сбрасываются при перезагрузке страницы.
  */
-import { amountOf, canChangeConfirmation, canTransition, holdsSlot, MOVABLE_STATUSES, paymentState, STATUS_LABEL, TRANSITIONS } from '../../domain/appointment';
+import { amountOf, canChangeConfirmation, canTransition, canUndoArrival, holdsSlot, MOVABLE_STATUSES, paymentState, STATUS_LABEL, TRANSITIONS, UNDOABLE_STATUSES } from '../../domain/appointment';
 import { adminDocsReady, idsKindsFor, IDS_LABEL, isSigned, startGate } from '../../domain/consents';
 import { questionsFor, syncHealthForm, validateAnswers } from '../../domain/healthForm';
 import { hasUnsigned, isItemAgreed } from '../../domain/plan';
@@ -405,12 +405,26 @@ export const mockApi: MiniMisApi = {
 
   async setStatus(id, to, version, reason, waitlist) {
     const a = apptById(id);
-    if (a.version !== version) throw new ApiError('VERSION_CONFLICT', 'Запись уже изменил другой сотрудник. Обновите расписание.');
+    if (a.version !== version) throw new ApiError('VERSION_CONFLICT', 'Запись уже изменил другой сотрудник. Проверьте её и повторите.');
     if (to === 'in_chair') throw new ApiError('USE_START_VISIT', '«В кресле» ставится кнопкой «Начать приём».');
     if (to === 'completed') throw new ApiError('USE_CLOSE_ENCOUNTER', '«Завершён» ставится закрытием приёма.');
     const step = (TRANSITIONS[a.status] ?? []).find((t) => t.to === to);
-    if (!step) throw new ApiError('INVALID_STATUS', `Визит уже в статусе «${STATUS_LABEL[a.status]}». Обновите расписание.`);
+    if (!step) throw new ApiError('INVALID_STATUS', `Визит уже в статусе «${STATUS_LABEL[a.status]}».`);
     if (!canTransition(a.status, to, can)) throw new ApiError('PERMISSION_DENIED', 'Недостаточно прав для этого действия.');
+    if (to === 'booked' && UNDOABLE_STATUSES.includes(a.status)) {
+      if (!canUndoArrival(a, fx.DEMO_TODAY, can)) throw new ApiError('INVALID_STATUS', 'Вернуть отметку можно только в день визита.');
+      if (a.status === 'no_show') {
+        const taken = db.appointments.some((x) => x.id !== a.id && holdsSlot(x) && (x.roomId === a.roomId || x.doctorId === a.doctorId) && x.start < a.end && a.start < x.end);
+        if (taken) throw new ApiError('APPOINTMENT_OVERLAP', 'Время визита уже отдали другому пациенту. Запишите пациента заново.');
+        const waiting = patientById(a.patientId).complaints.filter((c) => c.status === 'active' && !c.appointmentId).at(-1);
+        if (waiting) waiting.appointmentId = a.id;
+      }
+      audit('appointment.arrival_undone', `визит ${a.id}: отметка «${STATUS_LABEL[a.status]}» снята`);
+      a.status = a.confirmedAt ? 'confirmed' : 'booked';
+      a.arrivedAt = undefined;
+      a.version += 1;
+      return delay(undefined);
+    }
     if ((to === 'confirmed' || to === 'booked') && !canChangeConfirmation(a, fx.DEMO_NOW, can)) {
       throw new ApiError('INVALID_STATUS', 'Время визита уже наступило: отметьте «Пришёл» или «Не пришёл».');
     }
@@ -457,7 +471,7 @@ export const mockApi: MiniMisApi = {
   async resolveCancelRequest(id, accept) {
     require('appointment.manage');
     const a = apptById(id);
-    if (!a.cancelRequestedAt) throw new ApiError('INVALID_STATUS', 'Запрос на отмену уже обработан. Обновите расписание.');
+    if (!a.cancelRequestedAt) throw new ApiError('INVALID_STATUS', 'Запрос на отмену уже обработан.');
     if (accept) {
       a.status = 'cancelled';
       cancel(a, 'Просьба пациента');
@@ -553,7 +567,7 @@ export const mockApi: MiniMisApi = {
   async reschedule(id, roomId, start, durationMin, version, reason) {
     require('appointment.manage');
     const a = apptById(id);
-    if (a.version !== version) throw new ApiError('VERSION_CONFLICT', 'Запись уже изменил другой сотрудник. Обновите расписание.');
+    if (a.version !== version) throw new ApiError('VERSION_CONFLICT', 'Запись уже изменил другой сотрудник. Проверьте её и повторите.');
     if (!MOVABLE_STATUSES.includes(a.status)) throw new ApiError('INVALID_STATUS', `Визит в статусе «${STATUS_LABEL[a.status]}» перенести нельзя.`);
     notPast(start);
     const check = checkSlot({ roomId, start, durationMin, ignoreAppointmentId: id }, db.appointments, shifts, blocks);
@@ -1083,7 +1097,7 @@ export const mockApi: MiniMisApi = {
     }
     if (encounter.recallWeeks) {
       const due = addMinutes(fx.DEMO_NOW, encounter.recallWeeks * 7 * 24 * 60);
-      db.recalls.push({ id: nextId('rc'), patientId: p.id, patientName: initials(p), reason: `Врач назначил повторный визит через ${encounter.recallWeeks} нед.`, dueDate: clinicParts(due).date });
+      db.recalls.push({ id: nextId('rc'), patientId: p.id, patientName: initials(p), reason: `Врач назначил повторный визит через ${encounter.recallWeeks} нед.`, dueDate: clinicParts(due).date, patientPhone: p.phone, attempts: [] });
     }
     a.status = 'completed';
     a.closedAt = fx.DEMO_NOW;
@@ -1221,11 +1235,23 @@ export const mockApi: MiniMisApi = {
     // БА-4: задача «позвонить» появляется, когда срок повторного визита наступил, а пациент не записан.
     return delay(
       clone(
-        db.recalls.filter(
-          (r) => r.dueDate <= fx.DEMO_TODAY && !db.appointments.some((a) => a.patientId === r.patientId && holdsSlot(a) && a.status !== 'completed' && a.start > fx.DEMO_NOW),
+        db.recalls.map((r) => ({ ...r, patientPhone: patientById(r.patientId).phone })).filter(
+          (r) => r.attempts.at(-1)?.outcome !== 'declined' && r.dueDate <= fx.DEMO_TODAY && !db.appointments.some((a) => a.patientId === r.patientId && holdsSlot(a) && a.status !== 'completed' && a.start > fx.DEMO_NOW),
         ),
       ),
     );
+  },
+
+  async logRecall(id, outcome, nextDate, note) {
+    require('appointment.manage');
+    const r = db.recalls.find((x) => x.id === id);
+    if (!r) throw new ApiError('NOT_FOUND', 'Задача на звонок не найдена.');
+    if (outcome === 'call_later' && (!nextDate || nextDate <= fx.DEMO_TODAY)) throw new ApiError('VALIDATION', 'Укажите будущую дату звонка.');
+    if (outcome === 'declined' && !note?.trim()) throw new ApiError('VALIDATION', 'Укажите причину отказа.');
+    r.attempts.push({ at: fx.DEMO_NOW, by: viewer.name, outcome, note: note?.trim() || undefined });
+    if (outcome === 'call_later') r.dueDate = nextDate!;
+    audit('recall.logged', `задача ${id}: ${outcome}`);
+    return delay(undefined);
   },
 
   async reminderSettings() {

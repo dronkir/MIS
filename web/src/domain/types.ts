@@ -466,8 +466,19 @@ export interface RecallTask {
   id: string;
   patientId: string;
   patientName: string;
+  patientPhone: string;
   reason: string;
   dueDate: string;
+  /** Звонки по этой задаче, по порядку. */
+  attempts: RecallAttempt[];
+}
+
+export type RecallOutcome = 'no_answer' | 'call_later' | 'declined';
+export interface RecallAttempt {
+  at: Iso;
+  by: string;
+  outcome: RecallOutcome;
+  note?: string;
 }
 
 export interface ReminderRule {

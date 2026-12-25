@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { useSession } from '../../app/session';
 import { useDirectory, usePatients, usePatientSummary } from '../../data/queries';
 import { formatKop } from '../../domain/money';
@@ -52,10 +52,28 @@ export function PatientBrief({ patientId }: { patientId: string }) {
   );
 }
 
-export function PatientPicker({ selectedId, onSelect }: { selectedId: string; onSelect: (id: string) => void }) {
+/** `onEnter` — выбрали с клавиатуры: экран может сразу перевести к следующему полю. */
+export function PatientPicker({ selectedId, onSelect, onEnter }: { selectedId: string; onSelect: (id: string) => void; onEnter?: () => void }) {
   const markerDefs = useDirectory().data?.markers ?? [];
   const [q, setQ] = useState('');
-  const results = usePatients(useDebounced(q));
+  const asked = useDebounced(q);
+  const results = usePatients(asked);
+  const list = (results.data ?? []).slice(0, q ? 8 : 0);
+  const [active, setActive] = useState(0);
+  /** Список ещё от прошлого запроса: Enter по нему выбрал бы не того пациента. */
+  const settled = asked === q && !results.isPlaceholderData && !results.isLoading;
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActive((i) => Math.min(Math.max(i + (e.key === 'ArrowDown' ? 1 : -1), 0), list.length - 1));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const p = settled ? list[active] : undefined;
+      if (!p) return;
+      onSelect(p.id);
+      onEnter?.();
+    }
+  };
   const [formOpen, setFormOpen] = useState(false);
 
   return (
@@ -65,13 +83,18 @@ export function PatientPicker({ selectedId, onSelect }: { selectedId: string; on
         label="Поиск по части ФИО или телефона"
         type="search"
         value={q}
-        onChange={(e) => setQ(e.target.value)}
+        onChange={(e) => {
+          setQ(e.target.value);
+          setActive(0);
+        }}
+        onKeyDown={onKey}
+        hint={list.length > 0 ? 'Стрелки выбирают в списке, Enter подтверждает.' : undefined}
         placeholder="Например: 000-77 или Ковал"
         autoFocus
       />
       <div role="radiogroup" aria-label="Найденные пациенты" className={s.results}>
-        {(results.data ?? []).slice(0, q ? 8 : 0).map((p) => (
-          <label key={p.id} className={`${s.result} ${selectedId === p.id ? s.resultSelected : ''}`}>
+        {list.map((p, i) => (
+          <label key={p.id} className={`${s.result} ${selectedId === p.id ? s.resultSelected : i === active ? s.resultActive : ''}`}>
             <input type="radio" name="patient" checked={selectedId === p.id} onChange={() => onSelect(p.id)} className="visually-hidden" />
             <span className={s.resultName}>{p.fullName}</span>
             <span>{p.phone}</span>

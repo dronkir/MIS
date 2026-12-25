@@ -22,7 +22,7 @@ export function CashboxPage() {
       <ToPayQueue />
       <Problems />
       {status.isLoading && <Loading />}
-      {status.error && <ErrorState error={status.error} />}
+      {status.error && !status.data && <ErrorState error={status.error} />}
       {status.data && <Shift status={status.data} />}
       {DATA_SOURCE === 'demo' && status.data && <DemoFiscal online={status.data.fiscalOnline} />}
     </>

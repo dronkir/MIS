@@ -38,7 +38,7 @@ const STATUS_PERMISSION: Record<Exclude<AppointmentStatus, 'in_chair' | 'complet
 };
 /** Откуда можно перейти. Приём начинает и закрывает блок «План и приём» через start и complete. */
 const FROM: Record<AppointmentStatus, AppointmentStatus[]> = {
-  booked: ['confirmed'],
+  booked: ['confirmed', 'arrived', 'no_show'],
   confirmed: ['booked'],
   arrived: ['booked', 'confirmed'],
   no_show: ['booked', 'confirmed'],
@@ -47,6 +47,8 @@ const FROM: Record<AppointmentStatus, AppointmentStatus[]> = {
   completed: ['in_chair'],
 };
 const MOVABLE: AppointmentStatus[] = ['booked', 'confirmed'];
+/** Отметку, поставленную по ошибке, можно вернуть, пока приём не начат. */
+const UNDOABLE: AppointmentStatus[] = ['arrived', 'no_show'];
 
 const now = sql<Date>`now()`;
 const range = (start: Date, end: Date) => sql<string>`tstzrange(${start}, ${end})`;
@@ -193,16 +195,20 @@ export class AppointmentsService {
     const { to } = input;
     if (to === 'in_chair') throw new ApiException('USE_START_VISIT', '«В кресле» ставится кнопкой «Начать приём».');
     if (to === 'completed') throw new ApiException('USE_CLOSE_ENCOUNTER', '«Завершён» ставится закрытием приёма.');
-    this.require(actor, STATUS_PERMISSION[to]);
+    // Возврат ошибочной отметки идёт тоже в «Записан», но с правом того, кто её ставит: какой это случай, видно только по визиту.
+    if (to !== 'booked') this.require(actor, STATUS_PERMISSION[to]);
     if (input.waitlist) {
       if (to !== 'cancelled') throw invalid('В лист ожидания вносят только при отмене визита.');
       this.require(actor, 'appointment.create');
     }
-    return this.db.transaction().execute(async (trx) => {
+    return this.booking(async (trx) => {
       if (input.waitlist) await this.shifts.hold(trx, actor.clinicId);
       const a = await this.lock(trx, actor, id);
+      const undo = to === 'booked' && UNDOABLE.includes(a.status);
+      if (to === 'booked') this.require(actor, undo ? 'appointment.arrive' : STATUS_PERMISSION.booked);
       this.assertVersion(a, input.version);
       this.assertStep(a, to);
+      if (undo) return this.undoArrival(trx, actor, a);
       const started = a.start.getTime() <= Date.now();
       if ((to === 'confirmed' || to === 'booked') && started) throw new ApiException('INVALID_STATUS', 'Время визита уже наступило: отметьте «Пришёл» или «Не пришёл».');
       if (to === 'no_show' && !started) throw new ApiException('INVALID_STATUS', 'Время визита ещё не наступило: «Не пришёл» отмечают после его начала.');
@@ -219,14 +225,25 @@ export class AppointmentsService {
         ...(to === 'arrived' && { arrived_at: now }),
       });
       await this.log(trx, actor, id, a.patientId, 'update', `статус визита: ${STATUS_LABEL[a.status]} → ${STATUS_LABEL[to]}`);
-    });
+    }, 'Время визита уже отдали другому пациенту. Запишите пациента заново.');
+  }
+
+  /** Отметили не того пациента: визит возвращается к состоянию до отметки, подтверждение сохраняется. */
+  private async undoArrival(trx: Trx, actor: Actor, a: Visit): Promise<void> {
+    const { timezone, today } = await this.roster.clock(trx, actor.clinicId);
+    if (new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(a.start) !== today) throw new ApiException('INVALID_STATUS', 'Вернуть отметку можно только в день визита.');
+    const { confirmed_at } = await trx.selectFrom('appointment').select('confirmed_at').where('id', '=', a.id).executeTakeFirstOrThrow();
+    const to = confirmed_at ? 'confirmed' : 'booked';
+    await this.step(trx, actor, a, to, { arrived_at: null });
+    if (a.status === 'no_show') await this.cards.attachComplaint(trx, a.patientId, a.id);
+    await this.log(trx, actor, a.id, a.patientId, 'update', `отметка «${STATUS_LABEL[a.status]}» снята, статус визита: ${STATUS_LABEL[to]}`);
   }
 
   /** Пациент ответил на напоминание «отменить». Сотрудник созвонился и решил: отменить или пациент придёт. */
   resolveCancelRequest(actor: Actor, id: string, accept: boolean): Promise<void> {
     return this.db.transaction().execute(async (trx) => {
       const a = await this.lock(trx, actor, id);
-      if (!a.cancelRequested) throw new ApiException('INVALID_STATUS', 'Запрос на отмену уже обработан. Обновите расписание.');
+      if (!a.cancelRequested) throw new ApiException('INVALID_STATUS', 'Запрос на отмену уже обработан.');
       if (accept) return this.cancel(trx, actor, a, await this.directories.patientRequestReasonId(trx));
       // «Пациент придёт» — это и есть подтверждение, второй раз звонить не нужно. После начала визита подтверждать уже нечего.
       const confirm = a.start.getTime() > Date.now();
@@ -295,11 +312,11 @@ export class AppointmentsService {
   // ------------------------------------------------------------- внутреннее
 
   /** РАС-04 окончательно решает БД: вторая из двух одновременных записей получает понятный отказ. */
-  private async booking<T>(fn: (trx: Trx) => Promise<T>): Promise<T> {
+  private async booking<T>(fn: (trx: Trx) => Promise<T>, taken = 'Это время только что заняли. Выберите другое.'): Promise<T> {
     try {
       return await this.db.transaction().execute(fn);
     } catch (e) {
-      if ((e as { code?: string }).code === '23P01') throw new ApiException('APPOINTMENT_OVERLAP', 'Это время только что заняли. Выберите другое.');
+      if ((e as { code?: string }).code === '23P01') throw new ApiException('APPOINTMENT_OVERLAP', taken);
       throw e;
     }
   }
@@ -363,11 +380,11 @@ export class AppointmentsService {
   }
 
   private assertVersion(a: Visit, version: number): void {
-    if (a.version !== version) throw new ApiException('VERSION_CONFLICT', 'Запись уже изменил другой сотрудник. Обновите расписание.');
+    if (a.version !== version) throw new ApiException('VERSION_CONFLICT', 'Запись уже изменил другой сотрудник. Проверьте её и повторите.');
   }
 
   private assertStep(a: Visit, to: AppointmentStatus): void {
-    if (!FROM[to].includes(a.status)) throw new ApiException('INVALID_STATUS', `Визит уже в статусе «${STATUS_LABEL[a.status]}». Обновите расписание.`);
+    if (!FROM[to].includes(a.status)) throw new ApiException('INVALID_STATUS', `Визит уже в статусе «${STATUS_LABEL[a.status]}».`);
   }
 
   private require(actor: Actor, permission: Permission): void {

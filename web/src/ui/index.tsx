@@ -18,7 +18,9 @@ import {
   type ReactNode,
   type SelectHTMLAttributes,
 } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Link, type LinkProps } from 'react-router';
+import { isLost } from '../data/connection';
 import { ApiError } from '../data/contract';
 import { formatKop } from '../domain/money';
 import { maskDate, maskPhone } from '../domain/masks';
@@ -283,6 +285,16 @@ export function TabPanel({ idPrefix, value, children }: { idPrefix: string; valu
   );
 }
 
+/** Постоянное объяснение правила: читают один раз, поэтому на экране только знак вопроса с темой. */
+export function Rules({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className={s.rules}>
+      <summary>{title}</summary>
+      <div>{children}</div>
+    </details>
+  );
+}
+
 export function Table({ caption, children }: { caption: string; children: ReactNode }) {
   return (
     <div className={s.tableWrap}>
@@ -367,11 +379,15 @@ export function Loading({ what = 'Загрузка' }: { what?: string }) {
   );
 }
 
-export function ErrorState({ error }: { error: unknown }) {
+/** «Повторить» есть только там, где повтор поможет: при обрыве связи, а не при отказе в доступе. */
+export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  const qc = useQueryClient();
+  const retryable = isLost(error) || !(error instanceof ApiError);
   const message = error instanceof ApiError ? error.message : 'Не удалось загрузить данные. Проверьте связь с сервером клиники.';
   return (
     <div className={s.state} role="alert">
-      {message}
+      <p>{message}</p>
+      {retryable && <Button onClick={onRetry ?? (() => void qc.invalidateQueries())}>Повторить</Button>}
     </div>
   );
 }
