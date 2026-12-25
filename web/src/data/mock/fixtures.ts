@@ -199,7 +199,7 @@ export const patients: Patient[] = [
       { allergy_anesthetic: 'лидокаин', hypertension: true },
       { filledAt: at('2027-02-02', '20:15'), source: 'patient_online', filledBy: 'пациент', confirmedAt: at('2027-02-03', '12:00'), confirmedBy: 'Орлова Т. А.' },
     ),
-    reminderChannel: 'telegram',
+    reminderChannel: 'sms',
     documents: [
       { kind: 'contract', signedAt: at('2027-02-03', '11:55'), scanAttached: true },
       { kind: 'pd_consent', signedAt: at('2027-02-03', '11:55'), scanAttached: true },

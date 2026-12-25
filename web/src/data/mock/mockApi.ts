@@ -912,7 +912,7 @@ export const mockApi: MiniMisApi = {
     const p = patientById(patientId);
     // Сам факт сообщения от клиники — врачебная тайна: без согласия на напоминания ссылку не шлём.
     if (!p.reminderChannel) {
-      throw new ApiError('NO_CONSENT', 'Нет согласия на SMS/Telegram. Анкету заполнит врач на приёме.');
+      throw new ApiError('NO_CONSENT', 'Нет согласия на напоминания. Анкету заполнит врач на приёме.');
     }
     // Шлюз недоступен — сообщение ждёт в очереди, как напоминания.
     db.log.unshift({ id: nextId('n'), at: fx.DEMO_NOW, patientName: shortName(p), kind: 'Ссылка на анкету здоровья', channel: p.reminderChannel, status: 'delivered' });

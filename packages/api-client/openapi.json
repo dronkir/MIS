@@ -5570,7 +5570,7 @@
           "reminderChannel": {
             "type": "string",
             "enum": [
-              "telegram",
+              "max",
               "sms"
             ],
             "nullable": true
@@ -9618,7 +9618,7 @@
           "channel": {
             "type": "string",
             "enum": [
-              "telegram",
+              "max",
               "sms"
             ],
             "nullable": true

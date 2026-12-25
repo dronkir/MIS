@@ -256,7 +256,7 @@ export class AppointmentsService {
    * НПМ-03: пациент сам ответил на напоминание. «Приду» подтверждает визит и снимает его же просьбу об отмене.
    * «Отменить» только просит: время держится, пока сотрудник не созвонится. Визит проверяет и блокирует вызывающий.
    */
-  async patientAnswer(trx: Trx, clinicId: string, id: string, coming: boolean, channel: 'sms' | 'telegram'): Promise<void> {
+  async patientAnswer(trx: Trx, clinicId: string, id: string, coming: boolean, channel: 'sms' | 'max'): Promise<void> {
     const a = await this.lock(trx, { clinicId }, id);
     // Повторный ответ и ответ после звонка администратора ничего не меняют.
     if (coming ? a.status === 'confirmed' && !a.cancelRequested : a.cancelRequested) return;

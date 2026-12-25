@@ -659,7 +659,7 @@ export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi,
   reviewSubmission(patientId: string, submissionId: string, accept: SubmissionField[], note?: string): Promise<void>; // POST /patients/{id}/submissions/{sid}/review
   /** НПМ-06: пациент отказался от напоминаний. Возвращает их новая подпись согласия. */
   stopReminders(patientId: string): Promise<void>; // POST /patients/{id}/reminders/stop
-  sendHealthFormLink(patientId: string): Promise<void>; // POST /patients/{id}/health-form/link (SMS/Telegram через шлюз)
+  sendHealthFormLink(patientId: string): Promise<void>; // POST /patients/{id}/health-form/link (SMS через шлюз)
 
   doctorDay(doctorId: string, date: string): Promise<AppointmentView[]>; // GET /schedule/doctors/{doctorId}?date=
   startVisit(appointmentId: string, treatment: VisitTreatment, emergencyReason?: string): Promise<StartVisitResult>; // POST /appointments/{id}/start {planId | newPlan}

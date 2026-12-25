@@ -51,7 +51,7 @@ export class NotificationLogEntryDto {
   @ApiProperty({ format: 'date-time' }) at!: string;
   @ApiProperty() patientName!: string;
   @ApiProperty() kind!: string;
-  @ApiProperty({ enum: ['telegram', 'sms'], nullable: true, type: String }) channel!: 'telegram' | 'sms' | null;
+  @ApiProperty({ enum: ['max', 'sms'], nullable: true, type: String }) channel!: 'max' | 'sms' | null;
   @ApiProperty({ enum: LOG_STATUSES, description: 'sent — шлюз принял, отчёта о доставке ещё нет' }) status!: (typeof LOG_STATUSES)[number];
   @ApiPropertyOptional({ description: 'Почему не ушло' }) error?: string;
 }

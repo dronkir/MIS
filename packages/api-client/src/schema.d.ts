@@ -1843,7 +1843,7 @@ export interface components {
             /** @description Последняя анкета. Только с patient.medical.view */
             healthForm?: components["schemas"]["HealthFormDto"];
             /** @enum {string|null} */
-            reminderChannel: "telegram" | "sms" | null;
+            reminderChannel: "max" | "sms" | null;
             documents: components["schemas"]["PatientDocumentDto"][];
             /** @description Ручные маркеры */
             markers: components["schemas"]["MarkerCode"][];
@@ -2993,7 +2993,7 @@ export interface components {
             patientName: string;
             kind: string;
             /** @enum {string|null} */
-            channel: "telegram" | "sms" | null;
+            channel: "max" | "sms" | null;
             /**
              * @description sent — шлюз принял, отчёта о доставке ещё нет
              * @enum {string}

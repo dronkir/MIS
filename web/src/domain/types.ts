@@ -209,7 +209,7 @@ export interface PatientDocument {
   scanAttached: boolean;
 }
 
-export type ReminderChannel = 'telegram' | 'sms';
+export type ReminderChannel = 'max' | 'sms';
 
 export interface DoctorAlert {
   id: string;

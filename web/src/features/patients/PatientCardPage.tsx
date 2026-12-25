@@ -81,7 +81,7 @@ export function PatientCardPage() {
           </div>
           <div className={s.muted}>
             Источник: {patient.source || '—'} · Пациент с {formatDate(patient.createdAt)} · Напоминания:{' '}
-            {patient.reminderChannel ? (patient.reminderChannel === 'telegram' ? 'Telegram' : 'SMS') : 'нет согласия'}
+            {patient.reminderChannel ? (patient.reminderChannel === 'max' ? 'MAX' : 'SMS') : 'нет согласия'}
           </div>
           {!fullCard && (patient.email || patient.representative) && (
             <div className={s.muted}>

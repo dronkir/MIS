@@ -171,7 +171,7 @@ export class PatientReader {
       source: source?.name ?? '',
       createdAt: (p.created_at as Date).toISOString(),
       email: p.email ?? undefined,
-      reminderChannel: p.notify_channel === 'none' ? null : (p.notify_channel as 'sms' | 'telegram'),
+      reminderChannel: p.notify_channel === 'none' ? null : (p.notify_channel as 'sms' | 'max'),
       markers: brief.markers.filter((m) => manualCodes.has(m)),
       complaints,
       advanceKop: brief.advanceKop,

@@ -300,7 +300,7 @@ export class PatientDto {
   @ApiProperty({ type: [String], description: 'Все действующие предупреждения: из анкеты и от врача. Пусто без patient.medical.view' }) medicalAlerts!: string[];
   @ApiProperty({ type: [DoctorAlertDto], description: 'Внесены врачом, анкета их не меняет. Пусто без patient.medical.view' }) doctorAlerts!: DoctorAlertDto[];
   @ApiPropertyOptional({ type: HealthFormDto, description: 'Последняя анкета. Только с patient.medical.view' }) healthForm?: HealthFormDto;
-  @ApiProperty({ enum: ['telegram', 'sms'], nullable: true, type: String }) reminderChannel!: 'telegram' | 'sms' | null;
+  @ApiProperty({ enum: ['max', 'sms'], nullable: true, type: String }) reminderChannel!: 'max' | 'sms' | null;
   @ApiProperty({ type: [PatientDocumentDto] }) documents!: PatientDocumentDto[];
   @ApiProperty({ enum: MARKER_CODES, isArray: true, enumName: 'MarkerCode', description: 'Ручные маркеры' }) markers!: MarkerCode[];
   @ApiProperty({ type: [ComplaintDto] }) complaints!: ComplaintDto[];

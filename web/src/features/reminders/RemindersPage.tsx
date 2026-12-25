@@ -17,7 +17,7 @@ const LOG_STATUS: Record<NotificationLogEntry['status'], { label: string; tone: 
   opted_out: { label: 'Нет согласия', tone: 'neutral' },
 };
 
-const CHANNEL = { sms: 'SMS', telegram: 'Telegram' } as const;
+const CHANNEL = { sms: 'SMS', max: 'MAX' } as const;
 const SAMPLE = { '{имя}': 'Елена', '{дата}': '08.02', '{время}': '11:00', '{врач}': 'Орлова Т. А.', '{адрес}': '' };
 
 export function RemindersPage() {

@@ -82,7 +82,7 @@ export class ReminderSettingsService {
       at: (r.sent_at ?? r.created_at).toISOString(),
       patientName: shortNameOf(r),
       kind: RULES[r.template_code as RuleCode].name,
-      channel: r.channel as 'sms' | 'telegram' | null,
+      channel: r.channel as 'sms' | 'max' | null,
       status: logStatus(r.status, r.reply),
       error: r.error ?? undefined,
     }));

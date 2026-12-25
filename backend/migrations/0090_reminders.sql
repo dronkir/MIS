@@ -23,6 +23,23 @@ CREATE TABLE reminder_settings (
 );
 
 -- =====================================================================
+-- Каналы: сначала SMS, потом MAX. Telegram не используем (docs/adr/0008).
+-- Кто был на Telegram, получает SMS. В истории визитов прежнее значение остаётся допустимым.
+-- =====================================================================
+UPDATE patient SET notify_channel = 'sms' WHERE notify_channel = 'telegram';
+ALTER TABLE patient
+    DROP CONSTRAINT patient_notify_channel_check,
+    ADD CONSTRAINT patient_notify_channel_check CHECK (notify_channel IN ('sms', 'max', 'none'));
+UPDATE notification SET channel = 'sms' WHERE channel = 'telegram';
+ALTER TABLE notification
+    DROP CONSTRAINT notification_channel_check,
+    ADD CONSTRAINT notification_channel_check CHECK (channel IN ('sms', 'max'));
+ALTER TABLE appointment_history
+    DROP CONSTRAINT appointment_history_channel_check,
+    ADD CONSTRAINT appointment_history_channel_check
+        CHECK (channel IN ('staff', 'telegram', 'sms', 'max', 'link', 'kiosk', 'mobile', 'system'));
+
+-- =====================================================================
 -- Очередь и журнал отправки. Строка появляется, когда напоминанию пора уйти, а не при записи:
 -- перенос, отмена и смена настроек ничего не должны отзывать.
 -- =====================================================================
@@ -60,7 +77,7 @@ CREATE TRIGGER notification_no_delete BEFORE DELETE ON notification FOR EACH ROW
 
 -- Шлюзом занимается worker, а состояние показывает api: это разные процессы.
 CREATE TABLE gateway_status (
-    channel     text PRIMARY KEY CHECK (channel IN ('sms', 'telegram')),
+    channel     text PRIMARY KEY CHECK (channel IN ('sms', 'max')),
     name        text NOT NULL,
     online      boolean NOT NULL,
     checked_at  timestamptz NOT NULL DEFAULT now()
