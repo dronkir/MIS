@@ -70,6 +70,7 @@ const schedule = {
   load: (from, to, filter) => call(http.GET('/api/v1/schedule/load', { params: { query: { from, to, ...filter } } })),
   freeDays: async (query) => (await call(http.GET('/api/v1/schedule/free', { params: { query } }))).map((d) => ({ ...d, slots: d.slots.map(slotTime) })),
   doctorDay: async (doctorId, date) => (await call(http.GET('/api/v1/schedule/doctors/{doctorId}', { params: { path: { doctorId }, query: { date } } }))).map(toVisit),
+  cancelRequests: async () => (await call(http.GET('/api/v1/appointments/cancel-requests'))).map(toVisit),
   appointment: async (id) => toVisit(await call(http.GET('/api/v1/appointments/{id}', byId(id)))),
   createAppointment: async (input) => toVisit(await call(http.POST('/api/v1/appointments', { body: input }))),
   reschedule: (id, roomId, start, durationMin, version, reason) =>

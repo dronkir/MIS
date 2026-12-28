@@ -4,6 +4,7 @@
  * когда бэкенд отдаст эндпоинт, реализация переключается на `@minimis/api-client`
  * без изменений в страницах.
  */
+import type { Board } from '../domain/board';
 import type { FreeDay } from '../domain/schedule';
 import type { PaymentState } from '../domain/appointment';
 import type { HealthAnswers } from '../domain/healthForm';
@@ -627,6 +628,8 @@ export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi,
   load(from: string, to: string, filter: ScheduleFilter): Promise<DayLoad[]>; // GET /schedule/load?from&to&doctorId&specialty&roomId
   acknowledgeScript(appointmentId: string, version: number): Promise<void>; // POST /appointments/{id}/script-ack (audit_log)
   appointment(id: string): Promise<AppointmentView>; // GET /appointments/{id}
+  /** Пациенты просят отменить визит, ответа ещё нет: визиты с сегодняшнего дня, по времени. */
+  cancelRequests(): Promise<AppointmentView[]>; // GET /appointments/cancel-requests
   /** `waitlist` — только с `cancelled`: отмена и запись в лист ожидания проходят вместе или не проходят совсем. */
   setStatus(id: string, to: AppointmentStatus, version: number, reason?: string, waitlist?: CancelToWaitlist): Promise<void>; // POST /appointments/{id}/status
   resolveCancelRequest(id: string, accept: boolean): Promise<void>; // POST /appointments/{id}/cancel-request
@@ -660,6 +663,12 @@ export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi,
   /** НПМ-06: пациент отказался от напоминаний. Возвращает их новая подпись согласия. */
   stopReminders(patientId: string): Promise<void>; // POST /patients/{id}/reminders/stop
   sendHealthFormLink(patientId: string): Promise<void>; // POST /patients/{id}/health-form/link (SMS через шлюз)
+
+  /** Табло в холле: только кабинеты, врачи и время записи. Сведений о пациентах в ответе нет. */
+  board(): Promise<Board>; // GET /board
+  /** Пригласить в кабинет или повторить приглашение (на табло снова прозвучит сигнал). */
+  invite(appointmentId: string, version: number): Promise<void>; // POST /appointments/{id}/invite
+  cancelInvite(appointmentId: string, version: number): Promise<void>; // DELETE /appointments/{id}/invite
 
   doctorDay(doctorId: string, date: string): Promise<AppointmentView[]>; // GET /schedule/doctors/{doctorId}?date=
   startVisit(appointmentId: string, treatment: VisitTreatment, emergencyReason?: string): Promise<StartVisitResult>; // POST /appointments/{id}/start {planId | newPlan}

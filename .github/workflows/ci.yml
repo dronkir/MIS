@@ -40,6 +40,8 @@ jobs:
         run: pnpm test
       - name: Build
         run: pnpm build
+      - name: Build patient cabinet for the site
+        run: pnpm --filter @minimis/web build:site
 
       - name: DB migrations (apply twice to prove idempotency)
         run: |

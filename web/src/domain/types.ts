@@ -288,6 +288,8 @@ export interface Appointment {
   /** Сотрудник, который отметил подтверждение. Пусто — пациент сам ответил на напоминание. */
   confirmedBy?: string;
   arrivedAt?: Iso;
+  /** Приглашён в кабинет: табло в холле показывает время записи. seq растёт с каждым приглашением. */
+  called?: { at: Iso; seq: number };
   startedAt?: Iso;
   closedAt?: Iso;
   emergencyReason?: string;

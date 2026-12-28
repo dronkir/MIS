@@ -4,7 +4,7 @@ import { ApiException, invalid, notFound } from '../../common/errors';
 import { localDateTime } from '../../common/text';
 import { type Db, InjectDb, type Trx } from '../../db/database';
 import { AuditService } from '../audit/audit.service';
-import { type Actor, can } from '../auth/actor';
+import { type Actor, type Author, can, type ClinicScope, type Visitor } from '../auth/actor';
 import type { Permission } from '../auth/permissions';
 import { PatientReader } from '../patients/patient-reader';
 import { PatientsService } from '../patients/patients.service';
@@ -51,6 +51,9 @@ const MOVABLE: AppointmentStatus[] = ['booked', 'confirmed'];
 const UNDOABLE: AppointmentStatus[] = ['arrived', 'no_show'];
 
 const now = sql<Date>`now()`;
+/** За сутки пациент выбирает время, уже зная свои планы: такой визит сразу подтверждён (ЛК-03). */
+const CONFIRMED_MS = 24 * 3_600_000;
+
 const range = (start: Date, end: Date) => sql<string>`tstzrange(${start}, ${end})`;
 
 export interface Visit {
@@ -67,8 +70,15 @@ export interface Visit {
   cancelRequested: boolean;
 }
 
+/** Правила кабинета, которые нужно проверить уже под блокировкой пациента. */
+export type PatientCheck = (trx: Trx, slot: { start: Date; end: Date }) => Promise<void>;
+
+const channelOf = (by: Author) => (by.userId ? 'staff' : 'site');
+const fresh = (by: Author, start: Date) =>
+  !by.userId && start.getTime() - Date.now() <= CONFIRMED_MS ? { status: 'confirmed' as const, confirmed_at: now } : { status: 'booked' as const, confirmed_at: null };
+
 /**
- * Жизнь визита (РАС-03…07, КЦ-04). Порядок блокировок: график, визит, пациент, лист ожидания, план;
+ * Жизнь визита (РАС-03…07, КЦ-04). Порядок блокировок: очередь записи клиники, график, визит, пациент, лист ожидания, план;
  * журнал действий — последним.
  */
 @Injectable()
@@ -95,6 +105,10 @@ export class AppointmentsService {
     return a;
   }
 
+  cancelRequests(actor: Actor): Promise<AppointmentViewDto[]> {
+    return this.reader.cancelRequests(actor);
+  }
+
   /** Все визиты пациента, свежие сверху. */
   async ofPatient(actor: Actor, patientId: string): Promise<AppointmentViewDto[]> {
     await this.patients.row(this.db, actor, patientId);
@@ -106,42 +120,45 @@ export class AppointmentsService {
 
   async create(actor: Actor, input: NewAppointmentDto): Promise<AppointmentViewDto> {
     if (input.planId) this.require(actor, 'plan.view');
-    const id = await this.booking(actor, async (trx) => {
-      await this.shifts.hold(trx, actor.clinicId);
-      const slot = await this.slot(trx, actor, input);
-      await this.patients.row(trx, actor, input.patientId, true);
-      if (input.waitlistId) await this.waitlist.lockForBooking(trx, actor, input.waitlistId, input.patientId);
-      if (input.planId) await this.plans.assertOpen(trx, actor.clinicId, input.patientId, input.planId);
-      // Позиция плана остаётся в силе, даже если услугу потом убрали в архив.
-      else await this.pricelist.quote(trx, actor.clinicId, input.serviceIds);
-      const { id } = await trx
-        .insertInto('appointment')
-        .values({
-          clinic_id: actor.clinicId,
-          patient_id: input.patientId,
-          doctor_id: slot.doctorId,
-          room_id: input.roomId,
-          period: range(slot.start, slot.end),
-          title: input.title,
-          source_id: await this.directories.leadSourceId(trx, input.source),
-          plan_id: input.planId,
-          created_by: actor.userId,
-        })
-        .returning('id')
-        .executeTakeFirstOrThrow();
-      await trx.insertInto('appointment_service').values(input.serviceIds.map((service_id, position) => ({ appointment_id: id, service_id, position }))).execute();
-      await trx
-        .insertInto('appointment_history')
-        .values({ appointment_id: id, changed_by: actor.userId, action: 'create', new_period: range(slot.start, slot.end), new_status: 'booked', new_doctor_id: slot.doctorId, new_room_id: input.roomId })
-        .execute();
-      if (input.waitlistId) await this.waitlist.close(trx, input.waitlistId, id);
-      if (!input.complaint?.text) await this.cards.attachComplaint(trx, input.patientId, id);
-      // Дальше только журнал действий: insertComplaint пишет в него сам.
-      else await this.cards.insertComplaint(trx, actor, input.patientId, input.complaint.text, id);
-      await this.log(trx, actor, id, input.patientId, 'create', `визит создан: ${await this.when(trx, actor, slot.start)}`);
-      return id;
-    });
-    return this.one(actor, id);
+    return this.one(actor, await this.booking(actor, (trx) => this.insert(trx, actor, input)));
+  }
+
+  private async insert(trx: Trx, actor: Author, input: NewAppointmentDto, check?: PatientCheck): Promise<string> {
+    await this.shifts.hold(trx, actor.clinicId);
+    const slot = await this.slot(trx, actor, input);
+    await this.patients.row(trx, actor, input.patientId, true);
+    await check?.(trx, slot);
+    if (input.waitlistId) await this.waitlist.lockForBooking(trx, actor, input.waitlistId, input.patientId);
+    if (input.planId) await this.plans.assertOpen(trx, actor.clinicId, input.patientId, input.planId);
+    // Позиция плана остаётся в силе, даже если услугу потом убрали в архив.
+    else await this.pricelist.quote(trx, actor.clinicId, input.serviceIds);
+    const { id } = await trx
+      .insertInto('appointment')
+      .values({
+        clinic_id: actor.clinicId,
+        patient_id: input.patientId,
+        doctor_id: slot.doctorId,
+        room_id: input.roomId,
+        period: range(slot.start, slot.end),
+        title: input.title,
+        source_id: await this.directories.leadSourceId(trx, input.source),
+        plan_id: input.planId,
+        created_by: actor.userId,
+        ...fresh(actor, slot.start),
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await trx.insertInto('appointment_service').values(input.serviceIds.map((service_id, position) => ({ appointment_id: id, service_id, position }))).execute();
+    await trx
+      .insertInto('appointment_history')
+      .values({ appointment_id: id, changed_by: actor.userId, action: 'create', new_period: range(slot.start, slot.end), new_status: fresh(actor, slot.start).status, new_doctor_id: slot.doctorId, new_room_id: input.roomId, channel: channelOf(actor) })
+      .execute();
+    if (input.waitlistId) await this.waitlist.close(trx, input.waitlistId, id);
+    if (!input.complaint?.text) await this.cards.attachComplaint(trx, input.patientId, id);
+    // Дальше только журнал действий: insertComplaint пишет в него сам.
+    else await this.cards.insertComplaint(trx, actor, input.patientId, input.complaint.text, id);
+    await this.log(trx, actor, id, input.patientId, 'create', `визит создан: ${await this.when(trx, actor, slot.start)}`);
+    return id;
   }
 
   reschedule(actor: Actor, id: string, input: RescheduleDto): Promise<void> {
@@ -149,43 +166,93 @@ export class AppointmentsService {
       await this.shifts.hold(trx, actor.clinicId);
       const a = await this.lock(trx, actor, id);
       this.assertVersion(a, input.version);
-      if (!MOVABLE.includes(a.status)) throw new ApiException('INVALID_STATUS', `Визит в статусе «${STATUS_LABEL[a.status]}» перенести нельзя.`);
-      const slot = await this.slot(trx, actor, input, a);
-      const reasonId = await this.directories.cancelReasonId(trx, input.reason, 'reschedule');
-      const moved = slot.start.getTime() !== a.start.getTime();
-      // Пациент подтверждал прежнее время и просил отменить его же: к новому это не относится.
-      const status = moved ? 'booked' : a.status;
-      await trx
-        .updateTable('appointment')
-        .set({
-          room_id: input.roomId,
-          doctor_id: slot.doctorId,
-          period: range(slot.start, slot.end),
-          status,
-          ...(moved && { confirmed_at: null, confirmed_by: null, cancel_requested_at: null }),
-          version: a.version + 1,
-          updated_at: now,
-        })
-        .where('id', '=', id)
-        .execute();
-      await trx
-        .insertInto('appointment_history')
-        .values({
-          appointment_id: id,
-          changed_by: actor.userId,
-          action: 'move',
-          old_period: range(a.start, a.end),
-          new_period: range(slot.start, slot.end),
-          old_status: a.status,
-          new_status: status,
-          old_doctor_id: a.doctorId,
-          new_doctor_id: slot.doctorId,
-          old_room_id: a.roomId,
-          new_room_id: input.roomId,
-          cancel_reason_id: reasonId,
-        })
-        .execute();
-      await this.log(trx, actor, id, a.patientId, 'update', `визит перенесён: ${await this.when(trx, actor, a.start)} → ${await this.when(trx, actor, slot.start)}`);
+      await this.move(trx, actor, a, input, await this.directories.cancelReasonId(trx, input.reason, 'reschedule'));
+    });
+  }
+
+  private async move(trx: Trx, actor: Author, a: Visit, input: Omit<RescheduleDto, 'reason'>, reasonId: string, check?: PatientCheck): Promise<void> {
+    const { id } = a;
+    if (!MOVABLE.includes(a.status)) throw new ApiException('INVALID_STATUS', `Визит в статусе «${STATUS_LABEL[a.status]}» перенести нельзя.`);
+    const slot = await this.slot(trx, actor, input, a);
+    if (check) {
+      await this.patients.row(trx, actor, a.patientId, true);
+      await check(trx, slot);
+    }
+    const moved = slot.start.getTime() !== a.start.getTime();
+    // Пациент подтверждал прежнее время и просил отменить его же: к новому это не относится.
+    const next = moved ? fresh(actor, slot.start) : null;
+    const status = next?.status ?? a.status;
+    await trx
+      .updateTable('appointment')
+      .set({
+        room_id: input.roomId,
+        doctor_id: slot.doctorId,
+        period: range(slot.start, slot.end),
+        status,
+        ...(next && { confirmed_at: next.confirmed_at, confirmed_by: null, cancel_requested_at: null }),
+        version: a.version + 1,
+        updated_at: now,
+      })
+      .where('id', '=', id)
+      .execute();
+    await trx
+      .insertInto('appointment_history')
+      .values({
+        appointment_id: id,
+        changed_by: actor.userId,
+        action: 'move',
+        old_period: range(a.start, a.end),
+        new_period: range(slot.start, slot.end),
+        old_status: a.status,
+        new_status: status,
+        old_doctor_id: a.doctorId,
+        new_doctor_id: slot.doctorId,
+        old_room_id: a.roomId,
+        new_room_id: input.roomId,
+        cancel_reason_id: reasonId,
+        channel: channelOf(actor),
+      })
+      .execute();
+    await this.log(trx, actor, id, a.patientId, 'update', `визит перенесён: ${await this.when(trx, actor, a.start)} → ${await this.when(trx, actor, slot.start)}`);
+  }
+
+  // ------------------------------------------- сам пациент, кабинет на сайте
+
+  /** ЛК-03. check выполняется под блокировкой пациента: два окна браузера не обойдут предел записей. */
+  createByPatient(by: Visitor, input: NewAppointmentDto, check: PatientCheck): Promise<string> {
+    return this.booking(by, (trx) => this.insert(trx, by, input, check));
+  }
+
+  /** ЛК-04. allow решает, его ли это визит и можно ли его ещё перенести. */
+  rescheduleByPatient(by: Visitor, id: string, input: Omit<RescheduleDto, 'reason'>, allow: (a: Visit) => void, check: PatientCheck): Promise<void> {
+    return this.booking(by, async (trx) => {
+      await this.shifts.hold(trx, by.clinicId);
+      const a = await this.lock(trx, by, id);
+      allow(a);
+      this.assertVersion(a, input.version, by);
+      await this.move(trx, by, a, input, await this.directories.patientRequestReasonId(trx), check);
+    });
+  }
+
+  /** ЛК-06. Он же отзывает просьбу об отмене. */
+  confirmByPatient(by: Visitor, id: string, version: number, allow: (a: Visit) => void): Promise<void> {
+    return this.db.transaction().execute(async (trx) => {
+      const a = await this.lock(trx, by, id);
+      allow(a);
+      this.assertVersion(a, version, by);
+      await this.step(trx, by, a, 'confirmed', { confirmed_at: now, confirmed_by: null, cancel_requested_at: null });
+      await this.log(trx, by, id, a.patientId, 'update', a.cancelRequested ? 'пациент отозвал просьбу об отмене на сайте' : 'пациент подтвердил визит на сайте');
+    });
+  }
+
+  /** ЛК-05. Время держится, пока решение не примет сотрудник (resolveCancelRequest). */
+  requestCancelByPatient(by: Visitor, id: string, version: number, allow: (a: Visit) => void): Promise<void> {
+    return this.db.transaction().execute(async (trx) => {
+      const a = await this.lock(trx, by, id);
+      allow(a);
+      this.assertVersion(a, version, by);
+      await this.step(trx, by, a, a.status, { cancel_requested_at: now });
+      await this.log(trx, by, id, a.patientId, 'update', 'пациент попросил отменить визит на сайте');
     });
   }
 
@@ -256,7 +323,7 @@ export class AppointmentsService {
    * НПМ-03: пациент сам ответил на напоминание. «Приду» подтверждает визит и снимает его же просьбу об отмене.
    * «Отменить» только просит: время держится, пока сотрудник не созвонится. Визит проверяет и блокирует вызывающий.
    */
-  async patientAnswer(trx: Trx, clinicId: string, id: string, coming: boolean, channel: 'sms' | 'max'): Promise<void> {
+  async patientAnswer(trx: Trx, clinicId: string, id: string, coming: boolean, channel: 'sms'): Promise<void> {
     const a = await this.lock(trx, { clinicId }, id);
     // Повторный ответ и ответ после звонка администратора ничего не меняют.
     if (coming ? a.status === 'confirmed' && !a.cancelRequested : a.cancelRequested) return;
@@ -280,7 +347,7 @@ export class AppointmentsService {
   // ------------------------------------------------ для блока «План и приём»
 
   /** Визит своей клиники, заблокированный до конца транзакции. */
-  async lock(trx: Trx, actor: Pick<Actor, 'clinicId'>, id: string): Promise<Visit> {
+  async lock(trx: Trx, actor: ClinicScope, id: string): Promise<Visit> {
     const a = await trx
       .selectFrom('appointment as a')
       .select(['a.id', 'a.patient_id', 'a.doctor_id', 'a.room_id', 'a.status', 'a.version', 'a.plan_id', 'a.cancel_requested_at'])
@@ -332,7 +399,7 @@ export class AppointmentsService {
    * Записи одной клиники идут по очереди: иначе вставки на одно время ждут друг друга,
    * и PostgreSQL прерывает их взаимной блокировкой, без внятной причины для оператора.
    */
-  private async booking<T>(actor: Actor, fn: (trx: Trx) => Promise<T>, taken = 'Это время только что заняли. Выберите другое.'): Promise<T> {
+  private async booking<T>(actor: ClinicScope, fn: (trx: Trx) => Promise<T>, taken = 'Это время только что заняли. Выберите другое.'): Promise<T> {
     try {
       return await this.db.transaction().execute(async (trx) => {
         await sql`SELECT pg_advisory_xact_lock(hashtext('booking'), hashtext(${actor.clinicId}))`.execute(trx);
@@ -345,7 +412,7 @@ export class AppointmentsService {
   }
 
   /** Врач по смене и проверка времени: те же отказы, что показывает экран записи до отправки. */
-  private async slot(trx: Trx, actor: Actor, input: { roomId: string; start: string; durationMin: number }, moving?: Visit): Promise<{ doctorId: string; start: Date; end: Date }> {
+  private async slot(trx: Trx, actor: ClinicScope, input: { roomId: string; start: string; durationMin: number }, moving?: Visit): Promise<{ doctorId: string; start: Date; end: Date }> {
     const { clinicId } = actor;
     const start = new Date(input.start);
     const end = new Date(start.getTime() + input.durationMin * 60_000);
@@ -394,16 +461,16 @@ export class AppointmentsService {
     await this.log(trx, actor, a.id, a.patientId, 'update', `визит отменён${waitlist ? ', пациент внесён в лист ожидания' : ''}`);
   }
 
-  private async step(trx: Trx, by: { userId: string | null; channel?: string }, a: Visit, to: AppointmentStatus, set: Record<string, unknown>, reasonId?: string): Promise<void> {
+  private async step(trx: Trx, by: Author | { userId: null; channel: string }, a: Visit, to: AppointmentStatus, set: Record<string, unknown>, reasonId?: string): Promise<void> {
     await trx.updateTable('appointment').set({ ...set, status: to, version: a.version + 1, updated_at: now }).where('id', '=', a.id).execute();
     await trx
       .insertInto('appointment_history')
-      .values({ appointment_id: a.id, changed_by: by.userId, channel: by.channel, action: to === 'cancelled' ? 'cancel' : 'status', old_status: a.status, new_status: to, cancel_reason_id: reasonId })
+      .values({ appointment_id: a.id, changed_by: by.userId, action: to === 'cancelled' ? 'cancel' : 'status', old_status: a.status, new_status: to, cancel_reason_id: reasonId, channel: 'channel' in by ? by.channel : channelOf(by) })
       .execute();
   }
 
-  private assertVersion(a: Visit, version: number): void {
-    if (a.version !== version) throw new ApiException('VERSION_CONFLICT', 'Запись уже изменил другой сотрудник. Проверьте её и повторите.');
+  private assertVersion(a: Visit, version: number, by?: Visitor): void {
+    if (a.version !== version) throw new ApiException('VERSION_CONFLICT', `${by ? 'Клиника только что изменила эту запись' : 'Запись уже изменил другой сотрудник'}. Проверьте её и повторите.`);
   }
 
   private assertStep(a: Visit, to: AppointmentStatus): void {
@@ -414,12 +481,12 @@ export class AppointmentsService {
     if (!can(actor, permission)) throw new ApiException('PERMISSION_DENIED', 'Недостаточно прав для этого действия.', HttpStatus.FORBIDDEN);
   }
 
-  private async when(trx: Trx, actor: Actor, at: Date): Promise<string> {
+  private async when(trx: Trx, actor: ClinicScope, at: Date): Promise<string> {
     const { timezone } = await this.roster.clock(trx, actor.clinicId);
     return localDateTime(at, timezone);
   }
 
-  private log(trx: Trx, actor: Actor, id: string, patientId: string, action: string, summary: string): Promise<void> {
+  private log(trx: Trx, actor: Author, id: string, patientId: string, action: string, summary: string): Promise<void> {
     return this.audit.write(trx, actor, { action, entity: 'appointment', entityId: id, patientId, summary });
   }
 }

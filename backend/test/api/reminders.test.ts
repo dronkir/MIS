@@ -265,6 +265,18 @@ describeApi('Напоминания (НПМ, ДНВ-07)', (clinic) => {
       expect((await get(p.visitId)).status).toBe('cancelled');
     });
 
+    it('просьбы видны списком на любой срок вперёд, пока сотрудник не ответил', async () => {
+      const far = await visit((await patient()).id, 24 * 50);
+      const past = await visit((await patient()).id, -48);
+      await clinic.db.updateTable('appointment').set({ cancel_requested_at: sql<Date>`now()` }).where('id', 'in', [far, past]).execute();
+      const ids = async () => (await admin.get('/appointments/cancel-requests')).body.map((a: { id: string }) => a.id);
+      expect(await ids()).toContain(far);
+      expect(await ids()).not.toContain(past);
+      expect((await admin.post(`/appointments/${far}/cancel-request`, { accept: false })).status).toBe(204);
+      expect(await ids()).not.toContain(far);
+      expect((await (await clinic.as('doctor')).get('/appointments/cancel-requests')).status).toBe(403);
+    });
+
     it('ответ о прежнем времени после переноса не действует', async () => {
       const p = await asked();
       await move(p.visitId, 40);

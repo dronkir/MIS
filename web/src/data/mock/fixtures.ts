@@ -756,3 +756,4 @@ export const notificationLog: NotificationLogEntry[] = [
 ];
 
 export const clinicAddress = '[АДРЕС КЛИНИКИ]';
+export const clinicPhone = '[ТЕЛЕФОН КЛИНИКИ]';

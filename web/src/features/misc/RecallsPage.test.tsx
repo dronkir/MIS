@@ -15,7 +15,7 @@ it('просьба отменить завтрашний визит видна �
       </SessionProvider>
     </QueryClientProvider>,
   );
-  const table = await screen.findByRole('table', { name: /ответили на напоминание/ }, { timeout: 5000 });
+  const table = await screen.findByRole('table', { name: /попросили отменить визит/ }, { timeout: 5000 });
   const row = within(table).getByRole('row', { name: /Григорьев/ });
   expect(row).toHaveTextContent('18:00');
   fireEvent.click(within(row).getByRole('button', { name: 'Пациент придёт' }));

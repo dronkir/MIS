@@ -4,7 +4,7 @@ import { ApiException, invalid, notFound } from '../../common/errors';
 import { clinicToday, localDateTime, normalizePhone, shortNameOf, staffNames } from '../../common/text';
 import { type Db, InjectDb, type Trx } from '../../db/database';
 import { AuditService } from '../audit/audit.service';
-import { type Actor, can } from '../auth/actor';
+import { type Actor, type Author, BY_PATIENT, can, type ClinicScope, type Visitor } from '../auth/actor';
 import type { Permission } from '../auth/permissions';
 import { VisitsReader } from '../schedule/visits.reader';
 import { documentKind, type Passport, PatientReader, type PatientRow, whoOf } from './patient-reader';
@@ -101,7 +101,7 @@ export class PatientsService {
         at: d.signed_at!.toISOString(),
         type: 'document' as const,
         text: `${DOC_LABEL[documentKind(d)]} · подписан, ${(d.scan_marked_at ?? d.file_id) ? 'скан' : 'скана нет'}`,
-        who: whoOf(d) ?? 'Система',
+        who: whoOf(d) ?? (d.signature_kind === 'site' ? BY_PATIENT : 'Система'),
       })),
       ...forms.map((h) => ({ id: `h-${h.id}`, at: h.filled_at.toISOString(), type: 'document' as const, text: `${DOC_LABEL.health_form} · заполнена`, who: whoOf(h) ?? 'Пациент' })),
       ...other,
@@ -110,7 +110,7 @@ export class PatientsService {
         at: m.at.toISOString(),
         type: 'visit' as const,
         text: `Перенесён с ${when(m.from)} на ${when(m.to)} · причина: ${m.reason.toLowerCase()}`,
-        who: (m.by && names.get(m.by)) || 'Система',
+        who: (m.by && names.get(m.by)) || (m.channel === 'site' ? BY_PATIENT : 'Система'),
         muted: true,
       })),
     ];
@@ -153,6 +153,37 @@ export class PatientsService {
         const row = await this.reader.row(this.db, actor, id);
         return this.reader.card(actor, row, (await this.reader.briefs(actor, [id])).get(id)!);
       });
+  }
+
+  /**
+   * ЛК-01. Пациент завёл карточку сам. Тот же телефон, имя и дата рождения — это он и есть, вторую не создаём.
+   * О совпадении с карточкой на другом номере пациенту не говорим: это чужая тайна. Сотрудник увидит его в журнале.
+   */
+  async createByPatient(trx: Trx, by: Visitor, input: Omit<NewPatientDto, 'force'> & { representative?: string; reminders: boolean; sourceId: string }): Promise<{ id: string; isNew: boolean }> {
+    const phone = phoneOf(input.phone);
+    await this.checkBirthDate(trx, by, input.birthDate);
+    await sql`SELECT pg_advisory_xact_lock(hashtext('patient-create'), hashtext(${by.clinicId}))`.execute(trx);
+    const twin = await this.findTwin(trx, by, { ...input, phone }, true);
+    if (twin?.samePhone) return { id: twin.id, isNew: false };
+    const { id } = await trx
+      .insertInto('patient')
+      .values({
+        clinic_id: by.clinicId,
+        last_name: input.lastName,
+        first_name: input.firstName,
+        middle_name: input.middleName ?? null,
+        birth_date: input.birthDate,
+        phone,
+        source_id: input.sourceId,
+        ...(input.reminders && { notify_channel: 'sms' }),
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    // Документ представителя администратор впишет на приёме.
+    if (input.representative) await trx.insertInto('patient_guardian').values({ patient_id: id, full_name: input.representative, document: '' }).execute();
+    if (input.reminders) await trx.insertInto('patient_document').values({ patient_id: id, kind: 'reminders_consent', signed_at: now, signature_kind: 'site' }).execute();
+    await this.log(trx, by, id, 'create', twin ? `карточка создана: ${BY_PATIENT}, возможный дубль` : `карточка создана: ${BY_PATIENT}`, twin && { duplicate_of: [null, twin.id] });
+    return { id, isNew: true };
   }
 
   update(actor: Actor, id: string, input: UpdatePatientDto): Promise<void> {
@@ -217,7 +248,7 @@ export class PatientsService {
   }
 
   /** Для блока «Запись»: жалоба сохраняется вместе с визитом и закроется вместе с приёмом. */
-  async insertComplaint(trx: Trx, actor: Actor, patientId: string, text: string, appointmentId?: string): Promise<PatientDto['complaints'][number]> {
+  async insertComplaint(trx: Trx, actor: Author, patientId: string, text: string, appointmentId?: string): Promise<PatientDto['complaints'][number]> {
     const c = await trx
       .insertInto('patient_complaint')
       .values({ patient_id: patientId, text, appointment_id: appointmentId, created_by: actor.userId })
@@ -225,7 +256,7 @@ export class PatientsService {
       .executeTakeFirstOrThrow();
     // Текст жалобы — сведение о здоровье, в журнал идёт только факт.
     await this.log(trx, actor, patientId, 'create', 'добавлена жалоба', undefined, c.id);
-    return { id: c.id, text, status: 'active', createdAt: c.created_at.toISOString(), createdBy: actor.name, appointmentId };
+    return { id: c.id, text, status: 'active', createdAt: c.created_at.toISOString(), createdBy: actor.userId ? actor.name : BY_PATIENT, appointmentId };
   }
 
   /** Для блока «Запись»: жалоба, принятая раньше (по телефону, в листе ожидания), закроется приёмом, на который записали. */
@@ -352,7 +383,7 @@ export class PatientsService {
     return this.db.transaction().execute(async (trx) => fn(trx, await this.reader.row(trx, actor, id, true)));
   }
 
-  log(trx: Trx, actor: Actor, patientId: string, action: string, summary: string, diff?: Parameters<AuditService['write']>[2]['diff'], entityId = patientId): Promise<void> {
+  log(trx: Trx, actor: Author, patientId: string, action: string, summary: string, diff?: Parameters<AuditService['write']>[2]['diff'], entityId = patientId): Promise<void> {
     return this.audit.write(trx, actor, { action, entity: 'patient', entityId, patientId, summary, diff });
   }
 
@@ -380,7 +411,7 @@ export class PatientsService {
   }
 
   /** ПАЦ-01: тот же телефон или то же ФИ с датой рождения. */
-  private async findTwin(trx: Trx, actor: Actor, p: { lastName: string; firstName: string; birthDate: string; phone: string }) {
+  private async findTwin(trx: Trx, actor: ClinicScope, p: { lastName: string; firstName: string; birthDate: string; phone: string }, personOnly = false) {
     const key = (v: string) => v.toLowerCase().replaceAll('ё', 'е');
     const samePerson = sql<boolean>`(replace(lower(last_name), 'ё', 'е') = ${key(p.lastName)} AND replace(lower(first_name), 'ё', 'е') = ${key(p.firstName)} AND birth_date = ${p.birthDate}::date)`;
     return trx
@@ -388,14 +419,15 @@ export class PatientsService {
       .select(['id', 'last_name', 'first_name', 'middle_name', 'birth_date', sql<boolean>`phone = ${p.phone}`.as('samePhone')])
       .where('clinic_id', '=', actor.clinicId)
       .where('deleted_at', 'is', null)
-      .where((eb) => eb.or([eb('phone', '=', p.phone), samePerson]))
+      .where((eb) => (personOnly ? samePerson : eb.or([eb('phone', '=', p.phone), samePerson])))
       // Одним телефоном пользуется семья: сначала показываем того же человека, а не родственника.
       .orderBy(samePerson, 'desc')
+      .orderBy('samePhone', 'desc')
       .orderBy('created_at')
       .executeTakeFirst();
   }
 
-  private async checkBirthDate(trx: Trx, actor: Actor, value: string): Promise<void> {
+  private async checkBirthDate(trx: Trx, actor: ClinicScope, value: string): Promise<void> {
     const d = new Date(`${value}T00:00:00Z`);
     if (!/^\d{4}-\d\d-\d\d$/.test(value) || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== value) throw invalid('Проверьте дату рождения.');
     const today = await clinicToday(trx, actor.clinicId);

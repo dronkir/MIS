@@ -6,6 +6,7 @@ import { ApiError, type FreeDaysQuery, type ReportQuery, type ScheduleFilter } f
 export const qk = {
   directory: ['directory'] as const,
   clinicStatus: ['clinic-status'] as const,
+  board: ['board'] as const,
   day: (date: string) => ['day', date] as const,
   appointment: (id: string) => ['appointment', id] as const,
   patients: (q: string) => ['patients', q] as const,
@@ -26,6 +27,7 @@ export const qk = {
   fiscalProblems: ['fiscal-problems'] as const,
   discountRequests: ['discount-requests'] as const,
   recalls: ['recalls'] as const,
+  cancelRequests: ['cancel-requests'] as const,
   reminderSettings: ['reminder-settings'] as const,
   notificationLog: ['notification-log'] as const,
   range: (from: string, to: string) => ['range', from, to] as const,
@@ -44,6 +46,7 @@ export const qk = {
 
 /** После любой операции с визитом, пациентом или деньгами пересчитываются все зависимые экраны. */
 const OPERATIONAL_KEYS = [
+  'board',
   'day',
   'appointment',
   'patient',
@@ -64,6 +67,7 @@ const OPERATIONAL_KEYS = [
   'fiscal-problems',
   'discount-requests',
   'recalls',
+  'cancel-requests',
   'range',
   'load',
   'free-days',
@@ -84,6 +88,8 @@ export function useInvalidateOperational() {
 export const useDirectory = () => useQuery({ queryKey: qk.directory, queryFn: api.directory, staleTime: 5 * 60_000 });
 export const useClinicStatus = () => useQuery({ queryKey: qk.clinicStatus, queryFn: api.clinicStatus, refetchInterval: 30_000 });
 export const useDay = (date: string) => useQuery({ queryKey: qk.day(date), queryFn: () => api.day(date), refetchInterval: 15_000 });
+/** Окно табло открыто на втором экране и почти всегда не в фокусе, поэтому обновляется и в фоне. */
+export const useBoard = () => useQuery({ queryKey: qk.board, queryFn: api.board, refetchInterval: 3_000, refetchIntervalInBackground: true });
 export const useAppointment = (id: string, enabled = true) => useQuery({ queryKey: qk.appointment(id), queryFn: () => api.appointment(id), enabled });
 export const usePatients = (q: string) =>
   useQuery({ queryKey: qk.patients(q), queryFn: () => api.searchPatients(q), placeholderData: (prev) => prev });
@@ -111,6 +117,9 @@ export const useDiscountRequests = (enabled: boolean) => useQuery({ queryKey: qk
 export const useReceiptsOf = (patientId: string, enabled = true) =>
   useQuery({ queryKey: qk.receiptsOf(patientId), queryFn: () => api.receiptsOf(patientId), enabled });
 export const useRecalls = (enabled = true) => useQuery({ queryKey: qk.recalls, queryFn: api.recalls, enabled });
+/** Просят отменить визит: ответ на напоминание или просьба из кабинета на сайте. */
+export const useCancelRequests = (enabled = true) =>
+  useQuery({ queryKey: qk.cancelRequests, queryFn: api.cancelRequests, enabled, refetchInterval: 30_000 });
 export const useReminderSettings = () => useQuery({ queryKey: qk.reminderSettings, queryFn: api.reminderSettings });
 export const useNotificationLog = () => useQuery({ queryKey: qk.notificationLog, queryFn: api.notificationLog, refetchInterval: 30_000 });
 

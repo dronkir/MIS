@@ -5,7 +5,7 @@ import { clinicToday, fullNameOf, normalizePhone, shortNameOf } from '../../comm
 import { type Db, InjectDb, type Trx } from '../../db/database';
 import type { AppUser, Employee, Json } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
-import type { Actor } from '../auth/actor';
+import type { Actor, ClinicScope } from '../auth/actor';
 import { AuthService } from '../auth/auth.service';
 import { hashPassword, temporaryPassword } from '../auth/passwords';
 import type { RoleCode } from '../auth/permissions';
@@ -145,7 +145,7 @@ export class StaffService {
   }
 
   /** Справочник врачей для всех ролей: без телефонов и почты (СОТ-01). Уволенные остаются ради истории. */
-  async doctors(actor: Actor): Promise<DoctorDto[]> {
+  async doctors(actor: ClinicScope): Promise<DoctorDto[]> {
     const rows = await this.db
       .selectFrom('employee as e')
       .leftJoin('specialty as s', 's.id', 'e.specialty_id')

@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import type { AppointmentView } from '../../data/contract';
-import { useDirectory, useOperationalMutation, useRange, useRecalls } from '../../data/queries';
+import { useCancelRequests, useDirectory, useOperationalMutation, useRange, useRecalls } from '../../data/queries';
 import { canChangeConfirmation } from '../../domain/appointment';
 import { telHref } from '../../domain/masks';
 import { addDays, formatDate, formatDayMonth, hhmm } from '../../domain/time';
@@ -11,7 +11,6 @@ import type { RecallOutcome, RecallTask } from '../../domain/types';
 import { Badge, Button, Card, Empty, ErrorState, LinkButton, Loading, Modal, PageHeader, Table, TextField, useToast } from '../../ui';
 import { CancelVisitModal } from '../shared/CancelVisitModal';
 import { ReasonModal } from '../shared/ReasonModal';
-import { useCancelRequests } from '../shared/useCancelRequests';
 import b from '../shared/backoffice.module.css';
 
 const OUTCOME: Record<RecallOutcome, string> = { no_answer: 'не дозвонились', call_later: 'просит перезвонить', declined: 'отказался' };
@@ -42,7 +41,7 @@ const Phone = ({ value, noCalls }: { value: string; noCalls?: boolean }) => (
 
 function CancelRequests() {
   const toast = useToast();
-  const list = useCancelRequests();
+  const list = useCancelRequests().data ?? [];
   const doctors = useDirectory().data?.employees ?? [];
   const [cancelling, setCancelling] = useState<AppointmentView | null>(null);
   const keep = useOperationalMutation((a: AppointmentView) => api.resolveCancelRequest(a.id, false));
@@ -50,7 +49,7 @@ function CancelRequests() {
   return (
     <Card aria-labelledby="cancel-title">
       <h2 id="cancel-title">Просят отменить визит: {list.length}</h2>
-      <Table caption="Пациенты, которые ответили на напоминание «отменить»">
+      <Table caption="Пациенты, которые попросили отменить визит">
         <thead>
           <tr>
             <th>Визит</th>

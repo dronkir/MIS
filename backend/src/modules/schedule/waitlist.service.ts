@@ -4,7 +4,7 @@ import { ApiException, invalid, notFound } from '../../common/errors';
 import { shortNameOf, staffNames } from '../../common/text';
 import { type Db, InjectDb, type Trx } from '../../db/database';
 import { AuditService } from '../audit/audit.service';
-import type { Actor } from '../auth/actor';
+import type { Actor, ClinicScope } from '../auth/actor';
 import { PatientReader } from '../patients/patient-reader';
 import { ShiftsService } from '../roster/shifts.service';
 import { StaffService } from '../staff/staff.service';
@@ -64,7 +64,7 @@ export class WaitlistService {
   }
 
   /** Запись из листа: строка закрывается этим визитом. Второй сотрудник, открывший ту же строку, получит отказ. */
-  async lockForBooking(trx: Trx, actor: Actor, id: string, patientId: string): Promise<void> {
+  async lockForBooking(trx: Trx, actor: ClinicScope, id: string, patientId: string): Promise<void> {
     const w = await this.lock(trx, actor, id);
     if (w.patient_id !== patientId) throw invalid('В листе ожидания другой пациент.');
     if (w.status !== 'waiting') throw new ApiException('WAITLIST_CLOSED', 'Пациента уже записали или сняли с листа ожидания. Обновите лист.');
@@ -104,7 +104,7 @@ export class WaitlistService {
     return id;
   }
 
-  private async lock(trx: Trx, actor: Actor, id: string) {
+  private async lock(trx: Trx, actor: ClinicScope, id: string) {
     const w = await trx.selectFrom('waitlist_entry').select(['patient_id', 'status']).where('id', '=', id).where('clinic_id', '=', actor.clinicId).forUpdate().executeTakeFirst();
     if (!w) throw notFound('Запись листа ожидания не найдена.');
     return w;

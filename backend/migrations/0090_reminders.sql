@@ -24,7 +24,8 @@ CREATE TABLE reminder_settings (
 
 -- =====================================================================
 -- Каналы: сначала SMS, потом MAX. Telegram не используем (docs/adr/0008).
--- Кто был на Telegram, получает SMS. В истории визитов прежнее значение остаётся допустимым.
+-- Кто был на Telegram, получает SMS. Ответы из MAX в appointment_history разрешит миграция, которая его подключит:
+-- её список каналов уже меняет 0110, а порядок применения 0090 и 0110 на разных базах разный.
 -- =====================================================================
 UPDATE patient SET notify_channel = 'sms' WHERE notify_channel = 'telegram';
 ALTER TABLE patient
@@ -34,10 +35,6 @@ UPDATE notification SET channel = 'sms' WHERE channel = 'telegram';
 ALTER TABLE notification
     DROP CONSTRAINT notification_channel_check,
     ADD CONSTRAINT notification_channel_check CHECK (channel IN ('sms', 'max'));
-ALTER TABLE appointment_history
-    DROP CONSTRAINT appointment_history_channel_check,
-    ADD CONSTRAINT appointment_history_channel_check
-        CHECK (channel IN ('staff', 'telegram', 'sms', 'max', 'link', 'kiosk', 'mobile', 'system'));
 
 -- =====================================================================
 -- Очередь и журнал отправки. Строка появляется, когда напоминанию пора уйти, а не при записи:
@@ -74,6 +71,9 @@ CREATE INDEX notification_log_idx ON notification (clinic_id, created_at DESC);
 CREATE INDEX notification_address_idx ON notification (address, sent_at DESC) WHERE address IS NOT NULL;
 CREATE UNIQUE INDEX notification_provider_idx ON notification (channel, provider_msg_id) WHERE provider_msg_id IS NOT NULL;
 CREATE TRIGGER notification_no_delete BEFORE DELETE ON notification FOR EACH ROW EXECUTE FUNCTION forbid_change();
+
+-- «Просят отменить визит»: список опрашивает каждый открытый экран администратора.
+CREATE INDEX appointment_cancel_request_idx ON appointment (clinic_id) WHERE cancel_requested_at IS NOT NULL;
 
 -- Шлюзом занимается worker, а состояние показывает api: это разные процессы.
 CREATE TABLE gateway_status (

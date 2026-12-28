@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { invalid } from '../../common/errors';
 import { type Db, InjectDb } from '../../db/database';
-import type { Actor } from '../auth/actor';
+import type { Actor, ClinicScope } from '../auth/actor';
 import { ShiftsService } from '../roster/shifts.service';
 import { StaffService } from '../staff/staff.service';
 import { AppointmentReader } from './appointment.reader';
@@ -85,7 +85,7 @@ export class ScheduleService {
     });
   }
 
-  async free(actor: Actor, q: FreeDaysQueryDto): Promise<FreeDayDto[]> {
+  async free(actor: ClinicScope, q: FreeDaysQueryDto): Promise<FreeDayDto[]> {
     const days = await this.days(actor, q);
     const { shifts, visits } = await this.occupancy(actor, q, days, q.movingId);
     const doctors = await this.doctors(actor, q, false);
@@ -113,20 +113,20 @@ export class ScheduleService {
 
   // ------------------------------------------------------------- внутреннее
 
-  private async days(actor: Actor, { from, to }: PeriodQueryDto): Promise<ClinicDay[]> {
+  private async days(actor: ClinicScope, { from, to }: PeriodQueryDto): Promise<ClinicDay[]> {
     const count = (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1;
     if (count < 1 || count > MAX_DAYS) throw invalid('Проверьте период и длительность.');
     return clinicDays(this.db, actor.clinicId, from, to);
   }
 
   /** Подходящие врачи. Уволенные нужны загрузке прошлых дней, но не подбору времени. */
-  private async doctors(actor: Actor, q: { doctorId?: string; specialty?: string }, withDismissed: boolean): Promise<Set<string>> {
+  private async doctors(actor: ClinicScope, q: { doctorId?: string; specialty?: string }, withDismissed: boolean): Promise<Set<string>> {
     const all = await this.staff.doctors(actor);
     return new Set(all.filter((e) => (withDismissed || !e.dismissed) && (!q.doctorId || e.id === q.doctorId) && (!q.specialty || e.specialty === q.specialty)).map((e) => e.id));
   }
 
   /** Смены и визиты, которые держат время, по дням. */
-  private async occupancy(actor: Actor, { from, to }: PeriodQueryDto, days: ClinicDay[], exceptId?: string) {
+  private async occupancy(actor: ClinicScope, { from, to }: PeriodQueryDto, days: ClinicDay[], exceptId?: string) {
     const [shifts, visits] = await Promise.all([
       this.shifts.list(actor.clinicId, from, to),
       this.db

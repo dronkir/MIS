@@ -14,3 +14,4 @@ coverage/
 *.sql.gz
 backups/
 dist-demo/
+site/bitrix/local/components/minimis/cabinet/templates/.default/app/

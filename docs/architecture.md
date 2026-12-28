@@ -183,7 +183,8 @@ infra/           docker-compose, Caddy, резервное копировани�
 |---|---|
 | 1 | `GET/POST /confirm/{token}` — подтвердить или запросить отмену визита по ссылке из SMS (НПМ-03) |
 | 1 | `POST /webhooks/sms/{provider}` — входящие ответы «1»/«2» и статусы доставки (подпись провайдера проверяется) |
-| 3 | `/auth/otp` (вход по коду из SMS), `/me/appointments`, `/slots`, `/me/plan`, `/me/documents`, `/me/health-form`, `/kiosk/check-in` |
+| 1 | Кабинет пациента на сайте: `/info`, `/auth/otp`, `/me`, `/slots`, `/me/people/{id}/appointments`, `/me/appointments/{id}` (решение 28.12) |
+| 3 | `/me/plan`, `/me/documents`, `/me/health-form`, `/kiosk/check-in` |
 
 ### 4.4. Аутентификация и сессии
 
