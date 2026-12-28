@@ -42,13 +42,13 @@ describe('Прейскурант (ПРС)', () => {
   });
 
   it('будущая цена не действует сегодня и отменяется, прошлую не назначить', async () => {
-    await api.setServicePrice('s-caries', 990_000, '2027-03-01');
-    expect((await offered('s-caries'))!.priceKop).toBe(550_000);
-    expect((await card('s-caries')).prices[0]).toMatchObject({ from: '2027-03-01', priceKop: 990_000, who: 'manager' });
-    await api.cancelServicePrice('s-caries', '2027-03-01');
-    expect((await card('s-caries')).prices).toHaveLength(1);
-    await expect(api.setServicePrice('s-caries', 1, '2027-02-07')).rejects.toMatchObject({ code: 'VALIDATION' });
-    await expect(api.cancelServicePrice('s-caries', '2027-01-01')).rejects.toMatchObject({ code: 'PRICE_IN_FORCE' });
+    await api.setServicePrice('k-05', 990_000, '2027-03-01');
+    expect((await offered('k-05'))!.priceKop).toBe(550_000);
+    expect((await card('k-05')).prices[0]).toMatchObject({ from: '2027-03-01', priceKop: 990_000, who: 'manager' });
+    await api.cancelServicePrice('k-05', '2027-03-01');
+    expect((await card('k-05')).prices).toHaveLength(1);
+    await expect(api.setServicePrice('k-05', 1, '2027-02-07')).rejects.toMatchObject({ code: 'VALIDATION' });
+    await expect(api.cancelServicePrice('k-05', '2027-01-01')).rejects.toMatchObject({ code: 'PRICE_IN_FORCE' });
   });
 
   it('чужая правка не теряется, занятый код не проходит', async () => {
@@ -75,6 +75,16 @@ describe('Прейскурант (ПРС)', () => {
     expect(parsed.rows).toHaveLength(view.services.filter((s) => s.state !== 'archived').length);
     const r = await load(parsed.rows, true);
     expect(r.rows.filter((x) => x.action !== 'same')).toEqual([]);
+  });
+
+  it('в прейскуранте только услуги из файла клиники, у всех 60 минут; условная цена помечена, пока её не заменят', async () => {
+    const { services } = await api.directory();
+    const fromFile = services.filter((x) => x.id.startsWith('k-'));
+    expect(fromFile).toHaveLength(40);
+    expect(services.some((x) => x.id.startsWith('s-'))).toBe(false);
+    expect((await card('k-20')).warnings).toContain('цена условная');
+    await api.setServicePrice('k-20', 2_000_000, DEMO_TODAY);
+    expect((await card('k-20')).warnings).not.toContain('цена условная');
   });
 
   it('новая причина и источник сразу видны на экранах записи, последний источник не выключить', async () => {

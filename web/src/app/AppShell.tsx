@@ -43,7 +43,8 @@ const NAV: NavItem[] = [
   { to: '/finance', label: 'Финансы', permission: 'finance.manage' },
   { to: '/materials', label: 'Материалы', permission: 'materials.manage' },
   { to: '/staff', label: 'Сотрудники', permission: 'staff.manage' },
-  { to: '/pricelist', label: 'Прейскурант', permission: 'pricelist.manage' },
+  // Меняет цены и состав управляющая, администратор и оператор смотрят.
+  { to: '/pricelist', label: 'Услуги и цены', permission: 'appointment.create' },
   { to: '/roster', label: 'График и табель', permission: 'roster.edit' },
   { to: '/reports', label: 'Отчёты', permission: 'report.view' },
   { to: '/settings/reminders', label: 'Напоминания', permission: 'settings.notifications' },
@@ -53,7 +54,7 @@ const NAV: NavItem[] = [
 const GROUPS: { title: string; paths: string[] }[] = [
   { title: 'Работа с пациентами', paths: ['/my-day', '/schedule', '/patients', '/waitlist', '/cashbox', '/recalls', '/board', '/kiosk', '/cabinet'] },
   { title: 'Учёт', paths: ['/finance', '/materials', '/reports'] },
-  { title: 'Настройки', paths: ['/staff', '/pricelist', '/roster', '/settings/reminders'] },
+  { title: 'Настройки', paths: ['/pricelist', '/staff', '/roster', '/settings/reminders'] },
 ];
 const GROUP_FROM = 8;
 const groupOf = (i: NavItem) => GROUPS.findIndex((g) => g.paths.includes(i.to));

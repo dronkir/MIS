@@ -9,10 +9,11 @@ import { MOVABLE_STATUSES, STATUS_LABEL } from '../../domain/appointment';
 import { formatKop } from '../../domain/money';
 import type { FreeSlot } from '../../domain/schedule';
 import { renderScript } from '../../domain/script';
-import { groupByCategory, specialtyFor } from '../../domain/services';
+import { DEFAULT_VISIT_MIN, groupByCategory, specialtyFor, visitLengthProblem, visitLimit } from '../../domain/services';
 import { addDays, addMinutes, clinicParts, durationMin, formatDate, formatDay, formatDayMonth, hhmm, monthEnd, monthStart } from '../../domain/time';
-import { Button, Callout, Card, ErrorState, LinkButton, Loading, PageHeader, Segmented, SelectField, TextArea, TextField, useToast } from '../../ui';
+import { Button, Callout, Card, ErrorState, LinkButton, Loading, PageHeader, Segmented, SelectField, TextArea, useToast } from '../../ui';
 import s from './booking.module.css';
+import { DurationField } from './DurationField';
 import { FreeCalendar } from './FreeCalendar';
 import { FreeTimes } from './FreeTimes';
 import { PatientBrief, PatientPicker } from './PatientPicker';
@@ -23,8 +24,6 @@ type Step = 'patient' | 'service' | 'date' | 'time' | 'confirm';
 const STEP_LABEL: Record<Step, string> = { patient: 'Пациент', service: 'Услуга', date: 'Дата', time: 'Время', confirm: 'Проверка' };
 const NEW_STEPS: Step[] = ['patient', 'service', 'date', 'time', 'confirm'];
 const MOVE_STEPS: Step[] = ['date', 'time', 'confirm'];
-const DURATIONS = ['15', '30', '45', '60', '90', 'other'] as const;
-type Duration = (typeof DURATIONS)[number];
 
 const max = (a: string, b: string) => (a > b ? a : b);
 
@@ -49,8 +48,7 @@ export function BookingWizard() {
   const [presetLost, setPresetLost] = useState(false);
   const [patientId, setPatientId] = useState(params.get('patient') ?? '');
   const [serviceId, setServiceId] = useState('');
-  const [dur, setDur] = useState<Duration>('30');
-  const [customDur, setCustomDur] = useState('120');
+  const [minutes, setMinutes] = useState(DEFAULT_VISIT_MIN);
   const [complaint, setComplaint] = useState('');
   const [pickedSource, setSource] = useState('');
   const [moveReason, setMoveReason] = useState('');
@@ -67,17 +65,9 @@ export function BookingWizard() {
   const services = dir.data?.services ?? [];
   const source = pickedSource || (dir.data?.leadSources[0] ?? '');
   const service = services.find((x) => x.id === serviceId);
-  const minutes = dur === 'other' ? Number(customDur) || 0 : Number(dur);
-  const durationOk = Number.isInteger(minutes) && minutes >= 5 && minutes <= 360 && minutes % 5 === 0;
-
-  const setMinutes = (m: number) => {
-    const d = String(m) as Duration;
-    if (DURATIONS.includes(d)) setDur(d);
-    else {
-      setDur('other');
-      setCustomDur(String(m));
-    }
-  };
+  // Перенос длительность не меняет: на его шагах её не спрашивают.
+  const limit = visitLimit(serviceId ? [serviceId] : [], services);
+  const durationOk = !visitLengthProblem(minutes, limit);
 
   useEffect(() => {
     if (waiting?.complaint) setComplaint((c) => c || waiting.complaint!);
@@ -341,33 +331,17 @@ export function BookingWizard() {
               </optgroup>
             ))}
           </SelectField>
-          <div className={s.durRow}>
-            <Segmented
-              legend="Длительность"
-              value={dur}
-              onChange={(d) => {
-                setDur(d);
+          {service && (
+            <DurationField
+              key={serviceId}
+              value={minutes}
+              limit={limit}
+              onChange={(m) => {
+                setMinutes(m);
                 resetSlot();
               }}
-              options={DURATIONS.map((d) => ({ value: d, label: d === 'other' ? 'Другая' : `${d} мин` }))}
             />
-            {dur === 'other' && (
-              <TextField
-                label="Минут"
-                type="number"
-                min={5}
-                max={360}
-                step={5}
-                value={customDur}
-                onChange={(e) => {
-                  setCustomDur(e.target.value);
-                  resetSlot();
-                }}
-                error={durationOk ? undefined : 'От 5 до 360, шаг 5'}
-                className={s.customDur}
-              />
-            )}
-          </div>
+          )}
           <TextArea
             label="Жалоба со слов пациента"
             rows={2}
