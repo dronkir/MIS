@@ -86,7 +86,7 @@ function CodeForm({ phone, sent, resending, resendError, onResend, onBack, onDon
       <BackButton onClick={onBack}>Изменить номер</BackButton>
       <h1>Код из SMS</h1>
       <p className={s.muted}>Отправили на {phone}</p>
-      {sent.demoCode && <p className={s.demoCode}>Демо: SMS не уходит, код {sent.demoCode}</p>}
+      {sent.demoCode && <p className={s.demoCode}>SMS не уходит, код для проверки: {sent.demoCode}</p>}
       <form
         className={s.fields}
         onSubmit={(e) => {

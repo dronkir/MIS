@@ -44,6 +44,8 @@ export interface CabinetInfo {
   clinicAddress: string;
   doctors: CabinetDoctor[];
   offers: CabinetOffer[];
+  /** Сервер в режиме проверки: код входа виден на экране, SMS не уходит. */
+  testMode?: boolean;
 }
 
 export interface CabinetPerson {

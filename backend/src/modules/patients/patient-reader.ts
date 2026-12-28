@@ -4,7 +4,7 @@ import { notFound } from '../../common/errors';
 import { clinicToday, fullNameOf, shortNameOf } from '../../common/text';
 import { type Db, InjectDb, type Trx } from '../../db/database';
 import type { Patient } from '../../db/schema';
-import { type Actor, can } from '../auth/actor';
+import { type Actor, BY_PATIENT, can, type ClinicScope } from '../auth/actor';
 import { alertsFrom, type HealthAnswers, type Sex } from './health-questions';
 import type { DocumentKind, IdsKind, MarkerCode, PatientDocumentDto, PatientDto, SignedKind, SubmissionDto } from './patients.dto';
 
@@ -45,7 +45,7 @@ export class PatientReader {
   constructor(@InjectDb() private readonly db: Db) {}
 
   /** Карточка своей клиники. С lock изменения одного пациента идут по очереди. */
-  async row(db: Db | Trx, actor: Actor, id: string, lock = false): Promise<PatientRow> {
+  async row(db: Db | Trx, actor: ClinicScope, id: string, lock = false): Promise<PatientRow> {
     const p = await db
       .selectFrom('patient')
       .selectAll()
@@ -78,6 +78,12 @@ export class PatientReader {
       .orderBy('p.id')
       .limit(limit)
       .execute();
+    return rows.map((r) => r.id);
+  }
+
+  /** ЛК-01: чьи это телефон и дата рождения. */
+  async idsByPhone(db: Db | Trx, { clinicId }: ClinicScope, phone: string, birthDate: string): Promise<string[]> {
+    const rows = await db.selectFrom('patient').select('id').where('clinic_id', '=', clinicId).where('phone', '=', phone).where('birth_date', '=', birthDate).where('deleted_at', 'is', null).execute();
     return rows.map((r) => r.id);
   }
 
@@ -193,8 +199,8 @@ export class PatientReader {
   private async complaints(patientId: string, onlyActive: boolean): Promise<PatientDto['complaints']> {
     const rows = await this.db
       .selectFrom('patient_complaint as c')
-      .innerJoin('app_user as u', 'u.id', 'c.created_by')
-      .innerJoin('employee as e', 'e.id', 'u.employee_id')
+      .leftJoin('app_user as u', 'u.id', 'c.created_by')
+      .leftJoin('employee as e', 'e.id', 'u.employee_id')
       .selectAll('c')
       .select(['e.last_name', 'e.first_name', 'e.middle_name'])
       .where('c.patient_id', '=', patientId)
@@ -206,7 +212,7 @@ export class PatientReader {
       text: c.text,
       status: c.resolved_at ? 'resolved' : 'active',
       createdAt: c.created_at.toISOString(),
-      createdBy: shortNameOf(c),
+      createdBy: whoOf(c) ?? BY_PATIENT,
       appointmentId: c.appointment_id ?? undefined,
       resolvedAt: c.resolved_at?.toISOString(),
       resolveReason: c.resolve_reason ?? undefined,
@@ -219,7 +225,7 @@ export class PatientReader {
       .selectFrom('patient_document as d')
       .leftJoin('app_user as u', 'u.id', 'd.created_by')
       .leftJoin('employee as e', 'e.id', 'u.employee_id')
-      .select(['d.id', 'd.kind', 'd.ids_kind', 'd.signed_at', 'd.scan_marked_at', 'd.file_id', 'e.last_name', 'e.first_name', 'e.middle_name'])
+      .select(['d.id', 'd.kind', 'd.ids_kind', 'd.signed_at', 'd.scan_marked_at', 'd.file_id', 'd.signature_kind', 'e.last_name', 'e.first_name', 'e.middle_name'])
       .where('d.patient_id', '=', patientId)
       .where('d.kind', 'in', ['contract', 'pd_consent', 'reminders_consent', 'ids'])
       .where('d.signed_at', 'is not', null)
@@ -246,7 +252,7 @@ export class PatientReader {
     const latest = new Map<DocumentKind, PatientDocumentDto>();
     for (const d of signings) {
       const kind = documentKind(d);
-      if (!latest.has(kind)) latest.set(kind, { kind, signedAt: d.signed_at!.toISOString(), signedBy: whoOf(d), scanAttached: Boolean(d.scan_marked_at ?? d.file_id) });
+      if (!latest.has(kind)) latest.set(kind, { kind, signedAt: d.signed_at!.toISOString(), signedBy: whoOf(d) ?? (d.signature_kind === 'site' ? BY_PATIENT : undefined), scanAttached: Boolean(d.scan_marked_at ?? d.file_id) });
     }
     if (forms[0]) latest.set('health_form', { kind: 'health_form', signedAt: forms[0].filled_at.toISOString(), signedBy: whoOf(forms[0]) ?? 'пациент онлайн', scanAttached: false });
     return [...latest.values()];
