@@ -29,7 +29,7 @@ export const whenText = (start: string) => `${formatDay(clinicParts(start).date)
 
 export function BackButton({ onClick, children }: { onClick: () => void; children: string }) {
   return (
-    <button type="button" className={s.back} onClick={onClick}>
+    <button type="button" data-back className={s.back} onClick={onClick}>
       ‹ {children}
     </button>
   );

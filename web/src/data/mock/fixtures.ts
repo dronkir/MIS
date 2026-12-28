@@ -103,27 +103,7 @@ export function buildShifts(): { shifts: Shift[]; blocks: RoomBlock[] } {
   return { shifts, blocks };
 }
 
-export const services: Service[] = [
-  { id: 's-consult', consultation: true, code: 'A01.07.001', name: 'Консультация и осмотр', durationMin: 30, priceKop: rub(1500), idsKind: 'therapy' },
-  { id: 's-consult-surg', consultation: true, specialty: 'хирург', code: 'B01.067.001', name: 'Консультация хирурга', durationMin: 30, priceKop: rub(1500), idsKind: 'therapy' },
-  { id: 's-consult-ortho', consultation: true, specialty: 'ортопед', code: 'B01.066.001', name: 'Консультация ортопеда', durationMin: 45, priceKop: rub(1500), idsKind: 'therapy' },
-  { id: 's-control', code: 'B01.065.002', name: 'Контрольный осмотр', durationMin: 30, priceKop: rub(800), idsKind: 'therapy' },
-  { id: 's-caries', code: 'A16.07.002', name: 'Лечение кариеса, пломба', durationMin: 45, priceKop: rub(5500), idsKind: 'therapy' },
-  { id: 's-restore', code: 'A16.07.003', name: 'Восстановление коронковой части', durationMin: 45, priceKop: rub(6200), idsKind: 'therapy' },
-  { id: 's-anest', code: 'B01.003.004', name: 'Анестезия (артикаин)', durationMin: 0, priceKop: rub(1600), idsKind: 'therapy' },
-  { id: 's-endo1', code: 'A16.07.008.1', name: 'Эндодонтическое лечение, 1-е посещение', durationMin: 60, priceKop: rub(7400), idsKind: 'endo' },
-  { id: 's-endo2', code: 'A16.07.008.2', name: 'Эндодонтическое лечение, 2-е посещение', durationMin: 45, priceKop: rub(7900), idsKind: 'endo' },
-  { id: 's-hyg', code: 'A16.07.051', name: 'Профгигиена', durationMin: 60, priceKop: rub(6000), idsKind: 'hygiene' },
-  { id: 's-extract', code: 'A16.07.001.1', name: 'Удаление зуба', durationMin: 60, priceKop: rub(4900), idsKind: 'surgery' },
-  { id: 's-extract-hard', code: 'A16.07.001.3', name: 'Удаление зуба сложное', durationMin: 90, priceKop: rub(10800), idsKind: 'surgery' },
-  { id: 's-sutures', code: 'A16.07.097', name: 'Снятие швов', durationMin: 15, priceKop: rub(900), idsKind: 'surgery' },
-  { id: 's-implant', code: 'A16.07.054', name: 'Имплантация', durationMin: 105, priceKop: rub(45000), idsKind: 'surgery' },
-  { id: 's-impr', code: 'A02.07.010', name: 'Снятие слепков', durationMin: 45, priceKop: rub(3000), idsKind: 'ortho' },
-  { id: 's-prep', code: 'A16.07.004.1', name: 'Препарирование под коронку', durationMin: 90, priceKop: rub(8000), idsKind: 'ortho' },
-  { id: 's-crown', code: 'A16.07.004', name: 'Коронка металлокерамическая', durationMin: 60, priceKop: rub(21500), idsKind: 'ortho' },
-  { id: 's-crown-try', code: 'A16.07.004.2', name: 'Коронка, примерка', durationMin: 60, priceKop: rub(0), idsKind: 'ortho' },
-  ...complexServices,
-];
+export const services: Service[] = [...complexServices];
 
 /** Позиция плана из составной услуги: имя, цена и состав фиксируются снимком на момент добавления. */
 const planItemOf = (id: string, stage: string, tooth: string, serviceId: string): PlanItem => {
@@ -293,6 +273,8 @@ export const patients: Patient[] = [
   simple('p-medvedeva', 'Медведева', 'Светлана', 'Игоревна', 'Ж', '1990-08-08'),
   simple('p-borisov', 'Борисов', 'Евгений', 'Дмитриевич', 'М', '1978-04-04', ['ids_therapy', 'ids_endo']),
   simple('p-ershov', 'Ершов', 'Илья', 'Сергеевич', 'М', '1989-11-11'),
+  // Записалась впервые, данных и документов ещё нет: полный путь в киоске и на «Оформлении прихода».
+  { ...simple('p-nikitina', 'Никитина', 'Мария', 'Павловна', 'Ж', '1994-06-17', []), phone: '+7 900 000-00-03', sex: '', source: 'Сайт', createdAt: at('2027-02-07', '19:40'), reminderChannel: null, documents: [], healthForm: undefined },
 ];
 
 /** Медпредупреждения и статус документа «Анкета здоровья» считаются из самой анкеты, как на сервере. */
@@ -475,33 +457,34 @@ const appt = (
 
 export const appointments: Appointment[] = [
   // История Смирновой
-  appt('p-smirnova', 'd-orlova', 'r1', at('2027-02-03', '12:00'), 30, 'Консультация · первый визит', ['s-consult'], 'completed', { firstVisit: true, closedAt: at('2027-02-03', '12:35'), planId: 'plan-12' }),
-  appt('p-smirnova', 'd-orlova', 'r1', at('2027-02-05', '11:00'), 60, 'Эндо 46, 1-й этап', ['s-endo1'], 'completed', { closedAt: at('2027-02-05', '12:05'), planId: 'plan-12' }),
+  appt('p-smirnova', 'd-orlova', 'r1', at('2027-02-03', '12:00'), 30, 'Консультация · первый визит', ['k-01'], 'completed', { firstVisit: true, closedAt: at('2027-02-03', '12:35'), planId: 'plan-12' }),
+  appt('p-smirnova', 'd-orlova', 'r1', at('2027-02-05', '11:00'), 60, 'Пульпит 46', ['k-10'], 'completed', { closedAt: at('2027-02-05', '12:05'), planId: 'plan-12' }),
   // Сегодня, кабинет 1
-  appt('p-kuznetsov', 'd-orlova', 'r1', today('09:00'), 45, 'Лечение кариеса 36', ['s-caries'], 'completed', { closedAt: today('09:44') }),
-  appt('p-morozova', 'd-orlova', 'r1', today('09:45'), 60, 'Пломба 24, 25', ['s-caries'], 'completed', { closedAt: today('10:47') }),
-  appt('p-smirnova', 'd-orlova', 'r1', today('11:00'), 45, 'Эндо 46, 2-й этап', ['s-endo2'], 'completed', { startedAt: today('11:04'), closedAt: today('11:52'), planId: 'plan-12' }),
-  appt('p-lebedev', 'd-orlova', 'r1', today('12:00'), 30, 'Консультация · первый визит', ['s-consult'], 'confirmed', { firstVisit: true, source: 'Сайт', confirmedAt: at('2027-02-07', '12:04') }),
-  appt('p-volkova', 'd-orlova', 'r1', today('12:30'), 60, 'Пломба 11', ['s-caries'], 'booked', { cancelRequestedAt: today('11:43') }),
+  appt('p-kuznetsov', 'd-orlova', 'r1', today('09:00'), 45, 'Лечение кариеса 36', ['k-05'], 'completed', { closedAt: today('09:44') }),
+  appt('p-morozova', 'd-orlova', 'r1', today('09:45'), 60, 'Пломба 24, 25', ['k-05'], 'completed', { closedAt: today('10:47') }),
+  appt('p-smirnova', 'd-orlova', 'r1', today('11:00'), 45, 'Лечение кариеса 47', ['k-05'], 'completed', { startedAt: today('11:04'), closedAt: today('11:52'), planId: 'plan-12' }),
+  appt('p-lebedev', 'd-orlova', 'r1', today('12:00'), 30, 'Консультация · первый визит', ['k-01'], 'confirmed', { firstVisit: true, source: 'Сайт', confirmedAt: at('2027-02-07', '12:04') }),
+  appt('p-volkova', 'd-orlova', 'r1', today('12:30'), 60, 'Пломба 11', ['k-05'], 'booked', { cancelRequestedAt: today('11:43') }),
   // Пришёл заранее; у него два незавершённых лечения — демо выбора плана при «Начать приём» (ПЛН-05).
-  appt('p-sokolov', 'd-orlova', 'r1', today('13:45'), 75, 'Эндо 26', ['s-endo1'], 'arrived', { arrivedAt: today('11:48'), planId: 'plan-13' }),
-  appt('p-popova', 'd-belov', 'r1', today('16:00'), 60, 'Коронка 16, примерка', ['s-crown-try'], 'booked'),
-  appt('p-fedorov', 'd-belov', 'r1', today('17:15'), 45, 'Консультация ортопеда', ['s-consult-ortho'], 'confirmed', { confirmedAt: at('2027-02-07', '17:20') }),
-  appt('p-egorova', 'd-belov', 'r1', today('18:30'), 90, 'Препарирование 14–15', ['s-prep'], 'booked'),
-  appt('p-titov', 'd-belov', 'r1', today('20:30'), 45, 'Снятие слепков', ['s-impr'], 'booked'),
+  appt('p-sokolov', 'd-orlova', 'r1', today('13:45'), 60, 'Пульпит 26', ['k-10'], 'arrived', { arrivedAt: today('11:48'), planId: 'plan-13' }),
+  appt('p-popova', 'd-belov', 'r1', today('16:00'), 60, 'Коронка 16, примерка', ['k-20'], 'booked'),
+  appt('p-fedorov', 'd-belov', 'r1', today('17:15'), 45, 'Консультация ортопеда', ['k-03'], 'confirmed', { confirmedAt: at('2027-02-07', '17:20') }),
+  appt('p-egorova', 'd-belov', 'r1', today('18:30'), 60, 'Коронки 14–15, препарирование', ['k-20'], 'booked'),
+  appt('p-titov', 'd-belov', 'r1', today('20:30'), 45, 'Бюгельный протез, слепки', ['k-31'], 'booked'),
   // Сегодня, кабинет 2
-  appt('p-grigoriev', 'd-zhukova', 'r2', today('09:00'), 60, 'Профгигиена', ['s-hyg'], 'completed', { closedAt: today('10:02') }),
-  appt('p-andreeva', 'd-zhukova', 'r2', today('10:15'), 90, 'Удаление 38', ['s-extract-hard'], 'completed', { closedAt: today('11:48') }),
-  appt('p-orlov', 'd-zhukova', 'r2', today('11:45'), 15, 'Снятие швов', ['s-sutures'], 'no_show'),
-  appt('p-pavlov', 'd-zhukova', 'r2', today('12:00'), 30, 'Контрольный осмотр', ['s-control'], 'in_chair', { arrivedAt: today('11:50'), startedAt: today('11:54') }),
-  appt('p-krylova', 'd-zhukova', 'r2', today('13:15'), 105, 'Имплантация 36', ['s-implant'], 'confirmed', { confirmedAt: at('2027-02-07', '13:31') }),
-  appt('p-zaitsev', 'd-novikov', 'r2', today('16:00'), 60, 'Профгигиена', ['s-hyg'], 'booked'),
-  appt('p-medvedeva', 'd-novikov', 'r2', today('17:30'), 45, 'Пломба 37', ['s-caries'], 'booked'),
-  appt('p-borisov', 'd-novikov', 'r2', today('19:00'), 60, 'Эндо 15', ['s-endo1'], 'confirmed', { confirmedAt: at('2027-02-07', '19:12') }),
+  appt('p-grigoriev', 'd-zhukova', 'r2', today('09:00'), 60, 'Комплексная чистка', ['k-07'], 'completed', { closedAt: today('10:02') }),
+  appt('p-andreeva', 'd-zhukova', 'r2', today('10:15'), 60, 'Удаление 38', ['k-16'], 'completed', { closedAt: today('11:14') }),
+  appt('p-orlov', 'd-zhukova', 'r2', today('11:45'), 15, 'Консультация хирурга', ['k-02'], 'no_show'),
+  appt('p-pavlov', 'd-zhukova', 'r2', today('12:00'), 30, 'Консультация хирурга', ['k-02'], 'in_chair', { arrivedAt: today('11:50'), startedAt: today('11:54') }),
+  appt('p-nikitina', 'd-zhukova', 'r2', today('12:30'), 30, 'Консультация · первый визит', ['k-02'], 'confirmed', { firstVisit: true, source: 'Сайт', confirmedAt: at('2027-02-07', '19:40') }),
+  appt('p-krylova', 'd-zhukova', 'r2', today('13:15'), 60, 'Имплантация 36', ['k-18'], 'confirmed', { confirmedAt: at('2027-02-07', '13:31') }),
+  appt('p-zaitsev', 'd-novikov', 'r2', today('16:00'), 60, 'Комплексная чистка', ['k-07'], 'booked'),
+  appt('p-medvedeva', 'd-novikov', 'r2', today('17:30'), 45, 'Пломба 37', ['k-05'], 'booked'),
+  appt('p-borisov', 'd-novikov', 'r2', today('19:00'), 60, 'Пульпит 15', ['k-09'], 'confirmed', { confirmedAt: at('2027-02-07', '19:12') }),
   // Январский визит Ковалёва, за который остался долг
-  { ...appt('p-kovalev', 'd-orlova', 'r1', at('2027-01-28', '13:15'), 45, 'Лечение кариеса 15', ['s-caries'], 'completed', { closedAt: at('2027-01-28', '14:00') }), id: 'a-hist-kovalev' },
+  { ...appt('p-kovalev', 'd-orlova', 'r1', at('2027-01-28', '13:15'), 45, 'Лечение кариеса 15', ['k-05'], 'completed', { closedAt: at('2027-01-28', '14:00') }), id: 'a-hist-kovalev' },
   // Будущие
-  appt('p-smirnova', 'd-orlova', 'r1', at('2027-02-22', '11:00'), 45, 'Восстановление 46', ['s-restore'], 'booked', { planId: 'plan-12' }),
+  appt('p-smirnova', 'd-orlova', 'r1', at('2027-02-22', '11:00'), 45, 'Лечение кариеса 45', ['k-05'], 'booked', { planId: 'plan-12' }),
 ];
 
 let rsSeq = 0;
@@ -536,21 +519,19 @@ const byPatientDate = (pid: string, date: string) =>
   appointments.find((a) => a.patientId === pid && a.start.startsWith(date))!.id;
 
 export const renderedServices: RenderedService[] = [
-  rendered(byPatientDate('p-smirnova', '2027-02-03'), 'p-smirnova', 's-consult', undefined, 0, 0, at('2027-02-03', '12:35'), 'В рамках плана, бесплатно'),
-  rendered(byPatientDate('p-smirnova', '2027-02-05'), 'p-smirnova', 's-endo1', '46', 7400, 5000, at('2027-02-05', '12:05'), 'Из плана № 12, цена плана от 03.02', { creditedAt: at('2027-02-05', '12:10') }),
-  rendered(byPatientDate('p-smirnova', DEMO_TODAY), 'p-smirnova', 's-endo2', '46', 7900, 0, today('11:52'), 'Из плана № 12, цена плана от 03.02'),
-  rendered(byPatientDate('p-smirnova', DEMO_TODAY), 'p-smirnova', 's-anest', undefined, 1600, 0, today('11:52'), 'Вне плана, по прейскуранту; пациент согласился в 11:10 (отметил врач)'),
+  rendered(byPatientDate('p-smirnova', '2027-02-03'), 'p-smirnova', 'k-01', undefined, 0, 0, at('2027-02-03', '12:35'), 'В рамках плана, бесплатно'),
+  rendered(byPatientDate('p-smirnova', '2027-02-05'), 'p-smirnova', 'k-10', '46', 19000, 5000, at('2027-02-05', '12:05'), 'Из плана № 12, цена плана от 03.02', { creditedAt: at('2027-02-05', '12:10') }),
+  rendered(byPatientDate('p-smirnova', DEMO_TODAY), 'p-smirnova', 'k-05', '47', 5500, 0, today('11:52'), 'Из плана № 12, цена плана от 03.02'),
   rendered(byPatientDate('p-kuznetsov', DEMO_TODAY), 'p-kuznetsov', 'k-05', '36', 5500, 5500, today('09:44'), 'По прейскуранту'),
-  rendered(byPatientDate('p-morozova', DEMO_TODAY), 'p-morozova', 's-caries', '24', 5500, 5500, today('10:47'), 'По прейскуранту'),
-  rendered(byPatientDate('p-morozova', DEMO_TODAY), 'p-morozova', 's-caries', '25', 5500, 5500, today('10:47'), 'По прейскуранту'),
-  rendered(byPatientDate('p-grigoriev', DEMO_TODAY), 'p-grigoriev', 's-hyg', undefined, 6000, 6000, today('10:02'), 'По прейскуранту'),
-  rendered(byPatientDate('p-andreeva', DEMO_TODAY), 'p-andreeva', 's-extract-hard', '38', 10800, 0, today('11:48'), 'По прейскуранту'),
-  rendered(byPatientDate('p-andreeva', DEMO_TODAY), 'p-andreeva', 's-anest', undefined, 1600, 0, today('11:48'), 'По прейскуранту'),
+  rendered(byPatientDate('p-morozova', DEMO_TODAY), 'p-morozova', 'k-05', '24', 5500, 5500, today('10:47'), 'По прейскуранту'),
+  rendered(byPatientDate('p-morozova', DEMO_TODAY), 'p-morozova', 'k-05', '25', 5500, 5500, today('10:47'), 'По прейскуранту'),
+  rendered(byPatientDate('p-grigoriev', DEMO_TODAY), 'p-grigoriev', 'k-07', undefined, 6500, 6500, today('10:02'), 'По прейскуранту'),
+  rendered(byPatientDate('p-andreeva', DEMO_TODAY), 'p-andreeva', 'k-16', '38', 10800, 0, today('11:14'), 'По прейскуранту'),
   // Долг Ковалёва за январь
-  rendered('a-hist-kovalev', 'p-kovalev', 's-caries', '15', 5500, 4300, at('2027-01-28', '14:00'), 'По прейскуранту', { creditedAt: at('2027-01-28', '14:10') }),
+  rendered('a-hist-kovalev', 'p-kovalev', 'k-05', '15', 5500, 4300, at('2027-01-28', '14:00'), 'По прейскуранту', { creditedAt: at('2027-01-28', '14:10') }),
 ];
-renderedServices.find((r) => r.serviceId === 's-endo1' && r.patientId === 'p-smirnova')!.planItemId = 'pi-1';
-renderedServices.find((r) => r.serviceId === 's-endo2' && r.patientId === 'p-smirnova')!.planItemId = 'pi-2';
+renderedServices.find((r) => r.tooth === '46' && r.patientId === 'p-smirnova')!.planItemId = 'pi-1';
+renderedServices.find((r) => r.tooth === '47' && r.patientId === 'p-smirnova')!.planItemId = 'pi-2';
 
 export const receipts: Receipt[] = [
   {
@@ -558,7 +539,7 @@ export const receipts: Receipt[] = [
     number: '0021',
     createdAt: at('2027-01-28', '14:10'),
     patientId: 'p-kovalev',
-    lines: [{ name: 'Лечение кариеса, пломба', amountKop: rub(5500), paidKop: rub(4300), attribute: 'Частичный расчёт и кредит' }],
+    lines: [{ name: services.find((s) => s.id === 'k-05')!.name, amountKop: rub(5500), paidKop: rub(4300), attribute: 'Частичный расчёт и кредит' }],
     tenders: [{ method: 'card', amountKop: rub(4300) }],
     status: 'done',
   },
@@ -567,7 +548,7 @@ export const receipts: Receipt[] = [
     number: '0042',
     createdAt: at('2027-02-05', '12:10'),
     patientId: 'p-smirnova',
-    lines: [{ name: 'Эндодонтическое лечение, 1-е посещение', amountKop: rub(7400), paidKop: rub(5000), attribute: 'Частичный расчёт и кредит' }],
+    lines: [{ name: services.find((s) => s.id === 'k-10')!.name, amountKop: rub(19000), paidKop: rub(5000), attribute: 'Частичный расчёт и кредит' }],
     tenders: [{ method: 'card', amountKop: rub(5000) }],
     status: 'done',
   },
@@ -586,8 +567,8 @@ export const receipts: Receipt[] = [
     number: '0044',
     createdAt: today('10:10'),
     patientId: 'p-grigoriev',
-    lines: [{ name: services.find((s) => s.id === 's-hyg')!.name, amountKop: rub(6000), paidKop: rub(6000), attribute: 'Полный расчёт' }],
-    tenders: [{ method: 'card', amountKop: rub(6000) }],
+    lines: [{ name: services.find((s) => s.id === 'k-07')!.name, amountKop: rub(6500), paidKop: rub(6500), attribute: 'Полный расчёт' }],
+    tenders: [{ method: 'card', amountKop: rub(6500) }],
     status: 'done',
   },
   {
@@ -595,7 +576,7 @@ export const receipts: Receipt[] = [
     number: '0045',
     createdAt: today('10:55'),
     patientId: 'p-morozova',
-    lines: [{ name: services.find((s) => s.id === 's-caries')!.name, amountKop: rub(11000), paidKop: rub(11000), attribute: 'Полный расчёт' }],
+    lines: [{ name: services.find((s) => s.id === 'k-05')!.name, amountKop: rub(11000), paidKop: rub(11000), attribute: 'Полный расчёт' }],
     tenders: [
       { method: 'card', amountKop: rub(8000) },
       { method: 'cash', amountKop: rub(3000) },
@@ -616,9 +597,9 @@ export const plans: TreatmentPlan[] = [
     status: 'in_progress',
     stages: ['Этап 1. Терапия', 'Этап 2. Ортопедия'],
     items: [
-      { id: 'pi-1', stage: 'Этап 1. Терапия', tooth: '46', serviceId: 's-endo1', name: 'Эндодонтическое лечение, 1-е посещение', idsKind: 'endo', consultation: false, priceKop: rub(7400), state: 'done', doneAt: at('2027-02-05', '12:05'), paidKop: 0 },
-      { id: 'pi-2', stage: 'Этап 1. Терапия', tooth: '46', serviceId: 's-endo2', name: 'Эндодонтическое лечение, 2-е посещение', idsKind: 'endo', consultation: false, priceKop: rub(7900), state: 'done', doneAt: today('11:52'), paidKop: 0 },
-      { id: 'pi-3', stage: 'Этап 1. Терапия', tooth: '46', serviceId: 's-restore', name: 'Восстановление коронковой части', idsKind: 'therapy', consultation: false, priceKop: rub(6200), state: 'planned', paidKop: 0 },
+      { ...planItemOf('pi-1', 'Этап 1. Терапия', '46', 'k-10'), state: 'done', doneAt: at('2027-02-05', '12:05') },
+      { ...planItemOf('pi-2', 'Этап 1. Терапия', '47', 'k-05'), state: 'done', doneAt: today('11:52') },
+      planItemOf('pi-3', 'Этап 1. Терапия', '45', 'k-05'),
       planItemOf('pi-4', 'Этап 1. Терапия', '26', 'k-05'),
       planItemOf('pi-5', 'Этап 2. Ортопедия', '46', 'k-20'),
     ],
@@ -628,17 +609,17 @@ export const plans: TreatmentPlan[] = [
   {
     id: 'plan-13',
     number: 13,
-    title: 'Лечение 26',
+    title: 'Лечение 25, 26, 27',
     patientId: 'p-sokolov',
     doctorId: 'd-orlova',
     createdAt: at('2027-01-28', '10:40'),
     agreedAt: at('2027-01-28', '10:55'),
     status: 'agreed',
-    stages: ['Этап 1. Эндодонтия', 'Этап 2. Восстановление'],
+    stages: ['Этап 1. Эндодонтия', 'Этап 2. Терапия'],
     items: [
-      { id: 'pi-13-1', stage: 'Этап 1. Эндодонтия', tooth: '26', serviceId: 's-endo1', name: 'Эндодонтическое лечение, 1-е посещение', idsKind: 'endo', consultation: false, priceKop: rub(7400), state: 'planned', paidKop: 0 },
-      { id: 'pi-13-2', stage: 'Этап 1. Эндодонтия', tooth: '26', serviceId: 's-endo2', name: 'Эндодонтическое лечение, 2-е посещение', idsKind: 'endo', consultation: false, priceKop: rub(7900), state: 'planned', paidKop: 0 },
-      { id: 'pi-13-3', stage: 'Этап 2. Восстановление', tooth: '26', serviceId: 's-restore', name: 'Восстановление коронковой части', idsKind: 'therapy', consultation: false, priceKop: rub(6200), state: 'planned', paidKop: 0 },
+      planItemOf('pi-13-1', 'Этап 1. Эндодонтия', '26', 'k-10'),
+      planItemOf('pi-13-2', 'Этап 2. Терапия', '25', 'k-05'),
+      planItemOf('pi-13-3', 'Этап 2. Терапия', '27', 'k-05'),
     ],
     version: 2,
     signed: [],
@@ -662,19 +643,19 @@ const chartBase = { 16: 'Cr', 18: 'O', 24: 'P', 25: 'P', 36: 'I', 37: 'P', 38: '
 export const charts: DentalChart[] = [
   { id: 'ch-1', patientId: 'p-smirnova', appointmentId: byPatientDate('p-smirnova', '2027-02-03'), takenAt: at('2027-02-03', '12:30'), teeth: { ...chartBase, 46: 'C' } },
   { id: 'ch-2', patientId: 'p-smirnova', appointmentId: byPatientDate('p-smirnova', '2027-02-05'), takenAt: at('2027-02-05', '12:00'), teeth: { ...chartBase, 46: 'Pt' } },
-  { id: 'ch-3', patientId: 'p-smirnova', appointmentId: byPatientDate('p-smirnova', DEMO_TODAY), takenAt: today('11:50'), teeth: { ...chartBase, 46: 'Pt', 26: 'C' } },
+  { id: 'ch-3', patientId: 'p-smirnova', appointmentId: byPatientDate('p-smirnova', DEMO_TODAY), takenAt: today('11:50'), teeth: { ...chartBase, 46: 'Pt', 47: 'P', 26: 'C' } },
 ];
 
 const dx = (code: string, name: string, tooth?: string): Diagnosis => ({ code, name, tooth });
 export const encounters: Encounter[] = [
   {
     appointmentId: byPatientDate('p-smirnova', DEMO_TODAY),
-    complaints: 'Ноющая боль в 46 при накусывании, стихла после 1-го этапа',
-    anamnesis: '05.02 начато эндодонтическое лечение 46',
-    objective: 'Временная пломба 46 сохранена, перкуссия слабоположительная',
-    treatment: 'Анестезия: артикаин (аллергия на лидокаин учтена). Снята временная пломба, каналы промыты, обтурированы.',
-    recommendations: 'Не принимать пищу 2 часа. Записаться на восстановление 46.',
-    diagnoses: [dx('K04.0', 'Пульпит', '46')],
+    complaints: 'Чувствительность 47 на сладкое и холодное. 46 после лечения не беспокоит',
+    anamnesis: '05.02 вылечен пульпит 46',
+    objective: '47: кариозная полость в пределах дентина, перкуссия безболезненна',
+    treatment: 'Анестезия: артикаин (аллергия на лидокаин учтена). Кариес 47 удалён, поставлена светоотверждаемая пломба, шлифовка, полировка.',
+    recommendations: 'Не принимать пищу 2 часа. Записаться на лечение 45.',
+    diagnoses: [dx('K02.1', 'Кариес дентина', '47')],
     recallWeeks: 2,
     versions: 1,
   },

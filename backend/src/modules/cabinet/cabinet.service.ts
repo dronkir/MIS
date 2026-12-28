@@ -19,7 +19,7 @@ import { CabinetAuthService, type PatientSession } from './cabinet-auth.service'
 import { HORIZON_DAYS, holdsSlot, IDENTIFY_PER_PHONE_DAY, IDENTIFY_PER_SESSION, isUpcoming, MAX_UPCOMING, MOVE_LEAD_MIN, NEW_PEOPLE_PER_PHONE_DAY, OFFERS, type OfferRule, offeredSlots, visitView } from './cabinet.rules';
 
 const SOURCE = 'Сайт';
-const NO_OFFER = 'На эту услугу запись с сайта закрыта.';
+const NO_OFFER = 'На эту услугу запись онлайн закрыта.';
 const NO_VISIT = 'Запись не найдена.';
 /** Служебные отказы записи пациенту не показываем: в них кабинеты и смены. Для него время просто занято. */
 const SLOT_GONE = new Set(['APPOINTMENT_OVERLAP', 'NO_SHIFT', 'AFTER_SHIFT_END', 'ROOM_BLOCKED', 'PAST_DATE']);
@@ -151,7 +151,7 @@ export class CabinetService {
         async (trx, at) => {
           const own = await this.visits.ofPatients(trx, s.clinicId, [personId]);
           if (own.filter((a) => isUpcoming(a, Date.now())).length >= MAX_UPCOMING) {
-            throw new ApiException('TOO_MANY_VISITS', `С сайта можно держать не больше ${MAX_UPCOMING} записей. Перенесите имеющуюся или позвоните в клинику.`);
+            throw new ApiException('TOO_MANY_VISITS', `Онлайн можно держать не больше ${MAX_UPCOMING} записей. Перенесите имеющуюся или позвоните в клинику.`);
           }
           this.noOverlap(own, at);
         },

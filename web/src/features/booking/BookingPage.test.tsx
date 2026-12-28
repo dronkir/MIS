@@ -52,4 +52,15 @@ describe('Запись администратором', () => {
     fireEvent.click(submit);
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
   });
+
+  it('длительность подставляется из услуги; предложены только более короткие', async () => {
+    open('?patient=p-ershov');
+    await pickService('кариес');
+    const names = () => screen.getAllByRole('radio').map((x) => x.closest('label')!.textContent);
+    expect(screen.getByRole('radio', { name: '60 мин' })).toBeChecked();
+    expect(names()).not.toContain('90 мин');
+    fireEvent.click(screen.getByRole('radio', { name: 'Другая, короче' }));
+    fireEvent.change(screen.getByLabelText('Минут'), { target: { value: '75' } });
+    expect(screen.getByText(/^Не дольше 60 мин/)).toBeInTheDocument();
+  });
 });

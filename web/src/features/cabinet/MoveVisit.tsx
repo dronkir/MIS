@@ -1,16 +1,17 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { cabinetApi } from '../../data/cabinet';
 import type { CabinetInfo, CabinetSlot, CabinetVisit } from '../../domain/cabinet';
 import { Button, Loading } from '../../ui';
 import { BackButton, doctorOf, Problem, SlotPicker, whenText } from './shared';
+import { useCabinet } from './client';
 import s from './cabinet.module.css';
 
 export function MoveVisit({ info, visit, onBack, onDone }: { info: CabinetInfo; visit: CabinetVisit; onBack: () => void; onDone: (text: string) => Promise<void> }) {
+  const { api, scope } = useCabinet();
   const [slot, setSlot] = useState<CabinetSlot | null>(null);
-  const slots = useQuery({ queryKey: ['cabinet', 'slots', visit.id], queryFn: () => cabinetApi.slots({ visitId: visit.id }) });
+  const slots = useQuery({ queryKey: [scope, 'slots', visit.id], queryFn: () => api.slots({ visitId: visit.id }) });
   const move = useMutation({
-    mutationFn: (at: CabinetSlot) => cabinetApi.move(visit.id, at, visit.version),
+    mutationFn: (at: CabinetSlot) => api.move(visit.id, at, visit.version),
     onSuccess: (_, at) => onDone(`Визит перенесён на ${whenText(at.start)}`),
     onError: () => {
       setSlot(null);

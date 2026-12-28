@@ -24,20 +24,21 @@ const DEMO_CODE = '1234';
 const RESEND_SEC = 60;
 const MAX_ATTEMPTS = 5;
 /** Кто записал и перенёс: сотрудник видит это в визите и истории пациента. */
-export const CABINET_ACTOR = 'пациент через сайт';
-export const CABINET_SOURCE = 'Сайт';
+export const VIA_SITE = { actor: 'пациент через сайт', source: 'Сайт' };
+export const VIA_APP = { actor: 'пациент через приложение', source: 'Мобильное приложение' };
 const MOVE_REASON = 'Просьба пациента';
 
 /** Что можно записать с сайта самому. Лечение по плану назначает врач, его записывает администратор. */
 const OFFERS: { id: string; serviceId: string; title: string; hint: string; urgent?: boolean; specialties?: string[] }[] = [
-  { id: 'pain', serviceId: 's-consult', title: 'Болит зуб', hint: 'Осмотр врача в ближайшее свободное время', urgent: true, specialties: ['терапевт', 'хирург'] },
-  { id: 'therapist', serviceId: 's-consult', title: 'Консультация терапевта', hint: 'Осмотр и план лечения. Если вы у нас впервые, начните с неё' },
-  { id: 'hygiene', serviceId: 's-hyg', title: 'Профессиональная чистка', hint: 'Снятие камня и налёта', specialties: ['терапевт'] },
-  { id: 'surgeon', serviceId: 's-consult-surg', title: 'Консультация хирурга', hint: 'Удаление зубов, имплантация' },
-  { id: 'ortho', serviceId: 's-consult-ortho', title: 'Консультация ортопеда', hint: 'Коронки, протезы, виниры' },
+  { id: 'pain', serviceId: 'k-01', title: 'Болит зуб', hint: 'Осмотр врача в ближайшее свободное время', urgent: true, specialties: ['терапевт', 'хирург'] },
+  { id: 'therapist', serviceId: 'k-01', title: 'Консультация терапевта', hint: 'Осмотр и план лечения. Если вы у нас впервые, начните с неё' },
+  { id: 'hygiene', serviceId: 'k-07', title: 'Профессиональная чистка', hint: 'Снятие камня и налёта', specialties: ['терапевт'] },
+  { id: 'surgeon', serviceId: 'k-02', title: 'Консультация хирурга', hint: 'Удаление зубов, имплантация' },
+  { id: 'ortho', serviceId: 'k-03', title: 'Консультация ортопеда', hint: 'Коронки, протезы, виниры' },
 ];
 
-interface Deps {
+export interface CabinetDeps {
+  via: { actor: string; source: string };
   db: { patients: Patient[]; appointments: Appointment[] };
   shifts: Shift[];
   blocks: RoomBlock[];
@@ -48,13 +49,13 @@ interface Deps {
 }
 
 /** Публичный фасад в памяти браузера: те же визиты и пациенты, что видит персонал. */
-export function createCabinetMock({ db, shifts, blocks, doctors, nextId, delay, audit }: Deps): CabinetApi {
+export function createCabinetMock({ via, db, shifts, blocks, doctors, nextId, delay, audit }: CabinetDeps): CabinetApi {
   let sent: { phone: string; attempts: number } | null = null;
   let phone: string | null = null;
   let identifyAttempts = 0;
   let people: string[] = [];
 
-  const log = (action: string, details: string) => audit(action, `${details} (${CABINET_ACTOR})`);
+  const log = (action: string, details: string) => audit(action, `${details} (${via.actor})`);
   const fail = (code: string, message: string): never => {
     throw new ApiError(code, message);
   };
@@ -73,8 +74,8 @@ export function createCabinetMock({ db, shifts, blocks, doctors, nextId, delay, 
     return a;
   };
   const offer = (id: string) => {
-    const o = OFFERS.find((x) => x.id === id) ?? fail('NOT_FOUND', 'На эту услугу запись с сайта закрыта.');
-    const service = fx.services.find((x) => x.id === o.serviceId && !x.archived) ?? fail('NOT_FOUND', 'На эту услугу запись с сайта закрыта.');
+    const o = OFFERS.find((x) => x.id === id) ?? fail('NOT_FOUND', 'На эту услугу запись онлайн закрыта.');
+    const service = fx.services.find((x) => x.id === o.serviceId && !x.archived) ?? fail('NOT_FOUND', 'На эту услугу запись онлайн закрыта.');
     return { ...o, service, specialties: o.specialties ?? [specialtyFor(service)] };
   };
   const working = () => doctors().filter((d) => !d.dismissed);
@@ -185,7 +186,7 @@ export function createCabinetMock({ db, shifts, blocks, doctors, nextId, delay, 
         phone: own,
         sex: '',
         cardNo: id.slice(1).padStart(6, '0'),
-        source: CABINET_SOURCE,
+        source: via.source,
         createdAt: fx.DEMO_NOW,
         representative: child ? { fullName: input.representative!.trim(), document: '' } : undefined,
         medicalAlerts: [],
@@ -193,7 +194,7 @@ export function createCabinetMock({ db, shifts, blocks, doctors, nextId, delay, 
         markers: [],
         complaints: [],
         reminderChannel: input.reminders ? 'sms' : null,
-        documents: input.reminders ? [{ kind: 'reminders_consent', signedAt: fx.DEMO_NOW, signedBy: CABINET_ACTOR, scanAttached: false }] : [],
+        documents: input.reminders ? [{ kind: 'reminders_consent', signedAt: fx.DEMO_NOW, signedBy: via.actor, scanAttached: false }] : [],
         advanceKop: 0,
       };
       db.patients.push(p);
@@ -237,7 +238,7 @@ export function createCabinetMock({ db, shifts, blocks, doctors, nextId, delay, 
       if (o.urgent && !text) fail('VALIDATION', 'Опишите, что беспокоит: врач подготовится к приёму.');
       if (text.length > COMPLAINT_MAX) fail('VALIDATION', `Опишите короче: до ${COMPLAINT_MAX} знаков.`);
       if (db.appointments.filter((a) => a.patientId === p.id && isUpcoming(a, fx.DEMO_NOW)).length >= MAX_UPCOMING) {
-        fail('TOO_MANY_VISITS', `С сайта можно держать не больше ${MAX_UPCOMING} записей. Перенесите имеющуюся или позвоните в клинику.`);
+        fail('TOO_MANY_VISITS', `Онлайн можно держать не больше ${MAX_UPCOMING} записей. Перенесите имеющуюся или позвоните в клинику.`);
       }
       const minutes = o.service.durationMin;
       const end = addMinutes(slot.start, minutes);
@@ -253,13 +254,13 @@ export function createCabinetMock({ db, shifts, blocks, doctors, nextId, delay, 
         ...freshStatus(slot.start),
         title: o.urgent ? 'Острая боль, осмотр' : o.service.name,
         serviceIds: [o.service.id],
-        source: CABINET_SOURCE,
+        source: via.source,
         firstVisit: !db.appointments.some((x) => x.patientId === p.id && x.status === 'completed'),
-        createdBy: CABINET_ACTOR,
+        createdBy: via.actor,
         version: 1,
       };
       db.appointments.push(a);
-      if (text) p.complaints.push({ id: nextId('c'), text, status: 'active', createdAt: fx.DEMO_NOW, createdBy: CABINET_ACTOR, appointmentId: a.id });
+      if (text) p.complaints.push({ id: nextId('c'), text, status: 'active', createdAt: fx.DEMO_NOW, createdBy: via.actor, appointmentId: a.id });
       else {
         const open = p.complaints.find((c) => c.status === 'active' && !c.appointmentId);
         if (open) open.appointmentId = a.id;
@@ -277,7 +278,7 @@ export function createCabinetMock({ db, shifts, blocks, doctors, nextId, delay, 
       const end = addMinutes(slot.start, minutes);
       noSelfOverlap(a.patientId, slot.start, end, a.id);
       const roomId = place(slot, minutes, new Set([a.doctorId]), a);
-      a.reschedules = [...(a.reschedules ?? []), { at: fx.DEMO_NOW, fromStart: a.start, toStart: slot.start, reason: MOVE_REASON, who: CABINET_ACTOR }];
+      a.reschedules = [...(a.reschedules ?? []), { at: fx.DEMO_NOW, fromStart: a.start, toStart: slot.start, reason: MOVE_REASON, who: via.actor }];
       Object.assign(a, { start: slot.start, end, roomId, ...freshStatus(slot.start), confirmedBy: undefined, cancelRequestedAt: undefined, version: a.version + 1 });
       log('appointment.rescheduled', `визит ${a.id} → ${slot.start}`);
       return delay(undefined);

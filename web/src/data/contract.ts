@@ -5,6 +5,7 @@
  * без изменений в страницах.
  */
 import type { Board } from '../domain/board';
+import type { ConnectCode, DeviceKind, HallDevice, ThisDevice } from '../domain/device';
 import type { FreeDay } from '../domain/schedule';
 import type { PaymentState } from '../domain/appointment';
 import type { HealthAnswers } from '../domain/healthForm';
@@ -542,6 +543,17 @@ export interface StaffApi {
   setUserBlocked(id: string, blocked: boolean, reason?: string): Promise<void>; // POST /users/{id}/block | /unblock
 }
 
+/** Экраны в холле без сотрудника (ТБЛ-08). Управляет ими staff.manage, последние два метода вызывает само устройство. */
+export interface DevicesApi {
+  devices(): Promise<HallDevice[]>; // GET /devices
+  createDevice(kind: DeviceKind, name: string): Promise<ConnectCode>; // POST /devices
+  newDeviceCode(id: string): Promise<ConnectCode>; // POST /devices/{id}/code
+  revokeDevice(id: string): Promise<void>; // DELETE /devices/{id}
+  /** null — этот браузер не подключён как устройство. */
+  thisDevice(): Promise<ThisDevice | null>; // GET /device
+  connectDevice(code: string): Promise<void>; // POST /device/connect
+}
+
 export interface RosterView {
   period: RosterPeriod;
   rows: RosterRow[];
@@ -630,7 +642,7 @@ export interface AuthApi {
   changePassword(currentPassword: string, newPassword: string): Promise<void>; // POST /auth/password
 }
 
-export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi, ReportsApi, PricelistApi, BillingApi {
+export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi, ReportsApi, PricelistApi, BillingApi, DevicesApi {
   directory(): Promise<Directory>; // GET /directories/*
   day(date: string): Promise<DayGrid>; // GET /schedule/grid?from&to (один день)
   range(from: string, to: string): Promise<DayGrid[]>; // GET /schedule/grid?from&to

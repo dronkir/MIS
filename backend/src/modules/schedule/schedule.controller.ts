@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiCreatedResponse, ApiNoContentResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { RequirePermission, SignedIn } from '../auth/access';
 import { type Actor, CurrentActor } from '../auth/actor';
@@ -20,6 +20,7 @@ import {
   RescheduleDto,
   ScriptAckDto,
   SetStatusDto,
+  VersionDto,
   WaitlistItemDto,
 } from './schedule.dto';
 import { ScheduleService } from './schedule.service';
@@ -102,6 +103,22 @@ export class AppointmentsController {
   @ApiNoContentResponse({ description: 'Ответ на просьбу пациента отменить визит' })
   resolveCancelRequest(@CurrentActor() actor: Actor, @Id() id: string, @Body() dto: CancelRequestDto): Promise<void> {
     return this.appointments.resolveCancelRequest(actor, id, dto.accept);
+  }
+
+  @Post(':id/invite')
+  @RequirePermission('schedule.view')
+  @HttpCode(204)
+  @ApiNoContentResponse({ description: 'Пригласить в кабинет через табло или повторить сигнал: appointment.arrive или лечащий врач визита. Прежнее приглашение в этот кабинет снимается' })
+  invite(@CurrentActor() actor: Actor, @Id() id: string, @Body() dto: VersionDto): Promise<void> {
+    return this.appointments.invite(actor, id, dto.version);
+  }
+
+  @Delete(':id/invite')
+  @RequirePermission('schedule.view')
+  @HttpCode(204)
+  @ApiNoContentResponse({ description: 'Снять приглашение с табло' })
+  cancelInvite(@CurrentActor() actor: Actor, @Id() id: string, @Query() q: VersionDto): Promise<void> {
+    return this.appointments.cancelInvite(actor, id, q.version);
   }
 
   @Post(':id/script-ack')

@@ -22,7 +22,7 @@ const work = (from: number, to: number, roomId?: string) => ({ kind: 'work' as c
 const change = (p: Partial<RosterChange>) => api.changeRoster({ month: FEB, employeeId: 'd-orlova', dates: ['2027-02-17'], cell: null, ...p });
 const row = async (month: string, id: string) => (await api.roster(month)).rows.find((r) => r.employeeId === id)!;
 const book = (date: string, h: number, roomId = 'r1') =>
-  api.createAppointment({ patientId: 'p-smirnova', roomId, start: clinicIso(date, h * 60), durationMin: 30, serviceIds: ['s-control'], title: 'Осмотр', source: 'Звонок' });
+  api.createAppointment({ patientId: 'p-smirnova', roomId, start: clinicIso(date, h * 60), durationMin: 30, serviceIds: ['k-02'], title: 'Осмотр', source: 'Звонок' });
 const approveMarch = async () => api.approveRoster(MAR, (await api.roster(MAR)).period.version);
 
 describe('Права', () => {

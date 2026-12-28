@@ -132,6 +132,13 @@ export class PricelistService {
     return rows.map((c) => ({ id: c.id, name: c.name, direction: opt(c.direction) as Direction | undefined }));
   }
 
+  /** Сколько услуги занимают вместе. Архивные тоже: они остаются в планах и записанных визитах. */
+  async minutes(trx: Trx, clinicId: string, serviceIds: string[]): Promise<number> {
+    if (serviceIds.length === 0) return 0;
+    const rows = await trx.selectFrom('service').select('default_minutes').where('clinic_id', '=', clinicId).where('id', 'in', serviceIds).execute();
+    return rows.reduce((n, x) => n + (x.default_minutes ?? 0), 0);
+  }
+
   /**
    * Снимок для других блоков: цену, название и состав берёт сервер, а не клиент.
    * Черновик, архивная и чужая услуга — отказ. Порядок ответа — как в запросе.

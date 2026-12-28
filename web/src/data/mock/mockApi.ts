@@ -10,6 +10,7 @@ import { adminDocsReady, idsKindsFor, IDS_LABEL, isSigned, startGate } from '../
 import { questionsFor, syncHealthForm, validateAnswers } from '../../domain/healthForm';
 import { hasUnsigned, isItemAgreed } from '../../domain/plan';
 import { checkSlot, freeDay, PAST_DATE_TEXT } from '../../domain/schedule';
+import { visitLengthProblem, visitLimit } from '../../domain/services';
 import { addDays, addMinutes, ageOn, clinicParts, durationMin, formatDate, hhmm } from '../../domain/time';
 import type {
   MarkerCode,
@@ -29,12 +30,15 @@ import type {
 import { ApiError, type AppointmentView, type ComplaintBrief, type MiniMisApi, type NewWaitlistInput, type PlanBrief, type WaitlistItem } from '../contract';
 import { createBillingMock, type MockReceipt } from './billingMock';
 import { createBackofficeMock } from './backofficeMock';
-import { createCabinetMock } from './cabinetMock';
+import { createKioskMock } from './kioskMock';
+import { createAppMock } from './appMock';
+import { createCabinetMock, VIA_APP, VIA_SITE } from './cabinetMock';
 import * as fx from './fixtures';
 import { allReceipts, cashShifts, history } from './history';
 import { createReportsMock } from './reportsMock';
 import { createPricelistMock } from './pricelistMock';
 import { createRosterMock } from './rosterMock';
+import { createDevicesMock } from './devicesMock';
 import { createStaffMock } from './staffMock';
 
 const clone = <T>(x: T): T => structuredClone(x);
@@ -199,6 +203,14 @@ function releaseComplaints(a: Appointment) {
   for (const c of patientById(a.patientId).complaints) if (c.status === 'active' && c.appointmentId === a.id) c.appointmentId = undefined;
 }
 
+/** «Пришёл» от администратора и из киоска: раз пациент в клинике, просьба об отмене снята. */
+function markArrived(a: Appointment) {
+  a.status = 'arrived';
+  a.arrivedAt = fx.DEMO_NOW;
+  a.cancelRequestedAt = undefined;
+  a.version += 1;
+}
+
 function clearConfirmation(a: Appointment, why: string) {
   a.status = 'booked';
   a.confirmedAt = undefined;
@@ -214,6 +226,11 @@ function debtOf(patientId: string, exceptAppointmentId?: string) {
 /** Сегодняшнее прошедшее время разрешено: пациента без записи вносят, когда он уже сидит в клинике. */
 const notPast = (start: string) => {
   if (clinicParts(start).date < fx.DEMO_TODAY) throw new ApiError('PAST_DATE', PAST_DATE_TEXT);
+};
+/** Визит не длиннее услуги: то же правило в backend/src/modules/schedule/appointments.service.ts. */
+const assertLength = (minutes: number, serviceIds: string[], currentMin = 0) => {
+  const problem = visitLengthProblem(minutes, visitLimit(serviceIds, fx.services, currentMin));
+  if (problem) throw new ApiError('VALIDATION', problem);
 };
 /** Визит, который сейчас можно пригласить в кабинет или с которого можно снять приглашение. */
 const invitable = (id: string, version: number) => {
@@ -325,15 +342,26 @@ const { stockUsage, ...backoffice } = createBackofficeMock({
 
 const billing = createBillingMock({ require, audit, delay, nextId, who: () => viewer.name, db, cashShifts, patientById, apptById, view, employeeName, roomName, initials, debtOf });
 
+const patientAudit = (action: string, details: string) => void db.audit.push({ at: fx.DEMO_NOW, who: 'пациент', action, details });
+const patientSide = { db, shifts, blocks, doctors: staff.doctors, nextId, delay, audit: patientAudit };
 /** Кабинет пациента на сайте: те же визиты, но свой вход и свои правила. */
-export const mockCabinetApi = createCabinetMock({ db, shifts, blocks, doctors: staff.doctors, nextId, delay, audit: (action, details) => db.audit.push({ at: fx.DEMO_NOW, who: 'пациент', action, details }) });
+export const mockCabinetApi = createCabinetMock({ ...patientSide, via: VIA_SITE });
+
+/** Приложение пациента: правила кабинета и свой сеанс. */
+export const mockAppApi = createAppMock({ ...patientSide, db, via: VIA_APP });
+
+/** Киоск в холле: приход отмечает сам пациент, по правилам администратора. */
+export const mockKioskApi = createKioskMock({ db, markArrived, nextId, delay, audit: (action, details) => db.audit.push({ at: fx.DEMO_NOW, who: 'пациент в киоске', action, details }) });
 
 /** Демо: выдернуть кассу из сети, чтобы проверить КСС-07. */
 export const setMockFiscalOnline = (online: boolean) => {
   db.status.fiscalOnline = online;
 };
 
+const devices = createDevicesMock({ require, audit, nextId, delay });
+
 export const mockApi: MiniMisApi = {
+  ...devices.api,
   ...staff.api,
   ...roster.api,
   ...pricelist.api,
@@ -409,13 +437,14 @@ export const mockApi: MiniMisApi = {
   },
 
   async board() {
-    require('appointment.arrive');
+    if (!devices.isBoard()) require('appointment.arrive');
     const mine = <T extends { start: string }>(list: T[]) => list.filter((x) => isToday(x.start));
     return delay(buildBoard({ now: fx.DEMO_NOW, rooms: fx.rooms, doctors: staff.doctors(), appointments: mine(db.appointments), shifts: mine(shifts) }));
   },
 
   async invite(id, version) {
     const a = invitable(id, version);
+    if (!isToday(a.start)) throw new ApiError('INVALID_STATUS', 'Пригласить можно только в день визита.');
     if (!canInvite({ ...a, adminDocsReady: adminDocsReady(patientById(a.patientId)) }, fx.DEMO_TODAY, can, viewer.doctorId)) {
       throw new ApiError('DOCS_NOT_READY', 'Сначала администратор оформляет договор и согласие на ПДн.');
     }
@@ -470,6 +499,7 @@ export const mockApi: MiniMisApi = {
       audit('appointment.arrival_undone', `визит ${a.id}: отметка «${STATUS_LABEL[a.status]}» снята`);
       a.status = a.confirmedAt ? 'confirmed' : 'booked';
       a.arrivedAt = undefined;
+      a.arrivedVia = undefined;
       a.called = undefined;
       a.version += 1;
       return delay(undefined);
@@ -480,11 +510,16 @@ export const mockApi: MiniMisApi = {
     if (to === 'no_show' && new Date(a.start) > new Date(fx.DEMO_NOW)) {
       throw new ApiError('INVALID_STATUS', 'Время визита ещё не наступило: «Не пришёл» отмечают после его начала.');
     }
-    if (to === 'no_show') releaseComplaints(a);
-    if (to === 'arrived' || to === 'no_show') a.cancelRequestedAt = undefined;
+    if (to === 'arrived') {
+      markArrived(a);
+      return delay(undefined);
+    }
+    if (to === 'no_show') {
+      releaseComplaints(a);
+      a.cancelRequestedAt = undefined;
+    }
     if (to === 'confirmed') confirmVisit(a);
     if (to === 'booked') clearConfirmation(a, 'отметка снята');
-    if (to === 'arrived') a.arrivedAt = fx.DEMO_NOW;
     if (to === 'cancelled') {
       if (!reason) throw new ApiError('VALIDATION', 'Укажите причину отмены.');
       if (waitlist) {
@@ -562,6 +597,7 @@ export const mockApi: MiniMisApi = {
     }
     if (!pricelist.lists().leadSources.includes(input.source)) throw new ApiError('VALIDATION', 'Выберите источник из списка.');
     notPast(input.start);
+    assertLength(input.durationMin, input.serviceIds);
     const waiting = input.waitlistId ? db.waitlist.find((x) => x.id === input.waitlistId) : undefined;
     if (input.waitlistId && waiting?.status !== 'waiting') {
       throw new ApiError('WAITLIST_CLOSED', 'Пациента уже записали или сняли с листа ожидания. Обновите лист.');
@@ -613,13 +649,14 @@ export const mockApi: MiniMisApi = {
     return delay(clone(a));
   },
 
-  async reschedule(id, roomId, start, durationMin, version, reason) {
+  async reschedule(id, roomId, start, minutes, version, reason) {
     require('appointment.manage');
     const a = apptById(id);
     if (a.version !== version) throw new ApiError('VERSION_CONFLICT', 'Запись уже изменил другой сотрудник. Проверьте её и повторите.');
     if (!MOVABLE_STATUSES.includes(a.status)) throw new ApiError('INVALID_STATUS', `Визит в статусе «${STATUS_LABEL[a.status]}» перенести нельзя.`);
     notPast(start);
-    const check = checkSlot({ roomId, start, durationMin, ignoreAppointmentId: id }, db.appointments, shifts, blocks);
+    assertLength(minutes, a.serviceIds, durationMin(a.start, a.end));
+    const check = checkSlot({ roomId, start, durationMin: minutes, ignoreAppointmentId: id }, db.appointments, shifts, blocks);
     if (check.problems.length > 0 || !check.shift) {
       throw new ApiError(check.problems[0]?.code ?? 'NO_SHIFT', check.problems[0]?.message ?? 'Слот недоступен.');
     }
@@ -633,7 +670,7 @@ export const mockApi: MiniMisApi = {
     a.roomId = roomId;
     a.doctorId = check.shift.doctorId;
     a.start = start;
-    a.end = addMinutes(start, durationMin);
+    a.end = addMinutes(start, minutes);
     a.version += 1;
     return delay(undefined);
   },

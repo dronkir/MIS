@@ -1,13 +1,19 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { StrictMode } from 'react';
+import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router';
 import { router } from './app/routes';
 import { SessionProvider } from './app/session';
+import { DATA_SOURCE } from './data/api';
 import { isLost } from './data/connection';
 import './styles/tokens.css';
 import './styles/base.css';
-import { ToastProvider } from './ui';
+import { DEVICE_PATH } from './domain/device';
+import { Loading, ToastProvider } from './ui';
+
+const DevicePage = lazy(() => import('./features/devices/DevicePage').then((m) => ({ default: m.DevicePage })));
+/** Телевизор в холле работает без сотрудника, поэтому экран входа ему не нужен. */
+const isDevice = DATA_SOURCE === 'api' && window.location.pathname === DEVICE_PATH;
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -21,11 +27,17 @@ const queryClient = new QueryClient({
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <SessionProvider>
-        <ToastProvider>
-          <RouterProvider router={router} />
-        </ToastProvider>
-      </SessionProvider>
+      {isDevice ? (
+        <Suspense fallback={<Loading />}>
+          <DevicePage />
+        </Suspense>
+      ) : (
+        <SessionProvider>
+          <ToastProvider>
+            <RouterProvider router={router} />
+          </ToastProvider>
+        </SessionProvider>
+      )}
     </QueryClientProvider>
   </StrictMode>,
 );

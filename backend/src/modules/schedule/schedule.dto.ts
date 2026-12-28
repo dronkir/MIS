@@ -258,6 +258,18 @@ export class ActiveComplaintDto {
 }
 
 /** Состав зависит от прав: без patient.card.view нет услуг начатого приёма, плана и медпредупреждений. */
+export class VisitCallDto {
+  @ApiProperty({ format: 'date-time' }) at!: string;
+  @ApiProperty({ description: 'Растёт с каждым приглашением' }) seq!: number;
+}
+
+export class VersionDto {
+  @ApiProperty()
+  @Type(() => Number)
+  @IsInt({ message: 'Обновите экран.' })
+  version!: number;
+}
+
 export class AppointmentViewDto {
   @ApiProperty() id!: string;
   @ApiProperty() patientId!: string;
@@ -275,6 +287,7 @@ export class AppointmentViewDto {
   @ApiPropertyOptional({ format: 'date-time' }) confirmedAt?: string;
   @ApiPropertyOptional({ description: 'Пусто при confirmedAt — ответил сам пациент' }) confirmedBy?: string;
   @ApiPropertyOptional({ format: 'date-time' }) arrivedAt?: string;
+  @ApiPropertyOptional({ type: VisitCallDto, description: 'Приглашён в кабинет через табло' }) called?: VisitCallDto;
   @ApiPropertyOptional({ format: 'date-time' }) startedAt?: string;
   @ApiPropertyOptional({ format: 'date-time' }) closedAt?: string;
   @ApiPropertyOptional() emergencyReason?: string;

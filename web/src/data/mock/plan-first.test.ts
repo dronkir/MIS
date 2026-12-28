@@ -30,7 +30,7 @@ describe('ПЛН-05: приём начинается с выбора лечен�
 
   it('у пациента может быть несколько незавершённых лечений', async () => {
     const s = await api.patientSummary('p-sokolov');
-    expect(s.activePlans.map((p) => p.title)).toEqual(['Протезирование 16', 'Лечение 26']);
+    expect(s.activePlans.map((p) => p.title)).toEqual(['Протезирование 16', 'Лечение 25, 26, 27']);
   });
 
   it('нельзя выбрать план другого пациента', async () => {
@@ -53,23 +53,23 @@ describe('ПЛН-05: приём начинается с выбора лечен�
     const item = enc.plan!.items.find((i) => i.id === 'pi-13-1')!;
     const encounter = { ...enc.encounter, treatment: 'Эндо', diagnoses: [{ code: 'K04.0', name: 'Пульпит', tooth: '26' }] };
     const fromPlan = { serviceId: item.serviceId, name: item.name, tooth: '26', qty: 1, priceKop: 1, source: 'plan' as const, sourceNote: '', planItemId: item.id };
-    const anest = { serviceId: 's-anest', name: 'Анестезия (артикаин)', qty: 1, priceKop: 160_000, source: 'pricelist' as const, sourceNote: '' };
+    const caries = { serviceId: 'k-04', name: 'Лечение поверхностного кариеса', qty: 1, priceKop: 450_000, source: 'pricelist' as const, sourceNote: '' };
 
     // Позиция чужого плана и услуга не из плана не принимаются.
     await expect(api.closeEncounter({ appointmentId: v.id, encounter, services: [{ ...fromPlan, planItemId: 'pi-1' }] })).rejects.toMatchObject({ code: 'NOT_IN_PLAN' });
-    await expect(api.closeEncounter({ appointmentId: v.id, encounter, services: [fromPlan, anest] })).rejects.toMatchObject({ code: 'NOT_IN_PLAN' });
+    await expect(api.closeEncounter({ appointmentId: v.id, encounter, services: [fromPlan, caries] })).rejects.toMatchObject({ code: 'NOT_IN_PLAN' });
 
     // Быстрое изменение плана в приёме: позиция ждёт подписи, остальной план работает.
-    await api.addPlanItem('plan-13', 'Этап 1. Эндодонтия', 's-anest', '26', v.id);
+    await api.addPlanItem('plan-13', 'Этап 1. Эндодонтия', 'k-04', '26', v.id);
     let plan = await api.plan('plan-13');
-    const extra = plan.items.find((i) => i.serviceId === 's-anest')!;
+    const extra = plan.items.find((i) => i.serviceId === 'k-04')!;
     expect(extra.pendingSince).toBeDefined();
     expect(extra.addedOnVisit?.appointmentId).toBe(v.id);
     expect(plan.status).toBe('agreed');
-    await expect(api.closeEncounter({ appointmentId: v.id, encounter, services: [fromPlan, { ...anest, planItemId: extra.id }] })).rejects.toMatchObject({ code: 'PLAN_NOT_AGREED' });
+    await expect(api.closeEncounter({ appointmentId: v.id, encounter, services: [fromPlan, { ...caries, planItemId: extra.id }] })).rejects.toMatchObject({ code: 'PLAN_NOT_AGREED' });
 
     await agree('plan-13');
-    await api.closeEncounter({ appointmentId: v.id, encounter, services: [fromPlan, { ...anest, planItemId: extra.id }] });
+    await api.closeEncounter({ appointmentId: v.id, encounter, services: [fromPlan, { ...caries, planItemId: extra.id }] });
 
     plan = await api.plan('plan-13');
     expect(plan.status).toBe('in_progress');
@@ -89,10 +89,10 @@ describe('ПЛН-05: приём начинается с выбора лечен�
     expect(r.next).toBe('plan');
     const plan = await api.plan(r.planId);
     expect(plan).toMatchObject({ title: 'Обследование и план', status: 'draft', doctorId: 'd-orlova' });
-    expect(plan.items.map((i) => i.serviceId)).toEqual(['s-consult']);
+    expect(plan.items.map((i) => i.serviceId)).toEqual(['k-01']);
 
     await api.addPlanStage(r.planId, 'Этап 2. Терапия');
-    await api.addPlanItem(r.planId, 'Этап 2. Терапия', 's-caries', '36');
+    await api.addPlanItem(r.planId, 'Этап 2. Терапия', 'k-05', '36');
     await agree(r.planId);
     expect((await api.plan(r.planId)).status).toBe('agreed');
     expect((await api.encounter(lebedev)).plan?.id).toBe(r.planId);
@@ -104,7 +104,7 @@ describe('ПЛН-03: подписанная смета', () => {
     as('doctor', 'Орлова Т. А.');
     const before = await api.signedEstimate('plan-12', 1);
     expect(before.totalKop).toBe((await api.plan('plan-12')).signed[0].totalKop);
-    await api.addPlanItem('plan-12', 'Этап 1. Терапия', 's-caries', '36');
+    await api.addPlanItem('plan-12', 'Этап 1. Терапия', 'k-05', '36');
     await agree('plan-12');
     const plan = await api.plan('plan-12');
     expect(plan.signed.map((v) => v.totalKop - before.totalKop)).toEqual([0, 550_000]);
@@ -114,9 +114,9 @@ describe('ПЛН-03: подписанная смета', () => {
 
   it('план изменился после печати: подпись не записывается', async () => {
     as('doctor', 'Орлова Т. А.');
-    await api.addPlanItem('plan-12', 'Этап 1. Терапия', 's-hyg', '');
+    await api.addPlanItem('plan-12', 'Этап 1. Терапия', 'k-07', '');
     const { version } = await api.plan('plan-12');
-    await api.addPlanItem('plan-12', 'Этап 1. Терапия', 's-implant', '36');
+    await api.addPlanItem('plan-12', 'Этап 1. Терапия', 'k-18', '36');
     await expect(api.agreePlan('plan-12', version)).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
     await agree('plan-12');
   });
@@ -136,10 +136,10 @@ describe('ПЛН-05: острая боль', () => {
 
     const enc = await api.encounter('a7');
     const encounter = { ...enc.encounter, treatment: 'Вскрытие полости', diagnoses: [{ code: 'K04.0', name: 'Пульпит', tooth: '11' }] };
-    await api.addPlanItem(r.planId, '', 's-anest', '11', 'a7');
+    await api.addPlanItem(r.planId, '', 'k-04', '11', 'a7');
     const item = (await api.plan(r.planId)).items[0];
     expect(item.stage).toBe('Неотложная помощь');
-    const svc = { serviceId: 's-anest', name: item.name, qty: 1, priceKop: item.priceKop, source: 'plan' as const, sourceNote: '', planItemId: item.id };
+    const svc = { serviceId: 'k-04', name: item.name, qty: 1, priceKop: item.priceKop, source: 'plan' as const, sourceNote: '', planItemId: item.id };
     await expect(api.closeEncounter({ appointmentId: 'a7', encounter, services: [svc] })).rejects.toMatchObject({ code: 'PLAN_NOT_AGREED' });
     await agree(r.planId);
     await api.closeEncounter({ appointmentId: 'a7', encounter, services: [svc] });
@@ -193,7 +193,7 @@ describe('ПЛН-07: продолжить без лечения', () => {
     const { planId } = await api.startVisit(appt.id, { kind: 'new', title: 'Протезирование' });
     await api.addPlanItem(planId, 'Этап 1', 'k-05', '36');
     const plan = await api.plan(planId);
-    const consult = plan.items.find((i) => i.serviceId === 's-consult-ortho')!;
+    const consult = plan.items.find((i) => i.serviceId === 'k-03')!;
     const caries = plan.items.find((i) => i.serviceId === 'k-05')!;
     const enc = await api.encounter(appt.id);
     const encounter = { ...enc.encounter, treatment: 'Осмотр', diagnoses: [{ code: 'Z01.2', name: 'Обследование' }] };
@@ -217,7 +217,7 @@ describe('Решение 22.12: ассистент ничего не меняе�
   it('не начинает приём, не правит план, формулу, ИДС и дневник', async () => {
     setMockViewer({ name: 'Ассистент', permissions: ROLE_PERMISSIONS.assistant, doctorId: 'd-orlova' });
     await expect(api.startVisit('a6', { kind: 'new', title: 'Консультация' })).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
-    await expect(api.addPlanItem('plan-12', 'Этап 1. Терапия', 's-caries', '36')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    await expect(api.addPlanItem('plan-12', 'Этап 1. Терапия', 'k-05', '36')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
     await expect(agree('plan-12')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
     await expect(api.saveChart({ patientId: 'p-smirnova', planId: 'plan-12', teeth: {} })).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
     await expect(api.markDocument('p-smirnova', 'ids_surgery', 'sign')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });

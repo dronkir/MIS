@@ -39,7 +39,7 @@ describe('Сквозной сценарий первичного пациент�
     await api.closeEncounter({
       appointmentId: lebedev,
       encounter: { ...enc.encounter, treatment: 'Осмотр', diagnoses: [{ code: 'Z01.2', name: 'Обследование' }] },
-      services: [{ serviceId: 's-consult', name: 'Консультация и осмотр', qty: 1, priceKop: 150_000, source: 'plan', sourceNote: '', planItemId: consultItem.id }],
+      services: [{ serviceId: 'k-01', name: 'Консультация и осмотр', qty: 1, priceKop: 150_000, source: 'plan', sourceNote: '', planItemId: consultItem.id }],
     });
 
     as('admin');

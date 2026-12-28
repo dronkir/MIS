@@ -12,9 +12,13 @@ import { useSession } from './session';
 // TL-3: экраны грузятся по требованию, чтобы стартовый бандл не тянул весь клиент.
 const ArrivalPage = lazy(() => import('../features/arrival/ArrivalPage').then((m) => ({ default: m.ArrivalPage })));
 const BoardPage = lazy(() => import('../features/board/BoardPage').then((m) => ({ default: m.BoardPage })));
+const KioskPage = lazy(() => import('../features/kiosk/KioskPage').then((m) => ({ default: m.KioskPage })));
 const CabinetPage = lazy(() => import('../features/cabinet/CabinetPage').then((m) => ({ default: m.CabinetPage })));
+const AppPage = lazy(() => import('../features/app/AppPage').then((m) => ({ default: m.AppPage })));
 const BookingPage = lazy(() => import('../features/booking/BookingPage').then((m) => ({ default: m.BookingPage })));
 const BookingWizard = lazy(() => import('../features/booking/BookingWizard').then((m) => ({ default: m.BookingWizard })));
+const DevicePage = lazy(() => import('../features/devices/DevicePage').then((m) => ({ default: m.DevicePage })));
+const DevicesPage = lazy(() => import('../features/devices/DevicesPage').then((m) => ({ default: m.DevicesPage })));
 const DoctorDayPage = lazy(() => import('../features/doctor-day/DoctorDayPage').then((m) => ({ default: m.DoctorDayPage })));
 const RecallsPage = lazy(() => import('../features/misc/RecallsPage').then((m) => ({ default: m.RecallsPage })));
 const PatientCardPage = lazy(() => import('../features/patients/PatientCardPage').then((m) => ({ default: m.PatientCardPage })));
@@ -56,6 +60,12 @@ const g = (permission: Permission, el: ReactNode) => <Guard permission={permissi
 const routes: RouteObject[] = [
   // Табло для пациентов: без меню и рабочих данных, поэтому вне каркаса.
   { path: 'board', element: g('appointment.arrive', <Suspense fallback={<Loading />}><BoardPage /></Suspense>), errorElement: <RouteError /> },
+  // Экран телевизора. На сервере он открывается раньше входа сотрудника (main.tsx), здесь — для демо.
+  { path: 'device', element: <Suspense fallback={<Loading />}><DevicePage /></Suspense>, errorElement: <RouteError /> },
+  // Киоск: пока демо, вход для устройства появится вместе с сервером.
+  ...(DATA_SOURCE === 'demo' ? [{ path: 'kiosk', element: g('appointment.arrive', <Suspense fallback={<Loading />}><KioskPage /></Suspense>), errorElement: <RouteError /> }] : []),
+  // Приложение пациента собирается отдельно (mobile/). На стенде оно показано в рамке телефона.
+  ...(DATA_SOURCE === 'demo' ? [{ path: 'app', element: <Suspense fallback={<Loading />}><AppPage /></Suspense>, errorElement: <RouteError /> }] : []),
   // Кабинет пациента живёт на сайте клиники отдельной сборкой. Здесь он только в демо, чтобы проверить связь с расписанием.
   ...(DATA_SOURCE === 'demo' ? [{ path: 'cabinet', element: <Suspense fallback={<Loading />}><CabinetPage /></Suspense>, errorElement: <RouteError /> }] : []),
   {
@@ -77,10 +87,11 @@ const routes: RouteObject[] = [
       { path: 'finance/:tab?', element: g('finance.manage', <FinancePage />) },
       { path: 'materials/:tab?', element: g('materials.manage', <MaterialsPage />) },
       { path: 'staff/:tab?', element: g('staff.manage', <StaffPage />) },
-      { path: 'pricelist/:tab?', element: g('pricelist.manage', <PricelistPage />) },
+      { path: 'pricelist/:tab?', element: g('appointment.create', <PricelistPage />) },
       { path: 'roster/:month?', element: g('roster.edit', <RosterPage />) },
       { path: 'waitlist', element: g('appointment.create', <WaitlistPage />) },
       { path: 'recalls', element: g('appointment.manage', <RecallsPage />) },
+      { path: 'settings/devices', element: g('staff.manage', <DevicesPage />) },
       { path: 'settings/reminders', element: g('settings.notifications', <RemindersPage />) },
       { path: 'reports/:name?', element: g('report.view', <ReportsPage />) },
       {
