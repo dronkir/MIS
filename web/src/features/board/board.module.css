@@ -38,8 +38,18 @@
 
 .head {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  gap: calc(var(--u) * 2);
+}
+.logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--u) * 14);
+  height: calc(var(--u) * 5.4);
+  border: 2px dashed var(--c-border-strong);
+  border-radius: calc(var(--u) * 0.8);
+  color: var(--c-muted);
 }
 .hello {
   font-size: calc(var(--u) * 2.8);
@@ -48,6 +58,7 @@
   color: var(--c-muted);
 }
 .clock {
+  margin-left: auto;
   font-size: calc(var(--u) * 5.4);
   font-weight: 700;
   line-height: 1;

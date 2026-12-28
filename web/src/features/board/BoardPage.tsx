@@ -28,6 +28,8 @@ export function BoardPage() {
       {!running && <SetupBar onStart={start} />}
       <div className={running ? `${s.board} ${s.running}` : s.board} onClick={running ? stop : undefined}>
         <header className={s.head}>
+          {/* Файла логотипа пока нет: в демо видно его место, на рабочем табло его не показываем. */}
+          {DATA_SOURCE === 'demo' && <div className={s.logo}>Логотип клиники</div>}
           <div>
             <h1 className={s.hello}>Добро пожаловать</h1>
             <div className={s.date}>
@@ -50,7 +52,7 @@ export function BoardPage() {
           </main>
         )}
         <footer className={s.foot}>
-          <b>Пришли на приём? Подойдите к администратору.</b>
+          <b>Пришли на приём? Отметьтесь на терминале или планшете.</b>
           <span>Мы приглашаем по времени записи, без имён.</span>
         </footer>
       </div>
@@ -124,7 +126,7 @@ function VisitText({ visit }: { visit: BoardVisit }) {
       </span>
     );
   }
-  return <span>Отметьтесь у администратора</span>;
+  return <span>Ещё не отметились</span>;
 }
 
 /** Полоса для сотрудника, пока табло не включено. Пациенты её не видят. */
