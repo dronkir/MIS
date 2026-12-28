@@ -7,6 +7,7 @@ import { canInvite } from '../../domain/appointment';
 import type { Board, BoardNow, BoardRoom, BoardVisit } from '../../domain/board';
 import { clinicIso, clinicParts, formatDayMonth, hhmm } from '../../domain/time';
 import { Button, ErrorState, LinkButton, Loading, useToast } from '../../ui';
+import clinicLogo from '../../ui/clinic-logo.jpg';
 import { chime, unlockSound } from './chime';
 import s from './board.module.css';
 
@@ -28,8 +29,7 @@ export function BoardPage() {
       {!running && <SetupBar onStart={start} />}
       <div className={running ? `${s.board} ${s.running}` : s.board} onClick={running ? stop : undefined}>
         <header className={s.head}>
-          {/* Файла логотипа пока нет: в демо видно его место, на рабочем табло его не показываем. */}
-          {DATA_SOURCE === 'demo' && <div className={s.logo}>Логотип клиники</div>}
+          <img className={s.logo} src={clinicLogo} alt="Доступная стоматология" />
           <div>
             <h1 className={s.hello}>Добро пожаловать</h1>
             <div className={s.date}>

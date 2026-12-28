@@ -41,15 +41,11 @@
   align-items: center;
   gap: calc(var(--u) * 2);
 }
+/* Фон файла почти белый: осветляем его до белого и растворяем в фоне табло. */
 .logo {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: calc(var(--u) * 14);
-  height: calc(var(--u) * 5.4);
-  border: 2px dashed var(--c-border-strong);
-  border-radius: calc(var(--u) * 0.8);
-  color: var(--c-muted);
+  height: calc(var(--u) * 6);
+  filter: brightness(1.03);
+  mix-blend-mode: multiply;
 }
 .hello {
   font-size: calc(var(--u) * 2.8);
@@ -196,6 +192,12 @@
 @media (orientation: portrait) {
   .screen {
     --u: min(1.7vw, 1vh);
+  }
+  .logo {
+    height: calc(var(--u) * 4.5);
+  }
+  .hello {
+    font-size: calc(var(--u) * 2.4);
   }
   .rooms {
     grid-auto-flow: row;
