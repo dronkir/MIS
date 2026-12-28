@@ -22,6 +22,8 @@ interface NavItem {
   badge?: 'recalls' | 'waitlist' | 'cashbox';
   /** Скрыть пункт, если у роли есть это право (у неё другой пункт на тот же экран). */
   hideIf?: Permission;
+  /** Открывается отдельным окном: его переносят на второй экран. В демо данные живут в одной вкладке, там окно то же. */
+  ownWindow?: boolean;
 }
 
 const NAV: NavItem[] = [
@@ -33,6 +35,7 @@ const NAV: NavItem[] = [
   { to: '/waitlist', label: 'Лист ожидания', permission: 'appointment.create', badge: 'waitlist' },
   { to: '/cashbox', label: 'Касса', permission: 'payment.create', badge: 'cashbox' },
   { to: '/recalls', label: 'Позвонить', permission: 'appointment.manage', badge: 'recalls' },
+  { to: '/board', label: 'Табло в холле', permission: 'appointment.arrive', ownWindow: true },
   { to: '/finance', label: 'Финансы', permission: 'finance.manage' },
   { to: '/materials', label: 'Материалы', permission: 'materials.manage' },
   { to: '/staff', label: 'Сотрудники', permission: 'staff.manage' },
@@ -44,7 +47,7 @@ const NAV: NavItem[] = [
 
 /** Длинное меню управляющего делится на группы, короткому они ни к чему. */
 const GROUPS: { title: string; paths: string[] }[] = [
-  { title: 'Работа с пациентами', paths: ['/my-day', '/schedule', '/patients', '/waitlist', '/cashbox', '/recalls'] },
+  { title: 'Работа с пациентами', paths: ['/my-day', '/schedule', '/patients', '/waitlist', '/cashbox', '/recalls', '/board'] },
   { title: 'Учёт', paths: ['/finance', '/materials', '/reports'] },
   { title: 'Настройки', paths: ['/staff', '/pricelist', '/roster', '/settings/reminders'] },
 ];
@@ -100,7 +103,7 @@ export function AppShell() {
           {items.map((i, n) => (
             <li key={i.label}>
               {startsGroup(n) && <div className={s.navGroup}>{GROUPS[groupOf(i)]?.title}</div>}
-              <NavLink to={i.to} className={({ isActive }) => (isActive ? `${s.navLink} ${s.active}` : s.navLink)}>
+              <NavLink to={i.to} target={i.ownWindow && DATA_SOURCE === 'api' ? '_blank' : undefined} className={({ isActive }) => (isActive ? `${s.navLink} ${s.active}` : s.navLink)}>
                 {i.label}
                 {i.badge === 'recalls' && (recalls.data?.length ?? 0) > 0 && (
                   <span className={s.navBadge} aria-label={`, задач: ${recalls.data!.length}`}>
