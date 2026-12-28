@@ -1,7 +1,8 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { createRoot } from 'react-dom/client';
 import '../../styles/tokens.css';
 import '../../styles/base.css';
+import { cabinetApi, connectCabinet } from '../../data/cabinet';
 import { Cabinet } from './Cabinet';
 import s from './cabinet.module.css';
 
@@ -15,7 +16,7 @@ const script = document.currentScript as HTMLScriptElement | null;
 
 function mount(host: HTMLElement) {
   if (host.shadowRoot) return;
-  const { phone, address } = host.dataset;
+  const { phone, address, api } = host.dataset;
   const shadow = host.attachShadow({ mode: 'open' });
   const css = document.createElement('link');
   css.rel = 'stylesheet';
@@ -30,13 +31,31 @@ function mount(host: HTMLElement) {
   shadow.append(css, root);
   keepAboveSitePanels(host, root);
   const queries = new QueryClient({ defaultOptions: { queries: { retry: 1, networkMode: 'always' }, mutations: { networkMode: 'always' } } });
+  if (api) connectCabinet(api, () => void queries.invalidateQueries({ queryKey: ['cabinet', 'session'] }));
   createRoot(root).render(
     <QueryClientProvider client={queries}>
-      <div className={s.siteDemo}>
-        <b>Демо-режим.</b> Записи ненастоящие, SMS не приходит, всё сотрётся при обновлении страницы. Не вводите настоящие данные.
-      </div>
+      <Warning demo={!api} />
       <Cabinet contacts={{ ...(phone && { clinicPhone: phone }), ...(address && { clinicAddress: address }) }} />
     </QueryClientProvider>,
+  );
+}
+
+/** Пациент не должен принять проверку за настоящую запись. */
+function Warning({ demo }: { demo: boolean }) {
+  const info = useQuery({ queryKey: ['cabinet', 'info'], queryFn: () => cabinetApi.info() });
+  if (!demo && !info.data?.testMode) return null;
+  return (
+    <div className={s.siteDemo}>
+      {demo ? (
+        <>
+          <b>Демо-режим.</b> Записи ненастоящие, SMS не приходит, всё сотрётся при обновлении страницы. Не вводите настоящие данные.
+        </>
+      ) : (
+        <>
+          <b>Режим проверки.</b> SMS не приходит, код показан на экране. Не вводите настоящие данные.
+        </>
+      )}
+    </div>
   );
 }
 

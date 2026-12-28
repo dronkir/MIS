@@ -16,8 +16,8 @@ type View = { name: 'home'; done?: string } | { name: 'book' } | { name: 'move';
 /** Личный кабинет пациента. Встраивается в страницу сайта клиники, поэтому ничего не знает о сотрудниках и их правах. */
 export function Cabinet({ contacts }: { contacts?: Partial<Pick<CabinetInfo, 'clinicPhone' | 'clinicAddress'>> }) {
   const qc = useQueryClient();
-  const info = useQuery({ queryKey: ['cabinet', 'info'], queryFn: cabinetApi.info });
-  const session = useQuery({ queryKey: ['cabinet', 'session'], queryFn: cabinetApi.session });
+  const info = useQuery({ queryKey: ['cabinet', 'info'], queryFn: () => cabinetApi.info() });
+  const session = useQuery({ queryKey: ['cabinet', 'session'], queryFn: () => cabinetApi.session() });
   const [personId, setPersonId] = useState('');
   const [view, setView] = useState<View>({ name: 'home' });
   // В демо расписание персонала живёт в той же вкладке и должно увидеть запись сразу.

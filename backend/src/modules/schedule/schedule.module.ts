@@ -16,6 +16,6 @@ import { WaitlistService } from './waitlist.service';
   imports: [AuthModule, StaffModule, PatientsModule, PricelistModule, ShiftsModule, VisitsModule, TreatmentReadModule],
   controllers: [ScheduleController, AppointmentsController, PatientAppointmentsController, WaitlistController, BookingInfoController],
   providers: [ScheduleService, AppointmentReader, AppointmentsService, WaitlistService],
-  exports: [AppointmentsService],
+  exports: [AppointmentsService, ScheduleService],
 })
 export class ScheduleModule {}

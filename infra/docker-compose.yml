@@ -43,6 +43,8 @@ services:
       SMS_API_KEY: ${SMS_API_KEY}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
       GOTENBERG_URL: http://gotenberg:3000
+      CABINET_ORIGINS: ${CABINET_ORIGINS:-}        # сайты с кабинетом пациента, через запятую: https://example.ru
+      CABINET_TEST_CODES: ${CABINET_TEST_CODES:-}  # 1 — код входа на экране вместо SMS; только без настоящих пациентов
     depends_on:
       migrate: { condition: service_completed_successfully }
 

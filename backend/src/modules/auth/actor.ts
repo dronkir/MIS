@@ -18,6 +18,19 @@ export interface Actor {
   ip: string;
 }
 
+/** Пациент в кабинете на сайте (ЛК). Не сотрудник: прав и учётной записи у него нет. */
+export interface Visitor {
+  clinicId: string;
+  sessionId: string;
+  ip: string;
+  userId?: undefined;
+}
+/** Кто изменил данные: сотрудник или сам пациент. */
+export type Author = Actor | Visitor;
+export type ClinicScope = Pick<Actor, 'clinicId'>;
+/** Подпись вместо имени сотрудника. */
+export const BY_PATIENT = 'пациент через сайт';
+
 export type AuthedRequest = FastifyRequest & { actor?: Actor };
 
 export const can = (actor: Actor, permission: Permission) => actor.permissions.includes(permission);

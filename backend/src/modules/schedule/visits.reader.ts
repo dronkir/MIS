@@ -1,6 +1,7 @@
 import { Injectable, Module } from '@nestjs/common';
 import { sql } from 'kysely';
 import type { Db, Trx } from '../../db/database';
+import type { AppointmentStatus } from './schedule.dto';
 
 export interface UpcomingVisit {
   id: string;
@@ -18,6 +19,21 @@ export interface VisitMove {
   to: Date;
   reason: string;
   by: string | null;
+  /** staff, site… — откуда перенесли. */
+  channel: string;
+}
+
+export interface PatientVisit {
+  id: string;
+  patientId: string;
+  doctorId: string;
+  status: AppointmentStatus;
+  title: string;
+  planId: string | null;
+  cancelRequested: boolean;
+  version: number;
+  start: Date;
+  end: Date;
 }
 
 /**
@@ -61,6 +77,20 @@ export class VisitsReader {
       .execute();
   }
 
+  /** Для кабинета пациента: его визиты по времени, без служебных сведений. */
+  async ofPatients(db: Db | Trx, clinicId: string, patientIds: string[]): Promise<PatientVisit[]> {
+    if (patientIds.length === 0) return [];
+    const rows = await db
+      .selectFrom('appointment')
+      .select(['id', 'patient_id as patientId', 'doctor_id as doctorId', 'status', 'title', 'plan_id as planId', 'cancel_requested_at', 'version'])
+      .select([sql<Date>`lower(period)`.as('start'), sql<Date>`upper(period)`.as('end')])
+      .where('clinic_id', '=', clinicId)
+      .where('patient_id', 'in', patientIds)
+      .orderBy(sql`lower(period)`)
+      .execute();
+    return rows.map(({ cancel_requested_at, ...a }) => ({ ...a, cancelRequested: cancel_requested_at !== null }));
+  }
+
   /** РАС-06: переносы визитов по порядку. by — сотрудник (app_user), который перенёс. */
   async moves(db: Db, where: { patientId: string } | { appointmentIds: string[] }): Promise<(VisitMove & { appointmentId: string })[]> {
     if ('appointmentIds' in where && where.appointmentIds.length === 0) return [];
@@ -68,7 +98,7 @@ export class VisitsReader {
       .selectFrom('appointment_history as h')
       .innerJoin('appointment as a', 'a.id', 'h.appointment_id')
       .innerJoin('cancel_reason as r', 'r.id', 'h.cancel_reason_id')
-      .select(['h.id', 'h.appointment_id as appointmentId', 'h.changed_at as at', 'h.changed_by as by', 'r.name as reason'])
+      .select(['h.id', 'h.appointment_id as appointmentId', 'h.changed_at as at', 'h.changed_by as by', 'h.channel', 'r.name as reason'])
       .select([sql<Date>`lower(h.old_period)`.as('from'), sql<Date>`lower(h.new_period)`.as('to')])
       .where('h.action', '=', 'move')
       .$if('patientId' in where, (q) => q.where('a.patient_id', '=', (where as { patientId: string }).patientId))

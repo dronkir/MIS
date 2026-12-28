@@ -1,0 +1,204 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import { IsBoolean, IsDateString, IsInt, IsISO8601, IsNotEmptyObject, IsObject, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
+import { Trim } from '../../common/text';
+import { COMPLAINT_MAX, VISIT_STATES, type VisitState } from './cabinet.rules';
+
+const PHONE = { message: 'Укажите мобильный номер: на него придёт код.' };
+const NAMES = { message: 'Укажите фамилию и имя.' };
+const NAME_MAX = { message: 'Имя, фамилия и отчество: не больше 150 знаков.' };
+const BIRTH = { message: 'Проверьте дату рождения.' };
+const SLOT = { message: 'Выберите время.' };
+const VERSION = { message: 'Обновите страницу и повторите.' };
+const IsBirthDate = () => (target: object, key: string) => {
+  Matches(/^\d{4}-\d{2}-\d{2}$/, BIRTH)(target, key);
+  IsDateString({ strict: true }, BIRTH)(target, key);
+};
+
+export class SendCodeDto {
+  @ApiProperty()
+  @IsString(PHONE)
+  @MaxLength(30, PHONE)
+  phone!: string;
+
+  @ApiProperty({ description: 'Согласие на обработку персональных данных' })
+  @IsBoolean({ message: 'Подтвердите согласие на обработку персональных данных.' })
+  consent!: boolean;
+}
+
+export class VerifyCodeDto {
+  @ApiProperty()
+  @IsString(PHONE)
+  @MaxLength(30, PHONE)
+  phone!: string;
+
+  @ApiProperty()
+  @Matches(/^\d{4}$/, { message: 'Код состоит из четырёх цифр.' })
+  code!: string;
+}
+
+export class IdentifyDto {
+  @ApiProperty({ format: 'date' })
+  @IsBirthDate()
+  birthDate!: string;
+}
+
+export class NewPersonDto extends IdentifyDto {
+  @ApiProperty()
+  @Trim()
+  @IsString(NAMES)
+  @MinLength(1, NAMES)
+  @MaxLength(150, NAME_MAX)
+  lastName!: string;
+
+  @ApiProperty()
+  @Trim()
+  @IsString(NAMES)
+  @MinLength(1, NAMES)
+  @MaxLength(150, NAME_MAX)
+  firstName!: string;
+
+  @ApiPropertyOptional()
+  @Trim({ emptyAsUndefined: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(150, NAME_MAX)
+  middleName?: string;
+
+  @ApiPropertyOptional({ description: 'ФИО законного представителя, обязательно до 18 лет' })
+  @Trim({ emptyAsUndefined: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300, { message: 'ФИО представителя: не больше 300 знаков.' })
+  representative?: string;
+
+  @ApiProperty({ description: 'Согласие на напоминания по SMS' })
+  @IsBoolean({ message: 'Укажите, присылать ли напоминания.' })
+  reminders!: boolean;
+}
+
+export class CabinetSlotDto {
+  @ApiProperty({ format: 'date-time' })
+  @IsISO8601({ strict: true }, SLOT)
+  @Matches(/T\d{2}:\d{2}(:00(\.0+)?)?(Z|[+-]\d{2}:\d{2})$/, SLOT)
+  start!: string;
+
+  @ApiProperty()
+  @IsUUID(undefined, SLOT)
+  doctorId!: string;
+}
+
+class WithSlotDto {
+  @ApiProperty({ type: CabinetSlotDto })
+  @IsObject(SLOT)
+  @IsNotEmptyObject(undefined, SLOT)
+  @ValidateNested()
+  @Type(() => CabinetSlotDto)
+  slot!: CabinetSlotDto;
+}
+
+export class BookDto extends WithSlotDto {
+  @ApiProperty({ description: 'Код услуги из /info' })
+  @IsString()
+  @MaxLength(30)
+  offerId!: string;
+
+  @ApiPropertyOptional()
+  @Trim({ emptyAsUndefined: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(COMPLAINT_MAX, { message: `Опишите короче: до ${COMPLAINT_MAX} знаков.` })
+  complaint?: string;
+}
+
+export class VersionDto {
+  @ApiProperty()
+  @IsInt(VERSION)
+  version!: number;
+}
+
+export class MoveDto extends WithSlotDto {
+  @ApiProperty()
+  @IsInt(VERSION)
+  version!: number;
+}
+
+export class SlotsQueryDto {
+  @ApiPropertyOptional({ description: 'Новая запись: пациент и услуга' })
+  @IsOptional()
+  @IsUUID(undefined, { message: 'Пациент не найден.' })
+  personId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  offerId?: string;
+
+  @ApiPropertyOptional({ description: 'Перенос этого визита' })
+  @IsOptional()
+  @IsUUID(undefined, { message: 'Запись не найдена.' })
+  visitId?: string;
+}
+
+// ----------------------------------------------------------------- ответы
+
+export class CabinetDoctorDto {
+  @ApiProperty() id!: string;
+  @ApiProperty() fullName!: string;
+  @ApiProperty() specialty!: string;
+  @ApiPropertyOptional() practiceSince?: number;
+  @ApiPropertyOptional() bio?: string;
+}
+export class CabinetOfferDto {
+  @ApiProperty() id!: string;
+  @ApiProperty() title!: string;
+  @ApiProperty() hint!: string;
+  @ApiProperty() durationMin!: number;
+  @ApiProperty() priceKop!: number;
+  @ApiPropertyOptional() urgent?: boolean;
+}
+export class CabinetInfoDto {
+  @ApiProperty({ format: 'date-time' }) now!: string;
+  @ApiProperty() clinicPhone!: string;
+  @ApiProperty() clinicAddress!: string;
+  @ApiProperty({ type: [CabinetDoctorDto] }) doctors!: CabinetDoctorDto[];
+  @ApiProperty({ type: [CabinetOfferDto] }) offers!: CabinetOfferDto[];
+  @ApiProperty({ description: 'Код показывается на экране, SMS не уходит. Только для проверки' }) testMode!: boolean;
+}
+export class CodeSentDto {
+  @ApiProperty() resendInSec!: number;
+  @ApiPropertyOptional({ description: 'Только в режиме проверки' }) demoCode?: string;
+}
+export class SessionTokenDto {
+  @ApiProperty({ description: 'Передаётся в заголовке Authorization: Bearer' }) token!: string;
+}
+export class CabinetPersonDto {
+  @ApiProperty() id!: string;
+  @ApiProperty({ description: 'Имя и первая буква фамилии' }) name!: string;
+  @ApiProperty() child!: boolean;
+}
+export class CabinetSessionDto {
+  @ApiProperty() phone!: string;
+  @ApiProperty({ type: [CabinetPersonDto], description: 'Пусто: номер подтверждён, пациент ещё не назван' }) people!: CabinetPersonDto[];
+}
+export class IdentifiedDto {
+  @ApiProperty() found!: boolean;
+}
+export class CabinetVisitDto {
+  @ApiProperty() id!: string;
+  @ApiProperty({ format: 'date-time' }) start!: string;
+  @ApiProperty({ format: 'date-time' }) end!: string;
+  @ApiProperty() title!: string;
+  @ApiProperty() doctorId!: string;
+  @ApiProperty({ enum: VISIT_STATES }) state!: VisitState;
+  @ApiProperty() canConfirm!: boolean;
+  @ApiProperty() canMove!: boolean;
+  @ApiProperty() canCancel!: boolean;
+  @ApiProperty({ description: 'По плану лечения: перенести можно только на более поздний день' }) byPlan!: boolean;
+  @ApiProperty() version!: number;
+}
+export class CabinetDayDto {
+  @ApiProperty({ format: 'date' }) date!: string;
+  @ApiProperty({ type: [CabinetSlotDto] }) slots!: CabinetSlotDto[];
+}
