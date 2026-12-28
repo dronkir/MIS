@@ -38,6 +38,7 @@ const NAV: NavItem[] = [
   { to: '/cashbox', label: 'Касса', permission: 'payment.create', badge: 'cashbox' },
   { to: '/recalls', label: 'Позвонить', permission: 'appointment.manage', badge: 'recalls' },
   { to: '/board', label: 'Табло в холле', permission: 'appointment.arrive', ownWindow: true },
+  { to: '/kiosk', label: 'Киоск в холле', permission: 'appointment.arrive', demoOnly: true },
   { to: '/cabinet', label: 'Кабинет пациента (сайт)', permission: 'appointment.create', demoOnly: true },
   { to: '/finance', label: 'Финансы', permission: 'finance.manage' },
   { to: '/materials', label: 'Материалы', permission: 'materials.manage' },
@@ -51,7 +52,7 @@ const NAV: NavItem[] = [
 
 /** Длинное меню управляющего делится на группы, короткому они ни к чему. */
 const GROUPS: { title: string; paths: string[] }[] = [
-  { title: 'Работа с пациентами', paths: ['/my-day', '/schedule', '/patients', '/waitlist', '/cashbox', '/recalls', '/board', '/cabinet'] },
+  { title: 'Работа с пациентами', paths: ['/my-day', '/schedule', '/patients', '/waitlist', '/cashbox', '/recalls', '/board', '/kiosk', '/cabinet'] },
   { title: 'Учёт', paths: ['/finance', '/materials', '/reports'] },
   { title: 'Настройки', paths: ['/pricelist', '/staff', '/roster', '/settings/reminders'] },
 ];

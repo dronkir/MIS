@@ -30,6 +30,7 @@ import type {
 import { ApiError, type AppointmentView, type ComplaintBrief, type MiniMisApi, type NewWaitlistInput, type PlanBrief, type WaitlistItem } from '../contract';
 import { createBillingMock, type MockReceipt } from './billingMock';
 import { createBackofficeMock } from './backofficeMock';
+import { createKioskMock } from './kioskMock';
 import { createCabinetMock } from './cabinetMock';
 import * as fx from './fixtures';
 import { allReceipts, cashShifts, history } from './history';
@@ -200,6 +201,14 @@ function releaseComplaints(a: Appointment) {
   for (const c of patientById(a.patientId).complaints) if (c.status === 'active' && c.appointmentId === a.id) c.appointmentId = undefined;
 }
 
+/** «Пришёл» от администратора и из киоска: раз пациент в клинике, просьба об отмене снята. */
+function markArrived(a: Appointment) {
+  a.status = 'arrived';
+  a.arrivedAt = fx.DEMO_NOW;
+  a.cancelRequestedAt = undefined;
+  a.version += 1;
+}
+
 function clearConfirmation(a: Appointment, why: string) {
   a.status = 'booked';
   a.confirmedAt = undefined;
@@ -333,6 +342,9 @@ const billing = createBillingMock({ require, audit, delay, nextId, who: () => vi
 
 /** Кабинет пациента на сайте: те же визиты, но свой вход и свои правила. */
 export const mockCabinetApi = createCabinetMock({ db, shifts, blocks, doctors: staff.doctors, nextId, delay, audit: (action, details) => db.audit.push({ at: fx.DEMO_NOW, who: 'пациент', action, details }) });
+
+/** Киоск в холле: приход отмечает сам пациент, по правилам администратора. */
+export const mockKioskApi = createKioskMock({ db, markArrived, nextId, delay, audit: (action, details) => db.audit.push({ at: fx.DEMO_NOW, who: 'пациент в киоске', action, details }) });
 
 /** Демо: выдернуть кассу из сети, чтобы проверить КСС-07. */
 export const setMockFiscalOnline = (online: boolean) => {
@@ -476,6 +488,7 @@ export const mockApi: MiniMisApi = {
       audit('appointment.arrival_undone', `визит ${a.id}: отметка «${STATUS_LABEL[a.status]}» снята`);
       a.status = a.confirmedAt ? 'confirmed' : 'booked';
       a.arrivedAt = undefined;
+      a.arrivedVia = undefined;
       a.called = undefined;
       a.version += 1;
       return delay(undefined);
@@ -486,11 +499,16 @@ export const mockApi: MiniMisApi = {
     if (to === 'no_show' && new Date(a.start) > new Date(fx.DEMO_NOW)) {
       throw new ApiError('INVALID_STATUS', 'Время визита ещё не наступило: «Не пришёл» отмечают после его начала.');
     }
-    if (to === 'no_show') releaseComplaints(a);
-    if (to === 'arrived' || to === 'no_show') a.cancelRequestedAt = undefined;
+    if (to === 'arrived') {
+      markArrived(a);
+      return delay(undefined);
+    }
+    if (to === 'no_show') {
+      releaseComplaints(a);
+      a.cancelRequestedAt = undefined;
+    }
     if (to === 'confirmed') confirmVisit(a);
     if (to === 'booked') clearConfirmation(a, 'отметка снята');
-    if (to === 'arrived') a.arrivedAt = fx.DEMO_NOW;
     if (to === 'cancelled') {
       if (!reason) throw new ApiError('VALIDATION', 'Укажите причину отмены.');
       if (waitlist) {
