@@ -5277,6 +5277,487 @@
           "materials"
         ]
       }
+    },
+    "/api/public/v1/info": {
+      "get": {
+        "operationId": "CabinetController_info",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Врачи и услуги, на которые можно записаться с сайта",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CabinetInfoDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "cabinet"
+        ]
+      }
+    },
+    "/api/public/v1/auth/otp": {
+      "post": {
+        "operationId": "CabinetController_sendCode",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendCodeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ответ одинаковый для знакомого и незнакомого номера",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeSentDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "cabinet"
+        ]
+      }
+    },
+    "/api/public/v1/auth/otp/verify": {
+      "post": {
+        "operationId": "CabinetController_verify",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyCodeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionTokenDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "cabinet"
+        ]
+      }
+    },
+    "/api/public/v1/auth/logout": {
+      "post": {
+        "operationId": "MyCabinetController_signOut",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cabinet"
+        ]
+      }
+    },
+    "/api/public/v1/me": {
+      "get": {
+        "operationId": "MyCabinetController_me",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CabinetSessionDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cabinet"
+        ]
+      }
+    },
+    "/api/public/v1/me/identify": {
+      "post": {
+        "operationId": "MyCabinetController_identify",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentifyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "found = false: карточки с этим телефоном и датой рождения нет",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentifiedDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cabinet"
+        ]
+      }
+    },
+    "/api/public/v1/me/people": {
+      "post": {
+        "operationId": "MyCabinetController_addPerson",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPersonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CabinetPersonDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cabinet"
+        ]
+      }
+    },
+    "/api/public/v1/me/people/{id}/appointments": {
+      "get": {
+        "operationId": "MyCabinetController_visits",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CabinetVisitDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cabinet"
+        ]
+      },
+      "post": {
+        "operationId": "MyCabinetController_book",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Время занято — 409 APPOINTMENT_OVERLAP",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CabinetVisitDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cabinet"
+        ]
+      }
+    },
+    "/api/public/v1/slots": {
+      "get": {
+        "operationId": "MyCabinetController_slots",
+        "parameters": [
+          {
+            "name": "personId",
+            "required": false,
+            "in": "query",
+            "description": "Новая запись: пациент и услуга",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offerId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "visitId",
+            "required": false,
+            "in": "query",
+            "description": "Перенос этого визита",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Только дни, где есть свободное время",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CabinetDayDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cabinet"
+        ]
+      }
+    },
+    "/api/public/v1/me/appointments/{id}": {
+      "patch": {
+        "operationId": "MyCabinetController_move",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Перенос не позже чем за 4 часа, к тому же врачу"
+          },
+          "401": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cabinet"
+        ]
+      }
+    },
+    "/api/public/v1/me/appointments/{id}/confirm": {
+      "post": {
+        "operationId": "MyCabinetController_confirm",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Подтвердить визит или отозвать просьбу об отмене"
+          },
+          "401": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cabinet"
+        ]
+      }
+    },
+    "/api/public/v1/me/appointments/{id}/cancel-request": {
+      "post": {
+        "operationId": "MyCabinetController_requestCancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Время держится, пока решение не примет администратор"
+          },
+          "401": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cabinet"
+        ]
+      }
     }
   },
   "info": {
@@ -5293,6 +5774,11 @@
         "type": "apiKey",
         "in": "cookie",
         "name": "mm_session"
+      },
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
       }
     },
     "schemas": {
@@ -11265,6 +11751,395 @@
         "required": [
           "warehouseId",
           "counts"
+        ]
+      },
+      "CabinetDoctorDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "specialty": {
+            "type": "string"
+          },
+          "practiceSince": {
+            "type": "number"
+          },
+          "bio": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "fullName",
+          "specialty"
+        ]
+      },
+      "CabinetOfferDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "durationMin": {
+            "type": "number"
+          },
+          "priceKop": {
+            "type": "number"
+          },
+          "urgent": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "hint",
+          "durationMin",
+          "priceKop"
+        ]
+      },
+      "CabinetInfoDto": {
+        "type": "object",
+        "properties": {
+          "now": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "clinicPhone": {
+            "type": "string"
+          },
+          "clinicAddress": {
+            "type": "string"
+          },
+          "doctors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CabinetDoctorDto"
+            }
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CabinetOfferDto"
+            }
+          },
+          "testMode": {
+            "type": "boolean",
+            "description": "Код показывается на экране, SMS не уходит. Только для проверки"
+          }
+        },
+        "required": [
+          "now",
+          "clinicPhone",
+          "clinicAddress",
+          "doctors",
+          "offers",
+          "testMode"
+        ]
+      },
+      "SendCodeDto": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string"
+          },
+          "consent": {
+            "type": "boolean",
+            "description": "Согласие на обработку персональных данных"
+          }
+        },
+        "required": [
+          "phone",
+          "consent"
+        ]
+      },
+      "CodeSentDto": {
+        "type": "object",
+        "properties": {
+          "resendInSec": {
+            "type": "number"
+          },
+          "demoCode": {
+            "type": "string",
+            "description": "Только в режиме проверки"
+          }
+        },
+        "required": [
+          "resendInSec"
+        ]
+      },
+      "VerifyCodeDto": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "phone",
+          "code"
+        ]
+      },
+      "SessionTokenDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Передаётся в заголовке Authorization: Bearer"
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "CabinetPersonDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "Имя и первая буква фамилии"
+          },
+          "child": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "child"
+        ]
+      },
+      "CabinetSessionDto": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string"
+          },
+          "people": {
+            "description": "Пусто: номер подтверждён, пациент ещё не назван",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CabinetPersonDto"
+            }
+          }
+        },
+        "required": [
+          "phone",
+          "people"
+        ]
+      },
+      "IdentifyDto": {
+        "type": "object",
+        "properties": {
+          "birthDate": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "required": [
+          "birthDate"
+        ]
+      },
+      "IdentifiedDto": {
+        "type": "object",
+        "properties": {
+          "found": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "found"
+        ]
+      },
+      "NewPersonDto": {
+        "type": "object",
+        "properties": {
+          "birthDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "middleName": {
+            "type": "string"
+          },
+          "representative": {
+            "type": "string",
+            "description": "ФИО законного представителя, обязательно до 18 лет"
+          },
+          "reminders": {
+            "type": "boolean",
+            "description": "Согласие на напоминания по SMS"
+          }
+        },
+        "required": [
+          "birthDate",
+          "lastName",
+          "firstName",
+          "reminders"
+        ]
+      },
+      "CabinetVisitDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
+          },
+          "doctorId": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "booked",
+              "confirmed",
+              "cancel_requested",
+              "in_clinic",
+              "completed",
+              "missed",
+              "cancelled"
+            ]
+          },
+          "canConfirm": {
+            "type": "boolean"
+          },
+          "canMove": {
+            "type": "boolean"
+          },
+          "canCancel": {
+            "type": "boolean"
+          },
+          "byPlan": {
+            "type": "boolean",
+            "description": "По плану лечения: перенести можно только на более поздний день"
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "start",
+          "end",
+          "title",
+          "doctorId",
+          "state",
+          "canConfirm",
+          "canMove",
+          "canCancel",
+          "byPlan",
+          "version"
+        ]
+      },
+      "CabinetSlotDto": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "doctorId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "doctorId"
+        ]
+      },
+      "BookDto": {
+        "type": "object",
+        "properties": {
+          "slot": {
+            "$ref": "#/components/schemas/CabinetSlotDto"
+          },
+          "offerId": {
+            "type": "string",
+            "description": "Код услуги из /info"
+          },
+          "complaint": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "slot",
+          "offerId"
+        ]
+      },
+      "CabinetDayDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CabinetSlotDto"
+            }
+          }
+        },
+        "required": [
+          "date",
+          "slots"
+        ]
+      },
+      "MoveDto": {
+        "type": "object",
+        "properties": {
+          "slot": {
+            "$ref": "#/components/schemas/CabinetSlotDto"
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "slot",
+          "version"
+        ]
+      },
+      "VersionDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "version"
         ]
       }
     }

@@ -4,7 +4,8 @@
  * и версию записи; не отдаёт текст медпредупреждений без права patient.medical.view.
  * Данные сбрасываются при перезагрузке страницы.
  */
-import { amountOf, canChangeConfirmation, canTransition, canUndoArrival, holdsSlot, MOVABLE_STATUSES, paymentState, STATUS_LABEL, TRANSITIONS, UNDOABLE_STATUSES } from '../../domain/appointment';
+import { amountOf, canChangeConfirmation, canInvite, canTransition, canUndoArrival, holdsSlot, MOVABLE_STATUSES, paymentState, STATUS_LABEL, TRANSITIONS, UNDOABLE_STATUSES } from '../../domain/appointment';
+import { buildBoard } from '../../domain/board';
 import { adminDocsReady, idsKindsFor, IDS_LABEL, isSigned, startGate } from '../../domain/consents';
 import { questionsFor, syncHealthForm, validateAnswers } from '../../domain/healthForm';
 import { hasUnsigned, isItemAgreed } from '../../domain/plan';
@@ -28,6 +29,7 @@ import type {
 import { ApiError, type AppointmentView, type ComplaintBrief, type MiniMisApi, type NewWaitlistInput, type PlanBrief, type WaitlistItem } from '../contract';
 import { createBillingMock, type MockReceipt } from './billingMock';
 import { createBackofficeMock } from './backofficeMock';
+import { createCabinetMock } from './cabinetMock';
 import * as fx from './fixtures';
 import { allReceipts, cashShifts, history } from './history';
 import { createReportsMock } from './reportsMock';
@@ -213,6 +215,17 @@ function debtOf(patientId: string, exceptAppointmentId?: string) {
 const notPast = (start: string) => {
   if (clinicParts(start).date < fx.DEMO_TODAY) throw new ApiError('PAST_DATE', PAST_DATE_TEXT);
 };
+/** Визит, который сейчас можно пригласить в кабинет или с которого можно снять приглашение. */
+const invitable = (id: string, version: number) => {
+  const a = apptById(id);
+  if (a.version !== version) throw new ApiError('VERSION_CONFLICT', 'Запись уже изменил другой сотрудник. Проверьте её и повторите.');
+  if (!can('appointment.arrive')) {
+    require('appointment.start');
+    requireOwnVisit(a);
+  }
+  if (a.status !== 'arrived') throw new ApiError('INVALID_STATUS', `Пригласить можно пациента в статусе «${STATUS_LABEL.arrived}».`);
+  return a;
+};
 const isToday = (iso: string) => clinicParts(iso).date === fx.DEMO_TODAY;
 
 const ACTIVE_PLAN: TreatmentPlan['status'][] = ['draft', 'agreed', 'in_progress'];
@@ -312,6 +325,9 @@ const { stockUsage, ...backoffice } = createBackofficeMock({
 
 const billing = createBillingMock({ require, audit, delay, nextId, who: () => viewer.name, db, cashShifts, patientById, apptById, view, employeeName, roomName, initials, debtOf });
 
+/** Кабинет пациента на сайте: те же визиты, но свой вход и свои правила. */
+export const mockCabinetApi = createCabinetMock({ db, shifts, blocks, doctors: staff.doctors, nextId, delay, audit: (action, details) => db.audit.push({ at: fx.DEMO_NOW, who: 'пациент', action, details }) });
+
 /** Демо: выдернуть кассу из сети, чтобы проверить КСС-07. */
 export const setMockFiscalOnline = (online: boolean) => {
   db.status.fiscalOnline = online;
@@ -392,6 +408,38 @@ export const mockApi: MiniMisApi = {
     return delay(out);
   },
 
+  async board() {
+    require('appointment.arrive');
+    const mine = <T extends { start: string }>(list: T[]) => list.filter((x) => isToday(x.start));
+    return delay(buildBoard({ now: fx.DEMO_NOW, rooms: fx.rooms, doctors: staff.doctors(), appointments: mine(db.appointments), shifts: mine(shifts) }));
+  },
+
+  async invite(id, version) {
+    const a = invitable(id, version);
+    if (!canInvite({ ...a, adminDocsReady: adminDocsReady(patientById(a.patientId)) }, fx.DEMO_TODAY, can, viewer.doctorId)) {
+      throw new ApiError('DOCS_NOT_READY', 'Сначала администратор оформляет договор и согласие на ПДн.');
+    }
+    const sameRoom = db.appointments.filter((x) => x.id !== a.id && x.roomId === a.roomId && isToday(x.start));
+    if (sameRoom.some((x) => x.status === 'in_chair')) throw new ApiError('ROOM_BUSY', 'В кабинете ещё идёт приём. Закройте его, затем приглашайте следующего пациента.');
+    // В кабинет приглашён кто-то один: прежнее приглашение снимается.
+    for (const x of sameRoom.filter((y) => y.called)) {
+      x.called = undefined;
+      x.version += 1;
+    }
+    a.version += 1;
+    a.called = { at: fx.DEMO_NOW, seq: a.version };
+    audit('appointment.invited', `визит ${a.id}, ${roomName(a.roomId)}`);
+    return delay(undefined);
+  },
+
+  async cancelInvite(id, version) {
+    const a = invitable(id, version);
+    a.called = undefined;
+    a.version += 1;
+    audit('appointment.invite_cancelled', `визит ${a.id}`);
+    return delay(undefined);
+  },
+
   async acknowledgeScript(appointmentId, version) {
     require('appointment.create');
     apptById(appointmentId);
@@ -422,6 +470,7 @@ export const mockApi: MiniMisApi = {
       audit('appointment.arrival_undone', `визит ${a.id}: отметка «${STATUS_LABEL[a.status]}» снята`);
       a.status = a.confirmedAt ? 'confirmed' : 'booked';
       a.arrivedAt = undefined;
+      a.called = undefined;
       a.version += 1;
       return delay(undefined);
     }
@@ -973,6 +1022,7 @@ export const mockApi: MiniMisApi = {
     a.planId = plan.id;
     a.status = 'in_chair';
     a.startedAt = fx.DEMO_NOW;
+    a.called = undefined;
     a.emergencyReason = emergency;
     a.version += 1;
     db.audit.push({ at: fx.DEMO_NOW, who: viewer.name, action: 'visit.start', details: `${a.id}: ${treatment.kind === 'plan' ? 'в рамках' : 'новое лечение,'} план № ${plan.number}` });

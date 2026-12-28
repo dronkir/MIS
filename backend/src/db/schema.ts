@@ -125,6 +125,43 @@ export interface Books {
   start_date: string;
 }
 
+export interface CabinetCode {
+  attempts: Generated<number>;
+  clinic_id: string;
+  code_hash: Buffer;
+  consent_at: Generated<Timestamp>;
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  ip: string | null;
+  phone: string;
+  used_at: Timestamp | null;
+}
+
+export interface CabinetOffer {
+  clinic_id: string;
+  code: string;
+  service_id: string;
+}
+
+export interface CabinetSession {
+  clinic_id: string;
+  created_at: Generated<Timestamp>;
+  failed_identify: Generated<number>;
+  id: Generated<string>;
+  ip: string | null;
+  last_seen_at: Generated<Timestamp>;
+  phone: string;
+  revoked_at: Timestamp | null;
+  token_hash: Buffer;
+}
+
+export interface CabinetSessionPerson {
+  added_at: Generated<Timestamp>;
+  is_new: boolean;
+  patient_id: string;
+  session_id: string;
+}
+
 export interface CancelReason {
   code: string;
   for_cancel: Generated<boolean>;
@@ -590,7 +627,7 @@ export interface PatientBalance {
 export interface PatientComplaint {
   appointment_id: string | null;
   created_at: Generated<Timestamp>;
-  created_by: string;
+  created_by: string | null;
   id: Generated<string>;
   patient_id: string;
   resolve_reason: string | null;
@@ -619,7 +656,7 @@ export interface PatientDocument {
 
 export interface PatientGuardian {
   created_at: Generated<Timestamp>;
-  created_by: string;
+  created_by: string | null;
   deleted_at: Timestamp | null;
   document: string;
   full_name: string;
@@ -1042,6 +1079,10 @@ export interface DB {
   audit_log: AuditLog;
   booking_script: BookingScript;
   books: Books;
+  cabinet_code: CabinetCode;
+  cabinet_offer: CabinetOffer;
+  cabinet_session: CabinetSession;
+  cabinet_session_person: CabinetSessionPerson;
   cancel_reason: CancelReason;
   cash_shift: CashShift;
   clinic: Clinic;

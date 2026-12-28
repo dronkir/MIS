@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "test": "vitest run",
-    "build:demo": "tsc --noEmit && VITE_ROUTER=memory vite build --base ./ --outDir dist-demo"
+    "build:demo": "tsc --noEmit && VITE_ROUTER=memory vite build --base ./ --outDir dist-demo",
+    "build:site": "tsc --noEmit && vite build --config vite.cabinet.config.ts"
   },
   "dependencies": {
     "@minimis/api-client": "workspace:*",

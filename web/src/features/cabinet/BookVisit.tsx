@@ -1,0 +1,146 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { cabinetApi } from '../../data/cabinet';
+import { ApiError } from '../../data/contract';
+import { COMPLAINT_MAX, type CabinetInfo, type CabinetPerson, type CabinetSlot } from '../../domain/cabinet';
+import { formatKop } from '../../domain/money';
+import { Button, Callout, Card, Loading, Steps, TextArea } from '../../ui';
+import { BackButton, doctorOf, Problem, SlotPicker, whenText } from './shared';
+import s from './cabinet.module.css';
+
+const STEPS = ['Что нужно', 'Время', 'Проверка'];
+
+export function BookVisit({ info, person, onBack, onDone }: { info: CabinetInfo; person: CabinetPerson; onBack: () => void; onDone: (text: string) => Promise<void> }) {
+  const [step, setStep] = useState(0);
+  const [offerId, setOfferId] = useState('');
+  const [slot, setSlot] = useState<CabinetSlot | null>(null);
+  const [complaint, setComplaint] = useState('');
+  const [tried, setTried] = useState(false);
+  const offer = info.offers.find((o) => o.id === offerId);
+  const slots = useQuery({ queryKey: ['cabinet', 'slots', person.id, offerId], queryFn: () => cabinetApi.slots({ personId: person.id, offerId }), enabled: Boolean(offer) });
+  const book = useMutation({
+    mutationFn: (at: CabinetSlot) => cabinetApi.book({ personId: person.id, offerId, slot: at, complaint }),
+    onSuccess: (v) => onDone(`${person.name}, запись на ${whenText(v.start)} создана`),
+    onError: (e) => {
+      if (!(e instanceof ApiError) || !['APPOINTMENT_OVERLAP', 'SELF_OVERLAP'].includes(e.code)) return;
+      // Время увели, пока пациент заполнял: возвращаем к выбору, введённый текст остаётся.
+      setSlot(null);
+      setStep(1);
+      void slots.refetch();
+    },
+  });
+  const needText = Boolean(offer?.urgent) && !complaint.trim();
+
+  return (
+    <>
+      <BackButton onClick={step === 0 ? onBack : () => setStep(step - 1)}>{step === 0 ? 'К моим визитам' : 'Назад'}</BackButton>
+      <h1>Запись: {person.name}</h1>
+      <Steps label="Шаги записи" steps={STEPS} current={step} />
+      {step === 0 && (
+        <>
+          <div className={s.offers}>
+            {info.offers.map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                className={o.urgent ? `${s.offer} ${s.urgent}` : s.offer}
+                onClick={() => {
+                  if (o.id !== offerId) setSlot(null);
+                  setOfferId(o.id);
+                  book.reset();
+                  setStep(1);
+                }}
+              >
+                <b>{o.title}</b>
+                <span>{o.hint}</span>
+                <span className={s.muted}>
+                  {o.durationMin} мин · {formatKop(o.priceKop)}
+                </span>
+              </button>
+            ))}
+          </div>
+          <p className={s.muted}>Продолжаете лечение по плану? Срок следующего визита назначает врач, поэтому запишет вас администратор: {info.clinicPhone}</p>
+        </>
+      )}
+      {step === 1 && offer && (
+        <>
+          {offer.urgent && (
+            <Callout tone="warn">
+              <span>Если есть отёк, температура или боль не снимается таблеткой, не ждите записи и позвоните: {info.clinicPhone}</span>
+            </Callout>
+          )}
+          {book.error && <Problem error={book.error} />}
+          {slots.data ? (
+            <SlotPicker
+              days={slots.data}
+              info={info}
+              value={slot}
+              onChange={(x) => {
+                setSlot(x);
+                book.reset();
+              }}
+            />
+          ) : slots.error ? (
+            <Problem error={slots.error} onRetry={() => void slots.refetch()} />
+          ) : (
+            <Loading what="Ищем свободное время" />
+          )}
+          {slot && (
+            <div className={s.bar}>
+              <span>{whenText(slot.start)}</span>
+              <Button variant="primary" size="lg" onClick={() => setStep(2)}>
+                Дальше
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+      {step === 2 && offer && slot && (
+        <Card>
+          <div className={s.when}>{whenText(slot.start)}</div>
+          <dl className={s.facts}>
+            <dt>Пациент</dt>
+            <dd>{person.name}</dd>
+            <dt>Что нужно</dt>
+            <dd>
+              {offer.title}, {offer.durationMin} мин
+            </dd>
+            <dt>Врач</dt>
+            <dd>
+              {doctorOf(info, slot.doctorId)?.fullName}, {doctorOf(info, slot.doctorId)?.specialty}
+            </dd>
+            <dt>Адрес</dt>
+            <dd>{info.clinicAddress}</dd>
+            <dt>Стоимость</dt>
+            <dd>{formatKop(offer.priceKop)}, оплата в клинике</dd>
+          </dl>
+          <TextArea
+            label={offer.urgent ? 'Что беспокоит' : 'Что беспокоит, если есть жалобы'}
+            hint="Увидят врач и администратор"
+            rows={3}
+            maxLength={COMPLAINT_MAX}
+            value={complaint}
+            onChange={(e) => setComplaint(e.target.value)}
+            error={tried && needText ? 'Опишите, что беспокоит: врач подготовится к приёму' : undefined}
+          />
+          <p className={s.muted}>
+            Возьмите паспорт. {person.child && 'С ребёнком должен прийти родитель или законный представитель. '}Перед первым приёмом придите на 15 минут раньше, чтобы оформить документы.
+          </p>
+          {book.error && <Problem error={book.error} />}
+          <Button
+            variant="primary"
+            size="lg"
+            block
+            disabled={book.isPending}
+            onClick={() => {
+              setTried(true);
+              if (!needText) book.mutate(slot);
+            }}
+          >
+            {book.isPending ? 'Записываем…' : 'Записаться'}
+          </Button>
+        </Card>
+      )}
+    </>
+  );
+}

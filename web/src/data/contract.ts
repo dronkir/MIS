@@ -4,6 +4,7 @@
  * когда бэкенд отдаст эндпоинт, реализация переключается на `@minimis/api-client`
  * без изменений в страницах.
  */
+import type { Board } from '../domain/board';
 import type { FreeDay } from '../domain/schedule';
 import type { PaymentState } from '../domain/appointment';
 import type { HealthAnswers } from '../domain/healthForm';
@@ -667,6 +668,12 @@ export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi,
   /** Администратор сверил, что пациент ввёл сам: принятые поля переносятся в карточку, остальные отклоняются. */
   reviewSubmission(patientId: string, submissionId: string, accept: SubmissionField[], note?: string): Promise<void>; // POST /patients/{id}/submissions/{sid}/review
   sendHealthFormLink(patientId: string): Promise<void>; // POST /patients/{id}/health-form/link (SMS/Telegram через шлюз)
+
+  /** Табло в холле: только кабинеты, врачи и время записи. Сведений о пациентах в ответе нет. */
+  board(): Promise<Board>; // GET /board
+  /** Пригласить в кабинет или повторить приглашение (на табло снова прозвучит сигнал). */
+  invite(appointmentId: string, version: number): Promise<void>; // POST /appointments/{id}/invite
+  cancelInvite(appointmentId: string, version: number): Promise<void>; // DELETE /appointments/{id}/invite
 
   doctorDay(doctorId: string, date: string): Promise<AppointmentView[]>; // GET /schedule/doctors/{doctorId}?date=
   startVisit(appointmentId: string, treatment: VisitTreatment, emergencyReason?: string): Promise<StartVisitResult>; // POST /appointments/{id}/start {planId | newPlan}

@@ -8,6 +8,6 @@ import type { components, paths } from './schema';
 
 export type { components, paths };
 
-export function createApiClient(baseUrl: string) {
-  return createClient<paths>({ baseUrl, credentials: 'include' });
+export function createApiClient(baseUrl: string, credentials: RequestCredentials = 'include') {
+  return createClient<paths>({ baseUrl, credentials });
 }

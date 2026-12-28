@@ -7,6 +7,7 @@ export function buildOpenApi(app: INestApplication): OpenAPIObject {
     .setDescription('Единый API ядра: веб-клиент персонала, терминал, мобильное приложение (НФ-11)')
     .setVersion('1')
     .addCookieAuth('mm_session')
+    .addBearerAuth()
     .build();
   return SwaggerModule.createDocument(app, config);
 }
