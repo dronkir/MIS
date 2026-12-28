@@ -39,13 +39,15 @@ interface Ctx {
   /** Общие с записью массивы: график обновляет их на месте. */
   shifts: Shift[];
   blocks: RoomBlock[];
+  /** Зарплата за месяц утверждена: табель, по которому её посчитали, закрыт. */
+  payrollApproved: (month: string) => boolean;
 }
 
 const invalid = (message: string) => new ApiError('VALIDATION', message);
 const POSITION_ORDER: StaffMember['position'][] = ['doctor', 'assistant', 'admin', 'operator', 'manager', 'other'];
 const BREAK = { from: 15 * 60, to: 16 * 60, reason: 'Технический перерыв, запись закрыта' };
 
-export function createRosterMock({ require, can, audit, nextId, delay, who, members, roomIds, appointments, patientName, shifts, blocks }: Ctx) {
+export function createRosterMock({ require, can, audit, nextId, delay, who, members, roomIds, appointments, patientName, shifts, blocks, payrollApproved }: Ctx) {
   const months = new Map(rosterMonths().map((m) => [m.month, m]));
 
   /** Смены врача в дне: по ним открывается запись. */
@@ -153,6 +155,7 @@ export function createRosterMock({ require, can, audit, nextId, delay, who, memb
       require('roster.edit');
       const m = monthOf(month);
       if (m.status === 'approved' && !can('roster.manage')) throw new ApiError('PERMISSION_DENIED', 'Месяц утверждён. Менять табель может только управляющая.');
+      if (payrollApproved(month)) throw new ApiError('PAYROLL_APPROVED', 'Зарплата за этот месяц утверждена, табель закрыт. Сначала верните расчёт на доработку.');
       const e = members().find((x) => x.id === employeeId);
       if (!e) throw new ApiError('NOT_FOUND', 'Сотрудник не найден.');
       const inMonth = new Set(monthDates(month));
@@ -240,5 +243,8 @@ export function createRosterMock({ require, can, audit, nextId, delay, who, memb
   const isScheduledDoctor = (id: string) =>
     [...months.values()].some((m) => [m.days, m.plan].some((x) => Object.values(x[id] ?? {}).some((c) => c.kind === 'work' && c.position === 'doctor')));
 
-  return { api, endShifts, isScheduledDoctor };
+  /** Утверждённые месяцы для расчёта зарплаты: план и табель как есть. */
+  const timesheets = () => [...months.values()].filter((m) => m.status === 'approved').map(({ month, plan, days }) => ({ month, plan, days }));
+
+  return { api, endShifts, isScheduledDoctor, timesheets };
 }

@@ -24,6 +24,7 @@ const CashboxPage = lazy(() => import('../features/payment/CashboxPage').then((m
 const FinancePage = lazy(() => import('../features/finance/FinancePage').then((m) => ({ default: m.FinancePage })));
 const MaterialsPage = lazy(() => import('../features/materials/MaterialsPage').then((m) => ({ default: m.MaterialsPage })));
 const StaffPage = lazy(() => import('../features/staff/StaffPage').then((m) => ({ default: m.StaffPage })));
+const PayrollPage = lazy(() => import('../features/payroll/PayrollPage').then((m) => ({ default: m.PayrollPage })));
 const RosterPage = lazy(() => import('../features/roster/RosterPage').then((m) => ({ default: m.RosterPage })));
 const PaymentPage = lazy(() => import('../features/payment/PaymentPage').then((m) => ({ default: m.PaymentPage })));
 const PricelistPage = lazy(() => import('../features/pricelist/PricelistPage').then((m) => ({ default: m.PricelistPage })));
@@ -80,6 +81,7 @@ const routes: RouteObject[] = [
       { path: 'finance/:tab?', element: g('finance.manage', <FinancePage />) },
       { path: 'materials/:tab?', element: g('materials.manage', <MaterialsPage />) },
       { path: 'staff/:tab?', element: g('staff.manage', <StaffPage />) },
+      { path: 'payroll/:tab?', element: g('payroll.manage', <PayrollPage />) },
       { path: 'pricelist/:tab?', element: g('appointment.create', <PricelistPage />) },
       { path: 'roster/:month?', element: g('roster.edit', <RosterPage />) },
       { path: 'waitlist', element: g('appointment.create', <WaitlistPage />) },

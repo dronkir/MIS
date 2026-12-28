@@ -1727,7 +1727,7 @@ export interface components {
         /** @enum {string} */
         RoleCode: "admin" | "operator" | "doctor" | "assistant" | "manager";
         /** @enum {string} */
-        Permission: "schedule.view" | "appointment.create" | "appointment.manage" | "appointment.arrive" | "appointment.start" | "patient.view" | "patient.card.view" | "patient.edit" | "patient.medical.view" | "health_form.edit" | "consent.ids.sign" | "encounter.edit" | "plan.view" | "plan.edit" | "payment.create" | "refund.create" | "discount.approve" | "settings.notifications" | "doctor.day" | "finance.manage" | "materials.manage" | "materials.cost.view" | "report.view" | "report.own.view" | "report.clinic.view" | "staff.manage" | "roster.edit" | "roster.manage" | "pricelist.manage";
+        Permission: "schedule.view" | "appointment.create" | "appointment.manage" | "appointment.arrive" | "appointment.start" | "patient.view" | "patient.card.view" | "patient.edit" | "patient.medical.view" | "health_form.edit" | "consent.ids.sign" | "encounter.edit" | "plan.view" | "plan.edit" | "payment.create" | "refund.create" | "discount.approve" | "settings.notifications" | "doctor.day" | "finance.manage" | "materials.manage" | "materials.cost.view" | "report.view" | "report.own.view" | "report.clinic.view" | "staff.manage" | "payroll.manage" | "roster.edit" | "roster.manage" | "pricelist.manage";
         MeDto: {
             userId: string;
             employeeId: string;

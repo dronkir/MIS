@@ -36,6 +36,7 @@ import * as fx from './fixtures';
 import { allReceipts, cashShifts, history } from './history';
 import { createReportsMock } from './reportsMock';
 import { createPricelistMock } from './pricelistMock';
+import { createPayrollMock } from './payrollMock';
 import { createRosterMock } from './rosterMock';
 import { createStaffMock } from './staffMock';
 
@@ -324,7 +325,9 @@ const roster = createRosterMock({
   patientName: (id) => shortName(patientById(id)),
   shifts,
   blocks,
+  payrollApproved: (month) => payroll.isApproved(month),
 });
+const payroll = createPayrollMock({ require, audit, nextId, delay, who: () => viewer.name, members: staff.members, timesheets: roster.timesheets, data: () => db, services: () => fx.services });
 
 const pricelist = createPricelistMock({ require, audit, nextId, delay, who: () => viewer.name });
 
@@ -354,6 +357,7 @@ export const setMockFiscalOnline = (online: boolean) => {
 export const mockApi: MiniMisApi = {
   ...staff.api,
   ...roster.api,
+  ...payroll.api,
   ...pricelist.api,
   ...backoffice,
   ...billing.api,

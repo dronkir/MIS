@@ -59,6 +59,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, Permission[]> = {
     'report.view',
     'report.clinic.view',
     'staff.manage',
+    'payroll.manage',
     'roster.edit',
     'roster.manage',
     'pricelist.manage',
