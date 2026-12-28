@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { createBrowserRouter, createMemoryRouter, Navigate, type RouteObject } from 'react-router';
 import type { Permission } from '../domain/types';
 import { Forbidden, NotFound, PlaceholderPage } from '../features/misc/StubPages';
+import { DATA_SOURCE } from '../data/api';
 import { Loading } from '../ui';
 import { AppShell } from './AppShell';
 import { installChunkReloadHandler, takePathBeforeReload } from './chunkReload';
@@ -11,6 +12,7 @@ import { useSession } from './session';
 // TL-3: экраны грузятся по требованию, чтобы стартовый бандл не тянул весь клиент.
 const ArrivalPage = lazy(() => import('../features/arrival/ArrivalPage').then((m) => ({ default: m.ArrivalPage })));
 const BoardPage = lazy(() => import('../features/board/BoardPage').then((m) => ({ default: m.BoardPage })));
+const CabinetPage = lazy(() => import('../features/cabinet/CabinetPage').then((m) => ({ default: m.CabinetPage })));
 const BookingPage = lazy(() => import('../features/booking/BookingPage').then((m) => ({ default: m.BookingPage })));
 const BookingWizard = lazy(() => import('../features/booking/BookingWizard').then((m) => ({ default: m.BookingWizard })));
 const DoctorDayPage = lazy(() => import('../features/doctor-day/DoctorDayPage').then((m) => ({ default: m.DoctorDayPage })));
@@ -54,6 +56,8 @@ const g = (permission: Permission, el: ReactNode) => <Guard permission={permissi
 const routes: RouteObject[] = [
   // Табло для пациентов: без меню и рабочих данных, поэтому вне каркаса.
   { path: 'board', element: g('appointment.arrive', <Suspense fallback={<Loading />}><BoardPage /></Suspense>), errorElement: <RouteError /> },
+  // Кабинет пациента живёт на сайте клиники отдельной сборкой. Здесь он только в демо, чтобы проверить связь с расписанием.
+  ...(DATA_SOURCE === 'demo' ? [{ path: 'cabinet', element: <Suspense fallback={<Loading />}><CabinetPage /></Suspense>, errorElement: <RouteError /> }] : []),
   {
     element: <AppShell />,
     errorElement: <RouteError />,

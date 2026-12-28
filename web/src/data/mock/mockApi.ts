@@ -29,6 +29,7 @@ import type {
 import { ApiError, type AppointmentView, type ComplaintBrief, type MiniMisApi, type NewWaitlistInput, type PlanBrief, type WaitlistItem } from '../contract';
 import { createBillingMock, type MockReceipt } from './billingMock';
 import { createBackofficeMock } from './backofficeMock';
+import { createCabinetMock } from './cabinetMock';
 import * as fx from './fixtures';
 import { allReceipts, cashShifts, history } from './history';
 import { createReportsMock } from './reportsMock';
@@ -323,6 +324,9 @@ const { stockUsage, ...backoffice } = createBackofficeMock({
 });
 
 const billing = createBillingMock({ require, audit, delay, nextId, who: () => viewer.name, db, cashShifts, patientById, apptById, view, employeeName, roomName, initials, debtOf });
+
+/** Кабинет пациента на сайте: те же визиты, но свой вход и свои правила. */
+export const mockCabinetApi = createCabinetMock({ db, shifts, blocks, doctors: staff.doctors, nextId, delay, audit: (action, details) => db.audit.push({ at: fx.DEMO_NOW, who: 'пациент', action, details }) });
 
 /** Демо: выдернуть кассу из сети, чтобы проверить КСС-07. */
 export const setMockFiscalOnline = (online: boolean) => {
