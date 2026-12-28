@@ -1,25 +1,26 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { cabinetApi } from '../../data/cabinet';
 import { ApiError } from '../../data/contract';
 import { COMPLAINT_MAX, type CabinetInfo, type CabinetPerson, type CabinetSlot } from '../../domain/cabinet';
 import { formatKop } from '../../domain/money';
 import { Button, Callout, Card, Loading, Steps, TextArea } from '../../ui';
 import { BackButton, doctorOf, Problem, SlotPicker, whenText } from './shared';
+import { useCabinet } from './client';
 import s from './cabinet.module.css';
 
 const STEPS = ['Что нужно', 'Время', 'Проверка'];
 
 export function BookVisit({ info, person, onBack, onDone }: { info: CabinetInfo; person: CabinetPerson; onBack: () => void; onDone: (text: string) => Promise<void> }) {
+  const { api, scope } = useCabinet();
   const [step, setStep] = useState(0);
   const [offerId, setOfferId] = useState('');
   const [slot, setSlot] = useState<CabinetSlot | null>(null);
   const [complaint, setComplaint] = useState('');
   const [tried, setTried] = useState(false);
   const offer = info.offers.find((o) => o.id === offerId);
-  const slots = useQuery({ queryKey: ['cabinet', 'slots', person.id, offerId], queryFn: () => cabinetApi.slots({ personId: person.id, offerId }), enabled: Boolean(offer) });
+  const slots = useQuery({ queryKey: [scope, 'slots', person.id, offerId], queryFn: () => api.slots({ personId: person.id, offerId }), enabled: Boolean(offer) });
   const book = useMutation({
-    mutationFn: (at: CabinetSlot) => cabinetApi.book({ personId: person.id, offerId, slot: at, complaint }),
+    mutationFn: (at: CabinetSlot) => api.book({ personId: person.id, offerId, slot: at, complaint }),
     onSuccess: (v) => onDone(`${person.name}, запись на ${whenText(v.start)} создана`),
     onError: (e) => {
       if (!(e instanceof ApiError) || !['APPOINTMENT_OVERLAP', 'SELF_OVERLAP'].includes(e.code)) return;

@@ -1,21 +1,22 @@
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
-import { cabinetApi } from '../../data/cabinet';
 import type { CabinetInfo, CabinetPerson, CabinetSession } from '../../domain/cabinet';
 import { checkBirthDate, phoneDigits, phoneError } from '../../domain/masks';
 import { ageOn, clinicParts } from '../../domain/time';
 import { Button, Card, MaskedDateField, PhoneField, TextField } from '../../ui';
 import { BackButton, messageOf, Problem } from './shared';
+import { useCabinet } from './client';
 import s from './cabinet.module.css';
 
 /** Вход: номер, код из SMS, затем пациент. Паролей нет. */
 export function SignIn({ info, session, onDone, onSignOut }: { info: CabinetInfo; session: CabinetSession; onDone: () => Promise<void>; onSignOut: () => Promise<void> }) {
+  const { api } = useCabinet();
   const [phone, setPhone] = useState('');
   const [consent, setConsent] = useState(false);
   const [sent, setSent] = useState<{ demoCode?: string; until: number } | null>(null);
   const [tried, setTried] = useState(false);
   const send = useMutation({
-    mutationFn: () => cabinetApi.sendCode(phone, consent),
+    mutationFn: () => api.sendCode(phone, consent),
     onSuccess: (r) => setSent({ demoCode: r.demoCode, until: Date.now() + r.resendInSec * 1000 }),
   });
 
@@ -52,7 +53,7 @@ export function SignIn({ info, session, onDone, onSignOut }: { info: CabinetInfo
         </label>
         {tried && !consent && (
           <span className={s.error} role="alert">
-            Без согласия записать вас на сайте нельзя. Можно позвонить: {info.clinicPhone}
+            Без согласия записать вас онлайн нельзя. Можно позвонить: {info.clinicPhone}
           </span>
         )}
         {send.error && <Problem error={send.error} />}
@@ -73,6 +74,7 @@ function CodeForm({ phone, sent, resending, resendError, onResend, onBack, onDon
   onBack: () => void;
   onDone: () => Promise<void>;
 }) {
+  const { api } = useCabinet();
   const [code, setCode] = useState('');
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -80,7 +82,7 @@ function CodeForm({ phone, sent, resending, resendError, onResend, onBack, onDon
     return () => clearInterval(timer);
   }, []);
   const wait = Math.max(0, Math.ceil((sent.until - now) / 1000));
-  const verify = useMutation({ mutationFn: (value: string) => cabinetApi.verifyCode(phone, value), onSuccess: onDone, onError: () => setCode('') });
+  const verify = useMutation({ mutationFn: (value: string) => api.verifyCode(phone, value), onSuccess: onDone, onError: () => setCode('') });
   return (
     <Card className={s.form}>
       <BackButton onClick={onBack}>Изменить номер</BackButton>
@@ -130,6 +132,7 @@ export function PersonForm({ today, title, onDone, onBack, backLabel = 'Наза
   onBack: () => void;
   backLabel?: string;
 }) {
+  const { api } = useCabinet();
   const [birth, setBirth] = useState('');
   const [names, setNames] = useState({ lastName: '', firstName: '', middleName: '', representative: '' });
   const [reminders, setReminders] = useState(true);
@@ -141,8 +144,8 @@ export function PersonForm({ today, title, onDone, onBack, backLabel = 'Наза
 
   const find = useMutation({
     mutationFn: async () => {
-      const { found } = await cabinetApi.identify(iso);
-      const next = found ? await cabinetApi.session() : null;
+      const { found } = await api.identify(iso);
+      const next = found ? await api.session() : null;
       return next?.stage === 'ready' ? next.people.at(-1)! : null;
     },
     onSuccess: (p) => {
@@ -151,7 +154,7 @@ export function PersonForm({ today, title, onDone, onBack, backLabel = 'Наза
       setIsNew(true);
     },
   });
-  const add = useMutation({ mutationFn: () => cabinetApi.addPerson({ ...names, representative: child ? names.representative : undefined, birthDate: iso, reminders }), onSuccess: onDone });
+  const add = useMutation({ mutationFn: () => api.addPerson({ ...names, representative: child ? names.representative : undefined, birthDate: iso, reminders }), onSuccess: onDone });
   const missing = !names.lastName.trim() || !names.firstName.trim() || (child && !names.representative.trim());
   const busy = find.isPending || add.isPending;
 
