@@ -293,6 +293,8 @@ export const patients: Patient[] = [
   simple('p-medvedeva', 'Медведева', 'Светлана', 'Игоревна', 'Ж', '1990-08-08'),
   simple('p-borisov', 'Борисов', 'Евгений', 'Дмитриевич', 'М', '1978-04-04', ['ids_therapy', 'ids_endo']),
   simple('p-ershov', 'Ершов', 'Илья', 'Сергеевич', 'М', '1989-11-11'),
+  // Записалась впервые, данных и документов ещё нет: полный путь в киоске и на «Оформлении прихода».
+  { ...simple('p-nikitina', 'Никитина', 'Мария', 'Павловна', 'Ж', '1994-06-17', []), phone: '+7 900 000-00-03', sex: '', source: 'Сайт', createdAt: at('2027-02-07', '19:40'), reminderChannel: null, documents: [], healthForm: undefined },
 ];
 
 /** Медпредупреждения и статус документа «Анкета здоровья» считаются из самой анкеты, как на сервере. */
@@ -494,6 +496,7 @@ export const appointments: Appointment[] = [
   appt('p-andreeva', 'd-zhukova', 'r2', today('10:15'), 90, 'Удаление 38', ['s-extract-hard'], 'completed', { closedAt: today('11:48') }),
   appt('p-orlov', 'd-zhukova', 'r2', today('11:45'), 15, 'Снятие швов', ['s-sutures'], 'no_show'),
   appt('p-pavlov', 'd-zhukova', 'r2', today('12:00'), 30, 'Контрольный осмотр', ['s-control'], 'in_chair', { arrivedAt: today('11:50'), startedAt: today('11:54') }),
+  appt('p-nikitina', 'd-zhukova', 'r2', today('12:30'), 30, 'Консультация · первый визит', ['s-consult-surg'], 'confirmed', { firstVisit: true, source: 'Сайт', confirmedAt: at('2027-02-07', '19:40') }),
   appt('p-krylova', 'd-zhukova', 'r2', today('13:15'), 105, 'Имплантация 36', ['s-implant'], 'confirmed', { confirmedAt: at('2027-02-07', '13:31') }),
   appt('p-zaitsev', 'd-novikov', 'r2', today('16:00'), 60, 'Профгигиена', ['s-hyg'], 'booked'),
   appt('p-medvedeva', 'd-novikov', 'r2', today('17:30'), 45, 'Пломба 37', ['s-caries'], 'booked'),
