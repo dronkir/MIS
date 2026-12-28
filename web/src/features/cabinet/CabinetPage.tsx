@@ -4,6 +4,7 @@ import { cabinetApi } from '../../data/cabinet';
 import type { CabinetInfo, CabinetPerson, CabinetVisit } from '../../domain/cabinet';
 import { clinicParts } from '../../domain/time';
 import { Button, LinkButton, Loading } from '../../ui';
+import logo from '../../ui/clinic-logo.jpg';
 import { BookVisit } from './BookVisit';
 import { CabinetHome } from './CabinetHome';
 import { MoveVisit } from './MoveVisit';
@@ -47,7 +48,7 @@ export function CabinetPage() {
     <div className={s.site}>
       <DemoBar person={person} />
       <header className={s.head}>
-        <div className={s.logo}>Логотип клиники</div>
+        <img className={s.logo} src={logo} alt="Доступная стоматология" width={763} height={250} />
         {info.data && <span className={s.phone}>{info.data.clinicPhone}</span>}
       </header>
       <main ref={top} className={s.main} tabIndex={-1}>
