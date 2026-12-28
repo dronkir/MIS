@@ -101,6 +101,7 @@ export class AppointmentReader {
         confirmedAt: iso(a.confirmed_at),
         confirmedBy: name(a.confirmed_by),
         arrivedAt: iso(a.arrived_at),
+        called: a.called_at && a.called_seq !== null ? { at: a.called_at.toISOString(), seq: a.called_seq } : undefined,
         startedAt: iso(a.started_at),
         closedAt: iso(a.closed_at),
         emergencyReason: full ? fact?.emergencyReason : undefined,

@@ -48,6 +48,7 @@ const NAV: NavItem[] = [
   { to: '/pricelist', label: 'Услуги и цены', permission: 'appointment.create' },
   { to: '/roster', label: 'График и табель', permission: 'roster.edit' },
   { to: '/reports', label: 'Отчёты', permission: 'report.view' },
+  { to: '/settings/devices', label: 'Устройства', permission: 'staff.manage' },
   { to: '/settings/reminders', label: 'Напоминания', permission: 'settings.notifications' },
 ];
 
@@ -55,7 +56,7 @@ const NAV: NavItem[] = [
 const GROUPS: { title: string; paths: string[] }[] = [
   { title: 'Работа с пациентами', paths: ['/my-day', '/schedule', '/patients', '/waitlist', '/cashbox', '/recalls', '/board', '/kiosk', '/cabinet', '/app'] },
   { title: 'Учёт', paths: ['/finance', '/materials', '/reports'] },
-  { title: 'Настройки', paths: ['/pricelist', '/staff', '/roster', '/settings/reminders'] },
+  { title: 'Настройки', paths: ['/pricelist', '/staff', '/roster', '/settings/devices', '/settings/reminders'] },
 ];
 const GROUP_FROM = 8;
 const groupOf = (i: NavItem) => GROUPS.findIndex((g) => g.paths.includes(i.to));

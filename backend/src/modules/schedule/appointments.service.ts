@@ -327,6 +327,69 @@ export class AppointmentsService {
     });
   }
 
+  // ------------------------------------------------------- табло в холле
+
+  /** ТБЛ-03. Пригласить в кабинет или повторить сигнал: called_seq растёт вместе с версией визита. */
+  invite(actor: Actor, id: string, version: number): Promise<void> {
+    return this.db.transaction().execute(async (trx) => {
+      // Кабинет блокируем до визитов: два приглашения в него идут по очереди, а не ждут друг друга.
+      await trx
+        .selectFrom('room')
+        .select('id')
+        .where('id', '=', (eb) => eb.selectFrom('appointment').select('room_id').where('id', '=', id).where('clinic_id', '=', actor.clinicId))
+        .forNoKeyUpdate()
+        .execute();
+      const a = await this.lockInvitable(trx, actor, id, version);
+      const { today } = await this.roster.clock(trx, actor.clinicId);
+      const [day] = await clinicDays(trx, actor.clinicId, today, today);
+      if (a.start < day!.start || a.start >= day!.end) throw new ApiException('INVALID_STATUS', 'Пригласить можно только в день визита.');
+      if (!(await this.patients.briefs(actor, [a.patientId], trx)).get(a.patientId)?.adminDocsReady) {
+        throw new ApiException('DOCS_NOT_READY', 'Сначала администратор оформляет договор и согласие на ПДн.');
+      }
+      const busy = await trx
+        .selectFrom('appointment')
+        .select('id')
+        .where('room_id', '=', a.roomId)
+        .where('status', '=', 'in_chair')
+        .where(sql<boolean>`lower(period) >= ${day!.start} AND lower(period) < ${day!.end}`)
+        .limit(1)
+        .executeTakeFirst();
+      if (busy) throw new ApiException('ROOM_BUSY', 'В кабинете ещё идёт приём. Закройте его, затем приглашайте следующего пациента.');
+      await trx
+        .updateTable('appointment')
+        .set({ called_at: null, called_seq: null, version: sql`version + 1`, updated_at: now })
+        .where('room_id', '=', a.roomId)
+        .where('id', '<>', id)
+        .where('called_at', 'is not', null)
+        .execute();
+      await trx
+        .updateTable('appointment')
+        .set({ called_at: now, called_seq: a.version + 1, version: a.version + 1, updated_at: now })
+        .where('id', '=', id)
+        .execute();
+      await this.log(trx, actor, id, a.patientId, 'update', 'пациент приглашён в кабинет через табло');
+    });
+  }
+
+  cancelInvite(actor: Actor, id: string, version: number): Promise<void> {
+    return this.db.transaction().execute(async (trx) => {
+      const a = await this.lockInvitable(trx, actor, id, version);
+      await trx.updateTable('appointment').set({ called_at: null, called_seq: null, version: a.version + 1, updated_at: now }).where('id', '=', id).execute();
+      await this.log(trx, actor, id, a.patientId, 'update', 'приглашение снято с табло');
+    });
+  }
+
+  private async lockInvitable(trx: Trx, actor: Actor, id: string, version: number): Promise<Visit> {
+    const a = await this.lock(trx, actor, id);
+    this.assertVersion(a, version);
+    if (!can(actor, 'appointment.arrive')) {
+      this.require(actor, 'appointment.start');
+      if (a.doctorId !== actor.doctorId) throw new ApiException('NOT_TREATING_DOCTOR', 'Это приём другого врача.', HttpStatus.FORBIDDEN);
+    }
+    if (a.status !== 'arrived') throw new ApiException('INVALID_STATUS', `Пригласить можно пациента в статусе «${STATUS_LABEL.arrived}».`);
+    return a;
+  }
+
   // ------------------------------------------------ для блока «План и приём»
 
   /** Визит своей клиники, заблокированный до конца транзакции. */
@@ -446,7 +509,7 @@ export class AppointmentsService {
   }
 
   private async step(trx: Trx, actor: Author, a: Visit, to: AppointmentStatus, set: Record<string, unknown>, reasonId?: string): Promise<void> {
-    await trx.updateTable('appointment').set({ ...set, status: to, version: a.version + 1, updated_at: now }).where('id', '=', a.id).execute();
+    await trx.updateTable('appointment').set({ called_at: null, called_seq: null, ...set, status: to, version: a.version + 1, updated_at: now }).where('id', '=', a.id).execute();
     await trx
       .insertInto('appointment_history')
       .values({ appointment_id: a.id, changed_by: actor.userId, action: to === 'cancelled' ? 'cancel' : 'status', old_status: a.status, new_status: to, cancel_reason_id: reasonId, channel: channelOf(actor) })
