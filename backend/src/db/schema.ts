@@ -31,6 +31,8 @@ export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
 export interface Appointment {
   arrived_at: Timestamp | null;
+  called_at: Timestamp | null;
+  called_seq: number | null;
   cancel_reason_id: string | null;
   cancel_requested_at: Timestamp | null;
   cancelled_at: Timestamp | null;
@@ -222,6 +224,23 @@ export interface DentalChartTooth {
   details: Generated<Json>;
   status_id: string;
   tooth: number;
+}
+
+export interface Device {
+  clinic_id: string;
+  code_expires_at: Timestamp | null;
+  code_failures: Generated<number>;
+  code_hash: Buffer | null;
+  connected_at: Timestamp | null;
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  id: Generated<string>;
+  kind: string;
+  last_seen_at: Timestamp | null;
+  name: string;
+  revoked_at: Timestamp | null;
+  revoked_by: string | null;
+  token_hash: Buffer | null;
 }
 
 export interface DiscountPreset {
@@ -898,6 +917,7 @@ export interface DB {
   confirm_token: ConfirmToken;
   dental_chart: DentalChart;
   dental_chart_tooth: DentalChartTooth;
+  device: Device;
   discount_preset: DiscountPreset;
   discount_request: DiscountRequest;
   doctor_shift: DoctorShift;

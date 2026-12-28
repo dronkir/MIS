@@ -84,6 +84,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DevicesController_list"];
+        put?: never;
+        post: operations["DevicesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/devices/{id}/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DevicesController_newCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/devices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["DevicesController_revoke"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/device": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ThisDeviceController_current"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/device/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ThisDeviceController_connect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/employees": {
         parameters: {
             query?: never;
@@ -916,6 +996,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/appointments/{id}/invite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AppointmentsController_invite"];
+        delete: operations["AppointmentsController_cancelInvite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/appointments/{id}/script-ack": {
         parameters: {
             query?: never;
@@ -1716,6 +1812,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BoardController_board"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1744,6 +1856,39 @@ export interface components {
         ChangePasswordDto: {
             currentPassword: string;
             newPassword: string;
+        };
+        /** @enum {string} */
+        DeviceKind: "board" | "kiosk";
+        DeviceDto: {
+            id: string;
+            kind: components["schemas"]["DeviceKind"];
+            name: string;
+            /** @description Код уже вводили на устройстве */
+            connected: boolean;
+            /** @description Выходило на связь в последние минуты */
+            online: boolean;
+            /** Format: date-time */
+            connectedAt?: string;
+            /** Format: date-time */
+            lastSeenAt?: string;
+        };
+        NewDeviceDto: {
+            kind: components["schemas"]["DeviceKind"];
+            name: string;
+        };
+        ConnectCodeDto: {
+            id: string;
+            /** @description Шесть цифр. Показывается один раз */
+            code: string;
+            /** @description Сколько минут действует */
+            validMin: number;
+        };
+        ThisDeviceDto: {
+            kind: components["schemas"]["DeviceKind"];
+            name: string;
+        };
+        ConnectDto: {
+            code: string;
         };
         /** @enum {string} */
         Position: "admin" | "operator" | "doctor" | "assistant" | "manager" | "other";
@@ -2392,6 +2537,12 @@ export interface components {
         };
         /** @enum {string} */
         AppointmentStatus: "booked" | "confirmed" | "arrived" | "in_chair" | "completed" | "no_show" | "cancelled";
+        VisitCallDto: {
+            /** Format: date-time */
+            at: string;
+            /** @description Растёт с каждым приглашением */
+            seq: number;
+        };
         VisitMoveDto: {
             /** Format: date-time */
             at: string;
@@ -2431,6 +2582,8 @@ export interface components {
             confirmedBy?: string;
             /** Format: date-time */
             arrivedAt?: string;
+            /** @description Приглашён в кабинет через табло */
+            called?: components["schemas"]["VisitCallDto"];
             /** Format: date-time */
             startedAt?: string;
             /** Format: date-time */
@@ -2556,6 +2709,9 @@ export interface components {
         CancelRequestDto: {
             /** @description true — отменить визит, false — пациент придёт */
             accept: boolean;
+        };
+        VersionDto: {
+            version: number;
         };
         ScriptAckDto: {
             version: number;
@@ -3170,8 +3326,47 @@ export interface components {
             slot: components["schemas"]["CabinetSlotDto"];
             version: number;
         };
-        VersionDto: {
-            version: number;
+        BoardDoctorDto: {
+            fullName: string;
+            specialty: string;
+        };
+        BoardNowDto: {
+            /** @enum {string} */
+            kind: "invite" | "in_progress" | "waiting" | "opens" | "closed";
+            /**
+             * Format: date-time
+             * @description invite: на какое время записан приглашённый
+             */
+            start?: string;
+            /** @description invite: растёт с каждым сигналом */
+            seq?: number;
+            /**
+             * Format: date-time
+             * @description opens: начало ближайшей смены
+             */
+            at?: string;
+        };
+        BoardVisitDto: {
+            /** Format: date-time */
+            start: string;
+            /** @description Если принимает не тот врач, что сейчас в кабинете */
+            doctor?: components["schemas"]["BoardDoctorDto"];
+            arrived: boolean;
+            /**
+             * Format: date-time
+             * @description Приём задерживается: примерное начало
+             */
+            delayedTo?: string;
+        };
+        BoardRoomDto: {
+            id: string;
+            name: string;
+            doctor?: components["schemas"]["BoardDoctorDto"];
+            now: components["schemas"]["BoardNowDto"];
+            next: components["schemas"]["BoardVisitDto"][];
+        };
+        BoardDto: {
+            rooms: components["schemas"]["BoardRoomDto"][];
         };
     };
     responses: never;
@@ -3316,6 +3511,192 @@ export interface operations {
                 content?: never;
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DevicesController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DevicesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewDeviceDto"];
+            };
+        };
+        responses: {
+            /** @description Код вводят на устройстве по адресу /device */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectCodeDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DevicesController_newCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Новый код. Прежнее подключение закроется, когда код введут */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectCodeDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DevicesController_revoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Устройство отключено сразу */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ThisDeviceController_current: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThisDeviceDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ThisDeviceController_connect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectDto"];
+            };
+        };
+        responses: {
+            /** @description Токен устройства в cookie mm_device. Дальше GET /device */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5439,6 +5820,76 @@ export interface operations {
             };
         };
     };
+    AppointmentsController_invite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionDto"];
+            };
+        };
+        responses: {
+            /** @description Пригласить в кабинет через табло или повторить сигнал: appointment.arrive или лечащий врач визита. Прежнее приглашение в этот кабинет снимается */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AppointmentsController_cancelInvite: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Снять приглашение с табло */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     AppointmentsController_acknowledgeScript: {
         parameters: {
             query?: never;
@@ -7211,6 +7662,38 @@ export interface operations {
                 content?: never;
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BoardController_board: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Табло в холле: кабинеты, врачи и время записи. Сведений о пациентах нет */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

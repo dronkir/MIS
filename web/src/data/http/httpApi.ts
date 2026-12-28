@@ -1,8 +1,9 @@
 import type { components, paths } from '@minimis/api-client';
+import type { BoardNow } from '../../domain/board';
 import { maskPhone } from '../../domain/masks';
 import { addMinutes } from '../../domain/time';
 import type { Encounter, Patient, ToothStatus } from '../../domain/types';
-import { ApiError, type AppointmentView, type AuthApi, type BillingApi, type DayGrid, type Me, type MiniMisApi, type PricelistApi, type RosterApi, type RosterView, type StaffApi } from '../contract';
+import { ApiError, type AppointmentView, type AuthApi, type BillingApi, type DayGrid, type DevicesApi, type Me, type MiniMisApi, type PricelistApi, type RosterApi, type RosterView, type StaffApi } from '../contract';
 import { call, http } from './client';
 
 type MeDto = paths['/api/v1/auth/me']['get']['responses']['200']['content']['application/json'];
@@ -40,6 +41,19 @@ const staff: StaffApi = {
     blocked ? call(http.POST('/api/v1/users/{id}/block', { ...byId(id), body: { reason: reason ?? '' } })) : call(http.POST('/api/v1/users/{id}/unblock', byId(id))),
 };
 
+const devices: DevicesApi = {
+  devices: () => call(http.GET('/api/v1/devices')),
+  createDevice: (kind, name) => call(http.POST('/api/v1/devices', { body: { kind, name } })),
+  newDeviceCode: (id) => call(http.POST('/api/v1/devices/{id}/code', byId(id))),
+  revokeDevice: (id) => call(http.DELETE('/api/v1/devices/{id}', byId(id))),
+  thisDevice: () =>
+    call(http.GET('/api/v1/device')).catch((e: unknown) => {
+      if (e instanceof ApiError && e.code === 'DEVICE_NOT_CONNECTED') return null;
+      throw e;
+    }),
+  connectDevice: (code) => call(http.POST('/api/v1/device/connect', { body: { code } })),
+};
+
 type PatientDto = components['schemas']['PatientDto'];
 const toPatient = (p: PatientDto): Patient => ({ ...p, phone: maskPhone(p.phone) });
 
@@ -64,7 +78,23 @@ const range = async (from: string, to: string): Promise<DayGrid[]> =>
 type WaitlistItemDto = components['schemas']['WaitlistItemDto'];
 const toWaiting = (w: WaitlistItemDto) => ({ ...w, patientPhone: maskPhone(w.patientPhone), cancelledVisit: w.cancelledVisit && slotTime(w.cancelledVisit) });
 
+type BoardNowDto = components['schemas']['BoardNowDto'];
+const toBoardNow = ({ kind, start, seq, at }: BoardNowDto): BoardNow => {
+  if (kind === 'invite') return { kind, start: clinicTime(start!), seq: seq! };
+  if (kind === 'opens') return { kind, at: clinicTime(at!) };
+  return { kind };
+};
+
 const schedule = {
+  board: async () => ({
+    rooms: (await call(http.GET('/api/v1/board'))).rooms.map((r) => ({
+      ...r,
+      now: toBoardNow(r.now),
+      next: r.next.map((v) => ({ ...slotTime(v), delayedTo: v.delayedTo && clinicTime(v.delayedTo) })),
+    })),
+  }),
+  invite: (id, version) => call(http.POST('/api/v1/appointments/{id}/invite', { ...byId(id), body: { version } })),
+  cancelInvite: (id, version) => call(http.DELETE('/api/v1/appointments/{id}/invite', { params: { path: { id }, query: { version } } })),
   range,
   day: async (date) => (await range(date, date))[0],
   load: (from, to, filter) => call(http.GET('/api/v1/schedule/load', { params: { query: { from, to, ...filter } } })),
@@ -253,7 +283,7 @@ const directory: MiniMisApi['directory'] = async () => {
 };
 
 /** Блоки, у которых уже есть сервер. Новый блок добавляет сюда свои методы. */
-const connected: Partial<MiniMisApi> = { ...auth, ...staff, ...patients, ...schedule, ...roster, ...pricelist, ...treatment, ...billing, directory };
+const connected: Partial<MiniMisApi> = { ...auth, ...staff, ...devices, ...patients, ...schedule, ...roster, ...pricelist, ...treatment, ...billing, directory };
 
 /** Остальные методы честно отвечают, что сервера ещё нет: демо-данные рядом с настоящими недопустимы. */
 export const httpApi = new Proxy(connected, {

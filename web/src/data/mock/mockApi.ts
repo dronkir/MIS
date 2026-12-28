@@ -39,6 +39,7 @@ import { createReportsMock } from './reportsMock';
 import { createPricelistMock } from './pricelistMock';
 import { createPayrollMock } from './payrollMock';
 import { createRosterMock } from './rosterMock';
+import { createDevicesMock } from './devicesMock';
 import { createStaffMock } from './staffMock';
 
 const clone = <T>(x: T): T => structuredClone(x);
@@ -360,7 +361,10 @@ export const setMockFiscalOnline = (online: boolean) => {
   db.status.fiscalOnline = online;
 };
 
+const devices = createDevicesMock({ require, audit, nextId, delay });
+
 export const mockApi: MiniMisApi = {
+  ...devices.api,
   ...staff.api,
   ...roster.api,
   ...payroll.api,
@@ -437,13 +441,14 @@ export const mockApi: MiniMisApi = {
   },
 
   async board() {
-    require('appointment.arrive');
+    if (!devices.isBoard()) require('appointment.arrive');
     const mine = <T extends { start: string }>(list: T[]) => list.filter((x) => isToday(x.start));
     return delay(buildBoard({ now: fx.DEMO_NOW, rooms: fx.rooms, doctors: staff.doctors(), appointments: mine(db.appointments), shifts: mine(shifts) }));
   },
 
   async invite(id, version) {
     const a = invitable(id, version);
+    if (!isToday(a.start)) throw new ApiError('INVALID_STATUS', 'Пригласить можно только в день визита.');
     if (!canInvite({ ...a, adminDocsReady: adminDocsReady(patientById(a.patientId)) }, fx.DEMO_TODAY, can, viewer.doctorId)) {
       throw new ApiError('DOCS_NOT_READY', 'Сначала администратор оформляет договор и согласие на ПДн.');
     }
