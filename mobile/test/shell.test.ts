@@ -103,3 +103,26 @@ it('версия в проекте iPhone совпадает с package.json: п
   const versions = readFileSync('ios/App/App.xcodeproj/project.pbxproj', 'utf8').match(/MARKETING_VERSION = [^;]+/g);
   expect(new Set(versions)).toEqual(new Set([`MARKETING_VERSION = ${pkg.version}`]));
 });
+
+it('на телефоне хранилище открывается, а запуск не зависает', async () => {
+  // Capacitor ищет мост телефона при загрузке, поэтому сначала мост, потом модуль.
+  const keys = new Map<string, unknown>();
+  const methods = ['setSynchronizeKeychain', 'internalGetItem', 'internalSetItem', 'internalRemoveItem'];
+  vi.resetModules();
+  vi.stubGlobal('androidBridge', {});
+  vi.stubGlobal('Capacitor', {
+    PluginHeaders: [{ name: 'SecureStorage', methods: methods.map((name) => ({ name, rtype: 'promise' })) }],
+    nativePromise: async (_: string, method: string, o: { prefixedKey: string; data?: string }) => {
+      if (method === 'internalSetItem') keys.set(o.prefixedKey, o.data);
+      return method === 'internalGetItem' ? { data: keys.get(o.prefixedKey) ?? null } : { success: keys.delete(method === 'internalRemoveItem' ? o.prefixedKey : '') };
+    },
+  });
+  try {
+    const { openVault } = await import('../src/device');
+    const vault = await openVault();
+    await vault.set('k', 'v');
+    expect([[...keys.keys()], await vault.get('k')]).toEqual([['minimis_k'], 'v']);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
