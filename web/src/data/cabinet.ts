@@ -1,5 +1,5 @@
 import type { CabinetApi } from '../domain/cabinet';
-import { type CabinetClient, httpCabinetApi } from './http/cabinetApi';
+import { httpCabinetApi } from './http/cabinetApi';
 import { withDemoNetwork } from './mock/demoNetwork';
 import { mockCabinetApi } from './mock/mockApi';
 
@@ -7,6 +7,6 @@ import { mockCabinetApi } from './mock/mockApi';
 export let cabinetApi: CabinetApi = withDemoNetwork(mockCabinetApi);
 
 /** Подключает кабинет к публичному фасаду МиниМис. onSignedOut: сеанс истёк. */
-export function connectCabinet(baseUrl: string, onSignedOut: () => void, client?: CabinetClient) {
-  cabinetApi = httpCabinetApi(baseUrl, onSignedOut, client);
+export function connectCabinet(baseUrl: string, onSignedOut: () => void) {
+  cabinetApi = httpCabinetApi(baseUrl, onSignedOut);
 }

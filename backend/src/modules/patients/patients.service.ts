@@ -186,6 +186,19 @@ export class PatientsService {
     return { id, isNew: true };
   }
 
+  /** ПРЛ. Отказ отзывает согласие на напоминания, включение даёт его заново. */
+  async setRemindersByPatient(trx: Trx, by: Visitor, id: string, on: boolean): Promise<void> {
+    const p = await this.reader.row(trx, by, id, true);
+    if (on === (p.notify_channel !== 'none')) return;
+    await trx
+      .updateTable('patient')
+      .set({ notify_channel: on ? 'sms' : 'none', notify_opt_out_at: on ? null : now, updated_at: now })
+      .where('id', '=', id)
+      .execute();
+    if (on) await trx.insertInto('patient_document').values({ patient_id: id, kind: 'reminders_consent', signed_at: now, signature_kind: by.channel }).execute();
+    await this.log(trx, by, id, 'update', `${on ? 'согласие на напоминания дано' : 'согласие на напоминания отозвано'}: ${byPatient(by.channel)}`);
+  }
+
   update(actor: Actor, id: string, input: UpdatePatientDto): Promise<void> {
     return this.change(actor, id, (trx, p) => this.applyData(trx, actor, p, input, 'изменено'));
   }

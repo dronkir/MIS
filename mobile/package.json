@@ -13,6 +13,7 @@
     "android:release": "tsc --noEmit && vite build --mode release && cap sync android && cd android && ./gradlew bundleRelease assembleRelease"
   },
   "dependencies": {
+    "@aparajita/capacitor-biometric-auth": "10.0.0",
     "@aparajita/capacitor-secure-storage": "8.0.1",
     "@capacitor/android": "8.7.2",
     "@capacitor/app": "8.1.3",

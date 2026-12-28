@@ -1572,22 +1572,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/public/v1/auth/logout": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["MyCabinetController_signOut"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/public/v1/me": {
         parameters: {
             query?: never;
@@ -1598,6 +1582,86 @@ export interface paths {
         get: operations["MyCabinetController_me"];
         put?: never;
         post?: never;
+        delete: operations["MyCabinetController_deleteAccess"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/v1/me/people/{id}/prep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MyCabinetController_visitPrep"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/v1/me/people/{id}/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MyCabinetController_submitData"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/v1/me/people/{id}/health-form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MyCabinetController_submitHealth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/v1/me/people/{id}/reminders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MyCabinetController_reminders"];
+        put: operations["MyCabinetController_setReminders"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MyCabinetController_signOut"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3111,6 +3175,56 @@ export interface components {
         SessionTokenDto: {
             /** @description Передаётся в заголовке Authorization: Bearer */
             token: string;
+        };
+        VisitPrepDto: {
+            visitId: string;
+            /** Format: date-time */
+            start: string;
+            /** @description Чего не хватает для договора */
+            data: ("passport" | "passportIssued" | "address" | "email" | "inn" | "sex" | "repName" | "repDoc")[];
+            /** @description Данные отправлены, администратор их ещё не сверил */
+            sent: boolean;
+            signed: boolean;
+            minor: boolean;
+            /** @enum {string} */
+            sex: "М" | "Ж" | "";
+            /** @description Письменного согласия на обработку ПДн нет */
+            consent: boolean;
+            /** @description Анкеты здоровья нет или она устарела */
+            health: boolean;
+        };
+        PrepDto: {
+            /** @description Нет: предстоящих визитов нет */
+            visit?: components["schemas"]["VisitPrepDto"];
+        };
+        ContractFormDto: {
+            passport?: string;
+            passportIssued?: string;
+            address?: string;
+            email?: string;
+            inn?: string;
+            /** @enum {string} */
+            sex?: "М" | "Ж";
+            /** @description ФИО законного представителя */
+            repName?: string;
+            /** @description Документ представителя */
+            repDoc?: string;
+        };
+        SubmitDataDto: {
+            /** @description Согласие на обработку введённых данных */
+            consent: boolean;
+            data: components["schemas"]["ContractFormDto"];
+        };
+        SubmitHealthDto: {
+            /** @description Ответ на каждый вопрос анкеты по его коду */
+            answers: {
+                [key: string]: components["schemas"]["HealthAnswerDto"];
+            };
+            /** @description Согласие на обработку введённых данных */
+            consent: boolean;
+        };
+        RemindersDto: {
+            on: boolean;
         };
         CabinetPersonDto: {
             id: string;
@@ -6938,29 +7052,6 @@ export interface operations {
             };
         };
     };
-    MyCabinetController_signOut: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     MyCabinetController_me: {
         parameters: {
             query?: never;
@@ -6977,6 +7068,198 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CabinetSessionDto"];
                 };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MyCabinetController_deleteAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Удалить доступ: закрыть все сеансы номера. Карточка остаётся в клинике */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MyCabinetController_visitPrep: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Что пациенту осталось сделать до ближайшего визита */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrepDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MyCabinetController_submitData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitDataDto"];
+            };
+        };
+        responses: {
+            /** @description Данные для договора. В карточку попадут после сверки администратором */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MyCabinetController_submitHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitHealthDto"];
+            };
+        };
+        responses: {
+            /** @description Анкета здоровья. Ответы на приёме подтверждает врач */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MyCabinetController_reminders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemindersDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MyCabinetController_setReminders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemindersDto"];
+            };
+        };
+        responses: {
+            /** @description Выключить: отозвать согласие на напоминания */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MyCabinetController_signOut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             401: {
                 headers: {

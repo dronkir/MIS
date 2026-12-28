@@ -20,7 +20,7 @@ import { HORIZON_DAYS, holdsSlot, IDENTIFY_PER_PHONE_DAY, IDENTIFY_PER_SESSION, 
 
 /** Названия из справочника источников. */
 const SOURCE: Record<PatientChannel, string> = { site: 'Сайт', mobile: 'Мобильное приложение' };
-const NO_OFFER = 'На эту услугу онлайн-запись закрыта.';
+const NO_OFFER = 'На эту услугу запись онлайн закрыта.';
 const NO_VISIT = 'Запись не найдена.';
 /** Служебные отказы записи пациенту не показываем: в них кабинеты и смены. Для него время просто занято. */
 const SLOT_GONE = new Set(['APPOINTMENT_OVERLAP', 'NO_SHIFT', 'AFTER_SHIFT_END', 'ROOM_BLOCKED', 'PAST_DATE']);
@@ -198,7 +198,7 @@ export class CabinetService {
   // -------------------------------------------------------------- внутреннее
 
   /** Чужое неотличимо от несуществующего. */
-  private own(s: PatientSession, patientId: string, message: string): void {
+  own(s: PatientSession, patientId: string, message: string): void {
     if (!s.people.includes(patientId)) throw notFound(message);
   }
 

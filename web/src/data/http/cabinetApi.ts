@@ -5,7 +5,7 @@ import { addMinutes } from '../../domain/time';
 import { call } from './client';
 
 const TOKEN = 'minimis-cabinet';
-/** Где лежит токен сеанса. У приложения это защищённое хранилище телефона (mobile/src/session.ts). */
+/** Где лежит токен сеанса. У приложения это защищённое хранилище телефона (mobile/src/vault.ts). */
 export interface TokenStore {
   get(): string | null;
   set(token: string | null): void;
@@ -33,7 +33,7 @@ let memory: string | null = null;
 
 /** Сервер отдаёт время в UTC, экраны ждут время клиники. */
 const local = <T extends { start: string }>(x: T): T => ({ ...x, start: addMinutes(x.start, 0) });
-const byId = (id: string) => ({ params: { path: { id } } });
+export const byId = (id: string) => ({ params: { path: { id } } });
 
 /** Кто подключается: от этого зависят срок сеанса и пометка «сайт» или «приложение» у персонала. */
 export interface CabinetClient {
@@ -41,7 +41,8 @@ export interface CabinetClient {
   store: TokenStore;
 }
 
-export function httpCabinetApi(baseUrl: string, onSignedOut: () => void, { client, store }: CabinetClient = { client: 'site', store: tabStore }): CabinetApi {
+/** Клиент публичного фасада от имени вошедшего пациента. */
+export function patientHttp(baseUrl: string, onSignedOut: () => void, store: TokenStore) {
   // Сеанс в заголовке: cookie не нужны, и сервер их с чужого сайта не принимает.
   const http = createApiClient(baseUrl, 'omit');
   http.use({
@@ -56,6 +57,11 @@ export function httpCabinetApi(baseUrl: string, onSignedOut: () => void, { clien
       onSignedOut();
     },
   });
+  return http;
+}
+
+export function httpCabinetApi(baseUrl: string, onSignedOut: () => void, { client, store }: CabinetClient = { client: 'site', store: tabStore }): CabinetApi {
+  const http = patientHttp(baseUrl, onSignedOut, store);
   const visit = <T extends { start: string; end: string }>(a: T): T => ({ ...local(a), end: addMinutes(a.end, 0) });
 
   return {

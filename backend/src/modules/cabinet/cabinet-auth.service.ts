@@ -138,6 +138,14 @@ export class CabinetAuthService {
     return { sessionId: row.id, clinicId: row.clinic_id, channel: row.channel as PatientChannel, phone: row.phone, people: row.people, ip };
   }
 
+  /** Удаление доступа: закрываются все сеансы номера, на сайте и на всех телефонах. Карточка и визиты остаются в клинике. */
+  async deleteAccess(s: PatientSession): Promise<void> {
+    await this.db.transaction().execute(async (trx) => {
+      await trx.updateTable('cabinet_session').set({ revoked_at: sql<Date>`now()` }).where('clinic_id', '=', s.clinicId).where('phone', '=', s.phone).where('revoked_at', 'is', null).execute();
+      await this.audit.write(trx, s, { action: 'logout', entity: 'cabinet_session', entityId: s.sessionId, summary: 'пациент удалил доступ: закрыты все сеансы номера' });
+    });
+  }
+
   async signOut(s: PatientSession): Promise<void> {
     await this.db.updateTable('cabinet_session').set({ revoked_at: sql<Date>`now()` }).where('id', '=', s.sessionId).execute();
   }

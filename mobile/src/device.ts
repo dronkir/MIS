@@ -1,11 +1,13 @@
+import { AndroidBiometryStrength, BiometricAuth } from '@aparajita/capacitor-biometric-auth';
 import { KeychainAccess, SecureStorage } from '@aparajita/capacitor-secure-storage';
 import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { SplashScreen } from '@capacitor/splash-screen';
-import type { Vault } from './session';
+import type { AppDevice } from '../../web/src/domain/app';
+import type { Safe, Vault } from './vault';
 
 /** Всё, что зависит от телефона. В браузере при разработке вместо хранилища ключей память вкладки. */
-export const onPhone = Capacitor.isNativePlatform();
+const onPhone = Capacitor.isNativePlatform();
 
 export async function openVault(): Promise<Vault> {
   if (!onPhone) {
@@ -19,10 +21,46 @@ export async function openVault(): Promise<Vault> {
   return SecureStorage;
 }
 
-/** Кнопка «Назад» Android: предыдущий экран, а с первого экрана приложение сворачивается, а не закрывается. */
-export function listenBackButton(): void {
-  if (Capacitor.getPlatform() !== 'android') return;
-  void App.addListener('backButton', ({ canGoBack }) => (canGoBack ? window.history.back() : void App.minimizeApp()));
+export function createDevice({ pin, biometrics }: Safe): AppDevice {
+  let goBack: (() => boolean) | null = null;
+  if (Capacitor.getPlatform() === 'android') {
+    // С первого экрана приложение сворачивается, а не закрывается.
+    void App.addListener('backButton', () => {
+      if (!goBack?.()) void App.minimizeApp();
+    });
+  }
+  return {
+    ...pin,
+    async biometrics() {
+      const { isAvailable } = await BiometricAuth.checkBiometry();
+      if (!isAvailable) return 'none';
+      return biometrics.on() ? 'on' : 'off';
+    },
+    setBiometrics: biometrics.set,
+    async askBiometrics() {
+      try {
+        await BiometricAuth.authenticate({
+          reason: 'Открыть приложение',
+          cancelTitle: 'Ввести код',
+          androidTitle: 'Доступная стоматология',
+          androidBiometryStrength: AndroidBiometryStrength.strong,
+          // Код блокировки телефона часто знают близкие, у приложения для этого свой код.
+          allowDeviceCredential: false,
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    onBack(handler) {
+      goBack = handler;
+      return () => {
+        if (goBack === handler) goBack = null;
+      };
+    },
+    // Уведомлений на телефон пока нет: им нужны аккаунты Google и Apple, которые заводит клиника.
+    onReminderOpen: () => () => undefined,
+  };
 }
 
 export const hideSplash = () => (onPhone ? SplashScreen.hide() : Promise.resolve());

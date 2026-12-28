@@ -3,6 +3,8 @@ import { Type } from 'class-transformer';
 import { IsBoolean, IsDateString, IsIn, IsInt, IsISO8601, IsNotEmptyObject, IsObject, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
 import { Trim } from '../../common/text';
 import type { PatientChannel } from '../auth/actor';
+import { HealthFormInputDto } from '../patients/patients.dto';
+import { CONTRACT_FIELDS, type ContractField, type ContractForm } from './prep.rules';
 import { COMPLAINT_MAX, VISIT_STATES, type VisitState } from './cabinet.rules';
 
 const PHONE = { message: 'Укажите мобильный номер: на него придёт код.' };
@@ -145,6 +147,62 @@ export class SlotsQueryDto {
   @IsOptional()
   @IsUUID(undefined, { message: 'Запись не найдена.' })
   visitId?: string;
+}
+
+// ------------------------------------------------- приложение: подготовка к визиту
+
+const FIELD = { message: 'Не больше 300 знаков.' };
+const IsField = () => (target: object, key: string) => {
+  Trim({ emptyAsUndefined: true })(target, key);
+  IsOptional()(target, key);
+  IsString()(target, key);
+  MaxLength(300, FIELD)(target, key);
+};
+export class ContractFormDto implements Partial<ContractForm> {
+  @ApiPropertyOptional() @IsField() passport?: string;
+  @ApiPropertyOptional() @IsField() passportIssued?: string;
+  @ApiPropertyOptional() @IsField() address?: string;
+  @ApiPropertyOptional() @IsField() email?: string;
+  @ApiPropertyOptional() @IsField() inn?: string;
+  @ApiPropertyOptional({ enum: ['М', 'Ж'] }) @Trim({ emptyAsUndefined: true }) @IsOptional() @IsIn(['М', 'Ж'], { message: 'Укажите пол: он нужен для медкарты.' }) sex?: string;
+  @ApiPropertyOptional({ description: 'ФИО законного представителя' }) @IsField() repName?: string;
+  @ApiPropertyOptional({ description: 'Документ представителя' }) @IsField() repDoc?: string;
+}
+class WithConsentDto {
+  @ApiProperty({ description: 'Согласие на обработку введённых данных' })
+  @IsBoolean({ message: 'Подтвердите согласие на обработку персональных данных.' })
+  consent!: boolean;
+}
+export class SubmitDataDto extends WithConsentDto {
+  @ApiProperty({ type: ContractFormDto })
+  @IsObject({ message: 'Заполните данные.' })
+  @ValidateNested()
+  @Type(() => ContractFormDto)
+  data!: ContractFormDto;
+}
+export class SubmitHealthDto extends HealthFormInputDto {
+  @ApiProperty({ description: 'Согласие на обработку введённых данных' })
+  @IsBoolean({ message: 'Подтвердите согласие на обработку персональных данных.' })
+  consent!: boolean;
+}
+export class RemindersDto {
+  @ApiProperty()
+  @IsBoolean({ message: 'Укажите, присылать ли напоминания.' })
+  on!: boolean;
+}
+export class VisitPrepDto {
+  @ApiProperty() visitId!: string;
+  @ApiProperty({ format: 'date-time' }) start!: string;
+  @ApiProperty({ enum: CONTRACT_FIELDS, isArray: true, description: 'Чего не хватает для договора' }) data!: ContractField[];
+  @ApiProperty({ description: 'Данные отправлены, администратор их ещё не сверил' }) sent!: boolean;
+  @ApiProperty() signed!: boolean;
+  @ApiProperty() minor!: boolean;
+  @ApiProperty({ enum: ['М', 'Ж', ''] }) sex!: 'М' | 'Ж' | '';
+  @ApiProperty({ description: 'Письменного согласия на обработку ПДн нет' }) consent!: boolean;
+  @ApiProperty({ description: 'Анкеты здоровья нет или она устарела' }) health!: boolean;
+}
+export class PrepDto {
+  @ApiPropertyOptional({ type: VisitPrepDto, description: 'Нет: предстоящих визитов нет' }) visit?: VisitPrepDto;
 }
 
 // ----------------------------------------------------------------- ответы

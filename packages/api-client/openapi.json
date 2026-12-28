@@ -4568,13 +4568,40 @@
         ]
       }
     },
-    "/api/public/v1/auth/logout": {
-      "post": {
-        "operationId": "MyCabinetController_signOut",
+    "/api/public/v1/me": {
+      "delete": {
+        "operationId": "MyCabinetController_deleteAccess",
         "parameters": [],
         "responses": {
           "204": {
+            "description": "Удалить доступ: закрыть все сеансы номера. Карточка остаётся в клинике"
+          },
+          "401": {
             "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cabinet"
+        ]
+      },
+      "get": {
+        "operationId": "MyCabinetController_me",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CabinetSessionDto"
+                }
+              }
+            }
           },
           "401": {
             "description": ""
@@ -4590,20 +4617,210 @@
         ]
       }
     },
-    "/api/public/v1/me": {
+    "/api/public/v1/me/people/{id}/prep": {
       "get": {
-        "operationId": "MyCabinetController_me",
-        "parameters": [],
+        "operationId": "MyCabinetController_visitPrep",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Что пациенту осталось сделать до ближайшего визита",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrepDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cabinet"
+        ]
+      }
+    },
+    "/api/public/v1/me/people/{id}/submissions": {
+      "post": {
+        "operationId": "MyCabinetController_submitData",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitDataDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Данные для договора. В карточку попадут после сверки администратором"
+          },
+          "401": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cabinet"
+        ]
+      }
+    },
+    "/api/public/v1/me/people/{id}/health-form": {
+      "post": {
+        "operationId": "MyCabinetController_submitHealth",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitHealthDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Анкета здоровья. Ответы на приёме подтверждает врач"
+          },
+          "401": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cabinet"
+        ]
+      }
+    },
+    "/api/public/v1/me/people/{id}/reminders": {
+      "get": {
+        "operationId": "MyCabinetController_reminders",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CabinetSessionDto"
+                  "$ref": "#/components/schemas/RemindersDto"
                 }
               }
             }
+          },
+          "401": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cabinet"
+        ]
+      },
+      "put": {
+        "operationId": "MyCabinetController_setReminders",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemindersDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Выключить: отозвать согласие на напоминания"
+          },
+          "401": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cabinet"
+        ]
+      }
+    },
+    "/api/public/v1/auth/logout": {
+      "post": {
+        "operationId": "MyCabinetController_signOut",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
           },
           "401": {
             "description": ""
@@ -9935,6 +10152,167 @@
         },
         "required": [
           "token"
+        ]
+      },
+      "VisitPrepDto": {
+        "type": "object",
+        "properties": {
+          "visitId": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "data": {
+            "type": "array",
+            "description": "Чего не хватает для договора",
+            "items": {
+              "type": "string",
+              "enum": [
+                "passport",
+                "passportIssued",
+                "address",
+                "email",
+                "inn",
+                "sex",
+                "repName",
+                "repDoc"
+              ]
+            }
+          },
+          "sent": {
+            "type": "boolean",
+            "description": "Данные отправлены, администратор их ещё не сверил"
+          },
+          "signed": {
+            "type": "boolean"
+          },
+          "minor": {
+            "type": "boolean"
+          },
+          "sex": {
+            "type": "string",
+            "enum": [
+              "М",
+              "Ж",
+              ""
+            ]
+          },
+          "consent": {
+            "type": "boolean",
+            "description": "Письменного согласия на обработку ПДн нет"
+          },
+          "health": {
+            "type": "boolean",
+            "description": "Анкеты здоровья нет или она устарела"
+          }
+        },
+        "required": [
+          "visitId",
+          "start",
+          "data",
+          "sent",
+          "signed",
+          "minor",
+          "sex",
+          "consent",
+          "health"
+        ]
+      },
+      "PrepDto": {
+        "type": "object",
+        "properties": {
+          "visit": {
+            "description": "Нет: предстоящих визитов нет",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VisitPrepDto"
+              }
+            ]
+          }
+        }
+      },
+      "ContractFormDto": {
+        "type": "object",
+        "properties": {
+          "passport": {
+            "type": "string"
+          },
+          "passportIssued": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "inn": {
+            "type": "string"
+          },
+          "sex": {
+            "type": "string",
+            "enum": [
+              "М",
+              "Ж"
+            ]
+          },
+          "repName": {
+            "type": "string",
+            "description": "ФИО законного представителя"
+          },
+          "repDoc": {
+            "type": "string",
+            "description": "Документ представителя"
+          }
+        }
+      },
+      "SubmitDataDto": {
+        "type": "object",
+        "properties": {
+          "consent": {
+            "type": "boolean",
+            "description": "Согласие на обработку введённых данных"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ContractFormDto"
+          }
+        },
+        "required": [
+          "consent",
+          "data"
+        ]
+      },
+      "SubmitHealthDto": {
+        "type": "object",
+        "properties": {
+          "answers": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/HealthAnswerDto"
+            },
+            "description": "Ответ на каждый вопрос анкеты по его коду"
+          },
+          "consent": {
+            "type": "boolean",
+            "description": "Согласие на обработку введённых данных"
+          }
+        },
+        "required": [
+          "answers",
+          "consent"
+        ]
+      },
+      "RemindersDto": {
+        "type": "object",
+        "properties": {
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on"
         ]
       },
       "CabinetPersonDto": {

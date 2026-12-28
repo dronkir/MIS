@@ -2,25 +2,57 @@ import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import pkg from '../package.json' with { type: 'json' };
 import { csp, serverOf } from '../server';
-import { openSession, type Vault } from '../src/session';
+import { openSafe, type Vault } from '../src/vault';
 import { isOlder } from '../src/version';
 
-const phone = (saved?: string) => {
-  const keys = new Map<string, string>(saved ? [['session', saved]] : []);
+const phone = () => {
+  const keys = new Map<string, string>();
   const marks = new Map<string, string>();
   const vault: Vault = { get: async (k) => keys.get(k) ?? null, set: async (k, v) => void keys.set(k, v), remove: async (k) => keys.delete(k) };
-  const open = () => openSession(vault, { getItem: (k) => marks.get(k) ?? null, setItem: (k, v) => void marks.set(k, v) });
+  const open = () => openSafe(vault, { getItem: (k) => marks.get(k) ?? null, setItem: (k, v) => void marks.set(k, v) });
   return { keys, marks, vault, open };
 };
+const signedIn = async (p = phone()) => {
+  const safe = await p.open();
+  safe.session.set('t1');
+  await safe.pin.setPin('1234');
+  return p;
+};
 
-it('сеанс переживает перезапуск, но не переустановку приложения', async () => {
-  const p = phone();
-  (await p.open()).set('t1');
-  await vi.waitFor(() => expect(p.keys.get('session')).toBe('t1'));
-  expect((await p.open()).get()).toBe('t1');
+it('сеанс и код переживают перезапуск, но не переустановку приложения', async () => {
+  const p = await signedIn();
+  const again = await p.open();
+  expect([again.session.get(), await again.pin.hasPin()]).toEqual(['t1', true]);
   p.marks.clear();
-  expect((await p.open()).get()).toBeNull();
+  const fresh = await p.open();
+  expect([fresh.session.get(), await fresh.pin.hasPin(), p.keys.size]).toEqual([null, false, 0]);
+});
+
+it('сеанс без кода после перезапуска закрыт: иначе код придумал бы тот, кто взял телефон', async () => {
+  const p = phone();
+  (await p.open()).session.set('t1');
+  await vi.waitFor(() => expect(p.keys.size).toBe(1));
+  expect((await p.open()).session.get()).toBeNull();
   expect(p.keys.size).toBe(0);
+});
+
+it('попытки ввода кода не возвращаются после перезапуска', async () => {
+  const p = await signedIn();
+  for (let left = 4; left >= 2; left--) expect(await (await p.open()).pin.checkPin('0000')).toEqual({ ok: false, left });
+  const { pin } = await p.open();
+  expect(await pin.checkPin('1234')).toEqual({ ok: true, left: 5 });
+  for (let i = 0; i < 5; i++) await pin.checkPin('0000');
+  expect(await pin.checkPin('1234')).toEqual({ ok: false, left: 0 });
+  expect(await (await p.open()).pin.pinAttemptsLeft()).toBe(0);
+});
+
+it('смена кода выключает вход по лицу и отпечатку', async () => {
+  const p = await signedIn();
+  const safe = await p.open();
+  await safe.biometrics.set(true);
+  expect((await p.open()).biometrics.on()).toBe(true);
+  await safe.pin.setPin('4321');
+  expect((await p.open()).biometrics.on()).toBe(false);
 });
 
 it('выход сразу после входа не оставляет токен в телефоне', async () => {
@@ -30,23 +62,22 @@ it('выход сразу после входа не оставляет токе
     await new Promise((r) => setTimeout(r, 20));
     await slow(k, v);
   };
-  const s = await p.open();
-  s.set('t1');
-  s.set(null);
-  expect(s.get()).toBeNull();
+  const { session } = await p.open();
+  session.set('t1');
+  session.set(null);
+  expect(session.get()).toBeNull();
   await new Promise((r) => setTimeout(r, 40));
   expect(p.keys.size).toBe(0);
 });
 
 it('испорченное хранилище не мешает войти заново', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-  const p = phone('t1');
-  p.marks.set('minimis-installed', '1');
+  const p = await signedIn();
   p.vault.get = () => Promise.reject(new Error('ключ потерян'));
-  const s = await p.open();
-  expect(s.get()).toBeNull();
-  s.set('t2');
-  expect(s.get()).toBe('t2');
+  const { session } = await p.open();
+  expect(session.get()).toBeNull();
+  session.set('t2');
+  expect(session.get()).toBe('t2');
   expect(warn).toHaveBeenCalled();
 });
 

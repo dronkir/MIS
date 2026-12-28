@@ -1,6 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { cabinetApi } from '../../data/cabinet';
 import type { CabinetInfo, CabinetPerson, CabinetVisit } from '../../domain/cabinet';
 import { clinicParts } from '../../domain/time';
 import { Button, Loading } from '../../ui';
@@ -9,15 +8,17 @@ import { CabinetHome } from './CabinetHome';
 import { MoveVisit } from './MoveVisit';
 import { PersonForm, SignIn } from './SignIn';
 import { Problem } from './shared';
+import { useCabinet } from './client';
 import s from './cabinet.module.css';
 
 type View = { name: 'home'; done?: string } | { name: 'book' } | { name: 'move'; visit: CabinetVisit } | { name: 'person' };
 
 /** Личный кабинет пациента. Встраивается в страницу сайта клиники, поэтому ничего не знает о сотрудниках и их правах. */
 export function Cabinet({ contacts }: { contacts?: Partial<Pick<CabinetInfo, 'clinicPhone' | 'clinicAddress'>> }) {
+  const { api, scope } = useCabinet();
   const qc = useQueryClient();
-  const info = useQuery({ queryKey: ['cabinet', 'info'], queryFn: () => cabinetApi.info() });
-  const session = useQuery({ queryKey: ['cabinet', 'session'], queryFn: () => cabinetApi.session() });
+  const info = useQuery({ queryKey: [scope, 'info'], queryFn: () => api.info() });
+  const session = useQuery({ queryKey: [scope, 'session'], queryFn: () => api.session() });
   const [personId, setPersonId] = useState('');
   const [view, setView] = useState<View>({ name: 'home' });
   // В демо расписание персонала живёт в той же вкладке и должно увидеть запись сразу.
@@ -39,7 +40,7 @@ export function Cabinet({ contacts }: { contacts?: Partial<Pick<CabinetInfo, 'cl
   const error = info.error ?? session.error;
 
   const signOut = async () => {
-    await cabinetApi.signOut();
+    await api.signOut();
     setPersonId('');
     setView({ name: 'home' });
     await refresh();

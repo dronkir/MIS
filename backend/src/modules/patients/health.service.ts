@@ -4,7 +4,7 @@ import { ApiException, notFound } from '../../common/errors';
 import type { Trx } from '../../db/database';
 import type { Json } from '../../db/schema';
 import type { Actor } from '../auth/actor';
-import { checkAnswers, type HealthAnswers, QUESTIONS_VERSION } from './health-questions';
+import { checkAnswers, type HealthAnswers, QUESTIONS_VERSION, type Sex } from './health-questions';
 import { type PatientRow, sexOf } from './patient-reader';
 import type { DoctorAlertDto } from './patients.dto';
 import { PatientsService } from './patients.service';
@@ -27,10 +27,13 @@ export class HealthService {
     });
   }
 
-  /** Для будущего фасада киоска, приложения и ссылки. До подтверждения врачом ответы — «со слов». */
-  async submitByPatient(trx: Trx, patientId: string, channel: 'link' | 'kiosk' | 'app', raw: Record<string, unknown>): Promise<number> {
+  /**
+   * Для фасада приложения, киоска и ссылки. До подтверждения врачом ответы — «со слов».
+   * sex — если пациент сам указал пол, а в карточку его ещё не перенесли: от пола зависят вопросы.
+   */
+  async submitByPatient(trx: Trx, patientId: string, channel: 'link' | 'kiosk' | 'app', raw: Record<string, unknown>, sex?: Sex): Promise<number> {
     const p = await trx.selectFrom('patient').selectAll().where('id', '=', patientId).forUpdate().executeTakeFirstOrThrow();
-    return this.insert(trx, p as PatientRow, raw, { channel });
+    return this.insert(trx, p as PatientRow, raw, { channel }, sex);
   }
 
   confirm(actor: Actor, patientId: string, version: number): Promise<void> {
@@ -71,8 +74,9 @@ export class HealthService {
     p: PatientRow,
     raw: Record<string, unknown>,
     meta: { channel: string; filled_by?: string; confirmed_by?: string; confirmed_at?: typeof now },
+    sex: Sex = sexOf(p),
   ): Promise<number> {
-    const { answers, errors } = checkAnswers(raw, sexOf(p));
+    const { answers, errors } = checkAnswers(raw, sex);
     if (Object.keys(errors).length > 0) {
       throw new ApiException('VALIDATION', 'Ответьте на все вопросы анкеты и уточните ответы «да».', HttpStatus.UNPROCESSABLE_ENTITY, errors);
     }

@@ -1,44 +1,29 @@
 import { useQuery } from '@tanstack/react-query';
-import { cabinetApi } from '../../web/src/data/cabinet';
-import { Cabinet } from '../../web/src/features/cabinet/Cabinet';
-import theme from '../../web/src/features/cabinet/cabinet.module.css';
-import logo from '../../web/src/ui/clinic-logo.jpg';
+import type { AppApi, AppDevice } from '../../web/src/domain/app';
+import { telHref } from '../../web/src/domain/masks';
+import { APP_SCOPE } from '../../web/src/features/app/client';
+import { PatientApp } from '../../web/src/features/app/PatientApp';
 import { isOlder } from './version';
 
 /** Оболочка вокруг экранов: предупреждение о проверке и просьба обновиться. */
-export function Shell({ server, version }: { server: string; version: string }) {
-  const info = useQuery({ queryKey: ['cabinet', 'info'], queryFn: () => cabinetApi.info() });
-  return (
-    <div className={`${theme.site} app`}>
-      {(!server || info.data?.testMode) && (
-        <div className={theme.siteDemo}>
-          {server ? (
-            <>
-              <b>Режим проверки.</b> SMS не приходит, код показан на экране. Не вводите настоящие данные.
-            </>
-          ) : (
-            <>
-              <b>Демо-режим.</b> Записи ненастоящие и сотрутся, когда вы закроете приложение. Не вводите настоящие данные.
-            </>
-          )}
-        </div>
-      )}
-      <header className="app-head">
-        <img src={logo} alt="Доступная стоматология" width={763} height={250} />
-      </header>
-      <main>
-        {isOlder(version, info.data?.minAppVersion) ? (
-          <section className="app-update">
-            <h1>Обновите приложение</h1>
-            <p>Эта версия больше не работает. Установите новую из магазина приложений. Ваши записи сохранены в клинике.</p>
-            <p>
-              Записаться сейчас: <a href={`tel:${info.data!.clinicPhone.replace(/[^+\d]/g, '')}`}>{info.data!.clinicPhone}</a>
-            </p>
-          </section>
-        ) : (
-          <Cabinet />
-        )}
+export function Shell({ api, device, demo, version }: { api: AppApi; device: AppDevice; demo: boolean; version: string }) {
+  const info = useQuery({ queryKey: [APP_SCOPE, 'info'], queryFn: () => api.info() }).data;
+  if (isOlder(version, info?.minAppVersion)) {
+    return (
+      <main className="update">
+        <h1>Обновите приложение</h1>
+        <p>Эта версия больше не работает. Установите новую из магазина приложений. Ваши записи сохранены в клинике.</p>
+        <p>
+          Записаться сейчас: <a href={telHref(info!.clinicPhone)}>{info!.clinicPhone}</a>
+        </p>
       </main>
+    );
+  }
+  const warning = demo ? 'Демо. Записи ненастоящие, SMS не приходит.' : info?.testMode ? 'Проверка. SMS не приходит, код на экране.' : null;
+  return (
+    <div className={warning ? 'phone warned' : 'phone'}>
+      {warning && <div className="warning">{warning} Не вводите настоящие данные.</div>}
+      <PatientApp api={api} device={device} />
     </div>
   );
 }

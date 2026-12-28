@@ -191,8 +191,8 @@ export class PatientReader {
   }
 
   /** То, что пациент заполнил сам и никто ещё не проверил. */
-  async pendingSubmission(patientId: string): Promise<SubmissionDto | undefined> {
-    const s = await this.db.selectFrom('patient_submission').select(['id', 'channel', 'created_at', 'payload']).where('patient_id', '=', patientId).where('status', '=', 'new').executeTakeFirst();
+  async pendingSubmission(patientId: string, db: Db | Trx = this.db): Promise<SubmissionDto | undefined> {
+    const s = await db.selectFrom('patient_submission').select(['id', 'channel', 'created_at', 'payload']).where('patient_id', '=', patientId).where('status', '=', 'new').executeTakeFirst();
     return s && { id: s.id, channel: s.channel as SubmissionDto['channel'], createdAt: s.created_at.toISOString(), data: s.payload as unknown as SubmissionDto['data'] };
   }
 
@@ -217,6 +217,11 @@ export class PatientReader {
       resolvedAt: c.resolved_at?.toISOString(),
       resolveReason: c.resolve_reason ?? undefined,
     }));
+  }
+
+  async guardian(db: Db | Trx, patientId: string): Promise<{ fullName: string; document: string } | undefined> {
+    const g = await db.selectFrom('patient_guardian').select(['full_name', 'document']).where('patient_id', '=', patientId).where('deleted_at', 'is', null).executeTakeFirst();
+    return g && { fullName: g.full_name, document: g.document };
   }
 
   /** Все подписания, свежие сверху. */
