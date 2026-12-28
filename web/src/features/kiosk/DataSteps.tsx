@@ -1,30 +1,12 @@
 import { useState } from 'react';
-import { contractErrors, type ContractField, type ContractForm } from '../../domain/arrival';
+import { ASK, ASK_ORDER, askedFieldError, type ContractField, isPassportField, maskPassport } from '../../domain/arrival';
 import type { KioskData } from '../../domain/kiosk';
 import { InputScreen } from './InputScreen';
 import s from './kiosk.module.css';
 
-type Field = Exclude<ContractField, 'inn'>;
-const ORDER: Field[] = ['sex', 'passport', 'passportIssued', 'address', 'repName', 'repDoc', 'email'];
-const EMPTY: ContractForm = { passport: '', passportIssued: '', address: '', email: '', inn: '', sex: '', repName: '', repDoc: '' };
-
-const maskPassport = (raw: string) => {
-  const d = raw.replace(/\D/g, '').slice(0, 10);
-  return [d.slice(0, 2), d.slice(2, 4), d.slice(4)].filter(Boolean).join(' ');
-};
-
-const ASK: Record<Exclude<Field, 'sex'>, { title: string; childTitle?: string; hint?: string; placeholder?: string }> = {
-  passport: { title: 'Серия и номер паспорта', childTitle: 'Свидетельство о рождении или паспорт ребёнка: серия и номер', placeholder: '00 00 000000' },
-  passportIssued: { title: 'Кем и когда выдан паспорт', childTitle: 'Кем и когда выдан документ ребёнка', hint: 'Как в документе. Можно сокращать' },
-  address: { title: 'Адрес регистрации', hint: 'Город, улица, дом, квартира' },
-  repName: { title: 'Фамилия, имя и отчество родителя', hint: 'Или другого законного представителя' },
-  repDoc: { title: 'Паспорт родителя: серия и номер', placeholder: '00 00 000000' },
-  email: { title: 'Электронная почта для чека', hint: 'Необязательно. Можно пропустить', placeholder: 'name@mail.ru' },
-};
-
 /** Шаг 1 администратора («Данные для договора»), только недостающее. ИНН нужен для вычета, его спросит администратор. */
 export function DataSteps({ missing, minor, busy, error, onDone, onLeave }: { missing: ContractField[]; minor: boolean; busy: boolean; error?: string; onDone: (d: KioskData) => void; onLeave: () => void }) {
-  const fields = ORDER.filter((f) => missing.includes(f) || f === 'email');
+  const fields = ASK_ORDER.filter((f) => missing.includes(f) || f === 'email');
   const [at, setAt] = useState(0);
   const [data, setData] = useState<KioskData>({});
   const field = fields[at];
@@ -66,15 +48,12 @@ export function DataSteps({ missing, minor, busy, error, onDone, onLeave }: { mi
           hint={ASK[field].hint}
           placeholder={field === 'passport' && minor ? undefined : ASK[field].placeholder}
           // В свидетельстве о рождении серия с буквами, поэтому там обычная клавиатура.
-          pad={field === 'email' ? 'en' : field === 'repDoc' || (field === 'passport' && !minor) ? 'digits' : 'ru'}
-          mask={field === 'repDoc' || (field === 'passport' && !minor) ? maskPassport : undefined}
+          pad={field === 'email' ? 'en' : isPassportField(field, minor) ? 'digits' : 'ru'}
+          mask={isPassportField(field, minor) ? maskPassport : undefined}
           initial={data[field]}
           optional={field === 'email'}
           busy={busy}
-          check={(v) => {
-            if ((field === 'repDoc' || (field === 'passport' && !minor)) && v.replace(/\D/g, '').length !== 10) return 'В серии и номере 10 цифр';
-            return v ? contractErrors({ ...EMPTY, [field]: v }, minor)[field] : 'Заполните поле или нажмите «Заполню у администратора»';
-          }}
+          check={(v) => (v || field === 'email' ? askedFieldError(field, v, minor) : 'Заполните поле или нажмите «Заполню у администратора»')}
           onBack={back}
           onNext={next}
         />
