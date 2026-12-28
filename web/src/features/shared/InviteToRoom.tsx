@@ -1,5 +1,5 @@
 import { useSession } from '../../app/session';
-import { api, DATA_SOURCE } from '../../data/api';
+import { api } from '../../data/api';
 import { useOnline } from '../../data/connection';
 import type { AppointmentView } from '../../data/contract';
 import { useOperationalMutation } from '../../data/queries';
@@ -7,14 +7,14 @@ import { canInvite } from '../../domain/appointment';
 import { hhmm } from '../../domain/time';
 import { Button, Callout, useToast } from '../../ui';
 
-/** Приглашение пациента через табло в холле. На сервере приглашений пока нет, поэтому там кнопка не показывается. */
+/** Приглашение пациента через табло в холле. */
 export function InviteToRoom({ visit, roomName }: { visit: AppointmentView; roomName: string }) {
   const { can, today, user } = useSession();
   const online = useOnline();
   const toast = useToast();
   const invite = useOperationalMutation(() => api.invite(visit.id, visit.version));
   const cancel = useOperationalMutation(() => api.cancelInvite(visit.id, visit.version));
-  if (DATA_SOURCE === 'api' || !canInvite(visit, today, can, user.doctorId)) return null;
+  if (!canInvite(visit, today, can, user.doctorId)) return null;
 
   const disabled = invite.isPending || cancel.isPending || !online;
   const onTheBoard = `${hhmm(visit.start)} · ${roomName}`;

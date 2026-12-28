@@ -3,6 +3,7 @@ import { DbModule } from './db/database';
 import { AuditModule } from './modules/audit/audit.service';
 import { AuthModule } from './modules/auth/auth.module';
 import { BillingModule } from './modules/billing/billing.module';
+import { BoardModule } from './modules/board/board.module';
 import { CabinetModule } from './modules/cabinet/cabinet.module';
 import { HealthController } from './modules/health/health.controller';
 import { PatientsModule } from './modules/patients/patients.module';
@@ -29,6 +30,7 @@ import { TreatmentModule } from './modules/treatment/treatment.module';
     TreatmentModule,
     BillingModule,
     CabinetModule,
+    BoardModule,
   ],
   controllers: [HealthController],
 })

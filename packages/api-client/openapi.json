@@ -134,6 +134,212 @@
         ]
       }
     },
+    "/api/v1/devices": {
+      "get": {
+        "operationId": "DevicesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DeviceDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "devices"
+        ]
+      },
+      "post": {
+        "operationId": "DevicesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewDeviceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Код вводят на устройстве по адресу /device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectCodeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "devices"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/code": {
+      "post": {
+        "operationId": "DevicesController_newCode",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Новый код. Прежнее подключение закроется, когда код введут",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectCodeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "devices"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}": {
+      "delete": {
+        "operationId": "DevicesController_revoke",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Устройство отключено сразу"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "devices"
+        ]
+      }
+    },
+    "/api/v1/device": {
+      "get": {
+        "operationId": "ThisDeviceController_current",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThisDeviceDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "devices"
+        ]
+      }
+    },
+    "/api/v1/device/connect": {
+      "post": {
+        "operationId": "ThisDeviceController_connect",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Токен устройства в cookie mm_device. Дальше GET /device"
+          }
+        },
+        "tags": [
+          "devices"
+        ]
+      }
+    },
     "/api/v1/employees": {
       "get": {
         "operationId": "EmployeesController_list",
@@ -2783,6 +2989,90 @@
         ]
       }
     },
+    "/api/v1/appointments/{id}/invite": {
+      "post": {
+        "operationId": "AppointmentsController_invite",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Пригласить в кабинет через табло или повторить сигнал: appointment.arrive или лечащий врач визита. Прежнее приглашение в этот кабинет снимается"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "appointments"
+        ]
+      },
+      "delete": {
+        "operationId": "AppointmentsController_cancelInvite",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Снять приглашение с табло"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "appointments"
+        ]
+      }
+    },
     "/api/v1/appointments/{id}/script-ack": {
       "post": {
         "operationId": "AppointmentsController_acknowledgeScript",
@@ -4965,6 +5255,38 @@
           "cabinet"
         ]
       }
+    },
+    "/api/v1/board": {
+      "get": {
+        "operationId": "BoardController_board",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Табло в холле: кабинеты, врачи и время записи. Сведений о пациентах нет",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoardDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "board"
+        ]
+      }
     }
   },
   "info": {
@@ -5111,6 +5433,126 @@
         "required": [
           "currentPassword",
           "newPassword"
+        ]
+      },
+      "DeviceKind": {
+        "type": "string",
+        "enum": [
+          "board",
+          "kiosk"
+        ]
+      },
+      "DeviceDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeviceKind"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "connected": {
+            "type": "boolean",
+            "description": "Код уже вводили на устройстве"
+          },
+          "online": {
+            "type": "boolean",
+            "description": "Выходило на связь в последние минуты"
+          },
+          "connectedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastSeenAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "connected",
+          "online"
+        ]
+      },
+      "NewDeviceDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeviceKind"
+              }
+            ]
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 60
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ]
+      },
+      "ConnectCodeDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "description": "Шесть цифр. Показывается один раз"
+          },
+          "validMin": {
+            "type": "number",
+            "description": "Сколько минут действует"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "validMin"
+        ]
+      },
+      "ThisDeviceDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeviceKind"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ]
+      },
+      "ConnectDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^\\d{6}$"
+          }
+        },
+        "required": [
+          "code"
         ]
       },
       "Position": {
@@ -7392,6 +7834,23 @@
           "cancelled"
         ]
       },
+      "VisitCallDto": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "seq": {
+            "type": "number",
+            "description": "Растёт с каждым приглашением"
+          }
+        },
+        "required": [
+          "at",
+          "seq"
+        ]
+      },
       "VisitMoveDto": {
         "type": "object",
         "properties": {
@@ -7506,6 +7965,14 @@
           "arrivedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "called": {
+            "description": "Приглашён в кабинет через табло",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VisitCallDto"
+              }
+            ]
           },
           "startedAt": {
             "type": "string",
@@ -7941,6 +8408,17 @@
         },
         "required": [
           "accept"
+        ]
+      },
+      "VersionDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "version"
         ]
       },
       "ScriptAckDto": {
@@ -10150,15 +10628,123 @@
           "version"
         ]
       },
-      "VersionDto": {
+      "BoardDoctorDto": {
         "type": "object",
         "properties": {
-          "version": {
-            "type": "number"
+          "fullName": {
+            "type": "string"
+          },
+          "specialty": {
+            "type": "string"
           }
         },
         "required": [
-          "version"
+          "fullName",
+          "specialty"
+        ]
+      },
+      "BoardNowDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "invite",
+              "in_progress",
+              "waiting",
+              "opens",
+              "closed"
+            ]
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "description": "invite: на какое время записан приглашённый"
+          },
+          "seq": {
+            "type": "number",
+            "description": "invite: растёт с каждым сигналом"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "opens: начало ближайшей смены"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "BoardVisitDto": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "doctor": {
+            "description": "Если принимает не тот врач, что сейчас в кабинете",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BoardDoctorDto"
+              }
+            ]
+          },
+          "arrived": {
+            "type": "boolean"
+          },
+          "delayedTo": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Приём задерживается: примерное начало"
+          }
+        },
+        "required": [
+          "start",
+          "arrived"
+        ]
+      },
+      "BoardRoomDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "doctor": {
+            "$ref": "#/components/schemas/BoardDoctorDto"
+          },
+          "now": {
+            "$ref": "#/components/schemas/BoardNowDto"
+          },
+          "next": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardVisitDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "now",
+          "next"
+        ]
+      },
+      "BoardDto": {
+        "type": "object",
+        "properties": {
+          "rooms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardRoomDto"
+            }
+          }
+        },
+        "required": [
+          "rooms"
         ]
       }
     }
