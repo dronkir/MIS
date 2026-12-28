@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useSession } from '../../app/session';
 import { api, DATA_SOURCE } from '../../data/api';
 import { fatal, useOnline } from '../../data/connection';
+import { DEMO_NOW } from '../../data/mock/fixtures';
 import { useBoard, useDay, useDirectory, useOperationalMutation } from '../../data/queries';
 import { canInvite } from '../../domain/appointment';
 import type { Board, BoardNow, BoardRoom, BoardVisit } from '../../domain/board';
@@ -13,20 +14,27 @@ import s from './board.module.css';
 
 const weekday = new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow', weekday: 'long' });
 
-/** Табло для пациентов на экране в холле: на него только смотрят. Имён нет, приглашаем по времени записи. */
-export function BoardPage() {
+/** Телевизор включается сам: после перебоя с питанием рядом может не быть сотрудника. */
+const AUTO_START_MS = 15_000;
+
+/** Табло на компьютере сотрудника. */
+export const BoardPage = () => <BoardScreen />;
+
+/** Табло для пациентов на экране в холле: на него только смотрят. Имён нет, приглашаем по времени записи. device — телевизор без сотрудника. */
+export function BoardScreen({ device = false }: { device?: boolean }) {
   const board = useBoard();
   const online = useOnline();
   const now = useClock();
-  const { running, start, stop } = useFullScreen();
+  const { running, start, stop } = useFullScreen(device && DATA_SOURCE === 'api' ? AUTO_START_MS : undefined);
   useChime(board.data);
 
   if (board.isLoading) return <Loading what="Загружаю табло" />;
-  if (fatal(board.error)) return <ErrorState error={board.error} />;
+  // Устройство отключили: DevicePage сейчас это узнает и попросит код.
+  if (fatal(board.error)) return device ? <Loading what="Проверяю подключение" /> : <ErrorState error={board.error} />;
 
   return (
     <div className={s.screen}>
-      {!running && <SetupBar onStart={start} />}
+      {!running && <SetupBar onStart={start} device={device} />}
       <div className={running ? `${s.board} ${s.running}` : s.board} onClick={running ? stop : undefined}>
         <header className={s.head}>
           <img className={s.logo} src={clinicLogo} alt="Доступная стоматология" />
@@ -130,7 +138,7 @@ function VisitText({ visit }: { visit: BoardVisit }) {
 }
 
 /** Полоса для сотрудника, пока табло не включено. Пациенты её не видят. */
-function SetupBar({ onStart }: { onStart: () => void }) {
+function SetupBar({ onStart, device }: { onStart: () => void; device: boolean }) {
   return (
     <div className={s.setup}>
       <Button variant="primary" onClick={onStart}>
@@ -138,7 +146,8 @@ function SetupBar({ onStart }: { onStart: () => void }) {
       </Button>
       <span>Откроется на весь экран, со звуком приглашения. Чтобы вернуться, нажмите Esc или щёлкните по табло.</span>
       {DATA_SOURCE === 'demo' && <DemoInvite />}
-      <LinkButton to="/schedule">К расписанию</LinkButton>
+      {/* На настоящем телевизоре уходить некуда: другие разделы ему закрыты. */}
+      {(!device || DATA_SOURCE === 'demo') && <LinkButton to="/schedule">К расписанию</LinkButton>}
     </div>
   );
 }
@@ -167,18 +176,18 @@ function DemoInvite() {
 
 /** Часы на стене идут сами; в демо время зафиксировано вместе с данными. */
 function useClock() {
-  const session = useSession().now;
-  const [now, setNow] = useState(session);
+  const [now, setNow] = useState(() => (DATA_SOURCE === 'demo' ? DEMO_NOW : clinicTimeNow()));
   useEffect(() => {
     if (DATA_SOURCE === 'demo') return;
-    const timer = setInterval(() => {
-      const p = clinicParts(new Date().toISOString());
-      setNow(clinicIso(p.date, p.minuteOfDay));
-    }, 1000);
+    const timer = setInterval(() => setNow(clinicTimeNow()), 1000);
     return () => clearInterval(timer);
   }, []);
-  return DATA_SOURCE === 'demo' ? session : now;
+  return now;
 }
+const clinicTimeNow = () => {
+  const p = clinicParts(new Date().toISOString());
+  return clinicIso(p.date, p.minuteOfDay);
+};
 
 /** Сигнал только на новое приглашение: открытие или перезагрузка страницы молчит. */
 function useChime(board: Board | undefined) {
@@ -191,8 +200,17 @@ function useChime(board: Board | undefined) {
   }, [board]);
 }
 
-function useFullScreen() {
+function useFullScreen(autoStartMs?: number) {
   const [running, setRunning] = useState(false);
+  useEffect(() => {
+    if (running || !autoStartMs) return;
+    // Звук и полный экран без нажатия браузер может не дать: для этого его запускают с ключами из README.
+    const timer = setTimeout(() => {
+      unlockSound();
+      setRunning(true);
+    }, autoStartMs);
+    return () => clearTimeout(timer);
+  }, [running, autoStartMs]);
   useEffect(() => {
     const onChange = () => !document.fullscreenElement && setRunning(false);
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setRunning(false);

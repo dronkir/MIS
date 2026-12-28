@@ -7,6 +7,8 @@ export const qk = {
   directory: ['directory'] as const,
   clinicStatus: ['clinic-status'] as const,
   board: ['board'] as const,
+  devices: ['devices'] as const,
+  thisDevice: ['this-device'] as const,
   day: (date: string) => ['day', date] as const,
   appointment: (id: string) => ['appointment', id] as const,
   patients: (q: string) => ['patients', q] as const,
@@ -151,6 +153,14 @@ export const useReport = (q: ReportQuery) =>
   useQuery({ queryKey: qk.report(q), queryFn: () => api.report(q), placeholderData: (prev) => (prev?.name === q.name ? prev : undefined), refetchInterval: 30_000 });
 export const useCashShifts = (enabled: boolean) => useQuery({ queryKey: qk.cashShifts, queryFn: api.cashShifts, enabled });
 export const useRevenuePlan = (month: string) => useQuery({ queryKey: qk.revenuePlan(month), queryFn: () => api.revenuePlan(month) });
+/** Открытый список сам показывает, что код ввели на телевизоре. */
+export const useDevices = () => useQuery({ queryKey: qk.devices, queryFn: api.devices, refetchInterval: 5_000 });
+export const useThisDevice = () => useQuery({ queryKey: qk.thisDevice, queryFn: api.thisDevice, refetchInterval: 10_000, refetchIntervalInBackground: true });
+export function useDevicesMutation<TArgs, TResult>(fn: (args: TArgs) => Promise<TResult>) {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: qk.devices }) });
+}
+
 export const useStaff = () => useQuery({ queryKey: qk.staff, queryFn: api.staff });
 export const useRoster = (month: string) => useQuery({ queryKey: qk.roster(month), queryFn: () => api.roster(month) });
 

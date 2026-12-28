@@ -32,12 +32,14 @@ import { ApiError, type AppointmentView, type ComplaintBrief, type MiniMisApi, t
 import { createBillingMock, type MockReceipt } from './billingMock';
 import { createBackofficeMock } from './backofficeMock';
 import { createKioskMock } from './kioskMock';
-import { createCabinetMock } from './cabinetMock';
+import { createAppMock } from './appMock';
+import { createCabinetMock, VIA_APP, VIA_SITE } from './cabinetMock';
 import * as fx from './fixtures';
 import { allReceipts, cashShifts, history } from './history';
 import { createReportsMock } from './reportsMock';
 import { createPricelistMock } from './pricelistMock';
 import { createRosterMock } from './rosterMock';
+import { createDevicesMock } from './devicesMock';
 import { createStaffMock } from './staffMock';
 
 const clone = <T>(x: T): T => structuredClone(x);
@@ -341,8 +343,13 @@ const { stockUsage, ...backoffice } = createBackofficeMock({
 
 const billing = createBillingMock({ require, audit, delay, nextId, who: () => viewer.name, db, cashShifts, patientById, apptById, view, employeeName, roomName, initials, debtOf });
 
+const patientAudit = (action: string, details: string) => void db.audit.push({ at: fx.DEMO_NOW, who: 'пациент', action, details });
+const patientSide = { db, shifts, blocks, doctors: staff.doctors, nextId, delay, audit: patientAudit };
 /** Кабинет пациента на сайте: те же визиты, но свой вход и свои правила. */
-export const mockCabinetApi = createCabinetMock({ db, shifts, blocks, doctors: staff.doctors, nextId, delay, audit: (action, details) => db.audit.push({ at: fx.DEMO_NOW, who: 'пациент', action, details }) });
+export const mockCabinetApi = createCabinetMock({ ...patientSide, via: VIA_SITE });
+
+/** Приложение пациента: правила кабинета и свой сеанс. */
+export const mockAppApi = createAppMock({ ...patientSide, db, via: VIA_APP });
 
 /** Киоск в холле: приход отмечает сам пациент, по правилам администратора. */
 export const mockKioskApi = createKioskMock({ db, markArrived, nextId, delay, audit: (action, details) => db.audit.push({ at: fx.DEMO_NOW, who: 'пациент в киоске', action, details }) });
@@ -352,7 +359,10 @@ export const setMockFiscalOnline = (online: boolean) => {
   db.status.fiscalOnline = online;
 };
 
+const devices = createDevicesMock({ require, audit, nextId, delay });
+
 export const mockApi: MiniMisApi = {
+  ...devices.api,
   ...staff.api,
   ...roster.api,
   ...pricelist.api,
@@ -428,13 +438,14 @@ export const mockApi: MiniMisApi = {
   },
 
   async board() {
-    require('appointment.arrive');
+    if (!devices.isBoard()) require('appointment.arrive');
     const mine = <T extends { start: string }>(list: T[]) => list.filter((x) => isToday(x.start));
     return delay(buildBoard({ now: fx.DEMO_NOW, rooms: fx.rooms, doctors: staff.doctors(), appointments: mine(db.appointments), shifts: mine(shifts) }));
   },
 
   async invite(id, version) {
     const a = invitable(id, version);
+    if (!isToday(a.start)) throw new ApiError('INVALID_STATUS', 'Пригласить можно только в день визита.');
     if (!canInvite({ ...a, adminDocsReady: adminDocsReady(patientById(a.patientId)) }, fx.DEMO_TODAY, can, viewer.doctorId)) {
       throw new ApiError('DOCS_NOT_READY', 'Сначала администратор оформляет договор и согласие на ПДн.');
     }

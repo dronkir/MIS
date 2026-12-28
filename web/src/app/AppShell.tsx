@@ -40,6 +40,7 @@ const NAV: NavItem[] = [
   { to: '/board', label: 'Табло в холле', permission: 'appointment.arrive', ownWindow: true },
   { to: '/kiosk', label: 'Киоск в холле', permission: 'appointment.arrive', demoOnly: true },
   { to: '/cabinet', label: 'Кабинет пациента (сайт)', permission: 'appointment.create', demoOnly: true },
+  { to: '/app', label: 'Приложение пациента', permission: 'appointment.create', demoOnly: true },
   { to: '/finance', label: 'Финансы', permission: 'finance.manage' },
   { to: '/materials', label: 'Материалы', permission: 'materials.manage' },
   { to: '/staff', label: 'Сотрудники', permission: 'staff.manage' },
@@ -47,14 +48,15 @@ const NAV: NavItem[] = [
   { to: '/pricelist', label: 'Услуги и цены', permission: 'appointment.create' },
   { to: '/roster', label: 'График и табель', permission: 'roster.edit' },
   { to: '/reports', label: 'Отчёты', permission: 'report.view' },
+  { to: '/settings/devices', label: 'Устройства', permission: 'staff.manage' },
   { to: '/settings/reminders', label: 'Напоминания', permission: 'settings.notifications' },
 ];
 
 /** Длинное меню управляющего делится на группы, короткому они ни к чему. */
 const GROUPS: { title: string; paths: string[] }[] = [
-  { title: 'Работа с пациентами', paths: ['/my-day', '/schedule', '/patients', '/waitlist', '/cashbox', '/recalls', '/board', '/kiosk', '/cabinet'] },
+  { title: 'Работа с пациентами', paths: ['/my-day', '/schedule', '/patients', '/waitlist', '/cashbox', '/recalls', '/board', '/kiosk', '/cabinet', '/app'] },
   { title: 'Учёт', paths: ['/finance', '/materials', '/reports'] },
-  { title: 'Настройки', paths: ['/pricelist', '/staff', '/roster', '/settings/reminders'] },
+  { title: 'Настройки', paths: ['/pricelist', '/staff', '/roster', '/settings/devices', '/settings/reminders'] },
 ];
 const GROUP_FROM = 8;
 const groupOf = (i: NavItem) => GROUPS.findIndex((g) => g.paths.includes(i.to));

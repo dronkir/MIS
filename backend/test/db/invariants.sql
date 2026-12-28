@@ -366,4 +366,30 @@ BEGIN
   END;
 END $$;
 
+-- 18. Экраны в холле: приглашение только у пришедшего, отключённое устройство без токена
+DO $$
+DECLARE c uuid; u uuid; d uuid;
+BEGIN
+  SELECT id INTO c FROM clinic LIMIT 1;
+  INSERT INTO app_user (employee_id, login, password_hash) SELECT id, 'inv18', 'x' FROM employee e WHERE NOT EXISTS (SELECT 1 FROM app_user a WHERE a.employee_id = e.id) LIMIT 1 RETURNING id INTO u;
+  IF u IS NULL THEN SELECT id INTO u FROM app_user LIMIT 1; END IF;
+  BEGIN
+    UPDATE appointment SET called_at = now(), called_seq = 1 WHERE status = 'booked';
+    IF FOUND THEN RAISE EXCEPTION 'FAIL: invited before arrival'; END IF;
+    RAISE EXCEPTION 'FAIL: no booked appointment to check';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 18a: only an arrived patient is invited'; END;
+  INSERT INTO device (clinic_id, kind, name, created_by, token_hash, connected_at, last_seen_at) VALUES (c, 'board', 'tv', u, 'x', now(), now()) RETURNING id INTO d;
+  BEGIN
+    UPDATE device SET revoked_at = now(), revoked_by = u WHERE id = d;
+    RAISE EXCEPTION 'FAIL: revoked device keeps its token';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 18b: revoked device loses its token'; END;
+  BEGIN
+    DELETE FROM device WHERE id = d;
+    RAISE EXCEPTION 'FAIL: device deleted';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM LIKE 'FAIL%' THEN RAISE; END IF;
+    RAISE NOTICE 'OK 18c: device cannot be deleted';
+  END;
+END $$;
+
 ROLLBACK;
