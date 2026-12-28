@@ -14,10 +14,25 @@
   font-family: var(--font);
   background: #fff;
   color: var(--c-text);
+  font-size: 16px;
+  line-height: 1.45;
+}
+.stand {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  font-size: 16px;
+}
+.page {
+  flex: 1;
+}
+/* Предупреждение на сайте, пока кабинет работает на демо-данных. */
+.siteDemo {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: var(--space-3) var(--space-4);
+  background: var(--c-attention-bg);
+  color: var(--c-attention-fg);
+  font-size: 14px;
 }
 .site input,
 .site textarea {
@@ -65,7 +80,8 @@
 }
 
 .main {
-  flex: 1;
+  /* Закреплённая шапка сайта не должна закрывать заголовок шага. */
+  scroll-margin-top: 110px;
   width: 100%;
   max-width: 752px;
   margin: 0 auto;
@@ -290,7 +306,7 @@
 
 .bar {
   position: sticky;
-  bottom: 0;
+  bottom: var(--site-panels, 0);
   display: flex;
   align-items: center;
   justify-content: space-between;
