@@ -1,5 +1,19 @@
 /* Кабинет открывают с телефона: одна колонка, зоны нажатия от 44 px, поля от 16 px (иначе iOS увеличивает страницу). */
 .site {
+  /*
+   * Оформление сайта клиники (шаблон Аспро): Open Sans, скругление 4 px, бирюзовый.
+   * Бирюзовый кнопок сайта (#33e1c0) с белым текстом не читается, контраст 1,6. Берём тёмный тон того же цвета.
+   */
+  --font: 'Open Sans', Roboto, 'Segoe UI', system-ui, sans-serif;
+  --c-primary: #0b7566;
+  --c-primary-hover: #075a4e;
+  --c-primary-bg: #e3f9f4;
+  --c-focus: #0b7566;
+  --radius: 4px;
+  --radius-l: 4px;
+  font-family: var(--font);
+  background: #fff;
+  color: var(--c-text);
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -41,11 +55,10 @@
   padding: var(--space-3) max(var(--space-4), calc((100% - 720px) / 2));
 }
 .logo {
-  padding: var(--space-2) var(--space-3);
-  border: 1px dashed var(--c-border-strong);
-  border-radius: var(--radius);
-  color: var(--c-muted);
-  font-size: 13px;
+  width: auto;
+  height: 48px;
+  /* Файл с сайта в JPG, его светло-серый фон на белом заметен. */
+  mix-blend-mode: multiply;
 }
 .phone {
   font-weight: 600;
