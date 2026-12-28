@@ -93,6 +93,20 @@ export function canUndoArrival(a: Pick<Appointment, 'status' | 'start'>, today: 
   return UNDOABLE_STATUSES.includes(a.status) && clinicParts(a.start).date === today && canTransition(a.status, 'booked', can);
 }
 
+/**
+ * Пригласить пациента в кабинет через табло в холле: администратор или лечащий врач визита.
+ * Без договора и согласия на ПДн врач всё равно не начнёт приём, поэтому сначала оформление у администратора.
+ */
+export function canInvite(
+  a: Pick<Appointment, 'status' | 'start' | 'doctorId'> & { adminDocsReady: boolean },
+  today: string,
+  can: (p: Permission) => boolean,
+  viewerDoctorId?: string,
+): boolean {
+  const allowed = can('appointment.arrive') || (can('appointment.start') && viewerDoctorId === a.doctorId);
+  return allowed && a.status === 'arrived' && a.adminDocsReady && clinicParts(a.start).date === today;
+}
+
 export function canTransition(from: AppointmentStatus, to: AppointmentStatus, can: (p: Permission) => boolean): boolean {
   return (TRANSITIONS[from] ?? []).some((t) => t.to === to && can(t.permission));
 }

@@ -9,6 +9,7 @@ import { startGate } from '../../domain/consents';
 import { clinicParts, formatDay, hhmm } from '../../domain/time';
 import type { DocumentKind, IdsKind } from '../../domain/types';
 import { Badge, Button, Callout, Card, Empty, ErrorState, LinkButton, Loading, PageHeader, Rules, TextArea, useToast } from '../../ui';
+import { InviteToRoom } from '../shared/InviteToRoom';
 import { StatusBadge } from '../shared/AppointmentBadges';
 import { defaultPick, toVisitTreatment, TreatmentChoice, type NewTreatmentDraft, type TreatmentPick } from './TreatmentChoice';
 import { collectIdsInterventions, useIdsPrint } from '../shared/IdsPrint';
@@ -166,6 +167,7 @@ function VisitPanel({ visit }: { visit: AppointmentView }) {
         <HealthBanner patientId={patient.id} hasAlert={summary.data.hasMedicalAlert} alerts={patient.medicalAlerts} />
         <StatusBadge status={visit.status} />
 
+        <InviteToRoom visit={visit} roomName={dir.data.rooms.find((r) => r.id === visit.roomId)?.name ?? ''} />
         {visit.status === 'arrived' && (
           <>
             <ul className={s.gate} aria-label="Проверка документов">

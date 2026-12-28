@@ -11,6 +11,7 @@ import { ageOn, formatDate, hhmm } from '../../domain/time';
 import type { Employee } from '../../domain/types';
 import { Badge, Button, Callout, Card, DoctorName, experienceText, LinkButton, MarkerChips, Rules, useToast } from '../../ui';
 import { PaymentBadge, StatusBadge } from '../shared/AppointmentBadges';
+import { InviteToRoom } from '../shared/InviteToRoom';
 import { CancelVisitModal } from '../shared/CancelVisitModal';
 import s from './schedule.module.css';
 import { HealthBanner } from '../shared/HealthBanner';
@@ -138,6 +139,8 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
           Дооформить документы
         </LinkButton>
       )}
+
+      <InviteToRoom visit={appt} roomName={roomName} />
 
       {canUndoArrival(appt, today, can) && (
         <Button
