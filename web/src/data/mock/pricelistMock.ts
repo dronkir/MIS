@@ -20,6 +20,8 @@ interface Ctx {
   who: () => string;
 }
 type Row = Omit<PricelistService, 'priceKop' | 'missing' | 'warnings'>;
+/** С этой даты стоят условные цены демо: в файле клиники цен нет. Назначенная на экране цена их сменит. */
+const DEMO_PRICE_FROM = '2027-01-01';
 interface Db {
   services: Row[];
   categories: ServiceCategory[];
@@ -52,7 +54,7 @@ function seed(): Db {
       c = { id: `cat-${categories.length + 1}`, name, direction: name === OTHER_CATEGORY ? undefined : name.startsWith('Имплантация') ? 'implant' : BY_KIND[s.idsKind] };
       categories.push(c);
     }
-    return { ...s, version: 1, state: 'active', categoryId: c.id, consultation, includes: [...includes], prices: [{ from: '2027-01-01', priceKop }] };
+    return { ...s, version: 1, state: 'active', categoryId: c.id, consultation, includes: [...includes], prices: [{ from: DEMO_PRICE_FROM, priceKop }] };
   });
   const reason = (id: string, name: string, forCancel = true, forReschedule = true): CancelReason => ({ id, name, active: true, forCancel, forReschedule });
   return {
@@ -76,11 +78,12 @@ export function createPricelistMock({ require, audit, nextId, delay, who }: Ctx)
   const priceOn = (s: Row, date: string) => s.prices.find((p) => p.from <= date)?.priceKop;
   const view = (s: Row): PricelistService => {
     const priceKop = priceOn(s, fx.DEMO_TODAY);
+    const demoPrice = s.prices.find((p) => p.from <= fx.DEMO_TODAY)?.from === DEMO_PRICE_FROM;
     return {
       ...s,
       priceKop,
       missing: missingOf(s, priceKop),
-      warnings: [!s.nmuCode && 'нет кода НМУ', s.includes.length === 0 && 'не заполнен состав', !db.categories.find((c) => c.id === s.categoryId)?.direction && 'у раздела нет направления'].filter((x) => x !== false),
+      warnings: [demoPrice && 'цена условная', !s.nmuCode && 'нет кода НМУ', s.includes.length === 0 && 'не заполнен состав', !db.categories.find((c) => c.id === s.categoryId)?.direction && 'у раздела нет направления'].filter((x) => x !== false),
     };
   };
   const byId = (id: string): Row => {

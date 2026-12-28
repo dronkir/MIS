@@ -30,11 +30,11 @@ const MOVE_REASON = 'Просьба пациента';
 
 /** Что можно записать с сайта самому. Лечение по плану назначает врач, его записывает администратор. */
 const OFFERS: { id: string; serviceId: string; title: string; hint: string; urgent?: boolean; specialties?: string[] }[] = [
-  { id: 'pain', serviceId: 's-consult', title: 'Болит зуб', hint: 'Осмотр врача в ближайшее свободное время', urgent: true, specialties: ['терапевт', 'хирург'] },
-  { id: 'therapist', serviceId: 's-consult', title: 'Консультация терапевта', hint: 'Осмотр и план лечения. Если вы у нас впервые, начните с неё' },
-  { id: 'hygiene', serviceId: 's-hyg', title: 'Профессиональная чистка', hint: 'Снятие камня и налёта', specialties: ['терапевт'] },
-  { id: 'surgeon', serviceId: 's-consult-surg', title: 'Консультация хирурга', hint: 'Удаление зубов, имплантация' },
-  { id: 'ortho', serviceId: 's-consult-ortho', title: 'Консультация ортопеда', hint: 'Коронки, протезы, виниры' },
+  { id: 'pain', serviceId: 'k-01', title: 'Болит зуб', hint: 'Осмотр врача в ближайшее свободное время', urgent: true, specialties: ['терапевт', 'хирург'] },
+  { id: 'therapist', serviceId: 'k-01', title: 'Консультация терапевта', hint: 'Осмотр и план лечения. Если вы у нас впервые, начните с неё' },
+  { id: 'hygiene', serviceId: 'k-07', title: 'Профессиональная чистка', hint: 'Снятие камня и налёта', specialties: ['терапевт'] },
+  { id: 'surgeon', serviceId: 'k-02', title: 'Консультация хирурга', hint: 'Удаление зубов, имплантация' },
+  { id: 'ortho', serviceId: 'k-03', title: 'Консультация ортопеда', hint: 'Коронки, протезы, виниры' },
 ];
 
 interface Deps {

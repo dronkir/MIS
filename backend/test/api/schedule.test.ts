@@ -242,6 +242,22 @@ describeApi('Запись (РАС, КЦ)', (clinic) => {
       expect(await ok(operator.get(`/patients/${id}/appointments`))).toEqual([]);
     });
 
+    it('визит не длиннее услуги; при переносе уже назначенное время не урезается', async () => {
+      const long = 'Не дольше 60 мин: больше услуга в прейскуранте не занимает.';
+      expect((await operator.post('/appointments', input(await patient(), 9, { durationMin: 65 }))).body).toMatchObject({ code: 'VALIDATION', detail: long });
+      const a = await book(9, { durationMin: 30 });
+      expect((await move(a.id, 1, 10, { durationMin: 90 })).body).toMatchObject({ code: 'VALIDATION', detail: long });
+      await ok(move(a.id, 1, 10));
+      // Записан раньше, чем услугу сократили в прейскуранте.
+      await sql`UPDATE service SET default_minutes = 45 WHERE id = ${service}`.execute(clinic.db);
+      try {
+        await ok(move(a.id, 2, 11));
+        expect((await operator.post('/appointments', input(await patient(), 13))).body.code).toBe('VALIDATION');
+      } finally {
+        await sql`UPDATE service SET default_minutes = 60 WHERE id = ${service}`.execute(clinic.db);
+      }
+    });
+
     it('двое записывают на одно время одновременно: проходит один', async () => {
       const ids = await Promise.all([1, 2, 3, 4].map(() => patient()));
       const replies = await Promise.all(ids.map((id) => operator.post('/appointments', input(id, 9))));

@@ -10,6 +10,7 @@ import { adminDocsReady, idsKindsFor, IDS_LABEL, isSigned, startGate } from '../
 import { questionsFor, syncHealthForm, validateAnswers } from '../../domain/healthForm';
 import { hasUnsigned, isItemAgreed } from '../../domain/plan';
 import { checkSlot, freeDay, PAST_DATE_TEXT } from '../../domain/schedule';
+import { visitLengthProblem, visitLimit } from '../../domain/services';
 import { addDays, addMinutes, ageOn, clinicParts, durationMin, formatDate, hhmm } from '../../domain/time';
 import type {
   MarkerCode,
@@ -214,6 +215,11 @@ function debtOf(patientId: string, exceptAppointmentId?: string) {
 /** Сегодняшнее прошедшее время разрешено: пациента без записи вносят, когда он уже сидит в клинике. */
 const notPast = (start: string) => {
   if (clinicParts(start).date < fx.DEMO_TODAY) throw new ApiError('PAST_DATE', PAST_DATE_TEXT);
+};
+/** Визит не длиннее услуги: то же правило в backend/src/modules/schedule/appointments.service.ts. */
+const assertLength = (minutes: number, serviceIds: string[], currentMin = 0) => {
+  const problem = visitLengthProblem(minutes, visitLimit(serviceIds, fx.services, currentMin));
+  if (problem) throw new ApiError('VALIDATION', problem);
 };
 /** Визит, который сейчас можно пригласить в кабинет или с которого можно снять приглашение. */
 const invitable = (id: string, version: number) => {
@@ -562,6 +568,7 @@ export const mockApi: MiniMisApi = {
     }
     if (!pricelist.lists().leadSources.includes(input.source)) throw new ApiError('VALIDATION', 'Выберите источник из списка.');
     notPast(input.start);
+    assertLength(input.durationMin, input.serviceIds);
     const waiting = input.waitlistId ? db.waitlist.find((x) => x.id === input.waitlistId) : undefined;
     if (input.waitlistId && waiting?.status !== 'waiting') {
       throw new ApiError('WAITLIST_CLOSED', 'Пациента уже записали или сняли с листа ожидания. Обновите лист.');
@@ -613,13 +620,14 @@ export const mockApi: MiniMisApi = {
     return delay(clone(a));
   },
 
-  async reschedule(id, roomId, start, durationMin, version, reason) {
+  async reschedule(id, roomId, start, minutes, version, reason) {
     require('appointment.manage');
     const a = apptById(id);
     if (a.version !== version) throw new ApiError('VERSION_CONFLICT', 'Запись уже изменил другой сотрудник. Проверьте её и повторите.');
     if (!MOVABLE_STATUSES.includes(a.status)) throw new ApiError('INVALID_STATUS', `Визит в статусе «${STATUS_LABEL[a.status]}» перенести нельзя.`);
     notPast(start);
-    const check = checkSlot({ roomId, start, durationMin, ignoreAppointmentId: id }, db.appointments, shifts, blocks);
+    assertLength(minutes, a.serviceIds, durationMin(a.start, a.end));
+    const check = checkSlot({ roomId, start, durationMin: minutes, ignoreAppointmentId: id }, db.appointments, shifts, blocks);
     if (check.problems.length > 0 || !check.shift) {
       throw new ApiError(check.problems[0]?.code ?? 'NO_SHIFT', check.problems[0]?.message ?? 'Слот недоступен.');
     }
@@ -633,7 +641,7 @@ export const mockApi: MiniMisApi = {
     a.roomId = roomId;
     a.doctorId = check.shift.doctorId;
     a.start = start;
-    a.end = addMinutes(start, durationMin);
+    a.end = addMinutes(start, minutes);
     a.version += 1;
     return delay(undefined);
   },

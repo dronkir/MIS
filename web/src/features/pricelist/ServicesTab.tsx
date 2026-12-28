@@ -57,6 +57,7 @@ export function ServicesTab({ view }: { view: PricelistView }) {
           </Button>
         </div>
       </div>
+      {state === 'active' && <span className={s.muted}>«Изменить»: название, состав и длительность. «Цена»: новая цена с нужной даты и история цен.</span>}
       {state === 'draft' && <span className={s.muted}>Черновики не видны в записи и плане лечения. Чтобы включить услугу, заполните код, цену, длительность и вид вмешательства.</span>}
 
       {editing === 'new' && (
