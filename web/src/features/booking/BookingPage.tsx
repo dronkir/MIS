@@ -7,7 +7,7 @@ import { useAppointment, useDay, useDirectory, useFreeDays, useOperationalMutati
 import { renderScript } from '../../domain/script';
 import { formatKop } from '../../domain/money';
 import { checkSlot, nextFreeSlots, PAST_DATE_TEXT, type FreeSlot } from '../../domain/schedule';
-import { OTHER_CATEGORY, specialtyFor } from '../../domain/services';
+import { DEFAULT_VISIT_MIN, OTHER_CATEGORY, specialtyFor, visitLengthProblem, visitLimit } from '../../domain/services';
 import { addDays, clinicIso, clinicParts, durationMin, formatDate, formatDay, formatDayMonth, hhmm } from '../../domain/time';
 import {
   Button,
@@ -26,12 +26,12 @@ import {
   useToast,
 } from '../../ui';
 import s from './booking.module.css';
+import { DurationField } from './DurationField';
 import { PatientBrief, PatientPicker } from './PatientPicker';
 import { ScriptModal } from './ScriptModal';
 import { ServicePicker, type ServiceOption } from './ServicePicker';
 import { SlotSearch } from './SlotSearch';
 
-const DURATIONS = ['15', '30', '45', '60', '90', 'other'] as const;
 const TIMES: number[] = [];
 for (let m = 9 * 60; m < 22 * 60; m += 15) TIMES.push(m);
 
@@ -53,8 +53,7 @@ export function BookingPage() {
   const [searching, setSearching] = useState(!initialStart && !rescheduleId);
   const [patientId, setPatientId] = useState(params.get('patient') ?? '');
   const [serviceKey, setServiceKey] = useState('');
-  const [dur, setDur] = useState<(typeof DURATIONS)[number]>('30');
-  const [customDur, setCustomDur] = useState('120');
+  const [durationMinutes, setMinutes] = useState(DEFAULT_VISIT_MIN);
   const [pickedSource, setSource] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [moveReason, setMoveReason] = useState('');
@@ -80,12 +79,7 @@ export function BookingPage() {
     setMinute(clinicParts(a.start).minuteOfDay);
     setRoomId(a.roomId);
     setServiceKey(a.serviceIds[0] ? `svc:${a.serviceIds[0]}` : '');
-    const d = String(durationMin(a.start, a.end));
-    if ((DURATIONS as readonly string[]).includes(d)) setDur(d as (typeof DURATIONS)[number]);
-    else {
-      setDur('other');
-      setCustomDur(d);
-    }
+    setMinutes(durationMin(a.start, a.end));
   }, [original.data]);
 
   // Esc — отмена, как обещает подсказка в макете.
@@ -104,7 +98,6 @@ export function BookingPage() {
   const summary = usePatientSummary(patientId || undefined);
   const plans = usePlansOf(patientId, Boolean(patientId) && can('plan.view'));
 
-  const durationMinutes = dur === 'other' ? Math.max(5, Number(customDur) || 0) : Number(dur);
   const picked = minute !== null && Boolean(roomId);
   const start = clinicIso(date, minute ?? 0);
 
@@ -128,18 +121,17 @@ export function BookingPage() {
     setServiceKey(key);
     const svcId = key.startsWith('plan:') ? planItems.find((i) => i.id === key.slice(5))?.serviceId : key.slice(4);
     const svc = services.find((x) => x.id === svcId);
-    if (svc && svc.durationMin > 0) {
-      const d = String(svc.durationMin);
-      if ((DURATIONS as readonly string[]).includes(d)) setDur(d as (typeof DURATIONS)[number]);
-      else {
-        setDur('other');
-        setCustomDur(d);
-      }
-    }
+    if (svc && svc.durationMin > 0) setMinutes(svc.durationMin);
   };
 
+  const moving = original.data;
+  const limit = moving
+    ? visitLimit(moving.serviceIds, services, durationMin(moving.start, moving.end))
+    : visitLimit(chosen ? [chosen.serviceId] : [], services);
+  const lengthProblem = visitLengthProblem(durationMinutes, limit);
+
   const past = date < today;
-  const check = picked && day.data && !script
+  const check = picked && day.data && !script && !lengthProblem
     ? checkSlot({ roomId, start, durationMin: durationMinutes, ignoreAppointmentId: rescheduleId || undefined }, day.data.appointments, day.data.shifts, day.data.blocks)
     : undefined;
   const shift = check?.shift;
@@ -154,7 +146,7 @@ export function BookingPage() {
   const mismatch = Boolean(doctor && needed && doctor.specialty !== needed && doctor.id !== original.data?.doctorId);
   const pairKey = `${service?.id}:${doctor?.id}`;
   const [agreedPair, setAgreedPair] = useState('');
-  const others = useFreeDays({ from: past ? today : date, to: addDays(past ? today : date, 30), durationMin: durationMinutes, specialty: needed }, mismatch && durationMinutes % 5 === 0);
+  const others = useFreeDays({ from: past ? today : date, to: addDays(past ? today : date, 30), durationMin: durationMinutes, specialty: needed }, mismatch && !lengthProblem);
   const nearest = (others.data ?? []).filter((d) => d.slots.length > 0).slice(0, 3);
   const takeSlot = (x: FreeSlot) => {
     const p = clinicParts(x.start);
@@ -172,11 +164,12 @@ export function BookingPage() {
     !patientId && 'Выберите пациента или создайте нового.',
     !chosen && !rescheduleId && 'Выберите услугу.',
     !picked && 'Выберите время и кабинет.',
+    lengthProblem,
     mismatch && agreedPair !== pairKey && `Для услуги нужен ${needed}, а в этом слоте ${doctor?.specialty}. Выберите другое время или подтвердите запись.`,
     rescheduleId && !moveReason && 'Укажите причину переноса.',
     past && PAST_DATE_TEXT,
     // День ещё загружается: без проверки смены и занятости записывать нельзя.
-    picked && !check && 'Проверяем выбранное время, повторите через секунду.',
+    picked && !check && !lengthProblem && 'Проверяем выбранное время, повторите через секунду.',
     ...(check?.problems.map((p) => p.message) ?? []),
   ].filter(Boolean) as string[];
 
@@ -349,17 +342,7 @@ export function BookingPage() {
               disabled={Boolean(rescheduleId)}
               error={submitted && !chosen && !rescheduleId ? 'Выберите услугу.' : undefined}
             />
-            <div className={s.durRow}>
-              <Segmented
-                legend="Длительность"
-                value={dur}
-                onChange={setDur}
-                options={DURATIONS.map((d) => ({ value: d, label: d === 'other' ? 'Другая' : `${d} мин` }))}
-              />
-              {dur === 'other' && (
-                <TextField label="Минут" type="number" min={5} step={5} value={customDur} onChange={(e) => setCustomDur(e.target.value)} className={s.customDur} />
-              )}
-            </div>
+            {(chosen || rescheduleId) && <DurationField key={serviceKey} value={durationMinutes} limit={limit} onChange={setMinutes} />}
             {mismatch && (
               <Callout tone="warn" role="alert" title={`Для этой услуги нужен ${needed}, а в выбранное время принимает ${doctor!.specialty}`}>
                 {nearest.length > 0 ? (

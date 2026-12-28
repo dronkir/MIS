@@ -6,6 +6,7 @@ import type { AppointmentView } from '../../data/contract';
 import { useOnline } from '../../data/connection';
 import { useDirectory, useOperationalMutation, usePatientSummary } from '../../data/queries';
 import { canChangeConfirmation, canTransition, canUndoArrival, MOVABLE_STATUSES } from '../../domain/appointment';
+import { needsArrivalForm } from '../../domain/arrival';
 import { formatKop } from '../../domain/money';
 import { ageOn, formatDate, hhmm } from '../../domain/time';
 import type { Employee } from '../../domain/types';
@@ -54,7 +55,7 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
   const fullCard = can('patient.card.view');
   const canArrive = canTransition(appt.status, 'arrived', can);
   // Первичный пациент или не хватает документов — сначала «Оформление прихода» (К-2).
-  const arrivalNeedsForm = appt.firstVisit || !appt.adminDocsReady;
+  const arrivalNeedsForm = needsArrivalForm(appt);
 
   return (
     <Card accent aria-label="Выбранный визит">
@@ -103,6 +104,7 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
       </div>
       <div>{appt.title}</div>
       {appt.createdBy && <div className={s.visitMeta}>Записал(а): {appt.createdBy}</div>}
+      {appt.arrivedVia === 'kiosk' && appt.arrivedAt && <div className={s.visitMeta}>Отметился(ась) в киоске в {hhmm(appt.arrivedAt)}</div>}
       {appt.cancelReason && (
         <div className={s.visitMeta}>
           Причина отмены: {appt.cancelReason}

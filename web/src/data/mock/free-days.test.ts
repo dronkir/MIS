@@ -19,7 +19,7 @@ beforeEach(async () => {
 
 const one = async (date: string, durationMin: number, rest = {}) => (await api.freeDays({ from: date, to: date, durationMin, ...rest }))[0];
 const book = (patientId: string, x: { roomId: string; start: string }, durationMin: number) =>
-  api.createAppointment({ patientId, roomId: x.roomId, start: x.start, durationMin, serviceIds: ['s-consult'], title: 'Консультация', source: 'Звонок' });
+  api.createAppointment({ patientId, roomId: x.roomId, start: x.start, durationMin, serviceIds: ['k-01'], title: 'Консультация', source: 'Звонок' });
 
 describe('Свободные дни для записи', () => {
   it('прошедшие дни, прошедшее время и выходные не предлагаются', async () => {
@@ -31,7 +31,7 @@ describe('Свободные дни для записи', () => {
   });
 
   it('любое предложенное время действительно можно занять', async () => {
-    for (const [date, durationMin] of [[DEMO_TODAY, 30], ['2027-02-24', 105]] as const) {
+    for (const [date, durationMin] of [[DEMO_TODAY, 30], ['2027-02-24', 55]] as const) {
       const d = await one(date, durationMin);
       expect(d.slots.length).toBeGreaterThan(0);
       const last = d.slots.at(-1)!;
@@ -68,6 +68,14 @@ describe('Свободные дни для записи', () => {
     expect(starts).toContain('2027-02-24T09:15:00+03:00');
   });
 
+  it('визит короче услуги записать можно, длиннее нельзя ни при записи, ни при переносе', async () => {
+    const [x] = (await one('2027-02-25', 90)).slots;
+    await expect(book('p-ershov', x, 65)).rejects.toMatchObject({ code: 'VALIDATION', message: 'Не дольше 60 мин: больше услуга в прейскуранте не занимает.' });
+    const a = await book('p-ershov', x, 30);
+    await expect(api.reschedule(a.id, x.roomId, x.start, 90, a.version, 'Просьба пациента')).rejects.toMatchObject({ code: 'VALIDATION' });
+    await api.reschedule(a.id, x.roomId, x.start, 60, a.version, 'Просьба пациента');
+  });
+
   it('в неутверждённом месяце записи нет', async () => {
     const march = await api.freeDays({ from: '2027-03-01', to: '2027-03-31', durationMin: 30 });
     expect(march.every((d) => !d.working && d.slots.length === 0)).toBe(true);
@@ -82,5 +90,5 @@ describe('Свободные дни для записи', () => {
 it('специализация подбирается по услуге, у консультаций — по врачу', async () => {
   const { services } = await api.directory();
   const of = (id: string) => specialtyFor(services.find((x) => x.id === id)!);
-  expect(['s-consult', 's-consult-surg', 'k-03', 's-extract', 's-crown', 's-endo1', 's-hyg'].map(of)).toEqual(['терапевт', 'хирург', 'ортопед', 'хирург', 'ортопед', 'терапевт', '']);
+  expect(['k-01', 'k-02', 'k-03', 'k-14', 'k-20', 'k-10', 'k-07'].map(of)).toEqual(['терапевт', 'хирург', 'ортопед', 'хирург', 'ортопед', 'терапевт', '']);
 });

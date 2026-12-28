@@ -20,7 +20,7 @@ beforeEach(async () => {
 describe('Оператор КЦ: что может', () => {
   it('создаёт пациента, записывает, переносит и отменяет; в записи видно, кто это сделал', async () => {
     const p = await api.createPatient(newPatient);
-    const a = await api.createAppointment({ patientId: p.id, roomId: 'r1', start: '2027-02-10T09:00:00+03:00', durationMin: 30, serviceIds: ['s-consult'], title: 'Консультация', source: 'Звонок' });
+    const a = await api.createAppointment({ patientId: p.id, roomId: 'r1', start: '2027-02-10T09:00:00+03:00', durationMin: 30, serviceIds: ['k-01'], title: 'Консультация', source: 'Звонок' });
     expect(a.createdBy).toBe(OPERATOR);
 
     await api.reschedule(a.id, 'r1', '2027-02-10T10:00:00+03:00', 30, a.version, 'Просьба пациента');

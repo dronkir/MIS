@@ -59,10 +59,10 @@ const newPatient = (n: number, date: string, source: string): Patient => {
 };
 
 const SERVICES: Record<string, { first: string; next: [string, number][] }> = {
-  'd-orlova': { first: 's-consult', next: [['s-caries', 6], ['s-restore', 3], ['s-endo1', 3], ['s-endo2', 2], ['s-hyg', 3]] },
-  'd-belov': { first: 's-consult-ortho', next: [['s-impr', 3], ['s-prep', 3], ['s-crown', 3]] },
-  'd-zhukova': { first: 's-consult-surg', next: [['s-extract', 5], ['s-extract-hard', 2], ['s-sutures', 3], ['s-hyg', 2]] },
-  'd-novikov': { first: 's-consult-surg', next: [['s-implant', 2], ['s-extract', 3], ['s-sutures', 2], ['s-hyg', 2]] },
+  'd-orlova': { first: 'k-01', next: [['k-05', 6], ['k-04', 3], ['k-10', 3], ['k-08', 2], ['k-07', 3]] },
+  'd-belov': { first: 'k-03', next: [['k-20', 3], ['k-21', 3], ['k-23', 2], ['k-31', 1]] },
+  'd-zhukova': { first: 'k-02', next: [['k-14', 5], ['k-16', 2], ['k-15', 1], ['k-07', 2]] },
+  'd-novikov': { first: 'k-02', next: [['k-18', 2], ['k-14', 3], ['k-19', 1], ['k-07', 2]] },
 };
 
 function build() {

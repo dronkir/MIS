@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router';
 import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import { useAppointment, useDirectory, useOperationalMutation, usePatientSummary } from '../../data/queries';
+import { contractErrors, type ContractForm, isMinor } from '../../domain/arrival';
 import { docLabel, findDoc, idsKindsFor, IDS_LABEL } from '../../domain/consents';
 import { ageOn, formatDate, hhmm } from '../../domain/time';
 import { maskPhone, phoneError } from '../../domain/masks';
@@ -11,10 +12,7 @@ import { Badge, Button, Callout, Card, ErrorState, Loading, PageHeader, PhoneFie
 import s from './arrival.module.css';
 import { SubmissionReview } from './SubmissionReview';
 
-type Form = Pick<Patient, 'phone' | 'passport' | 'passportIssued' | 'address' | 'email' | 'inn' | 'sex'> & {
-  repName: string;
-  repDoc: string;
-};
+type Form = ContractForm & { phone: string; sex: Patient['sex'] };
 
 const ADMIN_DOCS: { kind: DocumentKind; why: string; required: boolean }[] = [
   { kind: 'contract', why: 'Обязателен до оказания платных услуг (Правила, утв. ПП РФ № 659 от 30.05.2026)', required: true },
@@ -66,7 +64,7 @@ export function ArrivalPage() {
 
   const a = appt.data;
   const age = ageOn(patient.birthDate, today);
-  const minor = age < 18;
+  const minor = isMinor(patient.birthDate, today);
   const doctor = dir.data.employees.find((e) => e.id === a.doctorId);
   const room = dir.data.rooms.find((r) => r.id === a.roomId);
   const visitServices = dir.data.services.filter((x) => a.serviceIds.includes(x.id));
@@ -79,17 +77,9 @@ export function ArrivalPage() {
   const step = !dataOk ? 0 : !docsOk ? 1 : 2;
 
   const validateAndSave = () => {
-    const errs: Record<string, string> = {};
+    const errs: Record<string, string> = contractErrors(form, minor);
     const pe = phoneError(form.phone);
     if (pe) errs.phone = pe;
-    if (!form.passport?.trim()) errs.passport = 'Нужен для договора';
-    if (!form.passportIssued?.trim()) errs.passportIssued = 'Нужен для договора';
-    if (!form.address?.trim()) errs.address = 'Нужен для договора';
-    if (!form.sex) errs.sex = 'Укажите пол: он нужен для медкарты 043/у';
-    if (form.inn && !/^\d{12}$/.test(form.inn)) errs.inn = 'ИНН физлица — 12 цифр';
-    if (form.email && !/^\S+@\S+\.\S+$/.test(form.email)) errs.email = 'Проверьте адрес';
-    if (minor && !form.repName.trim()) errs.repName = 'Для пациента младше 18 лет';
-    if (minor && !form.repDoc.trim()) errs.repDoc = 'Для пациента младше 18 лет';
     setErrors(errs);
     if (Object.keys(errs).length > 0) return;
     save.mutate(

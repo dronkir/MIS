@@ -132,6 +132,7 @@ export class AppointmentsService {
     if (input.planId) await this.plans.assertOpen(trx, actor.clinicId, input.patientId, input.planId);
     // Позиция плана остаётся в силе, даже если услугу потом убрали в архив.
     else await this.pricelist.quote(trx, actor.clinicId, input.serviceIds);
+    await this.assertLength(trx, actor, input.durationMin, input.serviceIds);
     const { id } = await trx
       .insertInto('appointment')
       .values({
@@ -173,6 +174,7 @@ export class AppointmentsService {
   private async move(trx: Trx, actor: Author, a: Visit, input: Omit<RescheduleDto, 'reason'>, reasonId: string, check?: PatientCheck): Promise<void> {
     const { id } = a;
     if (!MOVABLE.includes(a.status)) throw new ApiException('INVALID_STATUS', `Визит в статусе «${STATUS_LABEL[a.status]}» перенести нельзя.`);
+    await this.assertLength(trx, actor, input.durationMin, a.serviceIds, (a.end.getTime() - a.start.getTime()) / 60_000);
     const slot = await this.slot(trx, actor, input, a);
     if (check) {
       await this.patients.row(trx, actor, a.patientId, true);
@@ -409,6 +411,14 @@ export class AppointmentsService {
       if ((e as { code?: string }).code === '23P01') throw new ApiException('APPOINTMENT_OVERLAP', taken);
       throw e;
     }
+  }
+
+  /** Решение 28.12: визит короче, чем в прейскуранте, можно, длиннее нельзя. При переносе уже назначенное время не урезаем. */
+  private async assertLength(trx: Trx, actor: ClinicScope, minutes: number, serviceIds: string[], currentMin = 0): Promise<void> {
+    const total = await this.pricelist.minutes(trx, actor.clinicId, serviceIds);
+    // Ноль — услуга делается внутри визита, своей длительности у неё нет.
+    const limit = Math.max(total, currentMin);
+    if (total > 0 && minutes > limit) throw invalid(`Не дольше ${limit} мин: больше услуга в прейскуранте не занимает.`);
   }
 
   /** Врач по смене и проверка времени: те же отказы, что показывает экран записи до отправки. */

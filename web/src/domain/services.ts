@@ -30,3 +30,22 @@ const KIND_SPECIALTY: Partial<Record<IdsKind, string>> = { therapy: 'терап�
 
 /** Специализация, к которой обычно записывают на услугу. Гигиену проводит любой врач. Это подсказка: оператор может выбрать другую. */
 export const specialtyFor = (s: Service): string => s.specialty ?? KIND_SPECIALTY[s.idsKind] ?? '';
+
+/** Визит без известной услуги ищем и записываем на час. */
+export const DEFAULT_VISIT_MIN = 60;
+const VISIT_STEP = 5;
+const MAX_VISIT_MIN = 480;
+
+/**
+ * Предел длительности визита (решение 28.12): по умолчанию столько, сколько в прейскуранте, короче можно, длиннее нет.
+ * undefined — предела нет: услуга не выбрана или делается внутри визита. При переносе уже назначенное время не урезаем.
+ */
+export function visitLimit(serviceIds: string[], services: Pick<Service, 'id' | 'durationMin'>[], currentMin = 0): number | undefined {
+  const total = serviceIds.reduce((n, id) => n + (services.find((x) => x.id === id)?.durationMin ?? 0), 0);
+  return total > 0 ? Math.max(total, currentMin) : undefined;
+}
+
+export function visitLengthProblem(minutes: number, limit: number = MAX_VISIT_MIN): string | undefined {
+  if (!Number.isInteger(minutes) || minutes < VISIT_STEP || minutes % VISIT_STEP !== 0) return `Длительность: от ${VISIT_STEP} минут, шаг ${VISIT_STEP}.`;
+  return minutes > limit ? `Не дольше ${limit} мин: больше услуга в прейскуранте не занимает.` : undefined;
+}
