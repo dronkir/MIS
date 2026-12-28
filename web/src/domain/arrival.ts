@@ -44,3 +44,32 @@ export function contractForm(p: Patient, submitted: SubmissionData = {}): Contra
 
 /** Администратор нужен, пока нет подписей или не сверены данные, которые пациент ввёл сам. */
 export const needsDesk = (p: Patient, submitted?: unknown) => !adminDocsReady(p) || Boolean(submitted);
+
+/** Что спрашиваем у самого пациента, по порядку. ИНН нужен для вычета, его спросит администратор. */
+export type AskedField = Exclude<ContractField, 'inn'>;
+export const ASK_ORDER: AskedField[] = ['sex', 'passport', 'passportIssued', 'address', 'repName', 'repDoc', 'email'];
+const EMPTY: ContractForm = { passport: '', passportIssued: '', address: '', email: '', inn: '', sex: '', repName: '', repDoc: '' };
+
+export const maskPassport = (raw: string) => {
+  const d = raw.replace(/\D/g, '').slice(0, 10);
+  return [d.slice(0, 2), d.slice(2, 4), d.slice(4)].filter(Boolean).join(' ');
+};
+
+export const ASK: Record<Exclude<AskedField, 'sex'>, { title: string; childTitle?: string; hint?: string; placeholder?: string }> = {
+  passport: { title: 'Серия и номер паспорта', childTitle: 'Свидетельство о рождении или паспорт ребёнка: серия и номер', placeholder: '00 00 000000' },
+  passportIssued: { title: 'Кем и когда выдан паспорт', childTitle: 'Кем и когда выдан документ ребёнка', hint: 'Как в документе. Можно сокращать' },
+  address: { title: 'Адрес регистрации', hint: 'Город, улица, дом, квартира' },
+  repName: { title: 'Фамилия, имя и отчество родителя', hint: 'Или другого законного представителя' },
+  repDoc: { title: 'Паспорт родителя: серия и номер', placeholder: '00 00 000000' },
+  email: { title: 'Электронная почта для чека', hint: 'Необязательно. Можно пропустить', placeholder: 'name@mail.ru' },
+};
+
+/** Паспорт РФ — 10 цифр. В свидетельстве о рождении серия с буквами. */
+export const isPassportField = (field: AskedField, minor: boolean) => field === 'repDoc' || (field === 'passport' && !minor);
+
+/** Ошибка одного ответа пациента. Почта необязательна. */
+export function askedFieldError(field: AskedField, value: string, minor: boolean): string | undefined {
+  if (!value.trim()) return field === 'email' ? undefined : 'Заполните поле';
+  if (isPassportField(field, minor) && value.replace(/\D/g, '').length !== 10) return 'В серии и номере 10 цифр';
+  return contractErrors({ ...EMPTY, [field]: value }, minor)[field];
+}

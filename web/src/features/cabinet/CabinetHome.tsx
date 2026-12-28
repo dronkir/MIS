@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { cabinetApi } from '../../data/cabinet';
 import { MAX_UPCOMING, MOVE_LEAD_MIN, type CabinetInfo, type CabinetPerson, type CabinetVisit, type CabinetVisitState } from '../../domain/cabinet';
 import { formatDate, hhmm } from '../../domain/time';
 import { Badge, Button, Callout, Card, Loading, Modal, type Tone } from '../../ui';
 import { doctorOf, Problem, whenText } from './shared';
+import { useCabinet } from './client';
 import s from './cabinet.module.css';
 
-const STATE: Record<CabinetVisitState, { label: string; tone: Tone }> = {
+export const VISIT_STATE: Record<CabinetVisitState, { label: string; tone: Tone }> = {
   booked: { label: 'Вы записаны', tone: 'info' },
   confirmed: { label: 'Визит подтверждён', tone: 'ok' },
   cancel_requested: { label: 'Просьба об отмене отправлена', tone: 'warn' },
@@ -16,13 +16,14 @@ const STATE: Record<CabinetVisitState, { label: string; tone: Tone }> = {
   missed: { label: 'Вы не пришли', tone: 'neutral' },
   cancelled: { label: 'Отменён', tone: 'neutral' },
 };
-const OPEN: CabinetVisitState[] = ['booked', 'confirmed', 'cancel_requested', 'in_clinic'];
+export const OPEN_STATES: CabinetVisitState[] = ['booked', 'confirmed', 'cancel_requested', 'in_clinic'];
 
 export function CabinetHome({ info, person, done, onBook, onMove }: { info: CabinetInfo; person: CabinetPerson; done?: string; onBook: () => void; onMove: (v: CabinetVisit) => void }) {
-  const visits = useQuery({ queryKey: ['cabinet', 'visits', person.id], queryFn: () => cabinetApi.visits(person.id), refetchInterval: 30_000 });
+  const { api, scope } = useCabinet();
+  const visits = useQuery({ queryKey: [scope, 'visits', person.id], queryFn: () => api.visits(person.id), refetchInterval: 30_000 });
   if (!visits.data) return visits.error ? <Problem error={visits.error} onRetry={() => void visits.refetch()} /> : <Loading what="Загружаем записи" />;
 
-  const upcoming = visits.data.filter((v) => OPEN.includes(v.state) && Date.parse(v.end) > Date.parse(info.now));
+  const upcoming = visits.data.filter((v) => OPEN_STATES.includes(v.state) && Date.parse(v.end) > Date.parse(info.now));
   const past = visits.data.filter((v) => !upcoming.includes(v)).reverse();
   const full = upcoming.length >= MAX_UPCOMING;
   return (
@@ -40,7 +41,7 @@ export function CabinetHome({ info, person, done, onBook, onMove }: { info: Cabi
         ))}
         {full ? (
           <p className={s.muted}>
-            С сайта можно держать не больше {MAX_UPCOMING} записей. Если нужна ещё одна, позвоните: {info.clinicPhone}
+            Онлайн можно держать не больше {MAX_UPCOMING} записей. Если нужна ещё одна, позвоните: {info.clinicPhone}
           </p>
         ) : (
           <Button variant="primary" size="lg" onClick={onBook}>
@@ -56,7 +57,7 @@ export function CabinetHome({ info, person, done, onBook, onMove }: { info: Cabi
               <li key={v.id}>
                 <time dateTime={v.start}>{formatDate(v.start)}</time>
                 <span>{doctorOf(info, v.doctorId)?.fullName}</span>
-                <Badge tone={STATE[v.state].tone}>{OPEN.includes(v.state) ? 'Время прошло' : STATE[v.state].label}</Badge>
+                <Badge tone={VISIT_STATE[v.state].tone}>{OPEN_STATES.includes(v.state) ? 'Время прошло' : VISIT_STATE[v.state].label}</Badge>
               </li>
             ))}
           </ul>
@@ -66,18 +67,19 @@ export function CabinetHome({ info, person, done, onBook, onMove }: { info: Cabi
   );
 }
 
-function VisitCard({ info, visit, onMove }: { info: CabinetInfo; visit: CabinetVisit; onMove: () => void }) {
+export function VisitCard({ info, visit, onMove }: { info: CabinetInfo; visit: CabinetVisit; onMove: () => void }) {
+  const { api } = useCabinet();
   const qc = useQueryClient();
   const [asking, setAsking] = useState(false);
   const done = () => qc.invalidateQueries();
-  const confirm = useMutation({ mutationFn: () => cabinetApi.confirm(visit.id, visit.version), onSettled: done });
-  const cancel = useMutation({ mutationFn: () => cabinetApi.requestCancel(visit.id, visit.version), onSettled: done, onSuccess: () => setAsking(false) });
+  const confirm = useMutation({ mutationFn: () => api.confirm(visit.id, visit.version), onSettled: done });
+  const cancel = useMutation({ mutationFn: () => api.requestCancel(visit.id, visit.version), onSettled: done, onSuccess: () => setAsking(false) });
   const doctor = doctorOf(info, visit.doctorId);
   const busy = confirm.isPending || cancel.isPending;
   const asked = visit.state === 'cancel_requested';
   return (
     <Card as="article" aria-label={whenText(visit.start)}>
-      <Badge tone={STATE[visit.state].tone}>{STATE[visit.state].label}</Badge>
+      <Badge tone={VISIT_STATE[visit.state].tone}>{VISIT_STATE[visit.state].label}</Badge>
       <div className={s.when}>{whenText(visit.start)}</div>
       <div>
         <div>{visit.title}</div>
