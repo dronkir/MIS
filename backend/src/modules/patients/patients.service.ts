@@ -4,7 +4,7 @@ import { ApiException, invalid, notFound } from '../../common/errors';
 import { clinicToday, localDateTime, normalizePhone, shortNameOf, staffNames } from '../../common/text';
 import { type Db, InjectDb, type Trx } from '../../db/database';
 import { AuditService } from '../audit/audit.service';
-import { type Actor, type Author, BY_PATIENT, can, type ClinicScope, type Visitor } from '../auth/actor';
+import { type Actor, type Author, byPatient, can, type ClinicScope, type Visitor } from '../auth/actor';
 import type { Permission } from '../auth/permissions';
 import { VisitsReader } from '../schedule/visits.reader';
 import { documentKind, type Passport, PatientReader, type PatientRow, whoOf } from './patient-reader';
@@ -101,7 +101,7 @@ export class PatientsService {
         at: d.signed_at!.toISOString(),
         type: 'document' as const,
         text: `${DOC_LABEL[documentKind(d)]} · подписан, ${(d.scan_marked_at ?? d.file_id) ? 'скан' : 'скана нет'}`,
-        who: whoOf(d) ?? (d.signature_kind === 'site' ? BY_PATIENT : 'Система'),
+        who: whoOf(d) ?? byPatient(d.signature_kind) ?? 'Система',
       })),
       ...forms.map((h) => ({ id: `h-${h.id}`, at: h.filled_at.toISOString(), type: 'document' as const, text: `${DOC_LABEL.health_form} · заполнена`, who: whoOf(h) ?? 'Пациент' })),
       ...other,
@@ -110,7 +110,7 @@ export class PatientsService {
         at: m.at.toISOString(),
         type: 'visit' as const,
         text: `Перенесён с ${when(m.from)} на ${when(m.to)} · причина: ${m.reason.toLowerCase()}`,
-        who: (m.by && names.get(m.by)) || (m.channel === 'site' ? BY_PATIENT : 'Система'),
+        who: (m.by && names.get(m.by)) || byPatient(m.channel) || 'Система',
         muted: true,
       })),
     ];
@@ -181,8 +181,8 @@ export class PatientsService {
       .executeTakeFirstOrThrow();
     // Документ представителя администратор впишет на приёме.
     if (input.representative) await trx.insertInto('patient_guardian').values({ patient_id: id, full_name: input.representative, document: '' }).execute();
-    if (input.reminders) await trx.insertInto('patient_document').values({ patient_id: id, kind: 'reminders_consent', signed_at: now, signature_kind: 'site' }).execute();
-    await this.log(trx, by, id, 'create', twin ? `карточка создана: ${BY_PATIENT}, возможный дубль` : `карточка создана: ${BY_PATIENT}`, twin && { duplicate_of: [null, twin.id] });
+    if (input.reminders) await trx.insertInto('patient_document').values({ patient_id: id, kind: 'reminders_consent', signed_at: now, signature_kind: by.channel }).execute();
+    await this.log(trx, by, id, 'create', `карточка создана: ${byPatient(by.channel)}${twin ? ', возможный дубль' : ''}`, twin && { duplicate_of: [null, twin.id] });
     return { id, isNew: true };
   }
 
@@ -251,12 +251,12 @@ export class PatientsService {
   async insertComplaint(trx: Trx, actor: Author, patientId: string, text: string, appointmentId?: string): Promise<PatientDto['complaints'][number]> {
     const c = await trx
       .insertInto('patient_complaint')
-      .values({ patient_id: patientId, text, appointment_id: appointmentId, created_by: actor.userId })
+      .values({ patient_id: patientId, text, appointment_id: appointmentId, created_by: actor.userId, channel: actor.userId === undefined ? actor.channel : null })
       .returning(['id', 'created_at'])
       .executeTakeFirstOrThrow();
     // Текст жалобы — сведение о здоровье, в журнал идёт только факт.
     await this.log(trx, actor, patientId, 'create', 'добавлена жалоба', undefined, c.id);
-    return { id: c.id, text, status: 'active', createdAt: c.created_at.toISOString(), createdBy: actor.userId ? actor.name : BY_PATIENT, appointmentId };
+    return { id: c.id, text, status: 'active', createdAt: c.created_at.toISOString(), createdBy: actor.userId === undefined ? byPatient(actor.channel)! : actor.name, appointmentId };
   }
 
   /** Для блока «Запись»: жалоба, принятая раньше (по телефону, в листе ожидания), закроется приёмом, на который записали. */

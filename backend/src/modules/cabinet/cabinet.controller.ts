@@ -54,7 +54,7 @@ export class CabinetController {
   @HttpCode(200)
   @ApiOkResponse({ type: SessionTokenDto })
   async verify(@Body() dto: VerifyCodeDto, @Req() req: FastifyRequest): Promise<SessionTokenDto> {
-    return { token: await this.auth.verify(dto.phone, dto.code, req.ip) };
+    return { token: await this.auth.verify(dto.phone, dto.code, req.ip, dto.client) };
   }
 }
 

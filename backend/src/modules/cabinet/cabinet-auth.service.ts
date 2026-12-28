@@ -6,7 +6,7 @@ import { ApiException, invalid } from '../../common/errors';
 import { normalizePhone } from '../../common/text';
 import { type Db, InjectDb } from '../../db/database';
 import { AuditService } from '../audit/audit.service';
-import type { Visitor } from '../auth/actor';
+import type { PatientChannel, Visitor } from '../auth/actor';
 import {
   CODE_ATTEMPTS,
   CODE_TTL_MIN,
@@ -15,8 +15,7 @@ import {
   CODES_PER_PHONE_DAY,
   CODES_PER_PHONE_HOUR,
   RESEND_SEC,
-  SESSION_IDLE_MIN,
-  SESSION_MAX_HOURS,
+  SESSION,
 } from './cabinet.rules';
 import type { CodeSentDto } from './cabinet.dto';
 
@@ -84,7 +83,7 @@ export class CabinetAuthService {
   }
 
   /** Действует только последний код. Попытка засчитывается до проверки: параллельные запросы не обойдут счётчик. */
-  async verify(raw: string, code: string, ip: string): Promise<string> {
+  async verify(raw: string, code: string, ip: string, channel: PatientChannel = 'site'): Promise<string> {
     const phone = mobile(raw);
     const { id: clinicId } = await this.clinic();
     const expired = new ApiException('CODE_EXPIRED', 'Код устарел или попытки закончились. Запросите новый.', HttpStatus.UNPROCESSABLE_ENTITY);
@@ -104,8 +103,8 @@ export class CabinetAuthService {
     await this.db.transaction().execute(async (trx) => {
       const used = await trx.updateTable('cabinet_code').set({ used_at: sql<Date>`now()` }).where('id', '=', sent.id).where('used_at', 'is', null).returning('id').executeTakeFirst();
       if (!used) throw expired;
-      const { id: sessionId } = await trx.insertInto('cabinet_session').values({ clinic_id: clinicId, phone, token_hash: sha(token), ip }).returning('id').executeTakeFirstOrThrow();
-      await this.audit.write(trx, { sessionId, ip }, { action: 'login', entity: 'cabinet_session', entityId: sessionId, summary: 'вход в кабинет пациента, согласие на обработку ПДн дано' });
+      const { id: sessionId } = await trx.insertInto('cabinet_session').values({ clinic_id: clinicId, phone, token_hash: sha(token), ip, channel }).returning('id').executeTakeFirstOrThrow();
+      await this.audit.write(trx, { sessionId, ip }, { action: 'login', entity: 'cabinet_session', entityId: sessionId, summary: `вход в ${channel === 'mobile' ? 'приложение' : 'кабинет'} пациента, согласие на обработку ПДн дано` });
     });
     return token;
   }
@@ -113,12 +112,21 @@ export class CabinetAuthService {
   async authenticate(token: string, ip: string): Promise<PatientSession | null> {
     const row = await this.db
       .selectFrom('cabinet_session as s')
-      .select(['s.id', 's.clinic_id', 's.phone'])
+      .select(['s.id', 's.clinic_id', 's.phone', 's.channel'])
       .select((eb) => sql<string[]>`array(${eb.selectFrom('cabinet_session_person as p').select('p.patient_id').whereRef('p.session_id', '=', 's.id').orderBy('p.added_at')})`.as('people'))
       .where('s.token_hash', '=', sha(token))
       .where('s.revoked_at', 'is', null)
-      .where('s.last_seen_at', '>', sql<Date>`now() - make_interval(mins => ${SESSION_IDLE_MIN})`)
-      .where('s.created_at', '>', sql<Date>`now() - make_interval(hours => ${SESSION_MAX_HOURS})`)
+      .where((eb) =>
+        eb.or(
+          (['site', 'mobile'] as const).map((c) =>
+            eb.and([
+              eb('s.channel', '=', c),
+              eb('s.last_seen_at', '>', sql<Date>`now() - make_interval(mins => ${SESSION[c].idleMin})`),
+              eb('s.created_at', '>', sql<Date>`now() - make_interval(hours => ${SESSION[c].maxHours})`),
+            ]),
+          ),
+        ),
+      )
       .executeTakeFirst();
     if (!row) return null;
     await this.db
@@ -127,7 +135,7 @@ export class CabinetAuthService {
       .where('id', '=', row.id)
       .where('last_seen_at', '<', sql<Date>`now() - interval '1 minute'`)
       .execute();
-    return { sessionId: row.id, clinicId: row.clinic_id, phone: row.phone, people: row.people, ip };
+    return { sessionId: row.id, clinicId: row.clinic_id, channel: row.channel as PatientChannel, phone: row.phone, people: row.people, ip };
   }
 
   async signOut(s: PatientSession): Promise<void> {

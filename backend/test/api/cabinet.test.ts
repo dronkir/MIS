@@ -33,9 +33,9 @@ describeApi('Кабинет пациента (ЛК)', (clinic) => {
     }
     get = (p: string) => this.send('GET', p);
     post = (p: string, b: object = {}) => this.send('POST', p, b);
-    async enter(phone: string) {
+    async enter(phone: string, client?: 'site' | 'mobile') {
       const { demoCode } = (await this.post('/auth/otp', { phone, consent: true })).body;
-      this.token = (await this.post('/auth/otp/verify', { phone, code: demoCode })).body.token;
+      this.token = (await this.post('/auth/otp/verify', { phone, code: demoCode, client })).body.token;
       return this;
     }
     visits = async (person: string) => (await this.get(`/me/people/${person}/appointments`)).body;
@@ -154,6 +154,19 @@ describeApi('Кабинет пациента (ЛК)', (clinic) => {
       expect((await idle.v.get('/me')).status).toBe(401);
     });
 
+    it('приложение не просит код после простоя, но и его сеанс не вечный', async () => {
+      const phone = phoneOf();
+      const app = await new Visitor().enter(phone, 'mobile');
+      const age = (set: object) => clinic.db.updateTable('cabinet_session').set(set).where('phone', '=', phone).execute();
+      await age({ last_seen_at: sql<Date>`now() - interval '89 days'`, created_at: sql<Date>`now() - interval '300 days'` });
+      expect((await app.get('/me')).status).toBe(200);
+      await age({ last_seen_at: sql<Date>`now() - interval '91 days'` });
+      expect((await app.get('/me')).status).toBe(401);
+      await age({ last_seen_at: sql<Date>`now()`, created_at: sql<Date>`now() - interval '366 days'` });
+      expect((await app.get('/me')).status).toBe(401);
+      expect((await new Visitor().post('/auth/otp/verify', { phone, code: '0000', client: 'staff' })).body.code).toBe('VALIDATION');
+    });
+
     it('токен пациента не открывает API персонала, а чужой сайт не получает ответов', async () => {
       const { v } = await newcomer();
       const staff = await clinic.app.inject({ method: 'GET', url: '/api/v1/patients?q=a', headers: { authorization: `Bearer ${v.token}`, origin: 'https://site.example' } });
@@ -200,6 +213,18 @@ describeApi('Кабинет пациента (ЛК)', (clinic) => {
       expect((await admin.get(`/patients/${id}`)).body.patient.complaints[0].createdBy).toBe('пациент через сайт');
       const other = await newcomer();
       expect((await other.v.book(other.id, 'pain', slot!, 'Болит')).body.code).toBe('APPOINTMENT_OVERLAP');
+    });
+
+    it('запись из приложения персонал отличает от записи с сайта', async () => {
+      const v = await new Visitor().enter(phoneOf(), 'mobile');
+      const { id } = (await v.post('/me/people', { lastName: 'Новый', firstName: 'Олег', birthDate: '1990-01-01', reminders: true })).body;
+      const a = (await v.book(id, 'pain', (await v.free(id, 'pain'))[8]!, 'Болит справа')).body;
+      const slot = (await v.slots({ visitId: a.id })).flatMap((d) => d.slots).at(-5)!;
+      expect((await v.send('PATCH', `/me/appointments/${a.id}`, { slot, version: a.version })).status).toBe(204);
+      const who = 'пациент через приложение';
+      expect((await admin.get(`/appointments/${a.id}`)).body).toMatchObject({ source: 'Мобильное приложение', createdBy: who, reschedules: [{ who }] });
+      const { patient } = (await admin.get(`/patients/${id}`)).body;
+      expect(patient).toMatchObject({ source: 'Мобильное приложение', documents: [{ kind: 'reminders_consent', signedBy: who }], complaints: [{ createdBy: who }] });
     });
 
     it('одно время двоим не достаётся, предел записей не обойти двумя окнами', async () => {

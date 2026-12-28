@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { type RawBuilder, sql } from 'kysely';
 import { staffNames } from '../../common/text';
 import { type Db, InjectDb } from '../../db/database';
-import { type Actor, BY_PATIENT, can } from '../auth/actor';
+import { type Actor, byPatient, can } from '../auth/actor';
 import { PatientReader } from '../patients/patient-reader';
 import type { IdsKind } from '../patients/patients.dto';
 import { DOC_LABEL } from '../patients/patients.service';
@@ -46,7 +46,7 @@ export class AppointmentReader {
       .selectAll('a')
       .select(['s.name as source', 'c.name as cancel_reason', sql<Date>`lower(a.period)`.as('start'), sql<Date>`upper(a.period)`.as('end')])
       .select((eb) => [
-        eb.exists(eb.selectFrom('appointment_history as h').select('h.id').whereRef('h.appointment_id', '=', 'a.id').where('h.action', '=', 'create').where('h.channel', '=', 'site')).as('by_patient'),
+        eb.selectFrom('appointment_history as h').select('h.channel').whereRef('h.appointment_id', '=', 'a.id').where('h.action', '=', 'create').limit(1).as('created_channel'),
         sql<string[]>`array(${eb.selectFrom('appointment_service as x').select('x.service_id').whereRef('x.appointment_id', '=', 'a.id').orderBy('x.position')})`.as('service_ids'),
         eb
           .not(
@@ -96,7 +96,7 @@ export class AppointmentReader {
         serviceIds: hidden ? [] : a.service_ids,
         source: a.source ?? undefined,
         firstVisit: Boolean(a.first_visit),
-        createdBy: name(a.created_by) ?? (a.by_patient ? BY_PATIENT : undefined),
+        createdBy: name(a.created_by) ?? byPatient(a.created_channel),
         cancelRequestedAt: iso(a.cancel_requested_at),
         confirmedAt: iso(a.confirmed_at),
         confirmedBy: name(a.confirmed_by),
@@ -109,7 +109,7 @@ export class AppointmentReader {
         cancelReason: a.cancel_reason ?? undefined,
         cancelledBy: name(a.cancelled_by),
         cancelledAt: iso(a.cancelled_at),
-        reschedules: own.length > 0 ? own.map((m) => ({ at: m.at.toISOString(), fromStart: m.from.toISOString(), toStart: m.to.toISOString(), reason: m.reason, who: name(m.by) ?? (m.channel === 'site' ? BY_PATIENT : undefined) })) : undefined,
+        reschedules: own.length > 0 ? own.map((m) => ({ at: m.at.toISOString(), fromStart: m.from.toISOString(), toStart: m.to.toISOString(), reason: m.reason, who: name(m.by) ?? byPatient(m.channel) })) : undefined,
         version: a.version,
         patientShortName: p.shortName,
         patientFullName: p.fullName,

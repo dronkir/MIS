@@ -3085,6 +3085,8 @@ export interface components {
             offers: components["schemas"]["CabinetOfferDto"][];
             /** @description Код показывается на экране, SMS не уходит. Только для проверки */
             testMode: boolean;
+            /** @description Приложение старше этой версии просит обновиться */
+            minAppVersion?: string;
         };
         SendCodeDto: {
             phone: string;
@@ -3099,6 +3101,12 @@ export interface components {
         VerifyCodeDto: {
             phone: string;
             code: string;
+            /**
+             * @description mobile: приложение пациента, сеанс живёт 90 дней без входа вместо 30 минут
+             * @default site
+             * @enum {string}
+             */
+            client: "site" | "mobile";
         };
         SessionTokenDto: {
             /** @description Передаётся в заголовке Authorization: Bearer */

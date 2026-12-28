@@ -4,7 +4,7 @@ import { ApiException, invalid, notFound } from '../../common/errors';
 import { clinicToday } from '../../common/text';
 import { type Db, InjectDb, type Trx } from '../../db/database';
 import { AuditService } from '../audit/audit.service';
-import type { ClinicScope } from '../auth/actor';
+import type { ClinicScope, PatientChannel } from '../auth/actor';
 import { PatientReader } from '../patients/patient-reader';
 import { PatientsService } from '../patients/patients.service';
 import { DirectoriesService } from '../pricelist/directories.service';
@@ -18,8 +18,9 @@ import type { BookDto, CabinetDayDto, CabinetInfoDto, CabinetPersonDto, CabinetS
 import { CabinetAuthService, type PatientSession } from './cabinet-auth.service';
 import { HORIZON_DAYS, holdsSlot, IDENTIFY_PER_PHONE_DAY, IDENTIFY_PER_SESSION, isUpcoming, MAX_UPCOMING, MOVE_LEAD_MIN, NEW_PEOPLE_PER_PHONE_DAY, OFFERS, type OfferRule, offeredSlots, visitView } from './cabinet.rules';
 
-const SOURCE = 'Сайт';
-const NO_OFFER = 'На эту услугу запись с сайта закрыта.';
+/** Названия из справочника источников. */
+const SOURCE: Record<PatientChannel, string> = { site: 'Сайт', mobile: 'Мобильное приложение' };
+const NO_OFFER = 'На эту услугу онлайн-запись закрыта.';
 const NO_VISIT = 'Запись не найдена.';
 /** Служебные отказы записи пациенту не показываем: в них кабинеты и смены. Для него время просто занято. */
 const SLOT_GONE = new Set(['APPOINTMENT_OVERLAP', 'NO_SHIFT', 'AFTER_SHIFT_END', 'ROOM_BLOCKED', 'PAST_DATE']);
@@ -57,6 +58,7 @@ export class CabinetService {
       doctors: doctors.map(({ id, fullName, specialty, practiceSince, bio }) => ({ id, fullName, specialty, practiceSince, bio })),
       offers: offers.map(({ rule, service }) => ({ id: rule.code, title: rule.title, hint: rule.hint, urgent: rule.urgent, durationMin: service.minutes, priceKop: service.priceKop })),
       testMode: this.auth.testMode,
+      minAppVersion: process.env.APP_MIN_VERSION || undefined,
     };
   }
 
@@ -85,7 +87,7 @@ export class CabinetService {
         return { found: false };
       }
       await this.attach(trx, s, ids[0]!, false);
-      await this.audit.write(trx, s, { action: 'login', entity: 'patient', entityId: ids[0], patientId: ids[0], summary: 'пациент открыл свои записи на сайте' });
+      await this.audit.write(trx, s, { action: 'login', entity: 'patient', entityId: ids[0], patientId: ids[0], summary: `пациент открыл свои записи ${s.channel === 'mobile' ? 'в приложении' : 'на сайте'}` });
       return { found: true };
     });
   }
@@ -109,7 +111,7 @@ export class CabinetService {
         ...input,
         phone: s.phone,
         representative: child ? input.representative : undefined,
-        sourceId: await this.directories.leadSourceId(trx, SOURCE),
+        sourceId: await this.directories.leadSourceId(trx, SOURCE[s.channel]),
       });
       await this.attach(trx, s, id, isNew);
       return id;
@@ -145,13 +147,13 @@ export class CabinetService {
           durationMin: service.minutes,
           serviceIds: [service.id],
           title: rule.urgent ? 'Острая боль, осмотр' : service.name,
-          source: SOURCE,
+          source: SOURCE[s.channel],
           complaint: input.complaint ? { text: input.complaint } : undefined,
         },
         async (trx, at) => {
           const own = await this.visits.ofPatients(trx, s.clinicId, [personId]);
           if (own.filter((a) => isUpcoming(a, Date.now())).length >= MAX_UPCOMING) {
-            throw new ApiException('TOO_MANY_VISITS', `С сайта можно держать не больше ${MAX_UPCOMING} записей. Перенесите имеющуюся или позвоните в клинику.`);
+            throw new ApiException('TOO_MANY_VISITS', `Онлайн можно держать не больше ${MAX_UPCOMING} записей. Перенесите имеющуюся или позвоните в клинику.`);
           }
           this.noOverlap(own, at);
         },

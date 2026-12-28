@@ -4,7 +4,7 @@ import { notFound } from '../../common/errors';
 import { clinicToday, fullNameOf, shortNameOf } from '../../common/text';
 import { type Db, InjectDb, type Trx } from '../../db/database';
 import type { Patient } from '../../db/schema';
-import { type Actor, BY_PATIENT, can, type ClinicScope } from '../auth/actor';
+import { type Actor, byPatient, can, type ClinicScope } from '../auth/actor';
 import { alertsFrom, type HealthAnswers, type Sex } from './health-questions';
 import type { DocumentKind, IdsKind, MarkerCode, PatientDocumentDto, PatientDto, SignedKind, SubmissionDto } from './patients.dto';
 
@@ -212,7 +212,7 @@ export class PatientReader {
       text: c.text,
       status: c.resolved_at ? 'resolved' : 'active',
       createdAt: c.created_at.toISOString(),
-      createdBy: whoOf(c) ?? BY_PATIENT,
+      createdBy: whoOf(c) ?? byPatient(c.channel) ?? 'пациент',
       appointmentId: c.appointment_id ?? undefined,
       resolvedAt: c.resolved_at?.toISOString(),
       resolveReason: c.resolve_reason ?? undefined,
@@ -252,7 +252,7 @@ export class PatientReader {
     const latest = new Map<DocumentKind, PatientDocumentDto>();
     for (const d of signings) {
       const kind = documentKind(d);
-      if (!latest.has(kind)) latest.set(kind, { kind, signedAt: d.signed_at!.toISOString(), signedBy: whoOf(d) ?? (d.signature_kind === 'site' ? BY_PATIENT : undefined), scanAttached: Boolean(d.scan_marked_at ?? d.file_id) });
+      if (!latest.has(kind)) latest.set(kind, { kind, signedAt: d.signed_at!.toISOString(), signedBy: whoOf(d) ?? byPatient(d.signature_kind), scanAttached: Boolean(d.scan_marked_at ?? d.file_id) });
     }
     if (forms[0]) latest.set('health_form', { kind: 'health_form', signedAt: forms[0].filled_at.toISOString(), signedBy: whoOf(forms[0]) ?? 'пациент онлайн', scanAttached: false });
     return [...latest.values()];

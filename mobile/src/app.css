@@ -1,0 +1,28 @@
+/* Вырез экрана и нижняя полоса жестов. */
+.app {
+  min-height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  --site-panels: env(safe-area-inset-bottom);
+}
+/* Экран приложения, а не страница: без выделения текста долгим нажатием на кнопках и без отскока. */
+html {
+  overscroll-behavior: none;
+}
+.app button {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.app-head {
+  padding: 12px 16px 0;
+}
+.app-head img {
+  display: block;
+  width: auto;
+  height: 48px;
+}
+.app-update {
+  display: grid;
+  gap: 12px;
+  padding: 24px 16px;
+}

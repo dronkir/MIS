@@ -9855,6 +9855,10 @@
           "testMode": {
             "type": "boolean",
             "description": "Код показывается на экране, SMS не уходит. Только для проверки"
+          },
+          "minAppVersion": {
+            "type": "string",
+            "description": "Приложение старше этой версии просит обновиться"
           }
         },
         "required": [
@@ -9905,6 +9909,15 @@
           },
           "code": {
             "type": "string"
+          },
+          "client": {
+            "type": "string",
+            "enum": [
+              "site",
+              "mobile"
+            ],
+            "default": "site",
+            "description": "mobile: приложение пациента, сеанс живёт 90 дней без входа вместо 30 минут"
           }
         },
         "required": [

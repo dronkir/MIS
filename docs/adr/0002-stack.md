@@ -14,7 +14,7 @@
 | Готовая low-code платформа / 1С | Быстрый старт | Противоречит решению «своя разработка», терминал и приложение — отдельная история |
 
 ## Решение
-TypeScript везде: Node.js 22 LTS, NestJS на Fastify, Kysely + SQL-миграции, PostgreSQL 16, pg-boss; React + Vite + TanStack Query; React Native (Expo) на этапе 3.
+TypeScript везде: Node.js 22 LTS, NestJS на Fastify, Kysely + SQL-миграции, PostgreSQL 16, pg-boss; React + Vite + TanStack Query; React Native (Expo) на этапе 3 (заменено на Capacitor, ADR-0009).
 
 TypeScript закреплён на **6.0.x**: TypeScript 7 (нативный компилятор) пока не даёт JS API, на котором работают генераторы (openapi-typescript) — проверено при сборке скелета.
 

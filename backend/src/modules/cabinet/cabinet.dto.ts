@@ -1,7 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsBoolean, IsDateString, IsInt, IsISO8601, IsNotEmptyObject, IsObject, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
+import { IsBoolean, IsDateString, IsIn, IsInt, IsISO8601, IsNotEmptyObject, IsObject, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
 import { Trim } from '../../common/text';
+import type { PatientChannel } from '../auth/actor';
 import { COMPLAINT_MAX, VISIT_STATES, type VisitState } from './cabinet.rules';
 
 const PHONE = { message: 'Укажите мобильный номер: на него придёт код.' };
@@ -35,6 +36,11 @@ export class VerifyCodeDto {
   @ApiProperty()
   @Matches(/^\d{4}$/, { message: 'Код состоит из четырёх цифр.' })
   code!: string;
+
+  @ApiPropertyOptional({ enum: ['site', 'mobile'], default: 'site', description: 'mobile: приложение пациента, сеанс живёт 90 дней без входа вместо 30 минут' })
+  @IsOptional()
+  @IsIn(['site', 'mobile'])
+  client?: PatientChannel;
 }
 
 export class IdentifyDto {
@@ -165,6 +171,7 @@ export class CabinetInfoDto {
   @ApiProperty({ type: [CabinetDoctorDto] }) doctors!: CabinetDoctorDto[];
   @ApiProperty({ type: [CabinetOfferDto] }) offers!: CabinetOfferDto[];
   @ApiProperty({ description: 'Код показывается на экране, SMS не уходит. Только для проверки' }) testMode!: boolean;
+  @ApiPropertyOptional({ description: 'Приложение старше этой версии просит обновиться' }) minAppVersion?: string;
 }
 export class CodeSentDto {
   @ApiProperty() resendInSec!: number;

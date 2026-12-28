@@ -73,7 +73,8 @@ export interface Visit {
 /** Правила кабинета, которые нужно проверить уже под блокировкой пациента. */
 export type PatientCheck = (trx: Trx, slot: { start: Date; end: Date }) => Promise<void>;
 
-const channelOf = (by: Author) => (by.userId ? 'staff' : 'site');
+const channelOf = (by: Author) => (by.userId === undefined ? by.channel : 'staff');
+const WHERE = { site: 'на сайте', mobile: 'в приложении' };
 const fresh = (by: Author, start: Date) =>
   !by.userId && start.getTime() - Date.now() <= CONFIRMED_MS ? { status: 'confirmed' as const, confirmed_at: now } : { status: 'booked' as const, confirmed_at: null };
 
@@ -239,7 +240,7 @@ export class AppointmentsService {
       allow(a);
       this.assertVersion(a, version, by);
       await this.step(trx, by, a, 'confirmed', { confirmed_at: now, confirmed_by: null, cancel_requested_at: null });
-      await this.log(trx, by, id, a.patientId, 'update', a.cancelRequested ? 'пациент отозвал просьбу об отмене на сайте' : 'пациент подтвердил визит на сайте');
+      await this.log(trx, by, id, a.patientId, 'update', `${a.cancelRequested ? 'пациент отозвал просьбу об отмене' : 'пациент подтвердил визит'} ${WHERE[by.channel]}`);
     });
   }
 
@@ -250,7 +251,7 @@ export class AppointmentsService {
       allow(a);
       this.assertVersion(a, version, by);
       await this.step(trx, by, a, a.status, { cancel_requested_at: now });
-      await this.log(trx, by, id, a.patientId, 'update', 'пациент попросил отменить визит на сайте');
+      await this.log(trx, by, id, a.patientId, 'update', `пациент попросил отменить визит ${WHERE[by.channel]}`);
     });
   }
 

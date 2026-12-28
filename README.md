@@ -13,7 +13,8 @@
 | `backend/` | API и worker (Node.js 22, NestJS, PostgreSQL 16) |
 | `web/` | Веб-клиент персонала (React + Vite) |
 | `packages/api-client/` | OpenAPI и типизированный клиент — общий для всех фронтов |
-| `kiosk/`, `mobile/` | Этап 3, пока только правила |
+| `mobile/` | Приложение пациента для iPhone и Android: оболочка Capacitor, экраны из `web/` |
+| `kiosk/` | Этап 3, пока только правила |
 | `site/bitrix/` | Компонент с кабинетом пациента для сайта клиники |
 | `infra/` | docker-compose, Caddy, резервное копирование |
 | `docs/` | Архитектура, ADR, регламенты |
