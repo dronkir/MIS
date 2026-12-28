@@ -1,0 +1,302 @@
+/* Кабинет открывают с телефона: одна колонка, зоны нажатия от 44 px, поля от 16 px (иначе iOS увеличивает страницу). */
+.site {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  font-size: 16px;
+}
+.site input,
+.site textarea {
+  min-height: var(--touch-h);
+  font-size: 16px;
+}
+.site h1 {
+  font-size: 24px;
+}
+.site h2 {
+  font-size: 18px;
+}
+
+.demo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  background: var(--c-nav-bg);
+  color: var(--c-nav-text);
+  font-size: 13px;
+}
+.demo > span {
+  flex: 1 1 260px;
+}
+
+.head {
+  background: var(--c-surface);
+  border-bottom: 1px solid var(--c-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) max(var(--space-4), calc((100% - 720px) / 2));
+}
+.logo {
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--c-border-strong);
+  border-radius: var(--radius);
+  color: var(--c-muted);
+  font-size: 13px;
+}
+.phone {
+  font-weight: 600;
+}
+
+.main {
+  flex: 1;
+  width: 100%;
+  max-width: 752px;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-4) 40px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  outline: none;
+}
+.foot {
+  padding: var(--space-4);
+  text-align: center;
+  color: var(--c-muted);
+  font-size: 14px;
+}
+
+.form {
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+}
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.check {
+  display: flex;
+  gap: var(--space-3);
+  font-size: 14px;
+  cursor: pointer;
+}
+.check input {
+  flex: none;
+  width: 22px;
+  min-height: 22px;
+  height: 22px;
+  margin: 0;
+}
+.code input {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.4em;
+}
+.demoCode {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--c-attention-bg);
+  color: var(--c-attention-fg);
+  font-size: 14px;
+}
+.error {
+  color: var(--c-danger);
+  font-size: 14px;
+}
+.muted {
+  color: var(--c-muted);
+  font-size: 14px;
+}
+.back {
+  align-self: flex-start;
+  min-height: var(--touch-h);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--c-primary);
+  cursor: pointer;
+}
+
+.people {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.peopleList {
+  flex: 1;
+  min-width: 0;
+}
+.peopleList,
+.chips,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.person,
+.chip,
+.day,
+.time {
+  min-height: var(--touch-h);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius);
+  background: var(--c-surface);
+  cursor: pointer;
+}
+.person small {
+  margin-left: 6px;
+  color: var(--c-muted);
+}
+.chip {
+  font-size: 14px;
+}
+.person:hover,
+.chip:hover,
+.day:hover,
+.time:hover,
+.offer:hover {
+  border-color: var(--c-primary);
+}
+.site .on {
+  background: var(--c-primary);
+  border-color: var(--c-primary);
+  color: #fff;
+}
+.site .on small {
+  color: inherit;
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-items: stretch;
+}
+.when {
+  font-size: 20px;
+  font-weight: 700;
+}
+.past {
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-l);
+  background: var(--c-surface);
+}
+.past li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-3) 0;
+  font-size: 14px;
+}
+.past li + li {
+  border-top: 1px solid var(--c-divider);
+}
+.past li > :last-child {
+  margin-left: auto;
+}
+
+.offers {
+  display: grid;
+  gap: var(--space-3);
+}
+.offer {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-4);
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius-l);
+  background: var(--c-surface);
+  text-align: left;
+  cursor: pointer;
+}
+.urgent {
+  background: var(--c-warn-bg);
+  border-color: var(--c-warn-bg);
+}
+
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.days {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  /* Обводка фокуса не должна обрезаться прокруткой. */
+  padding: 4px 4px var(--space-2);
+  margin: 0 -4px;
+}
+.day {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  white-space: nowrap;
+}
+.day small {
+  color: var(--c-muted);
+}
+.doctor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-l);
+  background: var(--c-surface);
+}
+.part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.times {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: var(--space-2);
+}
+.time {
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0 calc(-1 * var(--space-4));
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--c-border);
+  background: var(--c-surface);
+  font-weight: 600;
+}
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+.facts dt {
+  color: var(--c-muted);
+}
+.facts dd {
+  margin: 0;
+}

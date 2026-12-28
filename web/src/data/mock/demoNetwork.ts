@@ -1,10 +1,10 @@
-import { ApiError, type MiniMisApi } from '../contract';
+import { ApiError } from '../contract';
 
 let down = false;
 /** Переключатель «Демо: нет связи»: показывает, как экраны ведут себя при обрыве. */
 export const setDemoOffline = (value: boolean) => void (down = value);
 
-export function withDemoNetwork(api: MiniMisApi): MiniMisApi {
+export function withDemoNetwork<T extends object>(api: T): T {
   return new Proxy(api, {
     get(target, name) {
       const fn = Reflect.get(target, name) as unknown;

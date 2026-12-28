@@ -24,6 +24,8 @@ interface NavItem {
   hideIf?: Permission;
   /** Открывается отдельным окном: его переносят на второй экран. В демо данные живут в одной вкладке, там окно то же. */
   ownWindow?: boolean;
+  /** Экран другой программы, который показываем только на демо-стенде. */
+  demoOnly?: boolean;
 }
 
 const NAV: NavItem[] = [
@@ -36,6 +38,7 @@ const NAV: NavItem[] = [
   { to: '/cashbox', label: 'Касса', permission: 'payment.create', badge: 'cashbox' },
   { to: '/recalls', label: 'Позвонить', permission: 'appointment.manage', badge: 'recalls' },
   { to: '/board', label: 'Табло в холле', permission: 'appointment.arrive', ownWindow: true },
+  { to: '/cabinet', label: 'Кабинет пациента (сайт)', permission: 'appointment.create', demoOnly: true },
   { to: '/finance', label: 'Финансы', permission: 'finance.manage' },
   { to: '/materials', label: 'Материалы', permission: 'materials.manage' },
   { to: '/staff', label: 'Сотрудники', permission: 'staff.manage' },
@@ -47,7 +50,7 @@ const NAV: NavItem[] = [
 
 /** Длинное меню управляющего делится на группы, короткому они ни к чему. */
 const GROUPS: { title: string; paths: string[] }[] = [
-  { title: 'Работа с пациентами', paths: ['/my-day', '/schedule', '/patients', '/waitlist', '/cashbox', '/recalls', '/board'] },
+  { title: 'Работа с пациентами', paths: ['/my-day', '/schedule', '/patients', '/waitlist', '/cashbox', '/recalls', '/board', '/cabinet'] },
   { title: 'Учёт', paths: ['/finance', '/materials', '/reports'] },
   { title: 'Настройки', paths: ['/staff', '/pricelist', '/roster', '/settings/reminders'] },
 ];
@@ -86,7 +89,7 @@ export function AppShell() {
   // Непробитые чеки видит кассир, запросы скидок — только управляющая.
   const problems = useFiscalProblems(can('payment.create')).data?.filter((p) => !p.inProgress).length ?? 0;
   const requests = useDiscountRequests(can('discount.approve')).data?.length ?? 0;
-  const allowed = NAV.filter((i) => can(i.permission) && !(i.hideIf && can(i.hideIf)));
+  const allowed = NAV.filter((i) => can(i.permission) && !(i.hideIf && can(i.hideIf)) && !(i.demoOnly && DATA_SOURCE === 'api'));
   const grouped = allowed.length >= GROUP_FROM;
   const items = grouped ? [...allowed].sort((a, b) => groupOf(a) - groupOf(b)) : allowed;
   const startsGroup = (n: number) => grouped && (n === 0 || groupOf(items[n]!) !== groupOf(items[n - 1]!));
