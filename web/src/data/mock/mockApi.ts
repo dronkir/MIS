@@ -12,6 +12,7 @@ import { hasUnsigned, isItemAgreed } from '../../domain/plan';
 import { checkSlot, freeDay, PAST_DATE_TEXT } from '../../domain/schedule';
 import { visitLengthProblem, visitLimit } from '../../domain/services';
 import { settingsError } from '../../domain/sms';
+import { shortNameOf } from '../../domain/staff';
 import { addDays, addMinutes, ageOn, clinicParts, durationMin, formatDate, hhmm } from '../../domain/time';
 import type {
   MarkerCode,
@@ -342,6 +343,11 @@ const { stockUsage, ...backoffice } = createBackofficeMock({
   delay,
   who: () => viewer.name,
   receipts: () => db.receipts,
+  responsibles: () =>
+    staff
+      .members()
+      .filter((e) => !e.dismissedAt && (e.position === 'assistant' || e.position === 'manager'))
+      .map((e) => ({ id: e.id, name: shortNameOf(e) })),
 });
 
 const billing = createBillingMock({ require, audit, delay, nextId, who: () => viewer.name, db, cashShifts, patientById, apptById, view, employeeName, roomName, initials, debtOf });
