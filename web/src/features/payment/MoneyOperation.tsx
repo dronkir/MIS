@@ -62,16 +62,18 @@ export function useShift() {
   const status = useClinicStatus().data;
   const shift = status?.cashShift;
   const ready = Boolean(shift && !shift.expired);
+  const register = status?.registers?.find((r) => r.current)?.name;
+  const unchosen = Boolean(status?.registers) && !register;
   return {
     ready,
     fiscalOnline: Boolean(status?.fiscalOnline),
     shift,
-    register: status?.registers?.find((r) => r.current)?.name,
+    register,
     notice: status && !ready && (
-      <Callout tone="danger" title={shift ? 'Смена открыта больше суток' : 'Кассовая смена закрыта'}>
-        {shift ? 'Касса не пробьёт чек. Закройте смену и откройте новую.' : 'Откройте смену, чтобы проводить деньги.'}
+      <Callout tone="danger" title={unchosen ? 'Касса не выбрана' : shift ? 'Смена открыта больше суток' : 'Кассовая смена закрыта'}>
+        {unchosen ? 'Выберите кассу своего кабинета, чтобы деньги попали в неё.' : shift ? 'Касса не пробьёт чек. Закройте смену и откройте новую.' : 'Откройте смену, чтобы проводить деньги.'}
         <div className={s.calloutAction}>
-          <LinkButton to="/cashbox">Перейти к смене</LinkButton>
+          <LinkButton to="/cashbox">{unchosen ? 'Выбрать кассу' : 'Перейти к смене'}</LinkButton>
         </div>
       </Callout>
     ),

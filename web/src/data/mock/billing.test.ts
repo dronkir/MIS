@@ -102,12 +102,11 @@ describe('Касса в демо (КСС)', () => {
   });
 
   it('кассы в кабинетах: свои смены, деньги и очередь перед закрытием', async () => {
-    const { selectMockRegister } = await import('./mockApi');
     as('assistant');
     const before = await api.cashShiftTotals();
     const q = (await api.toPay()).find((x) => x.roomId === 'r2')!;
     const input = { appointmentId: q.appointmentId, tenders: cash(q.visitDueKop), expectedDueKop: q.visitDueKop + q.debtKop, idempotencyKey: next() };
-    await selectMockRegister('r2');
+    await api.selectRegister('r2');
     await expect(api.pay(input)).rejects.toMatchObject({ code: 'CASH_SHIFT_CLOSED' });
     await api.openCashShift();
     const { number } = (await api.clinicStatus()).cashShift!;
@@ -117,7 +116,7 @@ describe('Касса в демо (КСС)', () => {
     // В первом кабинете ещё есть неоплаченный приём, но второй кассе он закрыться не мешает.
     expect((await api.toPay()).length).toBeGreaterThan(0);
     await api.closeCashShift(number);
-    await selectMockRegister('r1');
+    await api.selectRegister('r1');
     expect(await api.cashShiftTotals()).toEqual(before);
     expect((await api.clinicStatus()).registers).toMatchObject([{ open: true, current: true }, { open: false, current: false }]);
   });

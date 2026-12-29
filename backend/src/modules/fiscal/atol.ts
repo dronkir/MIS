@@ -16,22 +16,18 @@ export const isReceipt = (op: string) => (RECEIPT_OPERATIONS as readonly string[
 
 export interface AtolConfig {
   url: string;
-  /** СНО называет бухгалтер: без неё касса не включается. */
+  /** СНО называет бухгалтер: без неё кассы не включаются. */
   taxation: string;
 }
 const TAXATIONS = ['osn', 'usnIncome', 'usnIncomeOutcome', 'patent'];
 
-/** Кассы нет или она не настроена — null, оплата сохраняется без чека (КСС-07). */
-export function atolConfig(warn: (message: string) => void, env = process.env): AtolConfig | null {
-  const url = env.ATOL_URL?.trim().replace(/\/+$/, '');
-  if (!url) return null;
+/** СНО не указана — null: чеки не печатаются, оплата сохраняется без чека (КСС-07). */
+export function atolTaxation(warn: (message: string) => void, env = process.env): string | null {
   const taxation = env.ATOL_TAXATION?.trim() ?? '';
-  if (!TAXATIONS.includes(taxation)) {
-    // Из-за кассы не должна остановиться запись и приём.
-    warn(`Касса выключена: в ATOL_TAXATION укажите систему налогообложения (${TAXATIONS.join(', ')}).`);
-    return null;
-  }
-  return { url, taxation };
+  if (TAXATIONS.includes(taxation)) return taxation;
+  // Из-за кассы не должна остановиться запись и приём.
+  if (taxation) warn(`Кассы выключены: в ATOL_TAXATION укажите систему налогообложения (${TAXATIONS.join(', ')}).`);
+  return null;
 }
 
 const METHOD: Record<FiscalAttribute, string> = {
@@ -106,7 +102,7 @@ interface TaskResult {
 }
 export type JobState = { state: 'missing' | 'working' } | { state: 'failed'; error: string } | { state: 'ready'; results: TaskResult[] };
 
-/** Web-сервер драйвера АТОЛ на ПК ресепшена. */
+/** Web-сервер драйвера АТОЛ на ПК у кассы. */
 export class AtolClient {
   constructor(
     readonly config: AtolConfig,

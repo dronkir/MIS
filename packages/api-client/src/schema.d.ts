@@ -1492,6 +1492,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cash-shifts/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["CashShiftsController_select"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cash-shifts/current/totals": {
         parameters: {
             query?: never;
@@ -3532,6 +3548,7 @@ export interface components {
             patientName: string;
             doctorName: string;
             roomName: string;
+            roomId: string;
             /** Format: date-time */
             closedAt: string;
             visitDueKop: number;
@@ -3658,10 +3675,24 @@ export interface components {
             /** @description Больше 24 часов: касса чеки не пробьёт, смену надо закрыть */
             expired: boolean;
         };
+        RegisterDto: {
+            /** @description Кабинет, где стоит касса */
+            roomId: string;
+            name: string;
+            /** @description Смена открыта */
+            open: boolean;
+            /** @description «Моя касса» на этом рабочем месте */
+            current: boolean;
+        };
         ClinicStatusDto: {
             cashShift: components["schemas"]["CashShiftDto"] | null;
             fiscalOnline: boolean;
+            /** @description Смена и связь выше относятся к выбранной кассе */
+            registers: components["schemas"]["RegisterDto"][];
             gatewayOnline: boolean;
+        };
+        SelectRegisterDto: {
+            roomId: string;
         };
         MethodSumsDto: {
             cash: number;
@@ -3682,6 +3713,7 @@ export interface components {
         FiscalProblemDto: {
             id: string;
             number: string;
+            registerName: string;
             /** Format: date-time */
             createdAt: string;
             title: string;
@@ -8062,6 +8094,40 @@ export interface operations {
             };
         };
     };
+    CashShiftsController_select: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelectRegisterDto"];
+            };
+        };
+        responses: {
+            /** @description «Моя касса» на этом рабочем месте, до выхода */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     CashShiftsController_totals: {
         parameters: {
             query?: never;
@@ -8135,7 +8201,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Печатается Z-отчёт. Пока в «К оплате» есть пациенты, смена не закрывается */
+            /** @description Печатается Z-отчёт. Пока в «К оплате» есть пациенты этого кабинета, смена не закрывается */
             204: {
                 headers: {
                     [name: string]: unknown;

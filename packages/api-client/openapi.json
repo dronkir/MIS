@@ -4427,6 +4427,41 @@
         ]
       }
     },
+    "/api/v1/cash-shifts/register": {
+      "put": {
+        "operationId": "CashShiftsController_select",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelectRegisterDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "«Моя касса» на этом рабочем месте, до выхода"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "cash-shifts"
+        ]
+      }
+    },
     "/api/v1/cash-shifts/current/totals": {
       "get": {
         "operationId": "CashShiftsController_totals",
@@ -4500,7 +4535,7 @@
         },
         "responses": {
           "204": {
-            "description": "Печатается Z-отчёт. Пока в «К оплате» есть пациенты, смена не закрывается"
+            "description": "Печатается Z-отчёт. Пока в «К оплате» есть пациенты этого кабинета, смена не закрывается"
           },
           "401": {
             "description": ""
@@ -10900,6 +10935,9 @@
           "roomName": {
             "type": "string"
           },
+          "roomId": {
+            "type": "string"
+          },
           "closedAt": {
             "type": "string",
             "format": "date-time"
@@ -10918,6 +10956,7 @@
           "patientName",
           "doctorName",
           "roomName",
+          "roomId",
           "closedAt",
           "visitDueKop",
           "debtKop"
@@ -11386,6 +11425,32 @@
           "expired"
         ]
       },
+      "RegisterDto": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "description": "Кабинет, где стоит касса"
+          },
+          "name": {
+            "type": "string"
+          },
+          "open": {
+            "type": "boolean",
+            "description": "Смена открыта"
+          },
+          "current": {
+            "type": "boolean",
+            "description": "«Моя касса» на этом рабочем месте"
+          }
+        },
+        "required": [
+          "roomId",
+          "name",
+          "open",
+          "current"
+        ]
+      },
       "ClinicStatusDto": {
         "type": "object",
         "properties": {
@@ -11401,6 +11466,13 @@
           "fiscalOnline": {
             "type": "boolean"
           },
+          "registers": {
+            "description": "Смена и связь выше относятся к выбранной кассе",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RegisterDto"
+            }
+          },
           "gatewayOnline": {
             "type": "boolean"
           }
@@ -11408,7 +11480,19 @@
         "required": [
           "cashShift",
           "fiscalOnline",
+          "registers",
           "gatewayOnline"
+        ]
+      },
+      "SelectRegisterDto": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "roomId"
         ]
       },
       "MethodSumsDto": {
@@ -11480,6 +11564,9 @@
           "number": {
             "type": "string"
           },
+          "registerName": {
+            "type": "string"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -11504,6 +11591,7 @@
         "required": [
           "id",
           "number",
+          "registerName",
           "createdAt",
           "title",
           "amountKop",

@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { describeApi } from '../support/app';
-import { CashDesk } from '../support/cash';
+import { setRegister } from '../../src/cli/manager';
+import { type Client, describeApi } from '../support/app';
+import { CashDesk, type Staff } from '../support/cash';
 
 const card = (amountKop: number) => [{ kind: 'card', amountKop }];
 const cash = (amountKop: number) => [{ kind: 'cash', amountKop }];
@@ -27,7 +28,7 @@ describeApi('Касса (КСС)', (clinic) => {
   describe('смена (КСС-05)', () => {
     it('без открытой смены деньги не принимаются; вторую открыть нельзя', async () => {
       const { id, patientId } = await visit();
-      expect((await desk.admin.get('/cash-shifts/current')).body).toEqual({ cashShift: null, fiscalOnline: false, gatewayOnline: false });
+      expect((await desk.admin.get('/cash-shifts/current')).body).toEqual({ cashShift: null, fiscalOnline: false, gatewayOnline: false, registers: [{ roomId: desk.roomId, name: 'Кабинет Т', open: false, current: true }] });
       const replies = [await desk.pay(id, card(ALL)), await desk.admin.post('/payments/credit', { appointmentId: id }), await desk.advance(patientId, 100)];
       for (const r of replies) expect(r).toMatchObject({ status: 409, body: { code: 'CASH_SHIFT_CLOSED' } });
       const both = await Promise.all([desk.admin.post('/cash-shifts/open'), desk.manager.post('/cash-shifts/open')]);
@@ -292,6 +293,90 @@ describeApi('Касса (КСС)', (clinic) => {
       for (const p of [`/appointments/${id}/payment`, `/patients/${patientId}/receipts`, `/patients/${patientId}/refundable`]) expect((await c.get(p)).status, p).toBe(404);
       expect((await c.get('/payments/queue')).body).toEqual([]);
       expect((await desk.pay(id, card(1), { client: c, body: { expectedDueKop: ALL } })).status).toBe(404);
+    });
+  });
+
+  describe('кассы в кабинетах', () => {
+    const status = async (c: Client) => (await c.get('/cash-shifts/current')).body;
+    let second: string;
+    let helper: Staff;
+
+    beforeAll(async () => {
+      // Соседний кабинет не должен отвечать за визиты прошлых проверок.
+      await clinic.db.updateTable('rendered_service').set({ credited_at: sql<Date>`now()` }).where('credited_at', 'is', null).execute();
+      second = await desk.room('Кабинет У');
+      await desk.register(second);
+      helper = await clinic.as('assistant', 'Белова');
+    });
+
+    it('касс несколько: пока своя не выбрана, деньги не принять', async () => {
+      const { id } = await visit();
+      expect((await status(helper)).registers).toMatchObject([{ name: 'Кабинет Т', open: true, current: false }, { name: 'Кабинет У', open: false, current: false }]);
+      expect((await status(helper)).cashShift).toBeNull();
+      expect(await desk.pay(id, cash(ALL), { client: helper })).toMatchObject({ status: 409, body: { code: 'REGISTER_NOT_CHOSEN' } });
+      expect(await helper.post('/cash-shifts/open')).toMatchObject({ body: { code: 'REGISTER_NOT_CHOSEN' } });
+      expect((await helper.put('/cash-shifts/register', { roomId: randomUUID() })).status).toBe(404);
+      expect((await desk.doctor.put('/cash-shifts/register', { roomId: second })).status).toBe(403);
+      await desk.admin.put('/cash-shifts/register', { roomId: desk.roomId });
+      expect((await desk.pay(id, cash(ALL))).status).toBe(201);
+    });
+
+    it('у каждой своя смена и деньги; закрыть мешают только визиты своего кабинета', async () => {
+      expect((await helper.put('/cash-shifts/register', { roomId: second })).status).toBe(204);
+      const { number } = (await status(desk.admin)).cashShift;
+      const before = (await desk.admin.get('/cash-shifts/current/totals')).body;
+      expect((await helper.post('/cash-shifts/open')).status).toBe(204);
+      expect((await status(helper)).cashShift.number).toBe(number + 1);
+
+      const first = await visit();
+      const own = await desk.closedVisit(await desk.patient(), undefined, second);
+      expect((await desk.admin.get('/payments/queue')).body).toMatchObject([{ appointmentId: first.id, roomId: desk.roomId }, { appointmentId: own, roomId: second }]);
+      expect(await helper.post('/cash-shifts/close', { number: number + 1 })).toMatchObject({ body: { code: 'TO_PAY_NOT_EMPTY' } });
+      await desk.pay(own, cash(ALL), { client: helper });
+      expect((await helper.get('/cash-shifts/current/totals')).body.received.cash).toBe(ALL);
+      expect((await desk.admin.get('/cash-shifts/current/totals')).body).toEqual(before);
+      // Чужую смену по номеру не закрыть, свою можно, хотя в первом кабинете ещё ждут оплаты.
+      expect(await helper.post('/cash-shifts/close', { number })).toMatchObject({ body: { code: 'CASH_SHIFT_CLOSED' } });
+      expect((await helper.post('/cash-shifts/close', { number: number + 1 })).status).toBe(204);
+      expect(await desk.admin.post('/cash-shifts/close', { number })).toMatchObject({ body: { code: 'TO_PAY_NOT_EMPTY' } });
+      await desk.pay(first.id, card(ALL));
+      expect((await desk.admin.post('/cash-shifts/close', { number })).status).toBe(204);
+    });
+
+    it('две кассы открывают смену одновременно и получают разные номера', async () => {
+      expect((await Promise.all([desk.admin.post('/cash-shifts/open'), helper.post('/cash-shifts/open')])).map((r) => r.status)).toEqual([204, 204]);
+      const numbers = [(await status(desk.admin)).cashShift.number, (await status(helper)).cashShift.number];
+      expect(Math.abs(numbers[0] - numbers[1])).toBe(1);
+    });
+
+    it('выбор живёт на рабочем месте, а без него касса берётся из графика', async () => {
+      const other = await clinic.login(helper.person.login);
+      expect((await status(other)).registers.some((r: { current: boolean }) => r.current)).toBe(false);
+      const { today } = await clinic.db.selectNoFrom(sql<string>`(now() AT TIME ZONE 'Europe/Moscow')::date`.as('today')).executeTakeFirstOrThrow();
+      const month = `${today.slice(0, 8)}01`;
+      await clinic.db.insertInto('roster_month').values({ clinic_id: clinic.clinicId, month }).onConflict((c) => c.doNothing()).execute();
+      await clinic.db.insertInto('roster_entry').values({ clinic_id: clinic.clinicId, month, layer: 'current', employee_id: helper.person.employeeId, date: today, kind: 'work', position: 'assistant', from_min: 540, to_min: 1200, room_id: desk.roomId }).execute();
+      expect((await status(other)).registers).toMatchObject([{ current: true }, { current: false }]);
+      expect((await status(helper)).registers).toMatchObject([{ current: false }, { current: true }]);
+    });
+
+    it('визит в кабинете без кассы держит обе смены', async () => {
+      const bare = await desk.room('Кабинет Ф');
+      const id = await desk.closedVisit(await desk.patient(), undefined, bare);
+      for (const c of [desk.admin, helper]) expect(await c.post('/cash-shifts/close', { number: (await status(c)).cashShift.number })).toMatchObject({ body: { code: 'TO_PAY_NOT_EMPTY' } });
+      expect((await desk.pay(id, card(ALL), { client: helper })).status).toBe(201);
+    });
+
+    it('кассы настраивает консоль: убрать нельзя, пока смена открыта или чеки не пробиты', async () => {
+      await expect(setRegister(clinic.db, 'Кабинет У', 'off')).rejects.toThrow('сначала закройте смену');
+      await helper.post('/cash-shifts/close', { number: (await status(helper)).cashShift.number });
+      await expect(setRegister(clinic.db, 'Кабинет У', 'off')).rejects.toThrow('непробитые чеки');
+      await expect(setRegister(clinic.db, 'Кабинет У', 'касса')).rejects.toThrow('Адрес кассы');
+      await expect(setRegister(clinic.db, 'Нет такого', 'none')).rejects.toThrow('нет');
+      expect(await setRegister(clinic.db, 'Кабинет Ф', 'http://10.0.0.5:16732')).toContain('http://10.0.0.5:16732');
+      expect((await status(helper)).registers).toHaveLength(3);
+      await setRegister(clinic.db, 'Кабинет Ф', 'off');
+      expect((await status(helper)).registers).toHaveLength(2);
     });
   });
 });
