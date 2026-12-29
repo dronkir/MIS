@@ -13,6 +13,11 @@ type Named = { last_name: string; first_name: string; middle_name: string | null
 export const fullNameOf = (e: Named) => [e.last_name, e.first_name, e.middle_name].filter(Boolean).join(' ');
 export const shortNameOf = (e: Named) => [e.last_name, ...[e.first_name, e.middle_name].filter(Boolean).map((x) => `${x![0]}.`)].join(' ');
 
+/** Копейки для текста сотруднику: «7 900,5 ₽». */
+export const rub = (kop: number) => `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(kop / 100)} ₽`;
+/** «2027-02-08» → «08.02.2027». */
+export const dayText = (day: string) => day.split('-').reverse().join('.');
+
 /** Телефон в E.164. Понимает «8 900…», «+7 (900)…», «900…»; null — не российский номер. */
 export function normalizePhone(raw: string): string | null {
   let d = raw.replace(/\D/g, '');

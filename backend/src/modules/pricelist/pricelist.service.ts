@@ -1,7 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { type Selectable, sql } from 'kysely';
 import { ApiException, invalid, notFound } from '../../common/errors';
-import { clinicToday, shortNameOf } from '../../common/text';
+import { clinicToday, rub, shortNameOf } from '../../common/text';
 import { type Db, InjectDb, type Trx } from '../../db/database';
 import type { Json, Service } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
@@ -60,7 +60,6 @@ const LABELS = {
 
 const now = sql<Date>`now()`;
 const opt = <T>(v: T | null): T | undefined => v ?? undefined;
-const rub = (kop: number) => `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(kop / 100)} ₽`;
 const ruDate = (d: string) => d.split('-').reverse().join('.');
 const stateOf = (s: Pick<ServiceRow, 'is_active' | 'archived_at'>): ServiceState => (s.is_active ? 'active' : s.archived_at ? 'archived' : 'draft');
 

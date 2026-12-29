@@ -72,6 +72,14 @@ describe('Финансы', () => {
     expect(await balance('acc-bank')).toBe(before - 10000);
   });
 
+  it('минус по кассе из-за возврата пациенту не мешает внести в неё деньги', async () => {
+    const { firstNegativeDay } = await import('../../domain/finance');
+    const op = (kind: 'income' | 'expense', amountKop: number) => ({ id: '', number: '', kind, date: TODAY, accountId: 'a', amountKop, createdBy: '', createdAt: '' });
+    const refunded = [op('income', -30000)];
+    expect(firstNegativeDay([...refunded, op('income', 10000)], 'a', refunded)).toBeNull();
+    expect(firstNegativeDay([...refunded, op('expense', 1)], 'a', refunded)).toBe(TODAY);
+  });
+
   it('счёт не уходит в минус, в том числе задним числом', async () => {
     await expect(api.createFinOperation(pay({ accountId: 'acc-safe', amountKop: 99_000_000 }))).rejects.toMatchObject({ code: 'INSUFFICIENT_FUNDS' });
     // Сейчас в сейфе деньги есть, но 01.02 их там ещё не было.
@@ -117,7 +125,7 @@ describe('Материалы', () => {
     as('assistant');
     const line = { materialId: 'm-artic', packs: 2, lot: 'X1', expiry: '2028-01-31' };
     const supply = { orderId: 'mo-3x', supplier: '', invoiceNo: '9', date: TODAY, warehouseId: 'w-main', lines: [line] };
-    await api.createOrder({ supplier: 'Новый', lines: [{ materialId: 'm-artic', packs: 2 }] });
+    await api.createOrder({ idempotencyKey: `k${++key}`, supplier: 'Новый', lines: [{ materialId: 'm-artic', packs: 2 }] });
     const order = (await api.materials()).orders[0];
     expect(order.status).toBe('review');
     await expect(api.createSupply({ ...supply, orderId: order.id })).rejects.toMatchObject({ code: 'INVALID_STATUS' });
@@ -137,23 +145,36 @@ describe('Материалы', () => {
 
   it('перемещение берёт партию с ближайшим сроком', async () => {
     await api.createSupply({ supplier: 'Другой', invoiceNo: '1', date: TODAY, warehouseId: 'w-main', lines: [{ materialId: 'm-artic', packs: 1, lot: 'РАНЬШЕ', expiry: '2027-06-30' }] });
-    await api.createStockMove({ kind: 'transfer', fromId: 'w-main', toId: 'w-r1', lines: [{ materialId: 'm-artic', qty: 60 }] });
+    await api.createStockMove({ idempotencyKey: `k${++key}`, kind: 'transfer', fromId: 'w-main', toId: 'w-r1', lines: [{ materialId: 'm-artic', qty: 60 }] });
     const [move] = (await api.materials()).moves;
     expect(move.lines[0].lots.map((l) => [l.lot, l.qty])).toEqual([['РАНЬШЕ', 50], ['A2611', 10]]);
   });
 
+  it('повтор с тем же ключом не списывает товар и не создаёт заказ дважды', async () => {
+    const before = await qty('m-glove', 'w-r1');
+    const move = { idempotencyKey: 'same', kind: 'writeoff' as const, reason: 'Расход на приёмах', fromId: 'w-r1', lines: [{ materialId: 'm-glove', qty: 5 }] };
+    await api.createStockMove(move);
+    await api.createStockMove(move);
+    expect(await qty('m-glove', 'w-r1')).toBe(before - 5);
+    const orders = (await api.materials()).orders.length;
+    const order = { idempotencyKey: 'order', supplier: 'Новый', lines: [{ materialId: 'm-glove', packs: 1 }] };
+    await api.createOrder(order);
+    await api.createOrder(order);
+    expect((await api.materials()).orders.length).toBe(orders + 1);
+  });
+
   it('просроченное нельзя переместить, можно только списать', async () => {
     const lines = [{ materialId: 'm-mask', qty: 50 }];
-    await expect(api.createStockMove({ kind: 'transfer', fromId: 'w-main', toId: 'w-r1', lines })).rejects.toMatchObject({ code: 'INSUFFICIENT_STOCK' });
-    await expect(api.createStockMove({ kind: 'writeoff', reason: 'Расход на приёмах', fromId: 'w-main', lines })).rejects.toMatchObject({ code: 'INSUFFICIENT_STOCK' });
-    await api.createStockMove({ kind: 'writeoff', reason: 'Истёк срок годности', fromId: 'w-main', lines });
+    await expect(api.createStockMove({ idempotencyKey: `k${++key}`, kind: 'transfer', fromId: 'w-main', toId: 'w-r1', lines })).rejects.toMatchObject({ code: 'INSUFFICIENT_STOCK' });
+    await expect(api.createStockMove({ idempotencyKey: `k${++key}`, kind: 'writeoff', reason: 'Расход на приёмах', fromId: 'w-main', lines })).rejects.toMatchObject({ code: 'INSUFFICIENT_STOCK' });
+    await api.createStockMove({ idempotencyKey: `k${++key}`, kind: 'writeoff', reason: 'Истёк срок годности', fromId: 'w-main', lines });
     expect(await qty('m-mask', 'w-main')).toBe(450);
   });
 
   it('если одной строки не хватает, документ не проводится целиком', async () => {
     const before = await qty('m-glove', 'w-main');
     await expect(
-      api.createStockMove({ kind: 'transfer', fromId: 'w-main', toId: 'w-r1', lines: [{ materialId: 'm-glove', qty: 10 }, { materialId: 'm-bond', qty: 99 }] }),
+      api.createStockMove({ idempotencyKey: `k${++key}`, kind: 'transfer', fromId: 'w-main', toId: 'w-r1', lines: [{ materialId: 'm-glove', qty: 10 }, { materialId: 'm-bond', qty: 99 }] }),
     ).rejects.toMatchObject({ code: 'INSUFFICIENT_STOCK' });
     expect(await qty('m-glove', 'w-main')).toBe(before);
   });
@@ -171,7 +192,7 @@ describe('Материалы', () => {
 });
 
 describe('Исправление ошибок и контроль', () => {
-  const takeGloves = (n: number) => api.createStockMove({ kind: 'writeoff', reason: 'Расход на приёмах', fromId: 'w-r1', lines: [{ materialId: 'm-glove', qty: n }] });
+  const takeGloves = (n: number) => api.createStockMove({ idempotencyKey: `k${++key}`, kind: 'writeoff', reason: 'Расход на приёмах', fromId: 'w-r1', lines: [{ materialId: 'm-glove', qty: n }] });
 
   it('отмена списания возвращает остаток в ту же партию; дважды отменить нельзя', async () => {
     await takeGloves(10);
