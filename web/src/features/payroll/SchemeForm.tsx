@@ -52,10 +52,11 @@ export function SchemeForm({ view, target, onDone }: { view: PaySchemesView; tar
   const [rules, setRules] = useState<Keyed[]>(() => (initial?.rules ?? []).map(keyed));
   const [guaranteeKop, setGuarantee] = useState(initial?.guaranteeKop ?? 0);
   const [normHours, setNorm] = useState(initial?.normHours);
+  const [unpaid, setUnpaid] = useState(initial?.unpaid ?? false);
   const [from, setFrom] = useState(view.firstOpenMonth);
   const save = useOperationalMutation(api.setPayScheme);
 
-  const scheme: PayScheme = { rules: rules.map((r) => r.rule), ...(guaranteeKop > 0 && { guaranteeKop }), ...(normHours !== undefined && { normHours }) };
+  const scheme: PayScheme = unpaid ? { rules: [], unpaid: true } : { rules: rules.map((r) => r.rule), ...(guaranteeKop > 0 && { guaranteeKop }), ...(normHours !== undefined && { normHours }) };
   const usesNorm = guaranteeKop > 0 || rules.some((r) => r.rule.kind === 'salary');
   const problem = schemeProblem(scheme, position);
   const warnings = schemeWarnings(scheme);
@@ -82,29 +83,40 @@ export function SchemeForm({ view, target, onDone }: { view: PaySchemesView; tar
           {personal ? `Личные условия: ${employee?.name ?? row?.label}` : `Схема оплаты: ${row?.label}`}
         </h2>
 
-        <div className={shared.lines}>
-          {rules.map(({ key, rule }) => (
-            <fieldset key={key} className={s.rule}>
-              <legend>{RULE_LABEL[rule.kind]}</legend>
-              <RuleFields rule={rule} position={position} onChange={(r) => patch(key, r)} />
-              <Button variant="ghost" aria-label={`Убрать правило «${RULE_LABEL[rule.kind]}»`} onClick={() => setRules((list) => list.filter((x) => x.key !== key))}>
-                Убрать
-              </Button>
-            </fieldset>
-          ))}
-        </div>
+        <label className={s.check}>
+          <input type="checkbox" checked={unpaid} onChange={(e) => setUnpaid(e.target.checked)} />
+          Зарплата не начисляется (собственник, бухгалтер на аутсорсе)
+        </label>
+
+        {!unpaid && (
+          <div className={shared.lines}>
+            {rules.map(({ key, rule }) => (
+              <fieldset key={key} className={s.rule}>
+                <legend>{RULE_LABEL[rule.kind]}</legend>
+                <RuleFields rule={rule} position={position} onChange={(r) => patch(key, r)} />
+                <Button variant="ghost" aria-label={`Убрать правило «${RULE_LABEL[rule.kind]}»`} onClick={() => setRules((list) => list.filter((x) => x.key !== key))}>
+                  Убрать
+                </Button>
+              </fieldset>
+            ))}
+          </div>
+        )}
 
         <div className={shared.grid}>
-          <SelectField label="Добавить правило" value="" onChange={(e) => e.target.value && setRules((list) => [...list, keyed(newRule(e.target.value as PayRuleKind, position))])}>
-            <option value="">— выберите —</option>
-            {rulesFor(position).map((k) => (
-              <option key={k} value={k}>
-                {RULE_LABEL[k]}
-              </option>
-            ))}
-          </SelectField>
-          <KopField label="Гарантированный минимум, ₽" kop={guaranteeKop} onKop={setGuarantee} hint="Вышло меньше: система доплатит. За неполный месяц уменьшается по часам." />
-          {(usesNorm || normHours !== undefined) && <NumberField label="Норма часов в месяц" value={normHours} onValue={setNorm} hint="Нужна для оклада и минимума. Пусто: часы по утверждённому графику." />}
+          {!unpaid && (
+            <>
+              <SelectField label="Добавить правило" value="" onChange={(e) => e.target.value && setRules((list) => [...list, keyed(newRule(e.target.value as PayRuleKind, position))])}>
+                <option value="">— выберите —</option>
+                {rulesFor(position).map((k) => (
+                  <option key={k} value={k}>
+                    {RULE_LABEL[k]}
+                  </option>
+                ))}
+              </SelectField>
+              <KopField label="Гарантированный минимум, ₽" kop={guaranteeKop} onKop={setGuarantee} hint="Вышло меньше: система доплатит. За неполный месяц уменьшается по часам." />
+              {(usesNorm || normHours !== undefined) && <NumberField label="Норма часов в месяц" value={normHours} onValue={setNorm} hint="Нужна для оклада и минимума. Пусто: часы по утверждённому графику." />}
+            </>
+          )}
           <SelectField label="Действует с *" value={from} onChange={(e) => setFrom(e.target.value)} hint={from <= view.month ? 'Уже начавшийся месяц тоже пересчитается.' : undefined}>
             {months.map((m) => (
               <option key={m} value={m}>

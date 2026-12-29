@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useSession } from '../../app/session';
 import { api, DATA_SOURCE } from '../../data/api';
 import type { MethodSums } from '../../data/contract';
-import { selectMockRegister, setMockFiscalOnline } from '../../data/mock/mockApi';
+import { setMockFiscalOnline } from '../../data/mock/mockApi';
 import { useClinicStatus, useDiscountRequests, useFiscalProblems, useOperationalMutation, useShiftTotals, useToPay } from '../../data/queries';
 import { formatKop } from '../../domain/money';
 import { formatDate, hhmm } from '../../domain/time';
@@ -16,18 +16,20 @@ export function CashboxPage() {
   const status = useClinicStatus();
   const { can } = useSession();
   const shift = status.data?.cashShift;
+  const registers = status.data?.registers;
+  const unchosen = registers !== undefined && !registers.some((r) => r.current);
   return (
     <>
-      <PageHeader title="Касса" meta={status.data && (shift ? <span>Смена № {shift.number} открыта {formatDate(shift.openedAt)} в {hhmm(shift.openedAt)}</span> : <span>Смена закрыта</span>)} />
+      <PageHeader title="Касса" meta={status.data && (shift ? <span>Смена № {shift.number} открыта {formatDate(shift.openedAt)} в {hhmm(shift.openedAt)}</span> : <span>{unchosen ? 'Касса не выбрана' : 'Смена закрыта'}</span>)} />
       {can('discount.approve') && <DiscountRequests />}
       <ToPayQueue />
       {DATA_SOURCE === 'demo' && <KioskCashbox />}
       <Problems />
-      {status.data?.registers && <Registers list={status.data.registers} />}
+      {registers && registers.length > 1 && <Registers list={registers} />}
       {status.isLoading && <Loading />}
       {status.error && !status.data && <ErrorState error={status.error} />}
-      {status.data && <Shift status={status.data} />}
-      {DATA_SOURCE === 'demo' && status.data && <DemoFiscal online={status.data.fiscalOnline} />}
+      {status.data && !unchosen && <Shift status={status.data} />}
+      {DATA_SOURCE === 'demo' && status.data && !unchosen && <DemoFiscal online={status.data.fiscalOnline} />}
     </>
   );
 }
@@ -35,10 +37,10 @@ export function CashboxPage() {
 /** Касса стоит в кабинете каждого врача. Выбранная действует и на экране оплаты. */
 function Registers({ list }: { list: NonNullable<ClinicStatus['registers']> }) {
   const toast = useToast();
-  const select = useOperationalMutation(selectMockRegister);
+  const select = useOperationalMutation(api.selectRegister);
   return (
     <div className={s.row} role="group" aria-label="Касса кабинета">
-      <span>Моя касса:</span>
+      <span>{list.some((r) => r.current) ? 'Моя касса:' : 'Выберите кассу своего кабинета:'}</span>
       {list.map((r) => (
         <Button key={r.roomId} variant={r.current ? 'primary' : undefined} aria-pressed={r.current} disabled={select.isPending} onClick={() => select.mutate(r.roomId, { onError: toast.fail })}>
           {r.name}: {r.open ? 'смена открыта' : 'смена закрыта'}
@@ -59,8 +61,8 @@ const total = (m: MethodSums) => m.cash + m.card + m.sbp;
 function Shift({ status: { cashShift, fiscalOnline, registers } }: { status: ClinicStatus }) {
   const toast = useToast();
   const register = registers?.find((r) => r.current);
-  // Каждую смену держат только визиты её кабинета.
-  const waiting = useToPay().data?.filter((q) => !register || q.roomId === register.roomId).length ?? 0;
+  // Каждую смену держат только визиты её кабинета. Приём из кабинета без кассы держит все.
+  const waiting = useToPay().data?.filter((q) => !register || q.roomId === register.roomId || !registers?.some((r) => r.roomId === q.roomId)).length ?? 0;
   const totals = useShiftTotals(cashShift !== null).data;
   const [closing, setClosing] = useState(false);
   const open = useOperationalMutation(api.openCashShift);
@@ -188,7 +190,7 @@ function Problems() {
               <td>
                 {p.title}
                 <span className={s.muted}>
-                  № {p.number}, {formatDate(p.createdAt)} {hhmm(p.createdAt)}
+                  {p.registerName}, № {p.number}, {formatDate(p.createdAt)} {hhmm(p.createdAt)}
                 </span>
               </td>
               <td>{p.patientName ?? '—'}</td>

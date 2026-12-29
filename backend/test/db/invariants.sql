@@ -208,7 +208,9 @@ SELECT pg_temp.must_fail('12c: decline withdrawn', '23514', $q$ UPDATE encounter
 
 \o
 -- 18. КСС: деньги неизменны, оплатить больше цены, вернуть больше принятого и зачесть чужой аванс нельзя
-INSERT INTO cash_shift (id, clinic_id, number, opened_by) VALUES (pg_temp.id('5f'), pg_temp.id('c1'), 1, pg_temp.id('e9'));
+INSERT INTO room (id, clinic_id, code, name) VALUES (pg_temp.id('c51'), pg_temp.id('c1'), 'к1', 'Касса 1'), (pg_temp.id('c52'), pg_temp.id('c1'), 'к2', 'Касса 2');
+INSERT INTO cash_register (id, clinic_id, room_id) VALUES (pg_temp.id('ca1'), pg_temp.id('c1'), pg_temp.id('c51')), (pg_temp.id('ca2'), pg_temp.id('c1'), pg_temp.id('c52'));
+INSERT INTO cash_shift (id, clinic_id, register_id, number, opened_by) VALUES (pg_temp.id('5f'), pg_temp.id('c1'), pg_temp.id('ca1'), 1, pg_temp.id('e9'));
 CREATE FUNCTION pg_temp.pay(p text, k text, patient text, kop bigint, m text DEFAULT 'cash', of text DEFAULT NULL) RETURNS void LANGUAGE sql AS $$
   INSERT INTO payment (id, clinic_id, patient_id, cash_shift_id, kind, amount_kop, refund_of, comment, created_by, idempotency_key, fingerprint)
     VALUES (pg_temp.id(p), pg_temp.id('c1'), pg_temp.id(patient), pg_temp.id('5f'), k, kop, pg_temp.id(of), 'x', pg_temp.id('e9'), pg_temp.id(p), '{}');
@@ -218,7 +220,8 @@ CREATE FUNCTION pg_temp.allot(p text, item text, kop bigint) RETURNS void LANGUA
 \o /dev/null
 SELECT pg_temp.pay('8a1', 'payment', 'e1', 60);
 SELECT pg_temp.allot('8a1', '611', 60);
-SELECT pg_temp.must_fail('18a: second open shift', '23505', $q$ INSERT INTO cash_shift (clinic_id, number, opened_by) VALUES (pg_temp.id('c1'), 2, pg_temp.id('e9')) $q$);
+SELECT pg_temp.must_fail('18a: second open shift on one register', '23505', $q$ INSERT INTO cash_shift (clinic_id, register_id, number, opened_by) VALUES (pg_temp.id('c1'), pg_temp.id('ca1'), 2, pg_temp.id('e9')) $q$);
+INSERT INTO cash_shift (clinic_id, register_id, number, opened_by) VALUES (pg_temp.id('c1'), pg_temp.id('ca2'), 2, pg_temp.id('e9'));
 SELECT pg_temp.must_fail('18b: same idempotency key', '23505', $q$ INSERT INTO payment (clinic_id, patient_id, cash_shift_id, kind, amount_kop, created_by, idempotency_key, fingerprint)
   VALUES (pg_temp.id('c1'), pg_temp.id('e1'), pg_temp.id('5f'), 'payment', 60, pg_temp.id('e9'), pg_temp.id('8a1'), '{}') $q$);
 SELECT pg_temp.pay('8a2', 'payment', 'e1', 60);

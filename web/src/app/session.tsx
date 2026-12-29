@@ -26,6 +26,8 @@ const DEMO_USERS: Record<RoleCode, Pick<Me, 'userId' | 'name' | 'doctorId'>> = {
   doctor: { userId: 'u-orlova', name: 'Орлова Т. А.', doctorId: 'd-orlova' },
   assistant: { userId: 'u-belkina', name: 'Ассистент (с Орловой Т. А.)', doctorId: ASSISTED_DOCTOR_ID },
   manager: { userId: MANAGER_USER_ID, name: 'Управляющий' },
+  accountant: { userId: 'u-sokolova', name: 'Соколова М. П.' },
+  owner: { userId: 'u-voronov', name: 'Воронов И. Л.' },
 };
 const demoMe = (role: RoleCode): Me => ({ ...DEMO_USERS[role], roles: [role], permissions: ROLE_PERMISSIONS[role], mustChangePassword: false });
 

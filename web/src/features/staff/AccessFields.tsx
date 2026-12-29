@@ -28,6 +28,9 @@ export function AccessFields({ value, position, onChange, autoFocus }: { value: 
       {value.roles.includes('manager') && position !== 'manager' && (
         <Callout tone="warn">Роль «Управляющий» открывает финансы, закупочные цены и этот раздел.</Callout>
       )}
+      {(value.roles.includes('accountant') || value.roles.includes('owner')) && (
+        <Callout tone="warn">Эта роль открывает зарплату всех сотрудников. Один человек может подтвердить расчёт только один раз, поэтому для проверки нужны три разных входа.</Callout>
+      )}
     </>
   );
 }

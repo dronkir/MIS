@@ -4,7 +4,8 @@
  */
 import type { Iso, RoleCode } from './types';
 
-export type Position = RoleCode | 'other';
+/** Бухгалтер и руководитель — это роли входа. В штате они заводятся как «другая должность», если вообще в штате. */
+export type Position = Exclude<RoleCode, 'accountant' | 'owner'> | 'other';
 
 export const POSITION_LABEL: Record<Position, string> = {
   doctor: 'Врач',
@@ -27,6 +28,8 @@ export const ROLE_ACCESS: Record<RoleCode, string> = {
   doctor: 'свои приёмы, медкарта, формула, планы лечения',
   assistant: 'просмотр приёмов и медкарты, материалы без цен, черновик графика',
   manager: 'запись и касса, финансы, закупочные цены, сотрудники, зарплата, прейскурант, график и табель, скидки и возвраты',
+  accountant: 'зарплата: видит расчёт всех сотрудников и проверяет его после управляющего',
+  owner: 'зарплата: видит расчёт всех сотрудников и утверждает его последним',
 };
 
 export const BIO_MAX = 300;

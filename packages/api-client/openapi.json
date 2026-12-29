@@ -4427,6 +4427,41 @@
         ]
       }
     },
+    "/api/v1/cash-shifts/register": {
+      "put": {
+        "operationId": "CashShiftsController_select",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelectRegisterDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "«Моя касса» на этом рабочем месте, до выхода"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "cash-shifts"
+        ]
+      }
+    },
     "/api/v1/cash-shifts/current/totals": {
       "get": {
         "operationId": "CashShiftsController_totals",
@@ -4500,7 +4535,7 @@
         },
         "responses": {
           "204": {
-            "description": "Печатается Z-отчёт. Пока в «К оплате» есть пациенты, смена не закрывается"
+            "description": "Печатается Z-отчёт. Пока в «К оплате» есть пациенты этого кабинета, смена не закрывается"
           },
           "401": {
             "description": ""
@@ -6230,9 +6265,47 @@
         ]
       }
     },
-    "/api/public/v1/me/people/{id}/submissions": {
+    "/api/public/v1/me/people/{id}/profile": {
+      "get": {
+        "operationId": "MyCabinetController_profile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "«Мои данные»: что записано в карточке и что ждёт сверки",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonProfileDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cabinet"
+        ]
+      }
+    },
+    "/api/public/v1/me/people/{id}/profile-changes": {
       "post": {
-        "operationId": "MyCabinetController_submitData",
+        "operationId": "MyCabinetController_changeData",
         "parameters": [
           {
             "name": "id",
@@ -6255,7 +6328,7 @@
         },
         "responses": {
           "204": {
-            "description": "Данные для договора. В карточку попадут после сверки администратором"
+            "description": "Новые данные пациента. В карточку попадут после сверки врачом или ассистентом"
           },
           "401": {
             "description": ""
@@ -6835,7 +6908,9 @@
           "operator",
           "doctor",
           "assistant",
-          "manager"
+          "manager",
+          "accountant",
+          "owner"
         ]
       },
       "Permission": {
@@ -6867,7 +6942,10 @@
           "report.own.view",
           "report.clinic.view",
           "staff.manage",
+          "payroll.view",
           "payroll.manage",
+          "payroll.check",
+          "payroll.approve",
           "roster.edit",
           "roster.manage",
           "pricelist.manage"
@@ -11006,6 +11084,9 @@
           "roomName": {
             "type": "string"
           },
+          "roomId": {
+            "type": "string"
+          },
           "closedAt": {
             "type": "string",
             "format": "date-time"
@@ -11024,6 +11105,7 @@
           "patientName",
           "doctorName",
           "roomName",
+          "roomId",
           "closedAt",
           "visitDueKop",
           "debtKop"
@@ -11492,6 +11574,32 @@
           "expired"
         ]
       },
+      "RegisterDto": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "description": "Кабинет, где стоит касса"
+          },
+          "name": {
+            "type": "string"
+          },
+          "open": {
+            "type": "boolean",
+            "description": "Смена открыта"
+          },
+          "current": {
+            "type": "boolean",
+            "description": "«Моя касса» на этом рабочем месте"
+          }
+        },
+        "required": [
+          "roomId",
+          "name",
+          "open",
+          "current"
+        ]
+      },
       "ClinicStatusDto": {
         "type": "object",
         "properties": {
@@ -11507,6 +11615,13 @@
           "fiscalOnline": {
             "type": "boolean"
           },
+          "registers": {
+            "description": "Смена и связь выше относятся к выбранной кассе",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RegisterDto"
+            }
+          },
           "gatewayOnline": {
             "type": "boolean"
           }
@@ -11514,7 +11629,19 @@
         "required": [
           "cashShift",
           "fiscalOnline",
+          "registers",
           "gatewayOnline"
+        ]
+      },
+      "SelectRegisterDto": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "roomId"
         ]
       },
       "MethodSumsDto": {
@@ -11586,6 +11713,9 @@
           "number": {
             "type": "string"
           },
+          "registerName": {
+            "type": "string"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -11610,6 +11740,7 @@
         "required": [
           "id",
           "number",
+          "registerName",
           "createdAt",
           "title",
           "amountKop",
@@ -13677,7 +13808,7 @@
           },
           "sent": {
             "type": "boolean",
-            "description": "Данные отправлены, администратор их ещё не сверил"
+            "description": "Данные отправлены, в клинике их ещё не сверили"
           },
           "signed": {
             "type": "boolean"
@@ -13726,6 +13857,133 @@
             ]
           }
         }
+      },
+      "ProfileFieldsDto": {
+        "type": "object",
+        "properties": {
+          "passport": {
+            "type": "string",
+            "description": "Номер закрыт точками"
+          },
+          "passportIssued": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "inn": {
+            "type": "string",
+            "description": "Номер закрыт точками"
+          },
+          "sex": {
+            "type": "string",
+            "enum": [
+              "М",
+              "Ж",
+              ""
+            ]
+          },
+          "repName": {
+            "type": "string"
+          },
+          "repDoc": {
+            "type": "string",
+            "description": "Номер закрыт точками"
+          }
+        },
+        "required": [
+          "passport",
+          "passportIssued",
+          "address",
+          "email",
+          "inn",
+          "sex",
+          "repName",
+          "repDoc"
+        ]
+      },
+      "ProfileHealthDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "missing",
+              "expired",
+              "ok"
+            ]
+          },
+          "filledAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "PersonProfileDto": {
+        "type": "object",
+        "properties": {
+          "fullName": {
+            "type": "string"
+          },
+          "birthDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "minor": {
+            "type": "boolean"
+          },
+          "fields": {
+            "description": "С учётом присланного: у полей из pending здесь новое значение",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProfileFieldsDto"
+              }
+            ]
+          },
+          "pending": {
+            "type": "array",
+            "description": "Присланы пациентом и ещё не сверены",
+            "items": {
+              "type": "string",
+              "enum": [
+                "passport",
+                "passportIssued",
+                "address",
+                "email",
+                "inn",
+                "sex",
+                "repName",
+                "repDoc"
+              ]
+            }
+          },
+          "consent": {
+            "type": "boolean",
+            "description": "Письменного согласия на обработку ПДн нет"
+          },
+          "health": {
+            "$ref": "#/components/schemas/ProfileHealthDto"
+          }
+        },
+        "required": [
+          "fullName",
+          "birthDate",
+          "phone",
+          "minor",
+          "fields",
+          "pending",
+          "consent",
+          "health"
+        ]
       },
       "ContractFormDto": {
         "type": "object",

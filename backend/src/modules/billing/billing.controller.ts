@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put } from '@nestjs/common';
 import { ApiCreatedResponse, ApiNoContentResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { Idempotent, IdempotencyKey } from '../../common/idempotency';
 import { RequirePermission, SignedIn } from '../auth/access';
@@ -22,12 +22,14 @@ import {
   ReceiptDto,
   RefundableDto,
   RefundDto,
+  SelectRegisterDto,
   ShiftTotalsDto,
   ToPayItemDto,
 } from './billing.dto';
 import { CashShiftsService } from './cash-shifts.service';
 import { DiscountsService } from './discounts.service';
 import { PaymentsService } from './payments.service';
+import { RegistersService } from './registers.service';
 
 const Id = (name = 'id') => Param(name, new ParseUUIDPipe());
 
@@ -99,13 +101,24 @@ export class PaymentsController {
 @ApiTags('cash-shifts')
 @Controller('cash-shifts')
 export class CashShiftsController {
-  constructor(private readonly shifts: CashShiftsService) {}
+  constructor(
+    private readonly shifts: CashShiftsService,
+    private readonly registers: RegistersService,
+  ) {}
 
   @Get('current')
   @SignedIn()
   @ApiOkResponse({ type: ClinicStatusDto })
   status(@CurrentActor() actor: Actor): Promise<ClinicStatusDto> {
     return this.shifts.status(actor);
+  }
+
+  @Put('register')
+  @RequirePermission('payment.create')
+  @HttpCode(204)
+  @ApiNoContentResponse({ description: '«Моя касса» на этом рабочем месте, до выхода' })
+  select(@CurrentActor() actor: Actor, @Body() dto: SelectRegisterDto): Promise<void> {
+    return this.registers.select(actor, dto.roomId);
   }
 
   @Get('current/totals')
@@ -126,7 +139,7 @@ export class CashShiftsController {
   @Post('close')
   @RequirePermission('payment.create')
   @HttpCode(204)
-  @ApiNoContentResponse({ description: 'Печатается Z-отчёт. Пока в «К оплате» есть пациенты, смена не закрывается' })
+  @ApiNoContentResponse({ description: 'Печатается Z-отчёт. Пока в «К оплате» есть пациенты этого кабинета, смена не закрывается' })
   close(@CurrentActor() actor: Actor, @Body() dto: CloseShiftDto): Promise<void> {
     return this.shifts.close(actor, dto.number);
   }

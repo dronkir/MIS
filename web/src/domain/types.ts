@@ -24,7 +24,7 @@ export type AppointmentStatus =
   | 'no_show'
   | 'cancelled';
 
-export type RoleCode = 'admin' | 'operator' | 'doctor' | 'assistant' | 'manager';
+export type RoleCode = 'admin' | 'operator' | 'doctor' | 'assistant' | 'manager' | 'accountant' | 'owner';
 
 /** Права проверяются по permission, а не по имени роли (чек-лист PR). */
 export type Permission =
@@ -65,7 +65,14 @@ export type Permission =
   /** Сотрудники и пользователи: создание, роли, блокировка. Только управляющая (решение 23.12). */
   | 'staff.manage'
   /** Схемы оплаты и расчёт зарплаты: только управляющая. Отдельно от «Сотрудников» и «Финансов», чтобы право можно было дать, например, бухгалтеру. */
+  /** Видеть схемы оплаты и расчёт зарплаты. */
+  | 'payroll.view'
+  /** Настраивать схемы, вносить суммы и отправлять расчёт на проверку. */
   | 'payroll.manage'
+  /** Проверить расчёт как бухгалтер. */
+  | 'payroll.check'
+  /** Утвердить расчёт как руководитель. */
+  | 'payroll.approve'
   /** График работы: просмотр и черновик месяца. Управляющая и ассистент (решение 23.12). */
   | 'roster.edit'
   /** Утверждение графика и изменения табеля с причиной. Только управляющая. */
@@ -522,7 +529,7 @@ export interface ReminderSettings {
 export interface ClinicStatus {
   cashShift: { open: boolean; number: number; openedAt: Iso; cashier: string; /** Открыта больше суток: касса чек не пробьёт. */ expired: boolean } | null;
   fiscalOnline: boolean;
-  /** Кассы стоят в кабинетах врачей (решение 29.12). Смена и связь выше относятся к выбранной кассе. */
+  /** Кассы стоят в кабинетах врачей (решение 29.12). Смена и связь выше относятся к выбранной кассе; не выбрана ни одна — денег не принять. */
   registers?: { roomId: string; name: string; open: boolean; current: boolean }[];
   gatewayOnline: boolean;
 }

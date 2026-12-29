@@ -16,7 +16,7 @@ import type { Report, ReportBreakdown, ReportName } from '../domain/reports';
 import type { Tender } from '../domain/fiscal';
 import type { Batch, Material, MaterialOrder, Inventory, StockMove, StockMoveKind, StockReceipt, Supply, Warehouse } from '../domain/materials';
 import type { RosterCellInput, RosterCorrection, RosterPeriod, RosterRow } from '../domain/roster';
-import type { AdjustmentKind, PayIssue, PayLine, PayScheme, PaySchemeVersion, PayTarget } from '../domain/payroll';
+import type { AdjustmentKind, PayIssue, PayLine, PayScheme, PaySchemeVersion, PayStepKey, PayTarget } from '../domain/payroll';
 import type { AccessInput, EmployeeInput, Position, StaffEvent, StaffMember, UserAccount } from '../domain/staff';
 import type {
   BookingScript,
@@ -233,7 +233,7 @@ export interface ToPayItem {
   visitDueKop: Kop;
   debtKop: Kop;
   /** Смену кассы держат только визиты её кабинета. */
-  roomId?: string;
+  roomId: string;
   /** Пациент выбрал в киоске наличные, или киоск сейчас проводит оплату. */
   kiosk?: 'cash' | 'paying';
 }
@@ -316,6 +316,8 @@ export interface FiscalProblem {
   number: string;
   createdAt: Iso;
   title: string;
+  /** Какая касса не напечатала: коррекцию пробивает она же. */
+  registerName: string;
   patientName?: string;
   amountKop: Kop;
   error?: string;
@@ -346,6 +348,8 @@ export interface BillingApi {
   refund(input: RefundInput): Promise<Receipt[]>; // POST /refunds (Idempotency-Key)
   receiptsOf(patientId: string): Promise<Receipt[]>; // GET /patients/{id}/receipts
 
+  /** «Моя касса»: выбор действует на этом рабочем месте до выхода. */
+  selectRegister(roomId: string): Promise<void>; // PUT /cash-shifts/register
   openCashShift(): Promise<void>; // POST /cash-shifts/open
   /** number — смена на экране: чужую, открытую следом, так не закрыть. */
   closeCashShift(number: number): Promise<void>; // POST /cash-shifts/close
@@ -692,20 +696,29 @@ export interface PayrollView {
   month: string;
   /** Месяцы, за которые есть табель, свежие сверху. */
   months: string[];
-  status: 'open' | 'approved';
-  approvedAt?: Iso;
-  approvedBy?: string;
+  /** open — считается по текущим данным; review — суммы закрыты и ждут проверки; approved — подтвердили все. */
+  status: 'open' | 'review' | 'approved';
+  /** Все проверяющие по порядку. Без by — ещё не подтвердил. */
+  steps: { key: PayStepKey; by?: string; at?: Iso }[];
+  /** Чья очередь. Пусто — расчёт утверждён. */
+  next?: PayStepKey;
+  /** Сейчас очередь того, кто смотрит. */
+  canSign: boolean;
+  /** Очередь его роли, но этот человек уже подтвердил расчёт в другой роли. */
+  samePerson: boolean;
+  /** Последний возврат, пока расчёт снова не отправили. */
+  returned?: { by: string; at: Iso; reason: string };
   /** Месяц ещё идёт: табель взят по вчерашний день, сумма предварительная. */
   partial: boolean;
   rows: PayrollRow[];
   totalKop: Kop;
-  /** Почему расчёт пока нельзя утвердить. */
+  /** Почему расчёт пока нельзя отправить на проверку. */
   blockers: string[];
-  /** Расчёт можно вернуть на доработку: следующий месяц ещё не утверждён. */
-  canReopen: boolean;
+  /** Смотрящий может вернуть расчёт на доработку. Утверждённый возвращает только руководитель, пока следующий месяц не отправлен. */
+  canReturn: boolean;
 }
 
-/** Зарплата (ЗП): схемы оплаты и расчёт за месяц. Всё закрыто правом payroll.manage. */
+/** Зарплата (ЗП): схемы оплаты и расчёт за месяц. Смотрят по праву payroll.view, меняет только payroll.manage. */
 export interface PayrollApi {
   paySchemes(): Promise<PaySchemesView>; // GET /pay-schemes
   setPayScheme(input: PaySchemeInput): Promise<void>; // POST /pay-schemes
@@ -715,8 +728,8 @@ export interface PayrollApi {
   addPayAdjustment(input: { month: string; employeeId: string; kind: AdjustmentKind; amountKop: Kop; comment: string }): Promise<void>; // POST /payrolls/{month}/adjustments
   removePayAdjustment(month: string, id: string): Promise<void>; // DELETE /payrolls/{month}/adjustments/{id}
   /** expectedTotalKop — итог на экране: если данные изменились, сервер отвечает TOTAL_CHANGED. */
-  approvePayroll(month: string, expectedTotalKop: Kop): Promise<void>; // POST /payrolls/{month}/approve
-  reopenPayroll(month: string, reason: string): Promise<void>; // POST /payrolls/{month}/reopen
+  signPayroll(month: string, expectedTotalKop: Kop): Promise<void>; // POST /payrolls/{month}/sign
+  returnPayroll(month: string, reason: string): Promise<void>; // POST /payrolls/{month}/return
 }
 
 export interface LeadSource {

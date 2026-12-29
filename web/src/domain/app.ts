@@ -62,11 +62,9 @@ export const changeErrors = (data: Partial<ContractForm>): Partial<Record<Contra
 export interface AppApi extends CabinetApi {
   /** GET /me/people/{id}/prep. null: предстоящих визитов нет, данных без повода не собираем. */
   prep(personId: string): Promise<VisitPrep | null>;
-  /** POST /me/people/{id}/submissions. В карточку попадёт после сверки врачом или ассистентом. */
-  submitData(personId: string, data: Partial<ContractForm>, consent: boolean): Promise<void>;
   /** GET /me/people/{id}/profile */
   profile(personId: string): Promise<PersonProfile>;
-  /** POST /me/people/{id}/profile-changes. Визит не нужен: пациент сам решил обновить карточку. */
+  /** POST /me/people/{id}/profile-changes. Визит не нужен: пациент сам решил обновить карточку. В неё попадёт после сверки врачом или ассистентом. */
   changeData(personId: string, data: Partial<ContractForm>, consent: boolean): Promise<void>;
   /** POST /me/people/{id}/health-form. Ответы на приёме подтверждает врач. */
   submitHealth(personId: string, answers: HealthAnswers, consent: boolean): Promise<void>;

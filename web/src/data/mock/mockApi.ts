@@ -329,9 +329,9 @@ const roster = createRosterMock({
   patientName: (id) => shortName(patientById(id)),
   shifts,
   blocks,
-  payrollApproved: (month) => payroll.isApproved(month),
+  payrollClosed: (month) => payroll.isClosed(month),
 });
-const payroll = createPayrollMock({ require, audit, nextId, delay, who: () => viewer.name, members: staff.members, timesheets: roster.timesheets, data: () => db, services: () => fx.services });
+const payroll = createPayrollMock({ require, can, audit, nextId, delay, who: () => viewer.name, userKey: () => viewer.userId ?? viewer.name, members: staff.members, timesheets: roster.timesheets, data: () => db, services: () => fx.services });
 
 const pricelist = createPricelistMock({ require, audit, nextId, delay, who: () => viewer.name });
 
@@ -376,12 +376,6 @@ export const mockKioskCashbox = {
     return delay(undefined);
   },
 };
-/** Выбор кассы кабинета. На сервере касс пока одна, поэтому выбор есть только в демо. */
-export async function selectMockRegister(roomId: string) {
-  require('payment.create');
-  billing.selectRegister(roomId);
-  return delay(undefined);
-}
 /** Демо: как ответит банк или касса киоска. */
 export const setKioskDemo = billing.kioskPay.setDemo;
 

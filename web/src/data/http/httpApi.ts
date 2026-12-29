@@ -240,6 +240,7 @@ const billing: BillingApi = {
   refundable: async (id) => (await call(http.GET('/api/v1/patients/{id}/refundable', byId(id)))).map((p) => ({ ...p, at: clinicTime(p.at) })),
   refund: async ({ idempotencyKey, ...body }) => toReceipts(await call(http.POST('/api/v1/refunds', { ...keyed(idempotencyKey), body }))),
   receiptsOf: async (id) => toReceipts(await call(http.GET('/api/v1/patients/{id}/receipts', byId(id)))),
+  selectRegister: (roomId) => call(http.PUT('/api/v1/cash-shifts/register', { body: { roomId } })),
   openCashShift: () => call(http.POST('/api/v1/cash-shifts/open')),
   closeCashShift: (number) => call(http.POST('/api/v1/cash-shifts/close', { body: { number } })),
   cashShiftTotals: () => call(http.GET('/api/v1/cash-shifts/current/totals')),

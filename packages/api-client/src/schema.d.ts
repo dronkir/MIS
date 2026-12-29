@@ -1492,6 +1492,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cash-shifts/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["CashShiftsController_select"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cash-shifts/current/totals": {
         parameters: {
             query?: never;
@@ -2180,7 +2196,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/public/v1/me/people/{id}/submissions": {
+    "/api/public/v1/me/people/{id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MyCabinetController_profile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/v1/me/people/{id}/profile-changes": {
         parameters: {
             query?: never;
             header?: never;
@@ -2189,7 +2221,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["MyCabinetController_submitData"];
+        post: operations["MyCabinetController_changeData"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2381,9 +2413,9 @@ export interface components {
             password: string;
         };
         /** @enum {string} */
-        RoleCode: "admin" | "operator" | "doctor" | "assistant" | "manager";
+        RoleCode: "admin" | "operator" | "doctor" | "assistant" | "manager" | "accountant" | "owner";
         /** @enum {string} */
-        Permission: "schedule.view" | "appointment.create" | "appointment.manage" | "appointment.arrive" | "appointment.start" | "patient.view" | "patient.card.view" | "patient.edit" | "patient.medical.view" | "health_form.edit" | "consent.ids.sign" | "encounter.edit" | "plan.view" | "plan.edit" | "payment.create" | "refund.create" | "discount.approve" | "settings.notifications" | "doctor.day" | "finance.manage" | "materials.manage" | "materials.cost.view" | "report.view" | "report.own.view" | "report.clinic.view" | "staff.manage" | "payroll.manage" | "roster.edit" | "roster.manage" | "pricelist.manage";
+        Permission: "schedule.view" | "appointment.create" | "appointment.manage" | "appointment.arrive" | "appointment.start" | "patient.view" | "patient.card.view" | "patient.edit" | "patient.medical.view" | "health_form.edit" | "consent.ids.sign" | "encounter.edit" | "plan.view" | "plan.edit" | "payment.create" | "refund.create" | "discount.approve" | "settings.notifications" | "doctor.day" | "finance.manage" | "materials.manage" | "materials.cost.view" | "report.view" | "report.own.view" | "report.clinic.view" | "staff.manage" | "payroll.view" | "payroll.manage" | "payroll.check" | "payroll.approve" | "roster.edit" | "roster.manage" | "pricelist.manage";
         MeDto: {
             userId: string;
             employeeId: string;
@@ -3564,6 +3596,7 @@ export interface components {
             patientName: string;
             doctorName: string;
             roomName: string;
+            roomId: string;
             /** Format: date-time */
             closedAt: string;
             visitDueKop: number;
@@ -3690,10 +3723,24 @@ export interface components {
             /** @description Больше 24 часов: касса чеки не пробьёт, смену надо закрыть */
             expired: boolean;
         };
+        RegisterDto: {
+            /** @description Кабинет, где стоит касса */
+            roomId: string;
+            name: string;
+            /** @description Смена открыта */
+            open: boolean;
+            /** @description «Моя касса» на этом рабочем месте */
+            current: boolean;
+        };
         ClinicStatusDto: {
             cashShift: components["schemas"]["CashShiftDto"] | null;
             fiscalOnline: boolean;
+            /** @description Смена и связь выше относятся к выбранной кассе */
+            registers: components["schemas"]["RegisterDto"][];
             gatewayOnline: boolean;
+        };
+        SelectRegisterDto: {
+            roomId: string;
         };
         MethodSumsDto: {
             cash: number;
@@ -3714,6 +3761,7 @@ export interface components {
         FiscalProblemDto: {
             id: string;
             number: string;
+            registerName: string;
             /** Format: date-time */
             createdAt: string;
             title: string;
@@ -4354,7 +4402,7 @@ export interface components {
             start: string;
             /** @description Чего не хватает для договора */
             data: ("passport" | "passportIssued" | "address" | "email" | "inn" | "sex" | "repName" | "repDoc")[];
-            /** @description Данные отправлены, администратор их ещё не сверил */
+            /** @description Данные отправлены, в клинике их ещё не сверили */
             sent: boolean;
             signed: boolean;
             minor: boolean;
@@ -4368,6 +4416,40 @@ export interface components {
         PrepDto: {
             /** @description Нет: предстоящих визитов нет */
             visit?: components["schemas"]["VisitPrepDto"];
+        };
+        ProfileFieldsDto: {
+            /** @description Номер закрыт точками */
+            passport: string;
+            passportIssued: string;
+            address: string;
+            email: string;
+            /** @description Номер закрыт точками */
+            inn: string;
+            /** @enum {string} */
+            sex: "М" | "Ж" | "";
+            repName: string;
+            /** @description Номер закрыт точками */
+            repDoc: string;
+        };
+        ProfileHealthDto: {
+            /** @enum {string} */
+            status: "missing" | "expired" | "ok";
+            /** Format: date-time */
+            filledAt?: string;
+        };
+        PersonProfileDto: {
+            fullName: string;
+            /** Format: date */
+            birthDate: string;
+            phone: string;
+            minor: boolean;
+            /** @description С учётом присланного: у полей из pending здесь новое значение */
+            fields: components["schemas"]["ProfileFieldsDto"];
+            /** @description Присланы пациентом и ещё не сверены */
+            pending: ("passport" | "passportIssued" | "address" | "email" | "inn" | "sex" | "repName" | "repDoc")[];
+            /** @description Письменного согласия на обработку ПДн нет */
+            consent: boolean;
+            health: components["schemas"]["ProfileHealthDto"];
         };
         ContractFormDto: {
             passport?: string;
@@ -8127,6 +8209,40 @@ export interface operations {
             };
         };
     };
+    CashShiftsController_select: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelectRegisterDto"];
+            };
+        };
+        responses: {
+            /** @description «Моя касса» на этом рабочем месте, до выхода */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     CashShiftsController_totals: {
         parameters: {
             query?: never;
@@ -8200,7 +8316,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Печатается Z-отчёт. Пока в «К оплате» есть пациенты, смена не закрывается */
+            /** @description Печатается Z-отчёт. Пока в «К оплате» есть пациенты этого кабинета, смена не закрывается */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -9702,7 +9818,35 @@ export interface operations {
             };
         };
     };
-    MyCabinetController_submitData: {
+    MyCabinetController_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description «Мои данные»: что записано в карточке и что ждёт сверки */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonProfileDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MyCabinetController_changeData: {
         parameters: {
             query?: never;
             header?: never;
@@ -9717,7 +9861,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Данные для договора. В карточку попадут после сверки администратором */
+            /** @description Новые данные пациента. В карточку попадут после сверки врачом или ассистентом */
             204: {
                 headers: {
                     [name: string]: unknown;

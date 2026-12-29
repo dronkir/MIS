@@ -43,7 +43,7 @@ const NAV: NavItem[] = [
   { to: '/app', label: 'Приложение пациента', permission: 'appointment.create', demoOnly: true },
   { to: '/finance', label: 'Финансы', permission: 'finance.manage' },
   { to: '/materials', label: 'Материалы', permission: 'materials.manage' },
-  { to: '/payroll', label: 'Зарплата', permission: 'payroll.manage' },
+  { to: '/payroll', label: 'Зарплата', permission: 'payroll.view' },
   { to: '/staff', label: 'Сотрудники', permission: 'staff.manage' },
   // Меняет цены и состав управляющая, администратор и оператор смотрят.
   { to: '/pricelist', label: 'Услуги и цены', permission: 'appointment.create' },
@@ -89,7 +89,8 @@ export function AppShell() {
   const { user, can, switchRole, signOut, roleLabel } = useSession();
   const [changing, setChanging] = useState(false);
   const status = useClinicStatus();
-  const register = status.data?.registers?.find((r) => r.current)?.name;
+  const registers = status.data?.registers;
+  const register = registers?.find((r) => r.current)?.name;
   const recalls = useRecalls(can('appointment.manage'));
   // Просьба отменить визит срочнее повторного: без неё в счётчике её не заметят до открытия раздела.
   const toCall = (recalls.data?.length ?? 0) + (useCancelRequests(can('appointment.manage')).data?.length ?? 0);
@@ -150,7 +151,7 @@ export function AppShell() {
           </div>
           {can('payment.create') && status.data && (
             <div>
-              Касса{register && `, ${register.toLowerCase()}`}: {status.data.cashShift?.open ? `смена № ${status.data.cashShift.number} открыта` : 'смена закрыта'}
+              Касса{register && `, ${register.toLowerCase()}`}: {registers && !register ? 'не выбрана' : status.data.cashShift?.open ? `смена № ${status.data.cashShift.number} открыта` : 'смена закрыта'}
             </div>
           )}
           {status.data && (

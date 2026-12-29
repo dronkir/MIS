@@ -175,6 +175,15 @@ export interface CancelReason {
   sort_order: Generated<number>;
 }
 
+export interface CashRegister {
+  atol_url: string | null;
+  clinic_id: string;
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  is_active: Generated<boolean>;
+  room_id: string;
+}
+
 export interface CashShift {
   clinic_id: string;
   closed_at: Timestamp | null;
@@ -185,6 +194,7 @@ export interface CashShift {
   number: number;
   opened_at: Generated<Timestamp>;
   opened_by: string;
+  register_id: string;
   z_report: Json | null;
 }
 
@@ -1138,6 +1148,7 @@ export interface UserRole {
 }
 
 export interface UserSession {
+  cash_register_id: string | null;
   created_at: Generated<Timestamp>;
   id: Generated<string>;
   ip: string | null;
@@ -1189,6 +1200,7 @@ export interface DB {
   cabinet_session: CabinetSession;
   cabinet_session_person: CabinetSessionPerson;
   cancel_reason: CancelReason;
+  cash_register: CashRegister;
   cash_shift: CashShift;
   clinic: Clinic;
   confirm_token: ConfirmToken;

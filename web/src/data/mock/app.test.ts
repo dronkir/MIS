@@ -32,7 +32,7 @@ it('запись из приложения приходит со своим ис
   await enter('+7 900 555-00-01');
   const { id } = await app.addPerson({ lastName: 'Новый', firstName: 'Иван', middleName: '', birthDate: '1990-01-01', reminders: true });
   expect(await app.prep(id)).toBeNull();
-  await expect(app.submitData(id, DATA, true)).rejects.toMatchObject({ code: 'INVALID_STATUS' });
+  await expect(app.submitHealth(id, healthy, true)).rejects.toMatchObject({ code: 'INVALID_STATUS' });
   const slot = (await app.slots({ personId: id, offerId: 'therapist' }))[0].slots[0];
   const v = await app.book({ personId: id, offerId: 'therapist', slot });
   const day = await api.day(slot.start.slice(0, 10));
@@ -43,9 +43,9 @@ it('запись из приложения приходит со своим ис
 
 it('данные из дома: только с согласием, в карточку после сверки, второй раз не спрашиваем', async () => {
   await nikitina();
-  await expect(app.submitData('p-nikitina', DATA, false)).rejects.toMatchObject({ code: 'CONSENT_REQUIRED' });
-  await expect(app.submitData('p-nikitina', { ...DATA, address: '' }, true)).rejects.toMatchObject({ code: 'VALIDATION' });
-  await app.submitData('p-nikitina', DATA, true);
+  await expect(app.changeData('p-nikitina', DATA, false)).rejects.toMatchObject({ code: 'CONSENT_REQUIRED' });
+  await expect(app.changeData('p-nikitina', { ...DATA, email: 'a@b' }, true)).rejects.toMatchObject({ code: 'VALIDATION' });
+  await app.changeData('p-nikitina', DATA, true);
   const card = await api.patientSummary('p-nikitina');
   expect(card.submission).toMatchObject({ channel: 'app', data: { passport: '45 00 000003' } });
   expect(card.patient.passport).toBeUndefined();

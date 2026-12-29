@@ -144,6 +144,12 @@ export class CloseShiftDto {
   number!: number;
 }
 
+export class SelectRegisterDto {
+  @ApiProperty()
+  @IsUUID(undefined, { message: 'Касса не найдена.' })
+  roomId!: string;
+}
+
 export class DiscountPresetInputDto {
   @ApiProperty()
   @Trim()
@@ -203,6 +209,7 @@ export class ToPayItemDto {
   @ApiProperty() patientName!: string;
   @ApiProperty() doctorName!: string;
   @ApiProperty() roomName!: string;
+  @ApiProperty() roomId!: string;
   @ApiProperty({ format: 'date-time' }) closedAt!: string;
   @ApiProperty() visitDueKop!: number;
   @ApiProperty({ description: 'Долг за прошлое, который можно погасить вместе с визитом' }) debtKop!: number;
@@ -300,9 +307,16 @@ export class CashShiftDto {
   @ApiProperty() cashier!: string;
   @ApiProperty({ description: 'Больше 24 часов: касса чеки не пробьёт, смену надо закрыть' }) expired!: boolean;
 }
+export class RegisterDto {
+  @ApiProperty({ description: 'Кабинет, где стоит касса' }) roomId!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ description: 'Смена открыта' }) open!: boolean;
+  @ApiProperty({ description: '«Моя касса» на этом рабочем месте' }) current!: boolean;
+}
 export class ClinicStatusDto {
   @ApiProperty({ type: CashShiftDto, nullable: true }) cashShift!: CashShiftDto | null;
   @ApiProperty() fiscalOnline!: boolean;
+  @ApiProperty({ type: [RegisterDto], description: 'Смена и связь выше относятся к выбранной кассе' }) registers!: RegisterDto[];
   @ApiProperty() gatewayOnline!: boolean;
 }
 
@@ -314,6 +328,7 @@ export class MethodSumsDto {
 export class FiscalProblemDto {
   @ApiProperty() id!: string;
   @ApiProperty() number!: string;
+  @ApiProperty() registerName!: string;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
   @ApiProperty() title!: string;
   @ApiPropertyOptional() patientName?: string;

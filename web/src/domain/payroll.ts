@@ -9,7 +9,7 @@ import { DIRECTION_LABEL } from './pricelist';
 import { cellMinutes, hoursText, type RosterDays } from './roster';
 import { POSITION_LABEL, type Position, type StaffMember } from './staff';
 import { formatDayMonth, formatMonth } from './time';
-import type { Kop } from './types';
+import type { Kop, Permission } from './types';
 
 /** «Январь 2027» и «1 января 2027»: месяц хранится как YYYY-MM. */
 export const monthName = (month: string) => formatMonth(`${month}-01`).replace(' г.', '');
@@ -41,6 +41,8 @@ export type PayRule =
 export type PayRuleKind = PayRule['kind'];
 
 export interface PayScheme {
+  /** Зарплата через систему не начисляется: собственник, бухгалтер на аутсорсе. Правил при этом нет. */
+  unpaid?: true;
   rules: PayRule[];
   /** Начислено не меньше этой суммы за полностью отработанный график. */
   guaranteeKop?: Kop;
@@ -112,11 +114,15 @@ export function ruleText(r: PayRule): string {
       return `Премия ${formatKop(r.amountKop)} при выручке от ${formatKop(r.fromKop)} (${SCOPE_LABEL[r.scope]})`;
   }
 }
-export const schemeText = (s: PayScheme) => [...s.rules.map(ruleText), ...(s.guaranteeKop ? [`Не меньше ${formatKop(s.guaranteeKop)} за месяц`] : []), ...(s.normHours ? [`Норма ${hoursText(s.normHours * 60)} ч в месяц`] : [])];
+export const schemeText = (s: PayScheme) =>
+  s.unpaid
+    ? ['Зарплата не начисляется']
+    : [...s.rules.map(ruleText), ...(s.guaranteeKop ? [`Не меньше ${formatKop(s.guaranteeKop)} за месяц`] : []), ...(s.normHours ? [`Норма ${hoursText(s.normHours * 60)} ч в месяц`] : [])];
 
 const isPercent = (n: number) => Number.isFinite(n) && n >= 0 && n <= 100;
 /** Первая ошибка схемы. Те же правила проверяют экран и сервер. */
 export function schemeProblem(s: PayScheme, position: Position): string | null {
+  if (s.unpaid) return s.rules.length > 0 ? 'Зарплата не начисляется, поэтому уберите правила.' : null;
   if (s.rules.length === 0) return 'Добавьте хотя бы одно правило.';
   for (const r of s.rules) {
     const name = `«${RULE_LABEL[r.kind]}»`;
@@ -141,6 +147,7 @@ export function schemeProblem(s: PayScheme, position: Position): string | null {
 /** На что не запрещаем, но предупреждаем при настройке. */
 export function schemeWarnings(s: PayScheme): string[] {
   const out: string[] = [];
+  if (s.unpaid) return out;
   const time = s.rules.filter((r) => ['salary', 'hour', 'shift'].includes(r.kind)).length;
   if (time > 1) out.push('Одно и то же время оплачивается дважды: в схеме несколько правил за отработанное время.');
   const scopes = s.rules.flatMap((r) => (r.kind === 'percent' ? [r.scope] : []));
@@ -269,6 +276,17 @@ function percentLines(r: Extract<PayRule, { kind: 'percent' }>, facts: PayFacts,
     lines.push({ label: 'Лаборатория', detail: `Затраты ${formatKop(facts.labKop)} × ${percentText(p)}`, amountKop: -Math.round((facts.labKop * p) / 100) });
   }
 }
+
+/**
+ * Кто и в каком порядке проверяет расчёт (ЗП-05). Порядок предложен аналитиком: сначала тот, кто знает работу
+ * людей, затем правила и удержания, последним — тот, чьи это деньги.
+ */
+export const PAY_STEPS = [
+  { key: 'manager', permission: 'payroll.manage', label: 'Управляющий', action: 'Отправить на проверку', checks: 'Табель без пропусков, внесены премии, удержания и затраты на лабораторию.' },
+  { key: 'accountant', permission: 'payroll.check', label: 'Бухгалтер', action: 'Подтвердить расчёт', checks: 'У премий и удержаний есть основание, учтены больничные и отпуска, схемы совпадают с трудовыми договорами.' },
+  { key: 'owner', permission: 'payroll.approve', label: 'Руководитель', action: 'Утвердить расчёт', checks: 'Общая сумма, личные условия и зарплата управляющего.' },
+] as const satisfies { key: string; permission: Permission; label: string; action: string; checks: string }[];
+export type PayStepKey = (typeof PAY_STEPS)[number]['key'];
 
 /** Ручные суммы месяца. Лаборатория уменьшает базу процента, остальные меняют итог. */
 export const ADJUSTMENTS = { bonus: 'Премия', deduction: 'Удержание', lab: 'Затраты на лабораторию' } as const;

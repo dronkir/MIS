@@ -194,7 +194,7 @@ export class VisitPrepDto {
   @ApiProperty() visitId!: string;
   @ApiProperty({ format: 'date-time' }) start!: string;
   @ApiProperty({ enum: CONTRACT_FIELDS, isArray: true, description: 'Чего не хватает для договора' }) data!: ContractField[];
-  @ApiProperty({ description: 'Данные отправлены, администратор их ещё не сверил' }) sent!: boolean;
+  @ApiProperty({ description: 'Данные отправлены, в клинике их ещё не сверили' }) sent!: boolean;
   @ApiProperty() signed!: boolean;
   @ApiProperty() minor!: boolean;
   @ApiProperty({ enum: ['М', 'Ж', ''] }) sex!: 'М' | 'Ж' | '';
@@ -203,6 +203,31 @@ export class VisitPrepDto {
 }
 export class PrepDto {
   @ApiPropertyOptional({ type: VisitPrepDto, description: 'Нет: предстоящих визитов нет' }) visit?: VisitPrepDto;
+}
+
+export class ProfileFieldsDto implements ContractForm {
+  @ApiProperty({ description: 'Номер закрыт точками' }) passport!: string;
+  @ApiProperty() passportIssued!: string;
+  @ApiProperty() address!: string;
+  @ApiProperty() email!: string;
+  @ApiProperty({ description: 'Номер закрыт точками' }) inn!: string;
+  @ApiProperty({ enum: ['М', 'Ж', ''] }) sex!: 'М' | 'Ж' | '';
+  @ApiProperty() repName!: string;
+  @ApiProperty({ description: 'Номер закрыт точками' }) repDoc!: string;
+}
+export class ProfileHealthDto {
+  @ApiProperty({ enum: ['missing', 'expired', 'ok'] }) status!: 'missing' | 'expired' | 'ok';
+  @ApiPropertyOptional({ format: 'date-time' }) filledAt?: string;
+}
+export class PersonProfileDto {
+  @ApiProperty() fullName!: string;
+  @ApiProperty({ format: 'date' }) birthDate!: string;
+  @ApiProperty() phone!: string;
+  @ApiProperty() minor!: boolean;
+  @ApiProperty({ type: ProfileFieldsDto, description: 'С учётом присланного: у полей из pending здесь новое значение' }) fields!: ProfileFieldsDto;
+  @ApiProperty({ enum: CONTRACT_FIELDS, isArray: true, description: 'Присланы пациентом и ещё не сверены' }) pending!: ContractField[];
+  @ApiProperty({ description: 'Письменного согласия на обработку ПДн нет' }) consent!: boolean;
+  @ApiProperty({ type: ProfileHealthDto }) health!: ProfileHealthDto;
 }
 
 // ----------------------------------------------------------------- ответы
