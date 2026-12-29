@@ -82,7 +82,7 @@ export interface StaffEvent {
 export const fullNameOf = (e: Pick<EmployeeInput, 'lastName' | 'firstName' | 'middleName'>) => [e.lastName, e.firstName, e.middleName].filter(Boolean).join(' ');
 export const shortNameOf = (e: Pick<EmployeeInput, 'lastName' | 'firstName' | 'middleName'>) =>
   [e.lastName, ...[e.firstName, e.middleName].filter(Boolean).map((x) => `${x[0]}.`)].join(' ');
-export const positionText = (e: EmployeeInput) =>
+export const positionText = (e: Pick<EmployeeInput, 'position' | 'jobTitle' | 'specialty'>) =>
   e.position === 'other' ? (e.jobTitle ?? POSITION_LABEL.other) : e.position === 'doctor' && e.specialty ? `Врач, ${e.specialty}` : POSITION_LABEL[e.position];
 
 const TRANSLIT: Record<string, string> = {

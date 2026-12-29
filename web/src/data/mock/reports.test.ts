@@ -30,7 +30,7 @@ describe('Доступ к отчётам по ролям (ТЗ, раздел 2)'
     doctor: ['my-output'],
     // Решение 29.12: ассистент принимает наличные, поэтому видит кассу за смену и должников.
     assistant: ['shift', 'debtors', 'materials'],
-    manager: ['revenue', 'plan', 'load', 'visits', 'shift', 'debtors', 'materials'],
+    manager: ['finance', 'revenue', 'plan', 'doctor-kpi', 'load', 'visits', 'shift', 'debtors', 'discounts', 'rating', 'services', 'patients', 'materials'],
   };
 
   it.each(Object.keys(EXPECTED) as RoleCode[])('%s видит только свои отчёты, остальные закрывает сервер', async (role) => {
@@ -142,6 +142,113 @@ describe('Цифры сходятся между собой', () => {
     expect(row.slice(3)).toEqual(['2027-01-28', 11, 120000]);
     expect(list.find((p) => p.id === 'p-kovalev')!.debtKop).toBe(120000);
     expect(r.sections[0].rows.some((x) => String(x[0]).startsWith('Андреева'))).toBe(false);
+  });
+});
+
+describe('Отчёты управляющей', () => {
+  const cell = (r: Report, section: string, row: string, column: string) => {
+    const t = r.sections.find((x) => x.title === section)!;
+    return (t.rows.find((x) => x[0] === row) ?? t.total!)[t.columns.findIndex((c) => c.label === column)];
+  };
+  const sumOf = (r: Report, section: string, column: string) => {
+    const t = r.sections.find((x) => x.title === section)!;
+    return t.rows.reduce((n, x) => n + Number(x[t.columns.findIndex((c) => c.label === column)]), 0);
+  };
+  const full = () => get('finance', { view: 'full' });
+
+  it('финансовый: выручка, деньги и расходы равны отчёту «Выручка» и разделу «Финансы»', async () => {
+    const r = await full();
+    const revenue = await get('revenue');
+    const fin = await api.finance();
+    const live = fin.operations.filter((o) => !o.cancelled);
+    expect(kpi(r, 'Выручка')).toBe(kpi(revenue, 'Выручка'));
+    expect(kpi(r, 'Получено денег')).toBe(kpi(revenue, 'Получено денег по чекам'));
+    expect(kpi(r, 'Расходы клиники')).toBe(live.filter((o) => o.kind === 'expense').reduce((n, o) => n + o.amountKop, 0));
+    expect(cell(r, 'Главные цифры', 'Средний чек визита', 'За период')).toBe(kpi(revenue, 'Средний чек визита'));
+    // Остатки по счетам: та же цифра, что на экране «Финансы».
+    for (const a of fin.accounts) expect(cell(r, 'Остатки на счетах', a.name, 'На конец'), a.name).toBe(a.balanceKop);
+    expect(cell(r, 'Остатки на счетах', 'Итого', 'Перемещения')).toBe(0);
+  });
+
+  it('финансовый: разрезы полного отчёта складываются в итоги краткого', async () => {
+    const r = await full();
+    expect(sumOf(r, 'Выручка по направлениям', 'Выручка')).toBe(kpi(r, 'Выручка'));
+    expect(sumOf(r, 'Выручка по врачам', 'Выручка')).toBe(kpi(r, 'Выручка'));
+    expect(sumOf(r, 'Деньги пациентов: за что и как заплатили', 'Всего')).toBe(kpi(r, 'Получено денег'));
+    expect(sumOf(r, 'По дням', 'Результат')).toBe(kpi(r, 'Денежный результат'));
+    const main = (label: string) => Number(cell(r, 'Главные цифры', label, 'За период'));
+    expect(main('Оказано услуг по прейскуранту') - main('Скидки') - main('Возвраты за услуги')).toBe(main('Выручка'));
+    expect((await get('finance')).sections).toHaveLength(2);
+  });
+
+  it('финансовый: до начала учёта расходов результат не выдумывается', async () => {
+    const r = await get('finance', { from: '2027-01-20' });
+    expect(kpi(r, 'Расходы клиники')).toBeNull();
+    expect(kpi(r, 'Денежный результат')).toBeNull();
+    expect(r.warning).toContain('01.02.2027');
+  });
+
+  it('полный месяц сравнивается с прошлым месяцем, другой период — с таким же числом дней', async () => {
+    const { previousPeriod } = await import('./managerReportsMock');
+    expect(previousPeriod({ from: '2027-03-01', to: '2027-03-31' })).toEqual({ from: '2027-02-01', to: '2027-02-28' });
+    expect(previousPeriod(FEB)).toEqual({ from: '2027-01-24', to: '2027-01-31' });
+  });
+
+  it('оказанные услуги: свод и список дают одну выручку', async () => {
+    const all = kpi(await get('revenue'), 'Выручка');
+    const summary = await get('services');
+    expect(sumOf(summary, 'По услугам', 'Выручка')).toBe(all);
+    expect(sumOf(summary, 'По разделам прейскуранта', 'Выручка')).toBe(all);
+    expect(sumOf(await get('services', { view: 'list' }), 'Каждая услуга', 'К оплате')).toBe(all);
+  });
+
+  it('скидка с оплаты попадает в отчёт, возврат — нет', async () => {
+    const before = await get('discounts');
+    expect(kpi(before, 'Скидок на сумму')).toBe(cell(await get('finance'), 'Главные цифры', 'Скидки', 'За период'));
+    const visit = (await api.toPay()).find((v) => v.patientId === 'p-andreeva')!;
+    const due = (await api.paymentContext(visit.appointmentId)).lines.reduce((n, l) => n + l.dueKop, 0);
+    const cut = due * 0.05;
+    await api.pay({ appointmentId: visit.appointmentId, expectedDueKop: due, idempotencyKey: 'd1', discountId: 'repeat', tenders: [{ kind: 'cash', amountKop: due - cut }] });
+    const after = await get('discounts');
+    expect(kpi(after, 'Скидок на сумму')).toBe(Number(kpi(before, 'Скидок на сумму')) + cut);
+
+    const [paid] = await api.refundable('p-andreeva');
+    await api.refund({ patientId: 'p-andreeva', paymentId: paid.paymentId, expectedLeftKop: paid.leftKop, idempotencyKey: 'd2', reason: 'тест', lines: [{ renderedServiceId: paid.lines[0].renderedServiceId, amountKop: 100_00 }] } as never);
+    expect(kpi(await get('discounts'), 'Скидок на сумму')).toBe(kpi(after, 'Скидок на сумму'));
+    const fin = await full();
+    expect(cell(fin, 'Главные цифры', 'Возвраты за услуги', 'За период')).toBe(100_00);
+    expect(cell(fin, 'Деньги пациентов: за что и как заплатили', 'Возвраты пациентам', 'Всего')).toBe(-100_00);
+  });
+
+  it('посетившие пациенты: новые и визиты сходятся с «Визитами и пациентами», выручка — с «Выручкой»', async () => {
+    const r = await get('patients');
+    const visits = await get('visits');
+    expect(kpi(r, 'Новых')).toBe(kpi(visits, 'Новых пациентов'));
+    expect(kpi(r, 'Повторных')).toBe(kpi(visits, 'Повторных пациентов'));
+    expect(kpi(r, 'Визитов')).toBe(kpi(visits, 'Состоялось визитов'));
+    expect(sumOf(r, 'Все пациенты', 'Выручка')).toBe(kpi(await get('revenue'), 'Выручка'));
+    const lost = (await get('patients', { view: 'no-next' })).sections[1];
+    expect(lost.rows.length).toBeGreaterThan(0);
+    expect(lost.rows.every((x) => x.at(-1) === null)).toBe(true);
+  });
+
+  it('рейтинг: места по убыванию, сумма равна выручке без сегодняшнего дня', async () => {
+    const r = await get('rating');
+    const values = r.sections[0].rows.map((x) => Number(x[3]));
+    expect(values).toEqual([...values].sort((a, b) => b - a));
+    expect(values.reduce((a, b) => a + b, 0)).toBe(kpi(await get('revenue', { to: '2027-02-07' }), 'Выручка'));
+    const kpiHour = (await get('doctor-kpi', { view: 'hour' })).sections[0];
+    for (const x of r.sections[0].rows) expect(x[6], String(x[1])).toBe(kpiHour.rows.find((y) => y[0] === x[1])!.at(-1));
+    const hour = (await get('rating', { view: 'hour' })).sections[0].rows.map((x) => Number(x[6]));
+    expect(hour).toEqual([...hour].sort((a, b) => b - a));
+  });
+
+  it('долги: сроки и расшифровка по услугам дают ту же сумму, что список должников', async () => {
+    const r = await get('debtors');
+    const debt = kpi(r, 'Пациенты должны клинике');
+    expect(sumOf(r, 'Возраст долга', 'Долг')).toBe(debt);
+    expect(sumOf(r, 'За какие услуги', 'Долг')).toBe(debt);
+    expect(cell(await full(), 'Долги и обязательства на 08.02.2027', 'Пациенты должны клинике', 'Сумма')).toBe(debt);
   });
 });
 

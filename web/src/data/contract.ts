@@ -505,6 +505,9 @@ export interface ReportQuery {
   to: string;
   /** Только для «Выручки». */
   by?: ReportBreakdown;
+  /** Вид отчёта из REPORT_VIEWS; пусто — первый. */
+  view?: string;
+  /** «Выручка», «Оказанные услуги», «Скидки», «Посетившие пациенты». */
   doctorId?: string;
   /** Только для «Кассы за смену»; пусто — текущая смена. */
   shift?: number;
@@ -643,7 +646,7 @@ export interface PaySchemesView {
   /** Личные условия, в том числе уже отменённые. */
   personal: PaySchemeRow[];
   /** Работающие сотрудники, которым можно задать личные условия. */
-  employees: { id: string; name: string; position: Position; positionText: string }[];
+  employees: { id: string; name: string; position: Position; positionText: string; /** Схема его должности. */ base: PayTarget }[];
   /** Текущий месяц и первый месяц, расчёт которого ещё не утверждён: раньше него схему менять нельзя. */
   month: string;
   firstOpenMonth: string;

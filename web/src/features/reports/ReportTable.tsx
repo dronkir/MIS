@@ -16,6 +16,9 @@ export function formatCell(value: Cell, kind: CellKind): string {
   return integer.format(value);
 }
 
+/** Дата, телефон и «Белов С. И.» не переносятся: в длинном списке перенос утраивает высоту строки. */
+const isShort = (v: Cell) => typeof v === 'string' && v.length <= 18;
+
 /** Таблица отчёта. Полоса показывает величину строки относительно самой большой в столбце. */
 export function ReportTable({ section }: { section: ReportSection }) {
   const { title, columns, rows, total, empty } = section;
@@ -42,7 +45,7 @@ export function ReportTable({ section }: { section: ReportSection }) {
             {rows.map((row, n) => (
               <tr key={`${n}-${row[0]}`}>
                 {row.map((v, i) => (
-                  <td key={columns[i].label} className={isNum(columns[i].kind) ? numClass : undefined}>
+                  <td key={columns[i].label} className={isNum(columns[i].kind) ? numClass : isShort(v) ? r.short : undefined}>
                     {formatCell(v, columns[i].kind)}
                     {columns[i].bar && max[i] > 0 && (
                       <span className={r.track} aria-hidden="true">
