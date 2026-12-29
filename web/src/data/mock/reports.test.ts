@@ -25,6 +25,8 @@ describe('Доступ к отчётам по ролям (ТЗ, раздел 2)'
   const EXPECTED: Record<RoleCode, ReportName[]> = {
     admin: ['shift', 'debtors'],
     operator: [],
+    accountant: [],
+    owner: [],
     doctor: ['my-output'],
     assistant: ['materials'],
     manager: ['revenue', 'plan', 'load', 'visits', 'shift', 'debtors', 'materials'],

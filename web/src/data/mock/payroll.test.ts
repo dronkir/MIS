@@ -2,17 +2,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { calculatePay, type PayFacts, type PayRule, type PayScheme, schemeProblem } from '../../domain/payroll';
 import { ROLE_PERMISSIONS } from '../../domain/permissions';
 import type { RosterDays } from '../../domain/roster';
-import type { RoleCode } from '../../domain/types';
+import type { Permission, RoleCode } from '../../domain/types';
 import type { MiniMisApi } from '../contract';
 
 let api: MiniMisApi;
 let as: (role: RoleCode) => void;
+let viewAs: (viewer: { name: string; userId?: string; permissions: Permission[] }) => void;
 
 beforeEach(async () => {
   vi.resetModules();
   const m = await import('./mockApi');
   api = m.mockApi;
   as = (role) => m.setMockViewer({ name: role, userId: role === 'manager' ? 'u-gromova' : undefined, permissions: ROLE_PERMISSIONS[role] });
+  viewAs = m.setMockViewer;
   as('manager');
 });
 
@@ -20,7 +22,15 @@ const JAN = '2027-01';
 const FEB = '2027-02';
 const rub = (n: number) => n * 100;
 const row = async (id: string, month = JAN) => (await api.payroll(month)).rows.find((r) => r.employeeId === id)!;
-const approve = async (month = JAN) => api.approvePayroll(month, (await api.payroll(month)).totalKop);
+const sign = async (month = JAN) => api.signPayroll(month, (await api.payroll(month)).totalKop);
+/** Все три подписи; дальше снова работает управляющий. */
+const approve = async (month = JAN) => {
+  for (const role of ['manager', 'accountant', 'owner'] as const) {
+    as(role);
+    await sign(month);
+  }
+  as('manager');
+};
 const salary = (n: number): PayScheme => ({ rules: [{ kind: 'salary', amountKop: rub(n) }] });
 
 /** Дни по 6 часов, начиная с первого числа. */
@@ -98,15 +108,15 @@ describe('Права', () => {
     await expect(api.setPayScheme({ target: 'position:admin', from: JAN, scheme: salary(1) })).rejects.toMatchObject(denied);
     await expect(api.previewPayScheme({ target: 'position:admin', scheme: salary(1), month: JAN })).rejects.toMatchObject(denied);
     await expect(api.addPayAdjustment({ month: JAN, employeeId: 'e-ivanova', kind: 'bonus', amountKop: 1, comment: 'x' })).rejects.toMatchObject(denied);
-    await expect(api.approvePayroll(JAN, 0)).rejects.toMatchObject(denied);
-    await expect(api.reopenPayroll(JAN, 'x')).rejects.toMatchObject(denied);
+    await expect(api.signPayroll(JAN, 0)).rejects.toMatchObject(denied);
+    await expect(api.returnPayroll(JAN, 'x')).rejects.toMatchObject(denied);
   });
 });
 
 describe('Схемы', () => {
   it('перечислены все должности штата, другая должность — по своему названию', async () => {
     const v = await api.paySchemes();
-    expect(v.positions.map((p) => p.label)).toEqual(['Врач', 'Ассистент', 'Администратор', 'Оператор КЦ', 'Управляющий', 'Санитарка']);
+    expect(v.positions.map((p) => p.label)).toEqual(['Врач', 'Ассистент', 'Администратор', 'Оператор КЦ', 'Управляющий', 'Санитарка', 'Бухгалтер', 'Руководитель']);
     expect(v.positions[0].people).not.toContain('Белов С. П.');
     expect(v.personal.map((p) => p.target)).toEqual(['employee:d-belov']);
   });
@@ -114,7 +124,7 @@ describe('Схемы', () => {
   it('новая должность без схемы останавливает утверждение', async () => {
     await api.createEmployee({ lastName: 'Техников', firstName: 'Пётр', middleName: '', position: 'other', jobTitle: 'Зубной техник', phone: '+7 900 000-77-77' });
     expect((await api.payroll(JAN)).blockers.join()).toContain('Техников');
-    await expect(approve()).rejects.toMatchObject({ code: 'PAYROLL_BLOCKED' });
+    await expect(sign()).rejects.toMatchObject({ code: 'PAYROLL_BLOCKED' });
     await api.setPayScheme({ target: 'position:other:Зубной техник', from: JAN, scheme: salary(50_000) });
     expect((await api.payroll(JAN)).blockers).toEqual([]);
   });
@@ -198,22 +208,80 @@ describe('Расчёт месяца', () => {
 describe('Утверждение', () => {
   it('идущий месяц и месяц не по порядку утвердить нельзя', async () => {
     const { blockers } = await api.payroll(FEB);
-    expect(blockers).toEqual(['Месяц ещё не закончился.', 'Сначала утвердите расчёт: Январь 2027.']);
+    expect(blockers).toEqual(['Месяц ещё не закончился.', 'Сначала нужно утвердить расчёт: Январь 2027.']);
   });
 
   it('закрывает суммы, схемы, ручные правки и табель', async () => {
-    await expect(api.approvePayroll(JAN, 1)).rejects.toMatchObject({ code: 'TOTAL_CHANGED' });
+    await expect(api.signPayroll(JAN, 1)).rejects.toMatchObject({ code: 'TOTAL_CHANGED' });
     await approve();
-    const closed = { code: 'PAYROLL_APPROVED' };
+    const closed = { code: 'PAYROLL_CLOSED' };
     await expect(api.setPayScheme({ target: 'position:admin', from: JAN, scheme: salary(1) })).rejects.toMatchObject(closed);
     await expect(api.addPayAdjustment({ month: JAN, employeeId: 'e-lapina', kind: 'bonus', amountKop: 100, comment: 'x' })).rejects.toMatchObject(closed);
     await expect(api.changeRoster({ month: JAN, employeeId: 'e-lapina', dates: ['2027-01-20'], cell: null, reason: 'Болезнь' })).rejects.toMatchObject(closed);
-    await expect(approve()).rejects.toMatchObject(closed);
+    await expect(sign()).rejects.toMatchObject(closed);
 
-    await expect(api.reopenPayroll(JAN, ' ')).rejects.toMatchObject({ code: 'VALIDATION' });
-    await api.reopenPayroll(JAN, 'Забыли больничный');
+    // Утверждённый расчёт возвращает только руководитель.
+    await expect(api.returnPayroll(JAN, 'Забыли больничный')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    as('owner');
+    await expect(api.returnPayroll(JAN, ' ')).rejects.toMatchObject({ code: 'VALIDATION' });
+    await api.returnPayroll(JAN, 'Забыли больничный');
+    as('manager');
     await api.changeRoster({ month: JAN, employeeId: 'e-lapina', dates: ['2027-01-20'], cell: { kind: 'sick' }, reason: 'Болезнь' });
     expect((await api.payroll(JAN)).status).toBe('open');
+  });
+
+  it('подписи идут строго по порядку, суммы закрываются с первой', async () => {
+    const denied = { code: 'PERMISSION_DENIED' };
+    as('owner');
+    await expect(sign()).rejects.toMatchObject(denied);
+    as('manager');
+    await sign();
+    await expect(sign()).rejects.toMatchObject(denied);
+    expect(await api.payroll(JAN)).toMatchObject({ status: 'review', next: 'accountant', canSign: false, canReturn: true });
+    await expect(api.addPayAdjustment({ month: JAN, employeeId: 'e-lapina', kind: 'bonus', amountKop: 100, comment: 'x' })).rejects.toMatchObject({ code: 'PAYROLL_CLOSED' });
+    as('owner');
+    await expect(sign()).rejects.toMatchObject(denied);
+    as('accountant');
+    expect((await api.payroll(JAN)).canSign).toBe(true);
+    await sign();
+    as('owner');
+    await sign();
+    expect(await api.payroll(JAN)).toMatchObject({ status: 'approved', next: undefined, steps: [{ by: 'manager' }, { by: 'accountant' }, { by: 'owner' }] });
+  });
+
+  it('возврат с проверки снимает все подписи и показывает причину', async () => {
+    await sign();
+    as('accountant');
+    await sign();
+    as('owner');
+    await api.returnPayroll(JAN, 'Нет приказа на премию');
+    as('manager');
+    expect(await api.payroll(JAN)).toMatchObject({ status: 'open', next: 'manager', canSign: true, returned: { by: 'owner', reason: 'Нет приказа на премию' } });
+    await sign();
+    expect((await api.payroll(JAN)).returned).toBeUndefined();
+  });
+
+  it('один человек с несколькими ролями не подтверждает дважды', async () => {
+    viewAs({ name: 'Громова', userId: 'u-gromova', permissions: [...ROLE_PERMISSIONS.manager, ...ROLE_PERMISSIONS.accountant] });
+    await sign();
+    expect(await api.payroll(JAN)).toMatchObject({ canSign: false, samePerson: true });
+    await expect(sign()).rejects.toMatchObject({ code: 'SAME_PERSON' });
+  });
+
+  it.each(['accountant', 'owner'] as const)('%s видит расчёт и схемы, но не меняет их', async (role) => {
+    as(role);
+    const denied = { code: 'PERMISSION_DENIED' };
+    expect((await api.payroll(JAN)).rows.length).toBeGreaterThan(0);
+    expect((await api.paySchemes()).positions.length).toBeGreaterThan(0);
+    await expect(api.setPayScheme({ target: 'position:admin', from: JAN, scheme: salary(1) })).rejects.toMatchObject(denied);
+    await expect(api.addPayAdjustment({ month: JAN, employeeId: 'e-ivanova', kind: 'bonus', amountKop: 1, comment: 'x' })).rejects.toMatchObject(denied);
+  });
+
+  it('кому зарплата не начисляется, того нет в расчёте', async () => {
+    expect(await row('e-voronov')).toBeUndefined();
+    await api.setPayScheme({ target: 'position:other:Бухгалтер', from: JAN, scheme: { rules: [{ kind: 'shift', per: 'day', rateKop: rub(1) }] } });
+    expect(await row('e-sokolova')).toBeDefined();
+    expect(schemeProblem({ rules: [{ kind: 'hour', rateKop: 1 }], unpaid: true }, 'other')).toBeTruthy();
   });
 
   it('возврат после утверждения уменьшает следующий месяц, а не прошлый', async () => {

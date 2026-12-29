@@ -6686,7 +6686,9 @@
           "operator",
           "doctor",
           "assistant",
-          "manager"
+          "manager",
+          "accountant",
+          "owner"
         ]
       },
       "Permission": {
@@ -6718,7 +6720,10 @@
           "report.own.view",
           "report.clinic.view",
           "staff.manage",
+          "payroll.view",
           "payroll.manage",
+          "payroll.check",
+          "payroll.approve",
           "roster.edit",
           "roster.manage",
           "pricelist.manage"

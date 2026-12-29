@@ -35,6 +35,8 @@ const schemes: Record<PayTarget, PayScheme> = {
     ],
   },
   'position:other:Санитарка': { rules: [{ kind: 'shift', rateKop: rub(1_500), per: 'day' }] },
+  'position:other:Бухгалтер': { rules: [], unpaid: true },
+  'position:other:Руководитель': { rules: [], unpaid: true },
   'employee:d-belov': { rules: [{ kind: 'percent', scope: 'own', money: 'paid', percent: 30, minusLab: true }], guaranteeKop: rub(80_000) },
 };
 

@@ -40,14 +40,14 @@ interface Ctx {
   shifts: Shift[];
   blocks: RoomBlock[];
   /** Зарплата за месяц утверждена: табель, по которому её посчитали, закрыт. */
-  payrollApproved: (month: string) => boolean;
+  payrollClosed: (month: string) => boolean;
 }
 
 const invalid = (message: string) => new ApiError('VALIDATION', message);
 const POSITION_ORDER: StaffMember['position'][] = ['doctor', 'assistant', 'admin', 'operator', 'manager', 'other'];
 const BREAK = { from: 15 * 60, to: 16 * 60, reason: 'Технический перерыв, запись закрыта' };
 
-export function createRosterMock({ require, can, audit, nextId, delay, who, members, roomIds, appointments, patientName, shifts, blocks, payrollApproved }: Ctx) {
+export function createRosterMock({ require, can, audit, nextId, delay, who, members, roomIds, appointments, patientName, shifts, blocks, payrollClosed }: Ctx) {
   const months = new Map(rosterMonths().map((m) => [m.month, m]));
 
   /** Смены врача в дне: по ним открывается запись. */
@@ -155,7 +155,7 @@ export function createRosterMock({ require, can, audit, nextId, delay, who, memb
       require('roster.edit');
       const m = monthOf(month);
       if (m.status === 'approved' && !can('roster.manage')) throw new ApiError('PERMISSION_DENIED', 'Месяц утверждён. Менять табель может только управляющая.');
-      if (payrollApproved(month)) throw new ApiError('PAYROLL_APPROVED', 'Зарплата за этот месяц утверждена, табель закрыт. Сначала верните расчёт на доработку.');
+      if (payrollClosed(month)) throw new ApiError('PAYROLL_CLOSED', 'Зарплата за этот месяц на проверке или утверждена, табель закрыт. Сначала верните расчёт на доработку.');
       const e = members().find((x) => x.id === employeeId);
       if (!e) throw new ApiError('NOT_FOUND', 'Сотрудник не найден.');
       const inMonth = new Set(monthDates(month));

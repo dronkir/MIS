@@ -43,7 +43,7 @@ const NAV: NavItem[] = [
   { to: '/app', label: 'Приложение пациента', permission: 'appointment.create', demoOnly: true },
   { to: '/finance', label: 'Финансы', permission: 'finance.manage' },
   { to: '/materials', label: 'Материалы', permission: 'materials.manage' },
-  { to: '/payroll', label: 'Зарплата', permission: 'payroll.manage' },
+  { to: '/payroll', label: 'Зарплата', permission: 'payroll.view' },
   { to: '/staff', label: 'Сотрудники', permission: 'staff.manage' },
   // Меняет цены и состав управляющая, администратор и оператор смотрят.
   { to: '/pricelist', label: 'Услуги и цены', permission: 'appointment.create' },

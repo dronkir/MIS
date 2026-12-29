@@ -26,12 +26,15 @@ export const PERMISSIONS = [
   'report.own.view',
   'report.clinic.view',
   'staff.manage',
+  'payroll.view',
   'payroll.manage',
+  'payroll.check',
+  'payroll.approve',
   'roster.edit',
   'roster.manage',
   'pricelist.manage',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
-export const ROLES = ['admin', 'operator', 'doctor', 'assistant', 'manager'] as const;
+export const ROLES = ['admin', 'operator', 'doctor', 'assistant', 'manager', 'accountant', 'owner'] as const;
 export type RoleCode = (typeof ROLES)[number];

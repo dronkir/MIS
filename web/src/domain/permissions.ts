@@ -62,11 +62,15 @@ export const ROLE_PERMISSIONS: Record<RoleCode, Permission[]> = {
     'report.view',
     'report.clinic.view',
     'staff.manage',
+    'payroll.view',
     'payroll.manage',
     'roster.edit',
     'roster.manage',
     'pricelist.manage',
   ],
+  // Решение 29.12: зарплату проверяют управляющий, бухгалтер и руководитель. Остальные разделы этим двум ролям пока не открыты.
+  accountant: ['payroll.view', 'payroll.check'],
+  owner: ['payroll.view', 'payroll.approve'],
 };
 
 export const ROLE_LABEL: Record<RoleCode, string> = {
@@ -75,4 +79,6 @@ export const ROLE_LABEL: Record<RoleCode, string> = {
   doctor: 'Врач',
   assistant: 'Ассистент',
   manager: 'Управляющий',
+  accountant: 'Бухгалтер',
+  owner: 'Руководитель',
 };

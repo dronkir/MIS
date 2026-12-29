@@ -21,6 +21,8 @@ export const staffMembers: StaffMember[] = [
   person('e-belkina', 'Белкина Юлия Олеговна', 'assistant', '+7 900 000-55-03'),
   person('e-sorokin', 'Сорокин Антон Петрович', 'assistant', '+7 900 000-55-04'),
   person('e-lapina', 'Лапина Галина Ивановна', 'other', '+7 900 000-55-05', { jobTitle: 'Санитарка' }),
+  person('e-sokolova', 'Соколова Марина Павловна', 'other', '+7 900 000-55-08', { jobTitle: 'Бухгалтер' }),
+  person('e-voronov', 'Воронов Игорь Львович', 'other', '+7 900 000-55-09', { jobTitle: 'Руководитель' }),
   person('e-rybakov', 'Рыбаков Олег Денисович', 'admin', '+7 900 000-55-06', { dismissedAt: '2027-01-29', dismissReason: 'По собственному желанию' }),
 ];
 
@@ -52,5 +54,7 @@ export const userAccounts: UserAccount[] = [
   user('u-zhukova', 'd-zhukova', 'zhukova.m', ['doctor'], at('2027-02-08', 8, 55)),
   user('u-novikov', 'd-novikov', 'novikov.d', ['doctor'], undefined, { mustChangePassword: true }),
   user('u-belkina', 'e-belkina', 'belkina.yu', ['assistant'], at('2027-02-08', 8, 45)),
+  user('u-sokolova', 'e-sokolova', 'sokolova.m', ['accountant'], at('2027-02-05', 11, 20)),
+  user('u-voronov', 'e-voronov', 'voronov.i', ['owner'], at('2027-02-05', 19, 2)),
   user('u-rybakov', 'e-rybakov', 'rybakov.o', ['admin'], at('2027-01-29', 18, 10), { blocked: true, blockReason: 'Увольнение' }),
 ];
