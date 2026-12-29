@@ -89,9 +89,9 @@ describeApi('Табло и устройства в холле (ТБЛ)', (clinic
       expect((await room()).now.kind).not.toBe('invite');
     });
 
-    it('отказывает, когда кабинет занят, нет документов, пациент не пришёл, не тот день или версия устарела', async () => {
+    it('без документов приглашает (их оформят в кабинете), отказывает, когда кабинет занят, пациент не пришёл, не тот день или версия устарела', async () => {
       const code = async (a: { id: string; version: number }) => (await invite(a)).body?.code;
-      expect(await code(await visit({ docs: false }))).toBe('DOCS_NOT_READY');
+      expect(await code(await visit({ docs: false }))).toBeUndefined();
       expect(await code(await visit({ status: 'booked' }))).toBe('INVALID_STATUS');
       expect(await code(await visit({ dayShift: -2 }))).toBe('INVALID_STATUS');
       const a = await visit();
@@ -101,16 +101,13 @@ describeApi('Табло и устройства в холле (ТБЛ)', (clinic
       expect(await code(await visit({ roomId: r2 }))).toBeUndefined();
     });
 
-    it('приглашает администратор или лечащий врач, остальные нет', async () => {
+    it('приглашает тот, кто отмечает приход: врач, ассистент, но не оператор', async () => {
       const a = await visit();
-      const other = await clinic.as('doctor', 'Жукова');
-      expect((await invite(a, other)).body.code).toBe('NOT_TREATING_DOCTOR');
-      for (const role of ['operator', 'assistant'] as RoleCode[]) {
-        const c = await clinic.as(role);
-        expect((await invite(a, c)).body.code).toBe('PERMISSION_DENIED');
-        expect((await c.get('/board')).status).toBe(403);
-      }
-      expect((await invite(a, doctor)).status).toBe(204);
+      const operator = await clinic.as('operator');
+      expect((await invite(a, operator)).body.code).toBe('PERMISSION_DENIED');
+      expect((await operator.get('/board')).status).toBe(403);
+      expect((await invite(a, await clinic.as('assistant'))).status).toBe(204);
+      expect((await invite(await get(a.id), doctor)).status).toBe(204);
     });
   });
 

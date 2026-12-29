@@ -94,14 +94,14 @@ describeApi('Запись (РАС, КЦ)', (clinic) => {
   const askCancel = (id: string) => clinic.db.updateTable('appointment').set({ cancel_requested_at: sql<Date>`now()` }).where('id', '=', id).execute();
 
   describe('Права', () => {
-    it.each(['doctor', 'assistant'] as RoleCode[])('%s видит расписание, но не записывает и не меняет визиты', async (role) => {
+    it.each(['doctor', 'assistant'] as RoleCode[])('%s видит расписание и отмечает приход, но не записывает и не переносит', async (role) => {
       const c = await clinic.as(role);
       const a = await book();
       const w = await ok(operator.post('/waitlist', { patientId: a.patientId, specialty: 'терапевт', periodFrom: day, periodTo: day }));
       const replies = await Promise.all([
         c.post('/appointments', input(a.patientId, 12)),
         move(a.id, 1, 12, {}, c),
-        ...['confirmed', 'booked', 'cancelled', 'arrived', 'no_show'].map((to) => status(a.id, to, 1, { reason: 'Другое' }, c)),
+        ...['confirmed', 'booked', 'cancelled'].map((to) => status(a.id, to, 1, { reason: 'Другое' }, c)),
         c.post(`/appointments/${a.id}/cancel-request`, { accept: true }),
         c.post(`/appointments/${a.id}/script-ack`, { version: 1 }),
         c.get(`/schedule/free?from=${day}&to=${day}&durationMin=30`),

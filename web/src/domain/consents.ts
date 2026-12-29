@@ -38,19 +38,19 @@ export interface GateCheck {
   key: string;
   label: string;
   ok: boolean;
-  /** Кто закрывает пробел: администратор на приходе или врач у себя. */
-  owner: 'admin' | 'doctor';
+  /** Кто закрывает пробел: врач или ассистент при оформлении прихода либо только врач после разъяснения. */
+  owner: 'arrival' | 'doctor';
 }
 
 /**
  * К-3 ревью дизайна: «Начать приём» недоступно без договора, согласия на ПДн
  * и ИДС на вид вмешательства визита. ИДС подписывается у врача после разъяснения
- * (условие 1 повторного ревью), поэтому его закрывает врач, а не ресепшен.
+ * (условие 1 повторного ревью), поэтому его закрывает только врач.
  */
 export function startGate(patient: Patient, visitServices: Pick<Service, 'idsKind'>[]): GateCheck[] {
   const checks: GateCheck[] = [
-    { key: 'contract', label: 'Договор', ok: isSigned(patient, 'contract'), owner: 'admin' },
-    { key: 'pd_consent', label: 'Согласие на ПДн', ok: isSigned(patient, 'pd_consent'), owner: 'admin' },
+    { key: 'contract', label: 'Договор', ok: isSigned(patient, 'contract'), owner: 'arrival' },
+    { key: 'pd_consent', label: 'Согласие на ПДн', ok: isSigned(patient, 'pd_consent'), owner: 'arrival' },
   ];
   for (const kind of idsKindsFor(visitServices)) {
     checks.push({

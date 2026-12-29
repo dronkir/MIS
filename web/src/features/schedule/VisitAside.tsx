@@ -135,7 +135,7 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
           </Button>
         ))}
 
-      {/* БА-1: пришёл без документов — администратор должен иметь путь назад к оформлению. */}
+      {/* БА-1: пришёл без документов — нужен путь назад к оформлению. */}
       {appt.status === 'arrived' && !appt.adminDocsReady && can('appointment.arrive') && (
         <LinkButton to={`/arrival/${appt.id}`} variant="primary" size="lg" block>
           Дооформить документы

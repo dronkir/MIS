@@ -94,17 +94,17 @@ export function canUndoArrival(a: Pick<Appointment, 'status' | 'start'>, today: 
 }
 
 /**
- * Пригласить пациента в кабинет через табло в холле: администратор или лечащий врач визита.
- * Без договора и согласия на ПДн врач всё равно не начнёт приём, поэтому сначала оформление у администратора.
+ * Пригласить пациента в кабинет через табло в холле: тот, кто отмечает приход, или лечащий врач визита.
+ * Договор и согласие на ПДн оформляют уже в кабинете, поэтому приглашению они не мешают. Начать приём без них нельзя (startGate).
  */
 export function canInvite(
-  a: Pick<Appointment, 'status' | 'start' | 'doctorId'> & { adminDocsReady: boolean },
+  a: Pick<Appointment, 'status' | 'start' | 'doctorId'>,
   today: string,
   can: (p: Permission) => boolean,
   viewerDoctorId?: string,
 ): boolean {
   const allowed = can('appointment.arrive') || (can('appointment.start') && viewerDoctorId === a.doctorId);
-  return allowed && a.status === 'arrived' && a.adminDocsReady && clinicParts(a.start).date === today;
+  return allowed && a.status === 'arrived' && clinicParts(a.start).date === today;
 }
 
 export function canTransition(from: AppointmentStatus, to: AppointmentStatus, can: (p: Permission) => boolean): boolean {
