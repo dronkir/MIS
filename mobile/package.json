@@ -10,6 +10,7 @@
     "build": "tsc --noEmit && vite build",
     "sync": "pnpm build && cap sync",
     "android:apk": "pnpm run sync && cd android && ./gradlew assembleDebug",
+    "android:test": "pnpm run sync && cd android && ./gradlew bundleRelease assembleRelease",
     "android:release": "tsc --noEmit && vite build --mode release && cap sync android && cd android && ./gradlew bundleRelease assembleRelease"
   },
   "dependencies": {

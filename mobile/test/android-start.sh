@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Устанавливает демо-сборку в эмулятор и ждёт первый экран: сборка без ошибок ещё не значит, что приложение открывается.
 set -euo pipefail
-adb install mobile/android/app/build/outputs/apk/debug/app-debug.apk
+adb install mobile/android/app/build/outputs/apk/release/app-release.apk
 adb shell am start -W -n ru.minimis.patient/.MainActivity
 for _ in $(seq 20); do
   sleep 3

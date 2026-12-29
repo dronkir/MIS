@@ -30,11 +30,20 @@ jobs:
           java-version: 21
           cache: gradle
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @minimis/mobile android:apk
+      # Проверяем ту же сборку, что уходит в тест Google Play. Ключ одноразовый, настоящий хранится не на GitHub.
+      - name: Signed build on demo data
+        env:
+          ANDROID_KEYSTORE: ${{ runner.temp }}/ci.jks
+          ANDROID_KEYSTORE_PASSWORD: one-time
+          ANDROID_KEY_ALIAS: ci
+          ANDROID_KEY_PASSWORD: one-time
+        run: |
+          keytool -genkeypair -keystore "$ANDROID_KEYSTORE" -storepass one-time -alias ci -keyalg RSA -keysize 2048 -validity 2 -dname CN=ci
+          pnpm --filter @minimis/mobile android:test
       - uses: actions/upload-artifact@v4
         with:
           name: android-demo
-          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
           retention-days: 14
       - name: Allow hardware acceleration
         run: |
