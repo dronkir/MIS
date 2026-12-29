@@ -71,13 +71,11 @@ it('записи нет: пациент записывается к врачу, 
   }
   await userEvent.click(screen.getByRole('button', { name: 'Пропустить' }));
   await userEvent.click(screen.getByRole('button', { name: 'Да, напомнить' }));
-  await userEvent.click(await screen.findByRole('button', { name: /^Болит зуб/ }));
-  await userEvent.click((await screen.findAllByRole('button', { name: /Сегодня/ }))[0]);
+  await userEvent.click(await screen.findByRole('button', { name: /^Осмотр врача/ }));
+  await userEvent.click((await screen.findAllByRole('button', { name: /^Сегодня/ }))[0]);
   const time = screen.getAllByRole('button', { name: /^\d\d:\d\d$/ })[0];
   const at = time.textContent!;
   await userEvent.click(time);
-  await userEvent.type(screen.getByRole('textbox'), 'Болит слева');
-  await userEvent.click(screen.getByRole('button', { name: 'Далее' }));
   await userEvent.click(screen.getByRole('button', { name: 'Записаться' }));
   expect(await screen.findByText('Вы записаны')).toBeInTheDocument();
   expect(screen.getByText(at)).toBeInTheDocument();
@@ -114,7 +112,7 @@ it('оплата картой: сумма без услуг, выбор чека
   await click('Записаться к врачу');
   // Телефон и дату второй раз не спрашиваем.
   await click('Продолжить');
-  expect(await screen.findByRole('button', { name: /^Болит зуб/ })).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: /^Осмотр врача/ })).toBeInTheDocument();
 });
 
 it('отказ банка возвращает к сумме, а без ответа банка второй раз платить нельзя', async () => {
@@ -149,4 +147,24 @@ it('счёта нет: ответ одинаковый для незнакомо
   await press('9000000022');
   await press('24121984');
   expect(await screen.findByText('Счёта к оплате нет')).toBeInTheDocument();
+});
+
+it('ближайшее время одной кнопкой, без отдельной записи с болью; оставшийся ждать сразу отмечается', async () => {
+  await click('Записаться к врачу');
+  await press('9005550001');
+  await press('01011990');
+  await click('Согласен, продолжить');
+  for (const text of ['Новый', 'Иван']) {
+    await userEvent.type(screen.getByRole('textbox'), text);
+    await click('Далее');
+  }
+  await click('Пропустить');
+  await click('Нет');
+  await screen.findByRole('button', { name: /^Осмотр врача/ });
+  expect(screen.queryByText('Болит зуб')).toBeNull();
+  await click(/^Осмотр врача/);
+  await click(/^Ближайшее время/);
+  await click('Записаться');
+  await click('Останусь ждать');
+  expect(await screen.findByText(/^Вы отмечены, запись на/)).toBeInTheDocument();
 });

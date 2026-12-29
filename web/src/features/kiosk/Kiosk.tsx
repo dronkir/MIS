@@ -251,7 +251,19 @@ export function Kiosk({ now, today, clinicPhone }: { now: string; today: string;
           </Message>
         )}
         {step.name === 'book' && <BookSteps booker={step.booker} clinicPhone={clinicPhone} today={today} busy={busy} error={error} run={run} onLeave={reset} onDone={(start) => setStep({ name: 'booked', start })} />}
-        {step.name === 'booked' && <Booked start={step.start} clinicPhone={clinicPhone} onEnd={reset} />}
+        {step.name === 'booked' && <Booked
+            start={step.start}
+            clinicPhone={clinicPhone}
+            onEnd={reset}
+            onArrive={
+              clinicParts(step.start).date === today
+                ? () => {
+                    setGoal('arrive');
+                    identify(birth);
+                  }
+                : undefined
+            }
+          />}
         {step.name === 'consent' && needs && (
           <Message mark="ok" title={`Вы отмечены, запись на ${hhmm(needs.start)}`} text="До приёма нужно оформить документы. Заполните данные здесь, тогда останется только подписать.">
             <p className={s.hint}>
@@ -330,7 +342,7 @@ export function Kiosk({ now, today, clinicPhone }: { now: string; today: string;
   );
 }
 
-function Booked({ start, clinicPhone, onEnd }: { start: string; clinicPhone: string; onEnd: () => void }) {
+function Booked({ start, clinicPhone, onEnd, onArrive }: { start: string; clinicPhone: string; onEnd: () => void; /** Приём сегодня: пациент может остаться ждать. */ onArrive?: () => void }) {
   const left = useCountdown(BOOKED_SEC, onEnd);
   return (
     <div className={`${s.step} ${s.center}`} role="status">
@@ -342,11 +354,18 @@ function Booked({ start, clinicPhone, onEnd }: { start: string; clinicPhone: str
         <span>{formatDay(clinicParts(start).date)}</span>
         <time>{hhmm(start)}</time>
       </div>
-      <p className={s.lead}>Сфотографируйте экран, чтобы не забыть время. Возьмите с собой паспорт. Когда придёте, отметьтесь здесь же.</p>
-      <p className={s.hint}>Перенести или отменить запись можно по телефону {clinicPhone}</p>
-      <button type="button" className={s.main} onClick={onEnd}>
-        Хорошо ({left})
-      </button>
+      <p className={s.lead}>{onArrive ? 'Останетесь ждать, отметим приход сейчас. Уйдёте, отметьтесь здесь, когда вернётесь.' : 'Сфотографируйте экран, чтобы не забыть время. Возьмите с собой паспорт. Когда придёте, отметьтесь здесь же.'}</p>
+      {!onArrive && <p className={s.hint}>Перенести или отменить запись можно по телефону {clinicPhone}</p>}
+      <div className={s.pair}>
+        {onArrive && (
+          <button type="button" className={s.main} onClick={onArrive}>
+            Останусь ждать
+          </button>
+        )}
+        <button type="button" className={onArrive ? s.second : s.main} onClick={onEnd}>
+          Хорошо ({left})
+        </button>
+      </div>
     </div>
   );
 }

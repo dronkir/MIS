@@ -322,12 +322,8 @@
   font-size: calc(var(--u) * 2.6);
   color: var(--c-primary-hover);
 }
-.urgent,
 .note {
   background: var(--c-attention-bg);
-}
-.urgent b {
-  color: var(--c-attention-fg);
 }
 .note {
   padding: calc(var(--u) * 1.4) calc(var(--u) * 2);

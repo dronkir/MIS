@@ -89,6 +89,7 @@ export function AppShell() {
   const { user, can, switchRole, signOut, roleLabel } = useSession();
   const [changing, setChanging] = useState(false);
   const status = useClinicStatus();
+  const register = status.data?.registers?.find((r) => r.current)?.name;
   const recalls = useRecalls(can('appointment.manage'));
   // Просьба отменить визит срочнее повторного: без неё в счётчике её не заметят до открытия раздела.
   const toCall = (recalls.data?.length ?? 0) + (useCancelRequests(can('appointment.manage')).data?.length ?? 0);
@@ -149,7 +150,7 @@ export function AppShell() {
           </div>
           {can('payment.create') && status.data && (
             <div>
-              Касса: {status.data.cashShift?.open ? `смена № ${status.data.cashShift.number} открыта` : 'смена закрыта'}
+              Касса{register && `, ${register.toLowerCase()}`}: {status.data.cashShift?.open ? `смена № ${status.data.cashShift.number} открыта` : 'смена закрыта'}
             </div>
           )}
           {status.data && (

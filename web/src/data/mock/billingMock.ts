@@ -68,6 +68,17 @@ export function createBillingMock(ctx: Ctx) {
     return lines.length === r.lines.length ? [{ id: `pay-${r.id}`, at: r.createdAt, kind: 'payment', patientId: r.patientId, lines, tenders: r.tenders.map((t) => ({ kind: t.method, amountKop: t.amountKop })) }] : [];
   }
 
+  // Касса в каждом кабинете со своей сменой. db.status показывает выбранную, остальные ждут здесь.
+  const registers = fx.rooms.map((r, i) => ({ roomId: r.id, name: r.name, cashShift: i === 0 ? db.status.cashShift : null, fiscalOnline: i === 0 ? db.status.fiscalOnline : true }));
+  let register = registers[0]!;
+  const selectRegister = (roomId: string) => {
+    const next = registers.find((r) => r.roomId === roomId);
+    if (!next) throw new ApiError('NOT_FOUND', 'Кассы в этом кабинете нет.');
+    Object.assign(register, { cashShift: db.status.cashShift, fiscalOnline: db.status.fiscalOnline });
+    register = next;
+    Object.assign(db.status, { cashShift: next.cashShift, fiscalOnline: next.fiscalOnline });
+  };
+
   const openShift = () => {
     if (!db.status.cashShift) throw new ApiError('CASH_SHIFT_CLOSED', 'Кассовая смена закрыта. Откройте её в разделе «Касса».');
     return db.status.cashShift.number;
@@ -202,7 +213,10 @@ export function createBillingMock(ctx: Ctx) {
 
   const api: BillingApi = {
     async clinicStatus() {
-      return delay(clone(db.status));
+      return delay({
+        ...clone(db.status),
+        registers: registers.map((r) => ({ roomId: r.roomId, name: r.name, current: r === register, open: Boolean(r === register ? db.status.cashShift : r.cashShift) })),
+      });
     },
 
     async toPay() {
@@ -215,6 +229,7 @@ export function createBillingMock(ctx: Ctx) {
             patientName: ctx.initials(ctx.patientById(a.patientId)),
             doctorName: ctx.employeeName(a.doctorId),
             roomName: ctx.roomName(a.roomId),
+            roomId: a.roomId,
             closedAt: a.closedAt ?? a.end,
             visitDueKop: due,
             debtKop: sum(linesOf(a).filter((l) => !l.today), (l) => l.dueKop),
@@ -332,9 +347,9 @@ export function createBillingMock(ctx: Ctx) {
     async openCashShift() {
       require('payment.create');
       if (db.status.cashShift) throw new ApiError('CASH_SHIFT_OPEN', 'Смена уже открыта. Обновите экран.');
-      const shift = { number: cashShifts.at(-1)!.number + 1, openedAt: fx.DEMO_NOW, cashier: who() };
+      const shift = { number: cashShifts.at(-1)!.number + 1, openedAt: fx.DEMO_NOW, cashier: who(), roomName: register.name };
       cashShifts.push(shift);
-      db.status.cashShift = { ...shift, open: true, expired: false };
+      db.status.cashShift = { number: shift.number, openedAt: shift.openedAt, cashier: shift.cashier, open: true, expired: false };
       audit('cash_shift', `кассовая смена № ${shift.number} открыта`);
       return delay(undefined);
     },
@@ -343,7 +358,7 @@ export function createBillingMock(ctx: Ctx) {
       require('payment.create');
       const shift = db.status.cashShift;
       if (shift?.number !== number) throw new ApiError('CASH_SHIFT_CLOSED', `Смена № ${number} уже закрыта. Обновите экран.`);
-      const waiting = queue().length;
+      const waiting = queue().filter(({ a }) => a.roomId === register.roomId).length;
       if (waiting > 0) throw new ApiError('TO_PAY_NOT_EMPTY', `В очереди «К оплате» пациентов: ${waiting}. Примите оплату или переведите визит в долг.`);
       const { date } = clinicParts(shift.openedAt);
       const income = shiftSums(number, date, (r) => r.status === 'done' && !r.refund);
@@ -455,6 +470,6 @@ export function createBillingMock(ctx: Ctx) {
     },
   };
 
-  return { api, kioskPay, presets: () => clone(presets) };
+  return { api, kioskPay, selectRegister, presets: () => clone(presets) };
 }
 

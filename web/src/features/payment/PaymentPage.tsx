@@ -84,7 +84,7 @@ export function PaymentPage() {
 function VisitPayment({ ctx }: { ctx: PaymentContext }) {
   const toast = useToast();
   const dir = useDirectory();
-  const { shift, ready: shiftOpen, fiscalOnline, notice: shiftNotice } = useShift();
+  const { shift, ready: shiftOpen, fiscalOnline, notice: shiftNotice, register } = useShift();
   const [discountId, setDiscountId] = useState('');
   const [method, setMethod] = useState<Method>(ctx.cashWanted ? 'cash' : 'card');
   const [useAdvance, setUseAdvance] = useState(ctx.advanceKop > 0);
@@ -322,7 +322,7 @@ function VisitPayment({ ctx }: { ctx: PaymentContext }) {
         <Card accent aria-labelledby="kassa-title">
           <div className={s.kassa} id="kassa-title">
             <span className={fiscalOnline ? s.dotOn : s.dotOff} aria-hidden="true" />
-            <b>{fiscalOnline ? 'Касса АТОЛ на связи' : 'Касса недоступна'}</b>
+            <b>{fiscalOnline ? 'Касса АТОЛ на связи' : 'Касса недоступна'}{register && `, ${register.toLowerCase()}`}</b>
           </div>
           {shift && shiftOpen && (
             <span className={s.muted}>

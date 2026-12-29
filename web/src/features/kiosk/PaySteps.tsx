@@ -152,7 +152,7 @@ export function PaySteps({ bill, phone, clinicPhone, busy, run, onLeave, onBook 
       return <Checking clinicPhone={clinicPhone} onEnd={onLeave} />;
     case 'cash':
       return (
-        <Message mark="ok" title="Ассистент примет оплату" text={`Приготовьте ${formatKop(total)} и подождите в холле. Ассистент получил сообщение.`}>
+        <Message mark="ok" title="Ассистент примет оплату" text={`Приготовьте ${formatKop(total)} и подождите в холле. Ассистент пригласит вас к кассе в кабинете.`}>
           <Ok onEnd={onLeave} />
         </Message>
       );

@@ -376,6 +376,12 @@ export const mockKioskCashbox = {
     return delay(undefined);
   },
 };
+/** Выбор кассы кабинета. На сервере касс пока одна, поэтому выбор есть только в демо. */
+export async function selectMockRegister(roomId: string) {
+  require('payment.create');
+  billing.selectRegister(roomId);
+  return delay(undefined);
+}
 /** Демо: как ответит банк или касса киоска. */
 export const setKioskDemo = billing.kioskPay.setDemo;
 
