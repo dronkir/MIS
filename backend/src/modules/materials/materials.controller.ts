@@ -1,11 +1,13 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
-import { ApiNoContentResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { ApiCreatedResponse, ApiNoContentResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { Idempotent, IdempotencyKey } from '../../common/idempotency';
 import { RequirePermission } from '../auth/access';
 import { type Actor, CurrentActor } from '../auth/actor';
 import { ReasonDto } from '../staff/staff.dto';
 import { CatalogService } from './catalog.service';
-import { CheckPricesDto, DecisionDto, MaterialPatchDto, MaterialsDto, NewInventoryDto, NewMaterialDto, NewOrderDto, NewStockMoveDto, NewSupplyDto, NewWarehouseDto } from './materials.dto';
+import { InventoryService } from './inventory.service';
+import { CheckPricesDto, CreatedInventoryDto, DecisionDto, InventoryCountsDto, MaterialPatchDto, MaterialsDto, NewInventoryDto, NewMaterialDto, NewOrderDto, NewStockMoveDto, NewSupplyDto, NewWarehouseDto } from './materials.dto';
+import { MaterialsReader } from './materials.reader';
 import { OrdersService } from './orders.service';
 import { StockService } from './stock.service';
 import { SuppliesService } from './supplies.service';
@@ -20,13 +22,15 @@ export class MaterialsController {
     private readonly orders: OrdersService,
     private readonly supplies: SuppliesService,
     private readonly stock: StockService,
+    private readonly inventory: InventoryService,
+    private readonly reader: MaterialsReader,
   ) {}
 
   @Get('materials')
   @RequirePermission('materials.manage')
   @ApiOkResponse({ type: MaterialsDto, description: 'Закупочных цен нет в ответе без права materials.cost.view' })
   view(@CurrentActor() actor: Actor): Promise<MaterialsDto> {
-    return this.catalog.view(actor);
+    return this.reader.view(actor);
   }
 
   @Post('materials')
@@ -121,17 +125,33 @@ export class MaterialsController {
 
   @Post('inventories')
   @RequirePermission('materials.manage')
-  @HttpCode(204)
-  @ApiNoContentResponse({ description: 'Остатки меняются сразу только у управляющей' })
-  count(@CurrentActor() actor: Actor, @Body() dto: NewInventoryDto): Promise<void> {
-    return this.stock.count(actor, dto);
+  @Idempotent()
+  @ApiCreatedResponse({ type: CreatedInventoryDto, description: 'Черновик с номером. По складу открыт только один' })
+  createInventory(@CurrentActor() actor: Actor, @IdempotencyKey() key: string, @Body() dto: NewInventoryDto): Promise<CreatedInventoryDto> {
+    return this.inventory.create(actor, key, dto);
   }
 
-  @Post('inventories/:id/decision')
-  @RequirePermission('materials.cost.view')
+  @Patch('inventories/:id/counts')
+  @RequirePermission('materials.manage')
   @HttpCode(204)
-  @ApiNoContentResponse()
-  decideCount(@CurrentActor() actor: Actor, @Id() id: string, @Body() dto: DecisionDto): Promise<void> {
-    return this.stock.decideCount(actor, id, dto);
+  @ApiNoContentResponse({ description: 'Остатки не меняются' })
+  saveCounts(@CurrentActor() actor: Actor, @Id() id: string, @Body() dto: InventoryCountsDto): Promise<void> {
+    return this.inventory.saveCounts(actor, id, dto.counts);
+  }
+
+  @Post('inventories/:id/apply')
+  @RequirePermission('materials.manage')
+  @HttpCode(204)
+  @ApiNoContentResponse({ description: 'Остатки склада становятся равны подсчёту. Отменить нельзя' })
+  applyInventory(@CurrentActor() actor: Actor, @Id() id: string): Promise<void> {
+    return this.inventory.apply(actor, id);
+  }
+
+  @Post('inventories/:id/cancel')
+  @RequirePermission('materials.manage')
+  @HttpCode(204)
+  @ApiNoContentResponse({ description: 'Только черновик' })
+  cancelInventory(@CurrentActor() actor: Actor, @Id() id: string, @Body() dto: ReasonDto): Promise<void> {
+    return this.inventory.cancel(actor, id, dto.reason);
   }
 }

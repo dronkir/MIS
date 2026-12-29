@@ -61,10 +61,15 @@ export class Store {
     return (await this.view(this.manager)).moves[0]!.id;
   };
 
-  /** Подсчёт склада: сколько числится, кроме материалов из found. */
-  count = async (as: Client, warehouseId: string, found: Record<string, number> = {}) => {
+  inventoryRaw = async (as: Client, warehouseId: string, p: object = {}, key: string = randomUUID()) =>
+    as.send('POST', '/inventories', { warehouseId, responsibleId: this.assistant.person.employeeId, ...p }, { 'idempotency-key': key });
+  saveCounts = (as: Client, id: string, counts: { batchId: string; countedQty: number | null }[]) => as.patch(`/inventories/${id}/counts`, { counts });
+  /** Черновик, где посчитан весь склад: сколько числится, кроме материалов из found. */
+  count = async (as: Client, warehouseId: string, found: Record<string, number> = {}): Promise<string> => {
+    const { id } = ok(await this.inventoryRaw(as, warehouseId)).body;
     const batches = (await this.view(as)).batches.filter((b) => b.warehouseId === warehouseId);
-    return as.post('/inventories', { warehouseId, counts: batches.map((b) => ({ batchId: b.id, countedQty: found[b.materialId] ?? b.qty })) });
+    ok(await this.saveCounts(as, id, batches.map((b) => ({ batchId: b.id, countedQty: found[b.materialId] ?? b.qty }))));
+    return id;
   };
 }
 

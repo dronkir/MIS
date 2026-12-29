@@ -51,7 +51,9 @@ describeApi('Материалы (МАТ)', (clinic) => {
         await c.post('/stock-moves', {}),
         await c.post(`/stock-moves/${id}/cancel`, REASON),
         await c.post('/inventories', {}),
-        await c.post(`/inventories/${id}/decision`, { approve: true }),
+        await c.patch(`/inventories/${id}/counts`, { counts: [] }),
+        await c.post(`/inventories/${id}/apply`),
+        await c.post(`/inventories/${id}/cancel`, REASON),
       ];
       expect(replies.map((r) => r.body.code)).toEqual(replies.map(() => 'PERMISSION_DENIED'));
     });
@@ -61,7 +63,10 @@ describeApi('Материалы (МАТ)', (clinic) => {
       await supply([{ materialId: m, packs: 1 }]);
       await store.order(manager, [{ materialId: m, packs: 1 }]);
       await move({ kind: 'transfer', fromId: main, toId: room, lines: [{ materialId: m, qty: 1 }] });
-      await store.count(manager, room);
+      const counted = await store.count(manager, room);
+      const draft = JSON.stringify((await view(assistant)).inventories);
+      await manager.post(`/inventories/${counted}/apply`);
+      expect(draft).not.toContain('packPriceKop');
       const v = await view(assistant);
       for (const list of ['materials', 'batches', 'orders', 'supplies', 'moves', 'inventories'] as const) expect(v[list].length, list).toBeGreaterThan(0);
       expect(JSON.stringify(v)).not.toMatch(/price(Kop)|_kop/i);
@@ -70,7 +75,7 @@ describeApi('Материалы (МАТ)', (clinic) => {
 
     it('цены, согласование и отмена поступления — только у управляющей', async () => {
       const id = randomUUID();
-      for (const path of [`/material-orders/${id}/decision`, `/inventories/${id}/decision`]) expect(await assistant.post(path, { approve: true })).toMatchObject({ status: 403 });
+      expect(await assistant.post(`/material-orders/${id}/decision`, { approve: true })).toMatchObject({ status: 403 });
       expect(await assistant.post(`/supplies/${id}/check-prices`, { prices: [] })).toMatchObject({ status: 403 });
       expect(await assistant.post(`/supplies/${id}/cancel`, REASON)).toMatchObject({ status: 403 });
     });
@@ -287,38 +292,91 @@ describeApi('Материалы (МАТ)', (clinic) => {
       return { w, m, moved };
     };
 
-    it('подсчёт ассистента меняет остатки только после проверки управляющей', async () => {
+    const document = async (id: string) => (await view(manager)).inventories.find((i) => i.id === id)!;
+
+    it('ассистент считает и проводит сам; остатки меняет только проведение', async () => {
       const { w, m, moved } = await stocked();
-      expect((await store.count(assistant, w, { [m]: 42 })).status).toBe(204);
+      const { body } = await store.inventoryRaw(assistant, w, { comment: ' Плановая ' });
+      // Пока посчитано не всё, учётного остатка в документе нет.
+      expect(await document(body.id)).toMatchObject({ status: 'draft', comment: 'Плановая', responsible: 'Белова Т.', lines: [{ materialId: m }] });
+      expect(JSON.stringify(await document(body.id))).not.toMatch(/expectedQty|countedQty/);
+      expect(await assistant.post(`/inventories/${body.id}/apply`)).toMatchObject({ status: 422 });
+
+      const [line] = (await document(body.id)).lines;
+      expect((await store.saveCounts(assistant, body.id, [{ batchId: line!.batchId, countedQty: 42 }])).status).toBe(204);
+      expect((await document(body.id)).lines).toMatchObject([{ expectedQty: 50, countedQty: 42 }]);
       expect(await qty(m, w)).toBe(50);
-      expect(await store.count(assistant, w)).toMatchObject({ body: { code: 'INVALID_STATUS' } });
-      const { id } = (await view(manager)).inventories[0]!;
-      expect((await manager.post(`/inventories/${id}/decision`, { approve: true })).status).toBe(204);
+      expect((await assistant.post(`/inventories/${body.id}/apply`)).status).toBe(204);
       expect(await qty(m, w)).toBe(42);
+      expect(await document(body.id)).toMatchObject({ status: 'applied', applied: { by: 'Белова Т.' }, lines: [{ expectedQty: 50, countedQty: 42 }] });
+
+      for (const r of [await assistant.post(`/inventories/${body.id}/apply`), await manager.post(`/inventories/${body.id}/cancel`, REASON), await store.saveCounts(manager, body.id, [])])
+        expect(r).toMatchObject({ body: { code: 'INVALID_STATUS' } });
       expect(await manager.post(`/stock-moves/${moved}/cancel`, REASON)).toMatchObject({ body: { code: 'ALREADY_COUNTED' } });
-      expect(await manager.post(`/inventories/${id}/decision`, { approve: true })).toMatchObject({ body: { code: 'INVALID_STATUS' } });
       // Документ после подсчёта отменяется как обычно.
       const later = await move({ kind: 'writeoff', reason: 'Расход на приёмах', fromId: w, lines: [{ materialId: m, qty: 2 }] });
       expect((await manager.post(`/stock-moves/${later}/cancel`, REASON)).status).toBe(204);
     });
 
-    it('если после подсчёта товар взяли, инвентаризацию провести нельзя', async () => {
+    it('если после подсчёта товар взяли, заново считают только эту партию', async () => {
       const { w, m } = await stocked();
-      await store.count(assistant, w);
+      const other = await material();
+      await supply([{ materialId: other, packs: 1 }]);
+      await move({ kind: 'transfer', fromId: main, toId: w, lines: [{ materialId: other, qty: 10 }] });
+      const id = await store.count(assistant, w);
       await move({ kind: 'writeoff', reason: 'Расход на приёмах', fromId: w, lines: [{ materialId: m, qty: 5 }] });
-      const { id } = (await view(manager)).inventories[0]!;
-      expect(await manager.post(`/inventories/${id}/decision`, { approve: true })).toMatchObject({ body: { code: 'STOCK_CHANGED' } });
-      expect(await manager.post(`/inventories/${id}/decision`, { approve: false })).toMatchObject({ status: 422 });
-      expect((await manager.post(`/inventories/${id}/decision`, { approve: false, reason: 'пересчитать' })).status).toBe(204);
-      expect(await qty(m, w)).toBe(45);
+      expect(await assistant.post(`/inventories/${id}/apply`)).toMatchObject({ body: { code: 'STOCK_CHANGED' } });
+      const stale = (await document(id)).lines.filter((l) => l.recount);
+      expect(stale.map((l) => l.materialId)).toEqual([m]);
+      await store.saveCounts(assistant, id, [{ batchId: stale[0]!.batchId, countedQty: 44 }]);
+      expect((await assistant.post(`/inventories/${id}/apply`)).status).toBe(204);
+      expect([await qty(m, w), await qty(other, w)]).toEqual([44, 10]);
     });
 
-    it('управляющая проводит подсчёт сразу; пропустить партию нельзя', async () => {
+    it('товар, принятый на склад во время подсчёта, тоже надо посчитать', async () => {
+      const { w } = await stocked();
+      const id = await store.count(assistant, w);
+      const late = await material();
+      await supply([{ materialId: late, packs: 1 }], { warehouseId: w });
+      expect(await assistant.post(`/inventories/${id}/apply`)).toMatchObject({ status: 422 });
+      expect((await document(id)).lines.filter((l) => l.countedQty === undefined).map((l) => l.materialId)).toEqual([late]);
+    });
+
+    it('по складу один черновик; повтор запроса не создаёт второй; отменённый остаётся в списке', async () => {
       const { w, m } = await stocked();
-      expect(await manager.post('/inventories', { warehouseId: w, counts: [] })).toMatchObject({ status: 422 });
-      expect((await store.count(manager, w, { [m]: 0 })).status).toBe(204);
-      expect(await qty(m, w)).toBe(0);
-      expect(await manager.post('/inventories', { warehouseId: w, counts: [] })).toMatchObject({ status: 422 });
+      const key = randomUUID();
+      const { body, status } = await store.inventoryRaw(assistant, w, {}, key);
+      expect(status).toBe(201);
+      expect((await store.inventoryRaw(assistant, w, {}, key)).body.id).toBe(body.id);
+      expect(await store.inventoryRaw(assistant, w, { comment: 'другое' }, key)).toMatchObject({ body: { code: 'IDEMPOTENCY_MISMATCH' } });
+      expect(await store.inventoryRaw(manager, w)).toMatchObject({ body: { code: 'INVALID_STATUS' } });
+      expect(await manager.post(`/inventories/${body.id}/cancel`, { reason: ' ' })).toMatchObject({ status: 422 });
+      expect((await assistant.post(`/inventories/${body.id}/cancel`, REASON)).status).toBe(204);
+      expect(await document(body.id)).toMatchObject({ status: 'cancelled', cancelled: { reason: 'ошибка', by: 'Белова Т.' } });
+      expect(await qty(m, w)).toBe(50);
+      expect((await store.inventoryRaw(manager, w)).status).toBe(201);
+    });
+
+    it('чужая партия, дробь и ответственный не из ассистентов не принимаются; цифру можно стереть', async () => {
+      const { w } = await stocked();
+      const doctor = await clinic.as('doctor');
+      expect(await store.inventoryRaw(assistant, w, { responsibleId: doctor.person.employeeId })).toMatchObject({ status: 422 });
+      const id = await store.count(assistant, w, {});
+      const [{ batchId }] = (await document(id)).lines as [{ batchId: string }];
+      for (const countedQty of [-1, 1.5]) expect(await store.saveCounts(assistant, id, [{ batchId, countedQty }])).toMatchObject({ status: 422 });
+      const elsewhere = (await view(manager)).batches.find((b) => b.warehouseId === main)!;
+      expect(await store.saveCounts(assistant, id, [{ batchId: elsewhere.id, countedQty: 1 }])).toMatchObject({ status: 404 });
+      expect((await store.saveCounts(assistant, id, [{ batchId, countedQty: null }])).status).toBe(204);
+      expect((await document(id)).lines[0]!.countedQty).toBeUndefined();
+    });
+
+    it('исправленная цифра подсчёта остаётся в журнале', async () => {
+      const { w } = await stocked();
+      const id = await store.count(assistant, w);
+      const [{ batchId }] = (await document(id)).lines as [{ batchId: string }];
+      await store.saveCounts(assistant, id, [{ batchId, countedQty: 48 }]);
+      const log = await clinic.db.selectFrom('audit_log').select('summary').where('entity', '=', 'inventory').where('entity_id', '=', id).execute();
+      expect(log.map((l) => l.summary).join()).toContain('50 → 48');
     });
   });
 
@@ -330,7 +388,7 @@ describeApi('Материалы (МАТ)', (clinic) => {
     await move({ kind: 'writeoff', reason: 'Расход на приёмах', fromId: room, lines: [{ materialId: m, qty: 3 }] });
     const wrong = await move({ kind: 'writeoff', reason: 'Недостача', fromId: room, lines: [{ materialId: m, qty: 1 }] });
     await manager.post(`/stock-moves/${wrong}/cancel`, REASON);
-    await store.count(manager, room, { [m]: 4 });
+    await manager.post(`/inventories/${await store.count(manager, room, { [m]: 4 })}/apply`);
     const usage = async (from: string, to: string) => (await new StockUsageReader().usage(clinic.db, clinic.clinicId, from, to)).filter((u) => u.materialId === m);
     expect(await usage(day(0), day(0))).toEqual([
       expect.objectContaining({ reason: 'Инвентаризация', qty: 2, costKop: 2_000 }),
