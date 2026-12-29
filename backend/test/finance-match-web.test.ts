@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import * as web from '../../web/src/domain/finance';
-import { WRITEOFF_REASONS } from '../../web/src/domain/materials';
+import { SHORTAGE_CAUSES, WRITEOFF_REASONS, WRITEOFF_SHORTAGE } from '../../web/src/domain/materials';
 import { firstShortDay } from '../src/modules/finance/balance';
 import * as api from '../src/modules/finance/finance.dto';
 import * as stock from '../src/modules/materials/materials.dto';
@@ -10,6 +10,7 @@ it('статьи и причины списания на экране те же,
   expect(api.EXPENSE_CATEGORIES).toEqual(web.EXPENSE_CATEGORIES);
   expect([api.MATERIALS_CATEGORY, api.FEE_CATEGORY, api.PATIENT_CATEGORY]).toEqual([web.MATERIALS_CATEGORY, web.FEE_CATEGORY, web.PATIENT_CATEGORY]);
   expect(stock.WRITEOFF_REASONS).toEqual(WRITEOFF_REASONS);
+  expect([stock.WRITEOFF_SHORTAGE, stock.SHORTAGE_CAUSES]).toEqual([WRITEOFF_SHORTAGE, SHORTAGE_CAUSES]);
 });
 
 it('первый день без денег демо и сервер считают одинаково', () => {

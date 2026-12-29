@@ -64,6 +64,8 @@ export class Store {
   inventoryRaw = async (as: Client, warehouseId: string, p: object = {}, key: string = randomUUID()) =>
     as.send('POST', '/inventories', { warehouseId, responsibleId: this.assistant.person.employeeId, ...p }, { 'idempotency-key': key });
   saveCounts = (as: Client, id: string, counts: { batchId: string; countedQty: number | null }[]) => as.patch(`/inventories/${id}/counts`, { counts });
+  addFound = (as: Client, id: string, p: object, key: string = randomUUID()) => as.send('POST', `/inventories/${id}/found`, { qty: 1, lot: '', ...p }, { 'idempotency-key': key });
+  apply = (as: Client, id: string, shortageCause?: string) => as.post(`/inventories/${id}/apply`, { shortageCause });
   /** Черновик, где посчитан весь склад: сколько числится, кроме материалов из found. */
   count = async (as: Client, warehouseId: string, found: Record<string, number> = {}): Promise<string> => {
     const { id } = ok(await this.inventoryRaw(as, warehouseId)).body;

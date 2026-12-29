@@ -14,7 +14,7 @@ export interface Books {
   today: string;
 }
 
-type Numbered = 'fin_operation' | 'material_order' | 'supply' | 'stock_move' | 'inventory';
+type Numbered = 'fin_operation' | 'material_order' | 'supply' | 'stock_move' | 'stock_receipt' | 'inventory';
 type Keyed = 'fin_operation' | 'material_order' | 'stock_move' | 'inventory';
 
 /** Номер документа, как на экране: «П-0012». */
