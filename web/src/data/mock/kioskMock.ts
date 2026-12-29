@@ -1,5 +1,5 @@
 import { MOVABLE_STATUSES } from '../../domain/appointment';
-import { isMinor, needsDesk } from '../../domain/arrival';
+import { isMinor, needsPapers } from '../../domain/arrival';
 import { isSigned } from '../../domain/consents';
 import { type KioskApi, LOCK_MIN, MAX_ATTEMPTS } from '../../domain/kiosk';
 import { phoneDigits } from '../../domain/masks';
@@ -18,7 +18,7 @@ interface Deps extends Omit<SelfBookingDeps, 'via'> {
   delay: <T>(value: T) => Promise<T>;
 }
 
-/** Фасад киоска в памяти браузера: те же визиты и карточки, что видит администратор. */
+/** Фасад киоска в памяти браузера: те же визиты и карточки, что видит персонал. */
 export function createKioskMock({ db, shifts, blocks, doctors, markArrived, nextId, delay, audit }: Deps): KioskApi {
   let offered: string[] = [];
   let current: Appointment | null = null;
@@ -36,7 +36,7 @@ export function createKioskMock({ db, shifts, blocks, doctors, markArrived, next
     return { a, p: patient(a) };
   };
   const checkLock = () => {
-    if (Date.now() < lockedUntil) fail('TOO_MANY', 'Слишком много попыток. Подойдите к администратору, он вам поможет.');
+    if (Date.now() < lockedUntil) fail('TOO_MANY', `Слишком много попыток. Повторите через ${LOCK_MIN} минут.`);
   };
   const missed = (phone: string, birthDate: string) => {
     // Не нашли визит, и пациент тут же записывается с теми же данными: это одна попытка, а не две.
@@ -57,7 +57,7 @@ export function createKioskMock({ db, shifts, blocks, doctors, markArrived, next
   const bookingFor = () => booker ?? fail('SESSION', 'Время вышло. Начните сначала.');
   const needConsent = (p: Patient | undefined, given: boolean) => {
     if (p && isSigned(p, 'pd_consent')) return;
-    if (!given) fail('CONSENT_REQUIRED', 'Без согласия на обработку данных записать вас может только администратор.');
+    if (!given) fail('CONSENT_REQUIRED', 'Без согласия на обработку данных записать вас нельзя.');
   };
   const intake = createIntake({ db, nextId, audit });
 
@@ -79,8 +79,8 @@ export function createKioskMock({ db, shifts, blocks, doctors, markArrived, next
       const a = (offered.includes(visitId) && db.appointments.find((x) => x.id === visitId)) || fail('NOT_FOUND', 'Запись не найдена. Начните сначала.');
       const already = a.status === 'arrived';
       if (!already) {
-        if (!MOVABLE_STATUSES.includes(a.status)) fail('INVALID_STATUS', 'Запись только что изменили. Подойдите к администратору.');
-        // Сразу, а не после анкет: если пациент бросит заполнять, врач и администратор всё равно знают, что он в клинике.
+        if (!MOVABLE_STATUSES.includes(a.status)) fail('INVALID_STATUS', 'Запись только что изменили. Начните сначала.');
+        // Сразу, а не после анкет: если пациент бросит заполнять, врач всё равно знает, что он в клинике.
         markArrived(a);
         a.arrivedVia = 'kiosk';
         audit('appointment.arrived', `визит ${a.id}`);
@@ -108,7 +108,7 @@ export function createKioskMock({ db, shifts, blocks, doctors, markArrived, next
 
     async result() {
       const { a, p } = here();
-      return delay({ start: a.start, desk: needsDesk(p, db.submissions[p.id]) });
+      return delay({ start: a.start, papers: needsPapers(p, db.submissions[p.id]) });
     },
 
     async bookIdentify(phone, birthDate) {

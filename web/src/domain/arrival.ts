@@ -42,10 +42,10 @@ export function contractForm(p: Patient, submitted: SubmissionData = {}): Contra
   };
 }
 
-/** Администратор нужен, пока нет подписей или не сверены данные, которые пациент ввёл сам. */
-export const needsDesk = (p: Patient, submitted?: unknown) => !adminDocsReady(p) || Boolean(submitted);
+/** Без сотрудника клиники не обойтись, пока нет подписей или не сверены данные, которые пациент ввёл сам. */
+export const needsPapers = (p: Patient, submitted?: unknown) => !adminDocsReady(p) || Boolean(submitted);
 
-/** Что спрашиваем у самого пациента, по порядку. ИНН нужен для вычета, его спросит администратор. */
+/** Что спрашиваем у самого пациента, по порядку. ИНН нужен для вычета, киоск его не спрашивает. */
 export type AskedField = Exclude<ContractField, 'inn'>;
 export const ASK_ORDER: AskedField[] = ['sex', 'passport', 'passportIssued', 'address', 'repName', 'repDoc', 'email'];
 const EMPTY: ContractForm = { passport: '', passportIssued: '', address: '', email: '', inn: '', sex: '', repName: '', repDoc: '' };

@@ -58,12 +58,12 @@ export interface KioskApi {
   identify(phone: string, birthDate: string): Promise<KioskVisit[]>;
   /** POST /kiosk/check-in. Ставит «Пришёл». */
   checkIn(visitId: string): Promise<KioskNeeds>;
-  /** POST /kiosk/data. В карточку попадёт после сверки администратором. */
+  /** POST /kiosk/data. В карточку попадёт после сверки с паспортом сотрудником клиники. */
   submitData(data: KioskData, consent: boolean): Promise<void>;
   /** POST /kiosk/health-form. Ответы до приёма подтверждает врач. */
   submitHealth(answers: HealthAnswers, consent: boolean): Promise<void>;
-  /** GET /kiosk/result: нужен ли администратор. */
-  result(): Promise<{ start: Iso; desk: boolean }>;
+  /** GET /kiosk/result: остались ли сверка паспорта и подписи. */
+  result(): Promise<{ start: Iso; papers: boolean }>;
   /** POST /kiosk/booking/identify. Пациент без карточки не ошибка: он мог прийти впервые. */
   bookIdentify(phone: string, birthDate: string): Promise<KioskBooker>;
   /** POST /kiosk/booking/person. Карточка для пациента, которого не нашли. */

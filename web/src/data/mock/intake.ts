@@ -22,7 +22,7 @@ export function createIntake({ db, nextId, audit }: Deps) {
       : [];
   const needConsent = (p: Patient, given: boolean, channel: Channel) => {
     if (isSigned(p, 'pd_consent')) return;
-    if (!given) throw new ApiError('CONSENT_REQUIRED', 'Без согласия на обработку данных оформить документы может только администратор.');
+    if (!given) throw new ApiError('CONSENT_REQUIRED', 'Без согласия на обработку данных заполнить их здесь нельзя.');
     audit(`${channel}.consent`, `пациент ${p.id}: согласие на обработку введённых данных`);
   };
 
