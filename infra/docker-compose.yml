@@ -42,6 +42,7 @@ services:
       GOTENBERG_URL: http://gotenberg:3000
       CABINET_ORIGINS: ${CABINET_ORIGINS:-}        # сайты с кабинетом пациента, через запятую: https://example.ru
       CABINET_TEST_CODES: ${CABINET_TEST_CODES:-}  # 1 — код входа на экране вместо SMS; только без настоящих пациентов
+      APP_MIN_VERSION: ${APP_MIN_VERSION:-}        # версия приложения, старше которой просим обновиться
     depends_on:
       migrate: { condition: service_completed_successfully }
 

@@ -46,6 +46,8 @@ export interface CabinetInfo {
   offers: CabinetOffer[];
   /** Сервер в режиме проверки: код входа виден на экране, SMS не уходит. */
   testMode?: boolean;
+  /** Приложение старше этой версии с сервером уже не работает и просит обновиться. */
+  minAppVersion?: string;
 }
 
 export interface CabinetPerson {

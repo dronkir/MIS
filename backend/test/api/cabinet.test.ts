@@ -1,6 +1,7 @@
 import { sql } from 'kysely';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { setOffer } from '../../src/cli/cabinet';
+import { questionsFor } from '../../../web/src/domain/healthForm';
 import { type Client, describeApi, type Reply, type TestPerson } from '../support/app';
 
 /** Сценарии повторяют web/src/data/mock/cabinet.test.ts. Сервер живёт по настоящим часам, люди вымышлены. */
@@ -22,7 +23,7 @@ describeApi('Кабинет пациента (ЛК)', (clinic) => {
   class Visitor {
     token?: string;
     constructor(readonly ip = `10.0.${Math.floor(++n / 250)}.${n % 250}`) {}
-    async send(method: 'GET' | 'POST' | 'PATCH' | 'OPTIONS', path: string, body?: object, headers: Record<string, string> = {}): Promise<Reply & { headers: Record<string, unknown> }> {
+    async send(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE' | 'OPTIONS', path: string, body?: object, headers: Record<string, string> = {}): Promise<Reply & { headers: Record<string, unknown> }> {
       const r = await clinic.app.inject({
         method,
         url: `/api/public/v1${path}`,
@@ -33,9 +34,9 @@ describeApi('Кабинет пациента (ЛК)', (clinic) => {
     }
     get = (p: string) => this.send('GET', p);
     post = (p: string, b: object = {}) => this.send('POST', p, b);
-    async enter(phone: string) {
+    async enter(phone: string, client?: 'site' | 'mobile') {
       const { demoCode } = (await this.post('/auth/otp', { phone, consent: true })).body;
-      this.token = (await this.post('/auth/otp/verify', { phone, code: demoCode })).body.token;
+      this.token = (await this.post('/auth/otp/verify', { phone, code: demoCode, client })).body.token;
       return this;
     }
     visits = async (person: string) => (await this.get(`/me/people/${person}/appointments`)).body;
@@ -154,6 +155,19 @@ describeApi('Кабинет пациента (ЛК)', (clinic) => {
       expect((await idle.v.get('/me')).status).toBe(401);
     });
 
+    it('приложение не просит код после простоя, но и его сеанс не вечный', async () => {
+      const phone = phoneOf();
+      const app = await new Visitor().enter(phone, 'mobile');
+      const age = (set: object) => clinic.db.updateTable('cabinet_session').set(set).where('phone', '=', phone).execute();
+      await age({ last_seen_at: sql<Date>`now() - interval '89 days'`, created_at: sql<Date>`now() - interval '300 days'` });
+      expect((await app.get('/me')).status).toBe(200);
+      await age({ last_seen_at: sql<Date>`now() - interval '91 days'` });
+      expect((await app.get('/me')).status).toBe(401);
+      await age({ last_seen_at: sql<Date>`now()`, created_at: sql<Date>`now() - interval '366 days'` });
+      expect((await app.get('/me')).status).toBe(401);
+      expect((await new Visitor().post('/auth/otp/verify', { phone, code: '0000', client: 'staff' })).body.code).toBe('VALIDATION');
+    });
+
     it('токен пациента не открывает API персонала, а чужой сайт не получает ответов', async () => {
       const { v } = await newcomer();
       const staff = await clinic.app.inject({ method: 'GET', url: '/api/v1/patients?q=a', headers: { authorization: `Bearer ${v.token}`, origin: 'https://site.example' } });
@@ -200,6 +214,18 @@ describeApi('Кабинет пациента (ЛК)', (clinic) => {
       expect((await admin.get(`/patients/${id}`)).body.patient.complaints[0].createdBy).toBe('пациент через сайт');
       const other = await newcomer();
       expect((await other.v.book(other.id, 'pain', slot!, 'Болит')).body.code).toBe('APPOINTMENT_OVERLAP');
+    });
+
+    it('запись из приложения персонал отличает от записи с сайта', async () => {
+      const v = await new Visitor().enter(phoneOf(), 'mobile');
+      const { id } = (await v.post('/me/people', { lastName: 'Новый', firstName: 'Олег', birthDate: '1990-01-01', reminders: true })).body;
+      const a = (await v.book(id, 'pain', (await v.free(id, 'pain'))[8]!, 'Болит справа')).body;
+      const slot = (await v.slots({ visitId: a.id })).flatMap((d) => d.slots).at(-5)!;
+      expect((await v.send('PATCH', `/me/appointments/${a.id}`, { slot, version: a.version })).status).toBe(204);
+      const who = 'пациент через приложение';
+      expect((await admin.get(`/appointments/${a.id}`)).body).toMatchObject({ source: 'Мобильное приложение', createdBy: who, reschedules: [{ who }] });
+      const { patient } = (await admin.get(`/patients/${id}`)).body;
+      expect(patient).toMatchObject({ source: 'Мобильное приложение', documents: [{ kind: 'reminders_consent', signedBy: who }], complaints: [{ createdBy: who }] });
     });
 
     it('одно время двоим не достаётся, предел записей не обойти двумя окнами', async () => {
@@ -281,6 +307,67 @@ describeApi('Кабинет пациента (ЛК)', (clinic) => {
       const days = await v.slots({ visitId: a });
       expect(days.map((d) => d.date)).toEqual([dayAt(4), dayAt(5), dayAt(6)]);
       expect((await v.visits(id))[0].byPlan).toBe(true);
+    });
+  });
+
+  describe('Приложение: подготовка к визиту', () => {
+    const DATA = { sex: 'Ж', passport: '45 00 000003', passportIssued: 'ГУВД Москвы', address: 'Москва' };
+    const healthy = Object.fromEntries(questionsFor('Ж').map((q) => [q.id, { value: 'no' }]));
+    const visitor = async () => {
+      const phone = phoneOf();
+      const v = await new Visitor().enter(phone, 'mobile');
+      const { id } = (await v.post('/me/people', { lastName: 'Новая', firstName: 'Ольга', birthDate: '1990-01-01', reminders: true })).body;
+      return { v, id: id as string, phone, prep: async () => (await v.get(`/me/people/${id}/prep`)).body.visit };
+    };
+
+    it('данные только к визиту и с согласием, в карточку после сверки, второй раз не спрашиваем', async () => {
+      const { v, id, prep } = await visitor();
+      expect(await prep()).toBeUndefined();
+      const send = (data: object, consent = true) => v.post(`/me/people/${id}/submissions`, { data, consent });
+      expect((await send(DATA)).body.code).toBe('INVALID_STATUS');
+      const a = (await v.book(id, 'therapist', (await v.free(id, 'therapist')).at(-9)!)).body;
+      expect(await prep()).toEqual({ visitId: a.id, start: a.start, data: ['passport', 'passportIssued', 'address', 'sex'], sent: false, signed: false, minor: false, sex: '', consent: true, health: true });
+      expect((await send(DATA, false)).body.code).toBe('CONSENT_REQUIRED');
+      expect((await send({ ...DATA, address: '' })).body).toMatchObject({ code: 'VALIDATION', details: { address: expect.any(String) } });
+      expect((await send(DATA)).status).toBe(204);
+      expect(await prep()).toMatchObject({ data: [], sent: true, sex: 'Ж', health: true });
+      // Уже присланное пациент сам не меняет, но почту дополнить может, и прежние поля при этом не пропадают.
+      expect((await send({ passport: '00 00 000000', email: 'a@example.ru' })).status).toBe(204);
+      const card = (await admin.get(`/patients/${id}`)).body;
+      expect(card.submission).toMatchObject({ channel: 'app', data: { ...DATA, email: 'a@example.ru' } });
+      expect(card.patient.passport).toBeUndefined();
+
+      expect((await v.post(`/me/people/${id}/health-form`, { answers: {}, consent: true })).body.code).toBe('VALIDATION');
+      expect((await v.post(`/me/people/${id}/health-form`, { answers: healthy, consent: true })).status).toBe(204);
+      expect(await prep()).toMatchObject({ health: false });
+    });
+
+    it('отказ от напоминаний отзывает согласие, вернуть его можно там же', async () => {
+      const { v, id } = await visitor();
+      const set = (on: boolean) => v.send('PUT', `/me/people/${id}/reminders`, { on });
+      const seen = async () => [(await v.get(`/me/people/${id}/reminders`)).body.on, (await admin.get(`/patients/${id}`)).body.patient.reminderChannel];
+      expect(await seen()).toEqual([true, 'sms']);
+      await set(false);
+      expect(await seen()).toEqual([false, null]);
+      await set(true);
+      expect(await seen()).toEqual([true, 'sms']);
+    });
+
+    it('чужая карточка закрыта', async () => {
+      const { id } = await visitor();
+      const { v } = await visitor();
+      const path = `/me/people/${id}`;
+      const replies = [await v.get(`${path}/prep`), await v.get(`${path}/reminders`), await v.send('PUT', `${path}/reminders`, { on: false }), await v.post(`${path}/submissions`, { data: DATA, consent: true }), await v.post(`${path}/health-form`, { answers: healthy, consent: true })];
+      expect(replies.map((r) => r.body.code)).toEqual(replies.map(() => 'NOT_FOUND'));
+    });
+
+    it('удаление доступа закрывает сеансы на всех устройствах, карточка остаётся', async () => {
+      const { v, id, phone } = await visitor();
+      await clinic.db.updateTable('cabinet_code').set({ created_at: sql<Date>`created_at - interval '2 days'` }).execute();
+      const other = await new Visitor().enter(phone);
+      expect((await v.send('DELETE', '/me')).status).toBe(204);
+      expect([(await v.get('/me')).status, (await other.get('/me')).status]).toEqual([401, 401]);
+      expect((await admin.get(`/patients/${id}`)).status).toBe(200);
     });
   });
 });

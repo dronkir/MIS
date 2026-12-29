@@ -146,6 +146,7 @@ export interface CabinetOffer {
 }
 
 export interface CabinetSession {
+  channel: Generated<string>;
   clinic_id: string;
   created_at: Generated<Timestamp>;
   failed_identify: Generated<number>;
@@ -657,6 +658,7 @@ export interface PatientBalance {
 
 export interface PatientComplaint {
   appointment_id: string | null;
+  channel: string | null;
   created_at: Generated<Timestamp>;
   created_by: string | null;
   id: Generated<string>;
