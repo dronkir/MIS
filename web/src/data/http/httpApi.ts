@@ -255,10 +255,7 @@ const billing: BillingApi = {
 
 const created = <T extends { createdAt: string }>(x: T): T => ({ ...x, createdAt: clinicTime(x.createdAt) });
 
-/** Инвентаризация отдельным документом пока только в вёрстке: на сервере она прежняя. Эти методы отвечают NOT_CONNECTED. */
-type InventoryDocApi = 'createInventory' | 'saveInventoryCounts' | 'applyInventory' | 'cancelInventory';
-
-const backoffice: Omit<BackofficeApi, InventoryDocApi> = {
+const backoffice: BackofficeApi = {
   finance: () => call(http.GET('/api/v1/finance')),
   createFinOperation: ({ idempotencyKey, ...body }) => call(http.POST('/api/v1/finance/operations', { ...keyed(idempotencyKey), body })),
   cancelFinOperation: (id, reason) => call(http.POST('/api/v1/finance/operations/{id}/cancel', { ...byId(id), body: { reason } })),
@@ -267,20 +264,11 @@ const backoffice: Omit<BackofficeApi, InventoryDocApi> = {
   reopenPeriod: (reason) => call(http.POST('/api/v1/finance/periods/reopen', { body: { reason } })),
   async materials() {
     const v = await call(http.GET('/api/v1/materials'));
+    const moment = <T extends { at: string }>(x: T | undefined) => x && { ...x, at: clinicTime(x.at) };
     return {
       ...v,
       orders: v.orders.map(created),
-      inventories: v.inventories.map(({ status, decidedBy, reason, ...i }) => {
-        const decided = { at: i.createdAt, by: decidedBy ?? '' };
-        return {
-          ...i,
-          responsible: i.createdBy,
-          status: ({ review: 'draft', applied: 'applied', rejected: 'cancelled' } as const)[status],
-          applied: status === 'applied' ? decided : undefined,
-          cancelled: status === 'rejected' ? { ...decided, reason: reason ?? '' } : undefined,
-        };
-      }),
-      responsibles: [],
+      inventories: v.inventories.map((i) => ({ ...created(i), applied: moment(i.applied), cancelled: moment(i.cancelled) })),
     };
   },
   addMaterial: ({ name, category, unit, packUnit, packSize, minQty, medicine }) => call(http.POST('/api/v1/materials', { body: { name, category, unit, packUnit, packSize, minQty, medicine } })),
@@ -294,6 +282,10 @@ const backoffice: Omit<BackofficeApi, InventoryDocApi> = {
   cancelSupply: (id, reason) => call(http.POST('/api/v1/supplies/{id}/cancel', { ...byId(id), body: { reason } })),
   createStockMove: ({ idempotencyKey, ...body }) => call(http.POST('/api/v1/stock-moves', { ...keyed(idempotencyKey), body })),
   cancelStockMove: (id, reason) => call(http.POST('/api/v1/stock-moves/{id}/cancel', { ...byId(id), body: { reason } })),
+  createInventory: ({ idempotencyKey, ...body }) => call(http.POST('/api/v1/inventories', { ...keyed(idempotencyKey), body })),
+  saveInventoryCounts: (id, counts) => call(http.PATCH('/api/v1/inventories/{id}/counts', { ...byId(id), body: { counts } })),
+  applyInventory: (id) => call(http.POST('/api/v1/inventories/{id}/apply', byId(id))),
+  cancelInventory: (id, reason) => call(http.POST('/api/v1/inventories/{id}/cancel', { ...byId(id), body: { reason } })),
 };
 
 const reminders = {

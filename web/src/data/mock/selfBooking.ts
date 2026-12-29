@@ -8,7 +8,7 @@ import type { Appointment, Employee, Patient, RoomBlock, Shift } from '../../dom
 import { ApiError } from '../contract';
 import * as fx from './fixtures';
 
-/** На что пациент записывается сам. Лечение по плану назначает врач, его записывает администратор. */
+/** На что пациент записывается сам. Лечение по плану назначает врач, его записывает персонал. */
 const OFFERS: { id: string; serviceId: string; title: string; hint: string; urgent?: boolean; specialties?: string[] }[] = [
   { id: 'pain', serviceId: 'k-01', title: 'Болит зуб', hint: 'Осмотр врача в ближайшее свободное время', urgent: true, specialties: ['терапевт', 'хирург'] },
   { id: 'therapist', serviceId: 'k-01', title: 'Консультация терапевта', hint: 'Осмотр и план лечения. Если вы у нас впервые, начните с неё' },
@@ -73,7 +73,7 @@ export function createSelfBooking({ via, db, shifts, blocks, doctors, nextId, au
 
   const checkLimit = (p: Patient) => {
     if (db.appointments.filter((a) => a.patientId === p.id && isUpcoming(a, fx.DEMO_NOW)).length >= MAX_UPCOMING) {
-      fail('TOO_MANY_VISITS', `Самостоятельно можно держать не больше ${MAX_UPCOMING} записей. Перенести визит или записать на ещё один может администратор клиники.`);
+      fail('TOO_MANY_VISITS', `Самостоятельно можно держать не больше ${MAX_UPCOMING} записей. Чтобы перенести визит или записаться ещё раз, позвоните в клинику.`);
     }
   };
 

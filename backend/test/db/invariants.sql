@@ -392,4 +392,31 @@ BEGIN
   END;
 END $$;
 
+-- 19. Инвентаризация: один черновик на склад, проведённый документ и его строки неизменны
+DO $$
+DECLARE c uuid; e uuid; u uuid; w uuid; i uuid;
+BEGIN
+  SELECT id INTO c FROM clinic LIMIT 1;
+  SELECT a.id, a.employee_id INTO u, e FROM app_user a LIMIT 1;
+  INSERT INTO warehouse (clinic_id, name) VALUES (c, 'inv19') RETURNING id INTO w;
+  INSERT INTO inventory (clinic_id, seq, date, warehouse_id, status, responsible_id, created_by) VALUES (c, 9019, current_date, w, 'draft', e, u) RETURNING id INTO i;
+  BEGIN
+    INSERT INTO inventory (clinic_id, seq, date, warehouse_id, status, responsible_id, created_by) VALUES (c, 9020, current_date, w, 'draft', e, u);
+    RAISE EXCEPTION 'FAIL: two drafts for one warehouse';
+  EXCEPTION WHEN unique_violation THEN RAISE NOTICE 'OK 19a: one draft per warehouse'; END;
+  BEGIN
+    UPDATE inventory SET status = 'cancelled', decided_at = now(), decided_by = u WHERE id = i;
+    RAISE EXCEPTION 'FAIL: cancelled without reason';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 19b: cancellation needs a reason'; END;
+  UPDATE inventory SET status = 'applied', posting = nextval('stock_posting_seq'), decided_at = now(), decided_by = u WHERE id = i;
+  BEGIN
+    UPDATE inventory SET comment = 'x' WHERE id = i;
+    RAISE EXCEPTION 'FAIL: applied inventory changed';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 19c: applied inventory is immutable'; END;
+  BEGIN
+    INSERT INTO inventory_line (inventory_id, batch_id, expected_qty, counted_qty) VALUES (i, gen_random_uuid(), 1, 1);
+    RAISE EXCEPTION 'FAIL: line added to applied inventory';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 19d: applied inventory lines are immutable'; END;
+END $$;
+
 ROLLBACK;

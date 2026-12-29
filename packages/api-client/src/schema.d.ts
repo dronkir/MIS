@@ -1933,14 +1933,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["MaterialsController_count"];
+        post: operations["MaterialsController_createInventory"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/inventories/{id}/decision": {
+    "/api/v1/inventories/{id}/counts": {
         parameters: {
             query?: never;
             header?: never;
@@ -1949,7 +1949,39 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["MaterialsController_decideCount"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["MaterialsController_saveCounts"];
+        trace?: never;
+    };
+    "/api/v1/inventories/{id}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MaterialsController_applyInventory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventories/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MaterialsController_cancelInventory"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3840,17 +3872,26 @@ export interface components {
             cancelled?: components["schemas"]["CancelledDto"];
         };
         /** @enum {string} */
-        InventoryStatus: "review" | "applied" | "rejected";
+        InventoryStatus: "draft" | "applied" | "cancelled";
         CountLineDto: {
             batchId: string;
             materialId: string;
             lot: string;
             /** Format: date */
             expiry?: string;
-            expectedQty: number;
-            countedQty: number;
+            /** @description Учётный остаток. В черновике появляется, когда посчитаны все партии */
+            expectedQty?: number;
+            /** @description Нет — партию ещё не посчитали */
+            countedQty?: number;
+            /** @description После подсчёта партию двигали: посчитать заново */
+            recount?: boolean;
             /** @description Закупочная цена упаковки. Только с правом materials.cost.view */
             packPriceKop?: number;
+        };
+        DoneDto: {
+            /** Format: date-time */
+            at: string;
+            by: string;
         };
         InventoryDto: {
             id: string;
@@ -3859,12 +3900,19 @@ export interface components {
             date: string;
             warehouseId: string;
             status: components["schemas"]["InventoryStatus"];
+            /** @description Подписывает ведомость */
+            responsible: string;
+            comment?: string;
             lines: components["schemas"]["CountLineDto"][];
             createdBy: string;
             /** Format: date-time */
             createdAt: string;
-            decidedBy?: string;
-            reason?: string;
+            applied?: components["schemas"]["DoneDto"];
+            cancelled?: components["schemas"]["CancelledDto"];
+        };
+        ResponsibleDto: {
+            id: string;
+            name: string;
         };
         MaterialsDto: {
             materials: components["schemas"]["MaterialDto"][];
@@ -3877,6 +3925,8 @@ export interface components {
             supplies: components["schemas"]["SupplyDto"][];
             moves: components["schemas"]["StockMoveDto"][];
             inventories: components["schemas"]["InventoryDto"][];
+            /** @description Кого можно назначить ответственным за инвентаризацию */
+            responsibles: components["schemas"]["ResponsibleDto"][];
         };
         NewMaterialDto: {
             name: string;
@@ -3963,13 +4013,21 @@ export interface components {
             reason?: string;
             lines: components["schemas"]["NewMoveLineDto"][];
         };
-        BatchCountDto: {
-            batchId: string;
-            countedQty: number;
-        };
         NewInventoryDto: {
             warehouseId: string;
-            /** @description Каждая партия склада. Нет товара — 0 */
+            responsibleId: string;
+            comment?: string;
+        };
+        CreatedInventoryDto: {
+            id: string;
+        };
+        BatchCountDto: {
+            batchId: string;
+            /** @description Нет товара — 0; null стирает цифру */
+            countedQty: number | null;
+        };
+        InventoryCountsDto: {
+            /** @description Только изменённые партии */
             counts: components["schemas"]["BatchCountDto"][];
         };
         RecallAttemptDto: {
@@ -8844,10 +8902,13 @@ export interface operations {
             };
         };
     };
-    MaterialsController_count: {
+    MaterialsController_createInventory: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description UUID операции. Повтор с тем же ключом вернёт прежний результат */
+                "Idempotency-Key": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -8857,7 +8918,45 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Остатки меняются сразу только у управляющей */
+            /** @description Черновик с номером. По складу открыт только один */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedInventoryDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MaterialsController_saveCounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InventoryCountsDto"];
+            };
+        };
+        responses: {
+            /** @description Остатки не меняются */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -8878,7 +8977,39 @@ export interface operations {
             };
         };
     };
-    MaterialsController_decideCount: {
+    MaterialsController_applyInventory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Остатки склада становятся равны подсчёту. Отменить нельзя */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MaterialsController_cancelInventory: {
         parameters: {
             query?: never;
             header?: never;
@@ -8889,10 +9020,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DecisionDto"];
+                "application/json": components["schemas"]["ReasonDto"];
             };
         };
         responses: {
+            /** @description Только черновик */
             204: {
                 headers: {
                     [name: string]: unknown;

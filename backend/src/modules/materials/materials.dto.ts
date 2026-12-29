@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayNotEmpty, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayNotEmpty, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from 'class-validator';
 import { Trim } from '../../common/text';
 import { IsDay } from '../../common/validation';
 import { CancelledDto } from '../finance/finance.dto';
@@ -14,7 +14,7 @@ export const ORDER_STATUSES = ['review', 'approved', 'partial', 'received', 'rej
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const MOVE_KINDS = ['transfer', 'writeoff'] as const;
 export type StockMoveKind = (typeof MOVE_KINDS)[number];
-export const INVENTORY_STATUSES = ['review', 'applied', 'rejected'] as const;
+export const INVENTORY_STATUSES = ['draft', 'applied', 'cancelled'] as const;
 export type InventoryStatus = (typeof INVENTORY_STATUSES)[number];
 
 const NAME = { message: 'Заполните название, группу, единицу и упаковку.' };
@@ -23,7 +23,8 @@ const PACK = { message: 'В упаковке должна быть хотя бы
 const MIN_QTY = { message: 'Минимальный остаток: целое число от нуля.' };
 const PACKS = { message: 'Количество упаковок: целое число больше нуля.' };
 const QTY = { message: 'Укажите целое количество больше нуля.' };
-const COUNTED = { message: 'Укажите, сколько на складе. Если нет, поставьте 0.' };
+const COUNTED = { message: 'Сколько на складе: целое число от нуля.' };
+const NO_RESPONSIBLE = { message: 'Выберите ответственного.' };
 const TOO_MANY = { message: 'Слишком большое количество.' };
 const PRICE = { message: 'Укажите цену упаковки.' };
 const TEXT = { message: 'Текст: не больше 300 знаков.' };
@@ -242,23 +243,38 @@ export class NewStockMoveDto {
 export class BatchCountDto {
   @ApiProperty() @IsUUID(undefined, { message: 'Партия не найдена.' }) batchId!: string;
 
-  @ApiProperty()
+  @ApiProperty({ type: 'integer', nullable: true, description: 'Нет товара — 0; null стирает цифру' })
+  @ValidateIf((c: BatchCountDto) => c.countedQty !== null)
   @IsInt(COUNTED)
   @Min(0, COUNTED)
   @Max(100_000_000, TOO_MANY)
-  countedQty!: number;
+  countedQty!: number | null;
 }
 
 export class NewInventoryDto {
   @ApiProperty() @IsUUID(undefined, NO_WAREHOUSE) warehouseId!: string;
+  @ApiProperty() @IsUUID(undefined, NO_RESPONSIBLE) responsibleId!: string;
 
-  @ApiProperty({ type: [BatchCountDto], description: 'Каждая партия склада. Нет товара — 0' })
+  @ApiPropertyOptional({ maxLength: 300 })
+  @Trim({ emptyAsUndefined: true })
+  @IsOptional()
+  @IsString(TEXT)
+  @MaxLength(300, TEXT)
+  comment?: string;
+}
+
+export class InventoryCountsDto {
+  @ApiProperty({ type: [BatchCountDto], description: 'Только изменённые партии' })
   @IsArray(COUNTED)
   @ArrayMaxSize(5000, TOO_LONG)
   @ArrayUnique((c: BatchCountDto) => c.batchId, { message: 'Партия посчитана дважды.' })
   @ValidateNested({ each: true })
   @Type(() => BatchCountDto)
   counts!: BatchCountDto[];
+}
+
+export class CreatedInventoryDto {
+  @ApiProperty() id!: string;
 }
 
 // ---------------------------------------------------------------- ответы
@@ -371,9 +387,15 @@ export class CountLineDto {
   @ApiProperty() materialId!: string;
   @ApiProperty() lot!: string;
   @ApiPropertyOptional({ format: 'date' }) expiry?: string;
-  @ApiProperty() expectedQty!: number;
-  @ApiProperty() countedQty!: number;
+  @ApiPropertyOptional({ description: 'Учётный остаток. В черновике появляется, когда посчитаны все партии' }) expectedQty?: number;
+  @ApiPropertyOptional({ description: 'Нет — партию ещё не посчитали' }) countedQty?: number;
+  @ApiPropertyOptional({ description: 'После подсчёта партию двигали: посчитать заново' }) recount?: boolean;
   @Price() packPriceKop?: number;
+}
+
+export class DoneDto {
+  @ApiProperty({ format: 'date-time' }) at!: string;
+  @ApiProperty() by!: string;
 }
 
 export class InventoryDto {
@@ -382,11 +404,18 @@ export class InventoryDto {
   @ApiProperty({ format: 'date' }) date!: string;
   @ApiProperty() warehouseId!: string;
   @ApiProperty({ enum: INVENTORY_STATUSES, enumName: 'InventoryStatus' }) status!: InventoryStatus;
+  @ApiProperty({ description: 'Подписывает ведомость' }) responsible!: string;
+  @ApiPropertyOptional() comment?: string;
   @ApiProperty({ type: [CountLineDto] }) lines!: CountLineDto[];
   @ApiProperty() createdBy!: string;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
-  @ApiPropertyOptional() decidedBy?: string;
-  @ApiPropertyOptional() reason?: string;
+  @ApiPropertyOptional({ type: DoneDto }) applied?: DoneDto;
+  @ApiPropertyOptional({ type: CancelledDto }) cancelled?: CancelledDto;
+}
+
+export class ResponsibleDto {
+  @ApiProperty() id!: string;
+  @ApiProperty() name!: string;
 }
 
 export class MaterialsDto {
@@ -398,4 +427,5 @@ export class MaterialsDto {
   @ApiProperty({ type: [SupplyDto] }) supplies!: SupplyDto[];
   @ApiProperty({ type: [StockMoveDto] }) moves!: StockMoveDto[];
   @ApiProperty({ type: [InventoryDto] }) inventories!: InventoryDto[];
+  @ApiProperty({ type: [ResponsibleDto], description: 'Кого можно назначить ответственным за инвентаризацию' }) responsibles!: ResponsibleDto[];
 }

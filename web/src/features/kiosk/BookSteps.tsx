@@ -22,6 +22,7 @@ type Step = 'consent' | 'names' | 'reminders' | 'offer' | 'day' | 'time' | 'comp
 /** Запись к врачу (КИО-11). Услуги, сроки и пределы те же, что в кабинете на сайте; киоск только спрашивает по одному вопросу. */
 export function BookSteps({
   booker,
+  clinicPhone,
   today,
   busy,
   error,
@@ -30,6 +31,7 @@ export function BookSteps({
   onDone,
 }: {
   booker: KioskBooker;
+  clinicPhone: string;
   today: string;
   busy: boolean;
   error?: string;
@@ -100,13 +102,13 @@ export function BookSteps({
     return (
       <Message title="Запись к врачу" text={booker.known ? 'Выберите, что нужно, день и время.' : 'Понадобится имя пациента, затем выберите день и время.'}>
         {booker.consent && (
-          <p className={s.hint}>Нажимая «Согласен», вы разрешаете клинике обрабатывать введённые данные, в том числе сведения о здоровье, для записи и лечения. Письменное согласие вы подпишете у администратора.</p>
+          <p className={s.hint}>Нажимая «Согласен», вы разрешаете клинике обрабатывать введённые данные, в том числе сведения о здоровье, для записи и лечения. Письменное согласие вы подпишете перед приёмом.</p>
         )}
         <button type="button" className={s.main} disabled={busy} onClick={booker.known ? toOffers : () => setStep('names')}>
           {booker.consent ? 'Согласен, продолжить' : 'Продолжить'}
         </button>
         <button type="button" className={s.second} onClick={onLeave}>
-          Запишусь у администратора
+          Не записываться
         </button>
       </Message>
     );
@@ -162,7 +164,7 @@ export function BookSteps({
       <div className={s.step}>
         <div className={s.ask}>
           <h1>Что вам нужно?</h1>
-          <p className={s.hint}>Продолжаете лечение? Следующий визит вам запишет администратор.</p>
+          <p className={s.hint}>Продолжаете лечение? Срок следующего визита назначает врач.</p>
         </div>
         <div className={`${s.scroll} ${s.offers}`}>
           {info.offers.map((o) => (
@@ -183,7 +185,7 @@ export function BookSteps({
     const open = days.filter((d) => d.slots.some((x) => !doctorId || x.doctorId === doctorId));
     if (days.length === 0) {
       return (
-        <Message title="Свободного времени на ближайший месяц нет" text="Подойдите к администратору: он запишет вас в лист ожидания.">
+        <Message title="Свободного времени на ближайший месяц нет" text={`Позвоните, и вас внесут в лист ожидания: ${clinicPhone}`}>
           <button type="button" className={s.main} onClick={() => setStep('offer')}>
             Выбрать другое
           </button>
@@ -202,7 +204,7 @@ export function BookSteps({
               {taken}
             </p>
           )}
-          {offer.urgent && <p className={s.note}>Сильная боль, отёк, температура? Подойдите к администратору сейчас.</p>}
+          {offer.urgent && <p className={s.note}>Сильная боль, отёк, температура? Не ждите записи, позвоните: {clinicPhone}</p>}
         </div>
         {doctors.length > 1 && (
           <div className={s.chips} role="group" aria-label="Врач">

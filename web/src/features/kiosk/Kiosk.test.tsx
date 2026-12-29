@@ -18,10 +18,12 @@ const signIn = async (phone: string, birth: string) => {
 beforeEach(async () => {
   vi.resetModules();
   ({ Kiosk } = await import('./Kiosk'));
-  render(<Kiosk now={NOW} today="2027-02-08" />);
+  render(<Kiosk now={NOW} today="2027-02-08" clinicPhone="+7 900 000-99-99" />);
 });
 afterEach(() => {
   vi.useRealTimers();
+  // Персонала у киоска нет: ни один экран не должен к нему отправлять.
+  expect(document.body.textContent).not.toMatch(/администратор/i);
   cleanup();
 });
 
@@ -29,10 +31,10 @@ it('с документами: телефон, дата рождения, гот
   await signIn('9000000022', '24121984');
   expect(await screen.findByText('Готово, вы отмечены')).toBeInTheDocument();
   expect(screen.getByText('13:15')).toBeInTheDocument();
-  expect(screen.queryByText(/подойдите к администратору$/i)).toBeNull();
+  expect(screen.queryByText(/паспорт/)).toBeNull();
 });
 
-it('впервые: согласие, данные по одному, анкету можно оставить врачу, затем к администратору', async () => {
+it('впервые: согласие, данные по одному, анкету можно оставить врачу, затем ждать с паспортом', async () => {
   await signIn('9000000003', '17061994');
   await userEvent.click(await screen.findByRole('button', { name: 'Согласен, заполнить' }));
   await userEvent.click(screen.getByRole('button', { name: 'Женский' }));
@@ -47,7 +49,7 @@ it('впервые: согласие, данные по одному, анкет
   }
   await userEvent.click(screen.getByRole('button', { name: 'Пропустить' }));
   await userEvent.click(await screen.findByRole('button', { name: 'Заполню с врачом' }));
-  expect(await screen.findByText('Теперь подойдите к администратору')).toBeInTheDocument();
+  expect(await screen.findByText('Присаживайтесь и приготовьте паспорт')).toBeInTheDocument();
 });
 
 it('запись не нашлась: одинаковый ответ и возврат к номеру', async () => {

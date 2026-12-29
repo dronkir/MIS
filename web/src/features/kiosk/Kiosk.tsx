@@ -24,11 +24,11 @@ type Step =
   | { name: 'data' }
   | { name: 'health_offer' }
   | { name: 'health' }
-  | { name: 'done'; start: string; desk: boolean }
+  | { name: 'done'; start: string; papers: boolean }
   | { name: 'stop'; title: string; text: string };
 
 /** Путь пациента. Правила те же, что у администратора на приходе; киоск только спрашивает по одному вопросу. */
-export function Kiosk({ now, today }: { now: string; today: string }) {
+export function Kiosk({ now, today, clinicPhone }: { now: string; today: string; clinicPhone: string }) {
   const [step, setStep] = useState<Step>({ name: 'welcome' });
   /** Зачем пришёл: отметиться или записаться к врачу. Телефон и дату рождения спрашиваем в обоих случаях. */
   const [goal, setGoal] = useState<'arrive' | 'book'>('arrive');
@@ -64,8 +64,8 @@ export function Kiosk({ now, today }: { now: string; today: string }) {
     } catch (e) {
       if (!stillHere()) return;
       if (e instanceof ApiError && e.code === 'VALIDATION') setError(e.message);
-      else if (e instanceof ApiError && !['OFFLINE', 'SERVER'].includes(e.code)) setStep({ name: 'stop', title: 'Нужна помощь администратора', text: e.message });
-      else setStep({ name: 'stop', title: 'Киоск временно не работает', text: 'Подойдите к администратору, он вам поможет.' });
+      else if (e instanceof ApiError && !['OFFLINE', 'SERVER'].includes(e.code)) setStep({ name: 'stop', title: 'Не получилось', text: e.message });
+      else setStep({ name: 'stop', title: 'Киоск временно не работает', text: 'Попробуйте ещё раз через несколько минут.' });
     } finally {
       if (stillHere()) setBusy(false);
     }
@@ -203,18 +203,18 @@ export function Kiosk({ now, today }: { now: string; today: string }) {
             </button>
           </Message>
         )}
-        {step.name === 'book' && <BookSteps booker={step.booker} today={today} busy={busy} error={error} run={run} onLeave={reset} onDone={(start) => setStep({ name: 'booked', start })} />}
-        {step.name === 'booked' && <Booked start={step.start} onEnd={reset} />}
+        {step.name === 'book' && <BookSteps booker={step.booker} clinicPhone={clinicPhone} today={today} busy={busy} error={error} run={run} onLeave={reset} onDone={(start) => setStep({ name: 'booked', start })} />}
+        {step.name === 'booked' && <Booked start={step.start} clinicPhone={clinicPhone} onEnd={reset} />}
         {step.name === 'consent' && needs && (
-          <Message mark="ok" title={`Вы отмечены, запись на ${hhmm(needs.start)}`} text="До приёма нужно оформить документы. Заполните данные здесь, это сократит оформление у администратора.">
+          <Message mark="ok" title={`Вы отмечены, запись на ${hhmm(needs.start)}`} text="До приёма нужно оформить документы. Заполните данные здесь, тогда останется только подписать.">
             <p className={s.hint}>
-              Нажимая «Согласен», вы разрешаете клинике обрабатывать введённые данные, в том числе сведения о здоровье, для оформления документов и лечения. Письменное согласие вы подпишете у администратора.
+              Нажимая «Согласен», вы разрешаете клинике обрабатывать введённые данные, в том числе сведения о здоровье, для оформления документов и лечения. Письменное согласие вы подпишете перед приёмом.
             </p>
             <button type="button" className={s.main} onClick={() => setStep(needs.data.length > 0 ? { name: 'data' } : { name: 'health_offer' })}>
               Согласен, заполнить
             </button>
             <button type="button" className={s.second} disabled={busy} onClick={toDone}>
-              Заполню у администратора
+              Заполню позже
             </button>
           </Message>
         )}
@@ -260,9 +260,10 @@ export function Kiosk({ now, today }: { now: string; today: string }) {
             }
           />
         )}
-        {step.name === 'done' && <Done start={step.start} desk={step.desk} already={Boolean(needs?.already)} onEnd={reset} />}
+        {step.name === 'done' && <Done start={step.start} papers={step.papers} already={Boolean(needs?.already)} onEnd={reset} />}
         {step.name === 'stop' && (
           <Message title={step.title} text={step.text}>
+            <p className={s.lead}>Если не выходит, позвоните в клинику: {clinicPhone}</p>
             <button type="button" className={s.second} onClick={reset}>
               К началу
             </button>
@@ -270,7 +271,7 @@ export function Kiosk({ now, today }: { now: string; today: string }) {
         )}
       </main>
       <footer className={s.foot}>
-        <span>Нужна помощь? Подойдите к администратору.</span>
+        <span>Нужна помощь? Позвоните: {clinicPhone}</span>
         {!['welcome', 'done', 'booked', 'stop', 'not_found'].includes(step.name) && (
           <button type="button" className={s.quit} onClick={reset}>
             Закончить
@@ -282,7 +283,7 @@ export function Kiosk({ now, today }: { now: string; today: string }) {
   );
 }
 
-function Booked({ start, onEnd }: { start: string; onEnd: () => void }) {
+function Booked({ start, clinicPhone, onEnd }: { start: string; clinicPhone: string; onEnd: () => void }) {
   const left = useCountdown(BOOKED_SEC, onEnd);
   return (
     <div className={`${s.step} ${s.center}`} role="status">
@@ -295,7 +296,7 @@ function Booked({ start, onEnd }: { start: string; onEnd: () => void }) {
         <time>{hhmm(start)}</time>
       </div>
       <p className={s.lead}>Сфотографируйте экран, чтобы не забыть время. Возьмите с собой паспорт. Когда придёте, отметьтесь здесь же.</p>
-      <p className={s.hint}>Перенести или отменить запись поможет администратор.</p>
+      <p className={s.hint}>Перенести или отменить запись можно по телефону {clinicPhone}</p>
       <button type="button" className={s.main} onClick={onEnd}>
         Хорошо ({left})
       </button>
@@ -303,7 +304,7 @@ function Booked({ start, onEnd }: { start: string; onEnd: () => void }) {
   );
 }
 
-function Done({ start, desk, already, onEnd }: { start: string; desk: boolean; already: boolean; onEnd: () => void }) {
+function Done({ start, papers, already, onEnd }: { start: string; papers: boolean; already: boolean; onEnd: () => void }) {
   const left = useCountdown(DONE_SEC, onEnd);
   return (
     <div className={`${s.step} ${s.center}`} role="status">
@@ -315,10 +316,10 @@ function Done({ start, desk, already, onEnd }: { start: string; desk: boolean; a
         <span>Ваше время</span>
         <time>{hhmm(start)}</time>
       </div>
-      {desk ? (
-        <p className={s.desk}>
-          <b>Теперь подойдите к администратору</b>
-          <span>Возьмите паспорт: администратор сверит данные и даст документы на подпись.</span>
+      {papers ? (
+        <p className={s.papers}>
+          <b>Присаживайтесь и приготовьте паспорт</b>
+          <span>Перед приёмом сотрудник клиники сверит данные и даст документы на подпись.</span>
         </p>
       ) : (
         <p className={s.lead}>Присаживайтесь. Когда на табло появится ваше время, проходите в кабинет.</p>

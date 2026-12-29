@@ -4,7 +4,7 @@ import type { KioskData } from '../../domain/kiosk';
 import { InputScreen } from './InputScreen';
 import s from './kiosk.module.css';
 
-/** Шаг 1 администратора («Данные для договора»), только недостающее. ИНН нужен для вычета, его спросит администратор. */
+/** Шаг 1 администратора («Данные для договора»), только недостающее. ИНН нужен для вычета, здесь его не спрашиваем. */
 export function DataSteps({ missing, minor, busy, error, onDone, onLeave }: { missing: ContractField[]; minor: boolean; busy: boolean; error?: string; onDone: (d: KioskData) => void; onLeave: () => void }) {
   const fields = ASK_ORDER.filter((f) => missing.includes(f) || f === 'email');
   const [at, setAt] = useState(0);
@@ -53,13 +53,13 @@ export function DataSteps({ missing, minor, busy, error, onDone, onLeave }: { mi
           initial={data[field]}
           optional={field === 'email'}
           busy={busy}
-          check={(v) => (v || field === 'email' ? askedFieldError(field, v, minor) : 'Заполните поле или нажмите «Заполню у администратора»')}
+          check={(v) => (v || field === 'email' ? askedFieldError(field, v, minor) : 'Заполните поле или нажмите «Заполню позже»')}
           onBack={back}
           onNext={next}
         />
       )}
       <button type="button" className={s.link} onClick={onLeave}>
-        Заполню у администратора
+        Заполню позже
       </button>
     </>
   );

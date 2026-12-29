@@ -8,8 +8,6 @@ import { type Actor, can } from '../auth/actor';
 import { BooksService, docNo } from '../books/books.service';
 import type {
   BatchDto,
-  InventoryDto,
-  InventoryStatus,
   MaterialDto,
   MaterialOrderDto,
   MaterialPatchDto,
@@ -27,7 +25,7 @@ export const supplyNo = (seq: number) => docNo('П', seq);
 export const moveNo = (seq: number) => docNo('М', seq);
 export const inventoryNo = (seq: number) => docNo('И', seq);
 
-/** Управляющая: видит закупочные цены, согласует заказы, проверяет подсчёт. */
+/** Управляющая: видит закупочные цены, согласует заказы. */
 export const seesCost = (actor: Actor) => can(actor, 'materials.cost.view');
 
 export interface MaterialRow {
@@ -49,20 +47,16 @@ export class CatalogService {
 
   // ---------------------------------------------------------------- чтение
 
-  async view(actor: Actor): Promise<MaterialsDto> {
-    return this.db
-      .transaction()
-      .setIsolationLevel('repeatable read')
-      .execute(async (trx) => ({
-        materials: await this.materials(trx, actor),
-        warehouses: await trx.selectFrom('warehouse').select(['id', 'name']).where('clinic_id', '=', actor.clinicId).orderBy('sort_order').orderBy('created_at').execute(),
-        suppliers: await this.books.supplierNames(trx, actor.clinicId),
-        batches: await this.batches(trx, actor),
-        orders: await this.orders(trx, actor),
-        supplies: await this.supplies(trx, actor),
-        moves: await this.moves(trx, actor),
-        inventories: await this.inventories(trx, actor),
-      }));
+  async view(trx: Trx, actor: Actor): Promise<Omit<MaterialsDto, 'inventories' | 'responsibles'>> {
+    return {
+      materials: await this.materials(trx, actor),
+      warehouses: await trx.selectFrom('warehouse').select(['id', 'name']).where('clinic_id', '=', actor.clinicId).orderBy('sort_order').orderBy('created_at').execute(),
+      suppliers: await this.books.supplierNames(trx, actor.clinicId),
+      batches: await this.batches(trx, actor),
+      orders: await this.orders(trx, actor),
+      supplies: await this.supplies(trx, actor),
+      moves: await this.moves(trx, actor),
+    };
   }
 
   private async materials(trx: Trx, actor: Actor): Promise<MaterialDto[]> {
@@ -156,33 +150,6 @@ export class CatalogService {
     }));
   }
 
-  private async inventories(trx: Trx, actor: Actor): Promise<InventoryDto[]> {
-    const rows = await trx.selectFrom('inventory').selectAll().where('clinic_id', '=', actor.clinicId).orderBy('seq', 'desc').execute();
-    const lines = await trx
-      .selectFrom('inventory_line as x')
-      .innerJoin('inventory as i', 'i.id', 'x.inventory_id')
-      .innerJoin('stock_batch as b', 'b.id', 'x.batch_id')
-      .innerJoin('supply_line as l', 'l.id', 'b.supply_line_id')
-      .select(['x.inventory_id', 'x.batch_id', 'x.expected_qty', 'x.counted_qty', 'l.material_id', 'l.lot', 'l.expiry', 'l.pack_price_kop'])
-      .where('i.clinic_id', '=', actor.clinicId)
-      .orderBy('x.position')
-      .execute();
-    const byInventory = groupBy(lines, (l) => l.inventory_id);
-    const names = await staffNames(trx, rows.flatMap((i) => [i.created_by, i.decided_by]));
-    return rows.map((i) => ({
-      id: i.id,
-      number: inventoryNo(i.seq),
-      date: i.date,
-      warehouseId: i.warehouse_id,
-      status: i.status as InventoryStatus,
-      lines: (byInventory.get(i.id) ?? []).map((l) => ({ batchId: l.batch_id, materialId: l.material_id, expectedQty: l.expected_qty, countedQty: l.counted_qty, ...lotOf(l), ...price(actor, l.pack_price_kop) })),
-      createdBy: names.get(i.created_by) ?? '',
-      createdAt: i.created_at.toISOString(),
-      decidedBy: i.decided_by ? names.get(i.decided_by) : undefined,
-      reason: i.reason ?? undefined,
-    }));
-  }
-
   // ------------------------------------------------------------- справочник
 
   async addMaterial(actor: Actor, input: NewMaterialDto): Promise<void> {
@@ -270,14 +237,14 @@ export class CatalogService {
 }
 
 /** Закупочные цены уходят только тем, у кого есть право: скрыть их на экране недостаточно. */
-const price = (actor: Actor, kop: number) => (seesCost(actor) ? { packPriceKop: kop } : {});
-const lotOf = (x: { lot: string; expiry: string | null }) => ({ lot: x.lot, expiry: x.expiry ?? undefined });
+export const price = (actor: Actor, kop: number) => (seesCost(actor) ? { packPriceKop: kop } : {});
+export const lotOf = (x: { lot: string; expiry: string | null }) => ({ lot: x.lot, expiry: x.expiry ?? undefined });
 
 function cancelledOf(d: { cancelled_at: Date | null; cancelled_by: string | null; cancel_reason: string | null }, names: Map<string, string>) {
   return d.cancelled_at ? { at: d.cancelled_at.toISOString(), by: names.get(d.cancelled_by!) ?? '', reason: d.cancel_reason! } : undefined;
 }
 
-function groupBy<T>(list: T[], key: (x: T) => string): Map<string, T[]> {
+export function groupBy<T>(list: T[], key: (x: T) => string): Map<string, T[]> {
   const m = new Map<string, T[]>();
   for (const x of list) {
     const group = m.get(key(x));
