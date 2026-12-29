@@ -20,6 +20,7 @@ import {
   type Supply,
   WRITEOFF_REASONS,
 } from '../../domain/materials';
+import type { FinanceData } from './managerReportsMock';
 import { formatKop } from '../../domain/money';
 import { clinicParts, formatDate } from '../../domain/time';
 import type { Permission, Receipt } from '../../domain/types';
@@ -58,7 +59,7 @@ export interface StockUsage {
 /** Расхождение инвентаризации в отчёте стоит рядом с причинами списания. */
 export const COUNT_DIFF = 'Инвентаризация';
 
-export function createBackofficeMock({ require, can, audit, nextId, delay, who, receipts, responsibles }: Ctx): BackofficeApi & { stockUsage: (from: string, to: string) => StockUsage[] } {
+export function createBackofficeMock({ require, can, audit, nextId, delay, who, receipts, responsibles }: Ctx): BackofficeApi & { stockUsage: (from: string, to: string) => StockUsage[]; financeData: () => FinanceData } {
   const db = structuredClone({
     ops: bx.finOperations,
     materials: bx.materials,
@@ -213,6 +214,9 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
           .flatMap((i) => i.lines.filter((l) => lineDiff(l)).map((l) => row(l.materialId, COUNT_DIFF, -lineDiff(l)!, l.packPriceKop))),
       ];
     },
+
+    /** Внутренний источник для финансового отчёта: права проверяет отчёт. */
+    financeData: () => ({ startDate: bx.FINANCE_START, accounts: bx.accounts, operations: allOps(), suppliersDueKop: payables().reduce((n, p) => n + Math.max(0, p.dueKop), 0) }),
 
     async finance() {
       require('finance.manage');

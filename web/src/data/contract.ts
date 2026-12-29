@@ -16,7 +16,6 @@ import type { Report, ReportBreakdown, ReportName } from '../domain/reports';
 import type { Tender } from '../domain/fiscal';
 import type { Batch, Material, MaterialOrder, Inventory, StockMove, StockMoveKind, Supply, Warehouse } from '../domain/materials';
 import type { RosterCellInput, RosterCorrection, RosterPeriod, RosterRow } from '../domain/roster';
-import type { KpiMetric } from '../domain/doctorKpi';
 import type { AdjustmentKind, PayIssue, PayLine, PayScheme, PaySchemeVersion, PayStepKey, PayTarget } from '../domain/payroll';
 import type { AccessInput, EmployeeInput, Position, StaffEvent, StaffMember, UserAccount } from '../domain/staff';
 import type {
@@ -495,9 +494,10 @@ export interface ReportQuery {
   to: string;
   /** Только для «Выручки». */
   by?: ReportBreakdown;
+  /** Вид отчёта из REPORT_VIEWS; пусто — первый. */
+  view?: string;
+  /** «Выручка», «Оказанные услуги», «Скидки», «Посетившие пациенты». */
   doctorId?: string;
-  /** Только для «Показателей врачей»; пусто — все показатели одной таблицей. */
-  metric?: KpiMetric;
   /** Только для «Кассы за смену»; пусто — текущая смена. */
   shift?: number;
 }

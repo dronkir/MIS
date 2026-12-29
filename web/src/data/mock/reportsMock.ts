@@ -4,9 +4,10 @@
  * Это разные цифры: разница между ними — долги, авансы и погашение старых долгов.
  */
 import { amountOf } from '../../domain/appointment';
-import type { MockReceipt } from './billingMock';
+import type { DiscountEntry, MockReceipt } from './billingMock';
+import { createManagerReports, type DoctorKpiSource, type FinanceData } from './managerReportsMock';
 import { holdsSlot } from '../../domain/appointment';
-import type { KpiMetric } from '../../domain/doctorKpi';
+import { KPI_LABEL, type KpiMetric } from '../../domain/doctorKpi';
 import { formatKop } from '../../domain/money';
 import { REPORTS, type Cell, type Report, type ReportBreakdown, type ReportColumn, type ReportSection } from '../../domain/reports';
 import { addDays, clinicParts, durationMin, formatDate, formatMonth, hhmm, monthEnd, monthStart, weekdayMon0 } from '../../domain/time';
@@ -31,6 +32,9 @@ interface Ctx {
   data: () => { patients: Patient[]; appointments: Appointment[]; rendered: RenderedService[]; receipts: MockReceipt[] };
   debtOf: (patientId: string) => number;
   stockUsage: (from: string, to: string) => StockUsage[];
+  kpi: DoctorKpiSource;
+  discounts: () => DiscountEntry[];
+  finance: () => FinanceData;
   doctorKpi: (from: string, to: string, metric?: KpiMetric) => Omit<Report, 'name' | 'period'>;
 }
 
@@ -58,8 +62,15 @@ const byMethod = (list: Receipt[], method: PaymentMethod) => sum(list, (r) => si
 /** По убыванию числа в столбце i. */
 const desc = (i: number) => (a: Cell[], b: Cell[]) => Number(b[i]) - Number(a[i]);
 
+const isMetric = (v: string | undefined): v is KpiMetric => v !== undefined && Object.hasOwn(KPI_LABEL, v);
+
+/** Чем старше долг, тем меньше шансов его вернуть: сроки — стандартные для работы с дебиторкой. */
+const AGES: [string, number, number][] = [['До 30 дней', 0, 30], ['31–60 дней', 31, 60], ['61–90 дней', 61, 90], ['Больше 90 дней', 91, Infinity]];
+
 export function createReportsMock(ctx: Ctx): ReportsApi {
   const { require, can, audit, delay } = ctx;
+  const directionOf = (serviceId: string) => DIRECTION[ctx.services().find((s) => s.id === serviceId)?.idsKind ?? 'therapy'];
+  const manager = createManagerReports({ ...ctx, directionOf });
   const plans = new Map<string, RevenuePlanLine[]>([
     [
       '2027-02',
@@ -353,10 +364,22 @@ export function createReportsMock(ctx: Ctx): ReportsApi {
         return [patientName(p.id), p.phone, p.markers.includes('no_calls') ? 'Только сообщения' : 'Можно звонить', since, Math.round((Date.parse(DEMO_TODAY) - Date.parse(since)) / 86_400_000), debt];
       })
       .sort(desc(5));
+    const now = Date.parse(DEMO_TODAY);
+    const visits = visitIndex();
+    // Тот же отбор, что в debtOf: сегодняшний неоплаченный визит ещё не долг.
+    const unpaid = rendered
+      .filter((r) => amount(r) > r.paidKop && (r.creditedAt || dayOf(r.renderedAt) < DEMO_TODAY))
+      .map((r) => ({ r, due: amount(r) - r.paidKop, days: Math.round((now - Date.parse(dayOf(r.renderedAt))) / 86_400_000) }))
+      .sort((a, b) => b.days - a.days);
+    const unpaidSum = sum(unpaid, (x) => x.due);
+    const ages = AGES.map(([label, min, max]): Cell[] => {
+      const xs = unpaid.filter((x) => x.days >= min && x.days <= max);
+      return [label, new Set(xs.map((x) => x.r.patientId)).size, sum(xs, (x) => x.due), share(sum(xs, (x) => x.due), unpaidSum)];
+    });
     const advances = patients.filter((p) => p.advanceKop > 0).map((p): Cell[] => [patientName(p.id), p.phone, p.advanceKop]).sort(desc(2));
     const debt = sum(rows, (r) => Number(r[5]));
     return {
-      title: 'Должники и авансы',
+      title: 'Долги пациентов и авансы',
       period: `на ${formatDate(DEMO_TODAY)}`,
       kpis: [
         { label: 'Пациенты должны клинике', value: debt, kind: 'money', tone: debt > 0 ? 'warn' : 'ok' },
@@ -365,6 +388,14 @@ export function createReportsMock(ctx: Ctx): ReportsApi {
       ],
       sections: [
         { title: 'Должники', columns: [col('Пациент', 'text'), col('Телефон', 'text'), col('Связь', 'text'), col('Долг с', 'date'), col('Дней', 'int'), col('Долг', 'money', true)], rows, total: ['Итого', '', '', '', '', debt], empty: 'Долгов нет.' },
+        { title: 'Возраст долга', columns: [col('Срок', 'text'), col('Должников', 'int'), col('Долг', 'money', true), col('Доля', 'percent')], rows: ages, total: ['Итого', rows.length, unpaidSum, unpaidSum > 0 ? 1 : null] },
+        {
+          title: 'За какие услуги',
+          columns: [col('Пациент', 'text'), col('Услуга', 'text'), col('Врач', 'text'), col('Оказана', 'date'), col('Стоимость', 'money'), col('Оплачено', 'money'), col('Долг', 'money')],
+          rows: unpaid.map(({ r, due }): Cell[] => [patientName(r.patientId), r.name, doctorName(visits.get(r.appointmentId)?.doctorId), dayOf(r.renderedAt), amount(r), r.paidKop, due]),
+          total: ['Итого', '', '', '', sum(unpaid, (x) => amount(x.r)), sum(unpaid, (x) => x.r.paidKop), unpaidSum],
+          empty: 'Долгов нет.',
+        },
         { title: 'Авансы', columns: [col('Пациент', 'text'), col('Телефон', 'text'), col('Аванс', 'money')], rows: advances, total: ['Итого', '', sum(advances, (r) => Number(r[2]))], empty: 'Авансов нет.' },
       ],
       notes: ['Сегодняшние визиты, которые ещё ждут оплаты, долгом не считаются: они в очереди «К оплате» в «Кассе».', 'Аванс — деньги пациента, а не выручка: он станет ею, когда услуга будет оказана.'],
@@ -443,7 +474,7 @@ export function createReportsMock(ctx: Ctx): ReportsApi {
     if (q.name === 'debtors') return { name: q.name, ...debtors() };
     if (!isDate(q.from) || !isDate(q.to) || q.from > q.to) throw new ApiError('VALIDATION', 'Проверьте период отчёта.');
     if (q.name === 'plan') return { name: q.name, period: formatMonth(q.to), ...planReport(q) };
-    const make = { revenue, load, visits: visitsReport, 'my-output': myOutput, materials: materialsReport, 'doctor-kpi': (x: ReportQuery) => ctx.doctorKpi(x.from, x.to, x.metric) }[q.name];
+    const make = { ...manager, 'doctor-kpi': (x: ReportQuery) => ctx.doctorKpi(x.from, x.to, isMetric(x.view) ? x.view : undefined), revenue, load, visits: visitsReport, 'my-output': myOutput, materials: materialsReport }[q.name];
     return { name: q.name, period: `${formatDate(q.from)} – ${formatDate(q.to)}`, ...make(q) };
   }
 

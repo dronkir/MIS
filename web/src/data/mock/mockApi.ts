@@ -337,7 +337,7 @@ const payroll = createPayrollMock({ kpi: doctorKpi.collect, require, can, audit,
 
 const pricelist = createPricelistMock({ require, audit, nextId, delay, who: () => viewer.name });
 
-const { stockUsage, ...backoffice } = createBackofficeMock({
+const { stockUsage, financeData, ...backoffice } = createBackofficeMock({
   require,
   can,
   audit,
@@ -353,7 +353,7 @@ const { stockUsage, ...backoffice } = createBackofficeMock({
 });
 
 const kioskAudit = (action: string, details: string) => void db.audit.push({ at: fx.DEMO_NOW, who: 'пациент в киоске', action, details });
-const billing = createBillingMock({ require, audit, kioskAudit, delay, nextId, who: () => viewer.name, db, cashShifts, patientById, apptById, view, employeeName, roomName, initials, debtOf });
+const billing = createBillingMock({ require, audit, kioskAudit, delay, nextId, who: () => viewer.name, db, cashShifts, discounts: history.discounts, patientById, apptById, view, employeeName, roomName, initials, debtOf });
 
 const patientAudit = (action: string, details: string) => void db.audit.push({ at: fx.DEMO_NOW, who: 'пациент', action, details });
 const patientSide = { db, shifts, blocks, doctors: staff.doctors, nextId, delay, audit: patientAudit };
@@ -410,7 +410,10 @@ export const mockApi: MiniMisApi = {
     data: () => db,
     debtOf,
     stockUsage,
+    discounts: billing.discounts,
+    finance: financeData,
     doctorKpi: doctorKpi.report,
+    kpi: doctorKpi.collect,
   }),
 
   async directory() {

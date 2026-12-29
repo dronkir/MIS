@@ -19,6 +19,8 @@ interface Ctx {
   who: () => string;
   db: { appointments: Appointment[]; rendered: RenderedService[]; receipts: MockReceipt[]; status: ClinicStatus };
   cashShifts: CashShift[];
+  /** Скидки демо-истории. */
+  discounts: DiscountEntry[];
   patientById: (id: string) => Patient;
   apptById: (id: string) => Appointment;
   view: (a: Appointment) => AppointmentView;
@@ -26,6 +28,18 @@ interface Ctx {
   roomName: (id: string) => string;
   initials: (p: Patient) => string;
   debtOf: (patientId: string, exceptAppointmentId?: string) => number;
+}
+
+/** Скидка на одну услугу. В начислении она слита с возвратами, поэтому отчёт по скидкам берёт её отсюда. */
+export interface DiscountEntry {
+  renderedServiceId: string;
+  /** Название типовой скидки или «Разовая скидка». */
+  name: string;
+  amountKop: number;
+  by: string;
+  /** Только у разовой: кто согласовал и почему. */
+  approvedBy?: string;
+  reason?: string;
 }
 
 /** Проведённая оплата: сколько по ней ещё можно вернуть, по услугам и по способам. */
@@ -56,6 +70,7 @@ export function createBillingMock(ctx: Ctx) {
   const { db, cashShifts, require, audit, delay, nextId, who } = ctx;
   const presets: DiscountPreset[] = clone(fx.discountPresets);
   const requests: Request[] = [];
+  const discounts: DiscountEntry[] = clone(ctx.discounts);
   const operations = new Map<string, { input: string; receipts: MockReceipt[] }>();
   const payments: Payment[] = db.receipts.filter((r) => r.tenders.length > 0).flatMap(fromHistory);
 
@@ -122,9 +137,11 @@ export function createBillingMock(ctx: Ctx) {
       .map((r) => ({ renderedServiceId: r.id, plainName: r.name, name: `Долг: ${r.name}`, tooth: r.tooth, sourceNote: `Оказано ${formatDate(r.renderedAt)}, переведено в кредит`, dueKop: dueOf(r), today: false })),
   ];
   const discountBy = (id: string, appointmentId: string) => {
-    const d = presets.find((x) => x.id === id && x.active) ?? requests.find((x) => x.id === id && x.appointmentId === appointmentId && x.status === 'approved');
+    const preset = presets.find((x) => x.id === id && x.active);
+    const request = requests.find((x) => x.id === id && x.appointmentId === appointmentId && x.status === 'approved');
+    const d = preset ?? request;
     if (!d) throw new ApiError('DISCOUNT_NOT_ALLOWED', 'Эта скидка не действует или не согласована. Обновите экран.');
-    return { percent: d.percent, maxKop: 'maxKop' in d ? d.maxKop : undefined };
+    return { percent: d.percent, maxKop: preset?.maxKop, name: preset?.name ?? 'Разовая скидка', approvedBy: preset ? undefined : request?.decidedBy, reason: preset ? undefined : request?.reason };
   };
   const leftOf = (p: Payment) => Math.min(sum(p.tenders, (t) => t.amountKop), p.kind === 'advance' ? ctx.patientById(p.patientId).advanceKop : Number.MAX_SAFE_INTEGER);
   const refundableOf = (p: Payment): Refundable => {
@@ -171,6 +188,7 @@ export function createBillingMock(ctx: Ctx) {
     for (const l of plan.receipts.flatMap((r) => r.lines)) {
       const s = db.rendered.find((x) => x.id === l.id)!;
       s.discountKop = (s.discountKop ?? 0) + (cutOf.get(l.id) ?? 0);
+      if (discount && cutOf.get(l.id)) discounts.push({ renderedServiceId: l.id, name: discount.name, amountKop: cutOf.get(l.id)!, by: kiosk ? 'Киоск' : who(), approvedBy: discount.approvedBy, reason: discount.reason });
       s.paidKop += l.paidKop;
       if (l.creditKop > 0) s.creditedAt = fx.DEMO_NOW;
       if (l.paidKop > 0) paid.push({ renderedServiceId: l.id, name: l.name, leftKop: l.paidKop, attribute: l.attribute });
@@ -477,6 +495,6 @@ export function createBillingMock(ctx: Ctx) {
     },
   };
 
-  return { api, kioskPay, presets: () => clone(presets) };
+  return { api, kioskPay, presets: () => clone(presets), discounts: () => discounts };
 }
 
