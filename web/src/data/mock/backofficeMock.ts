@@ -40,6 +40,8 @@ interface Ctx {
   delay: <T>(v: T) => Promise<T>;
   who: () => string;
   receipts: () => Receipt[];
+  /** Кабинет, в кассе которого пробит чек. */
+  registerRoom: (r: Receipt) => string;
   /** Работающие ассистенты и управляющие. */
   responsibles: () => { id: string; name: string }[];
 }
@@ -63,7 +65,7 @@ export interface StockUsage {
 /** Расхождение инвентаризации в отчёте стоит рядом с причинами списания. */
 export const COUNT_DIFF = 'Инвентаризация';
 
-export function createBackofficeMock({ require, can, audit, nextId, delay, who, receipts, responsibles }: Ctx): BackofficeApi & { stockUsage: (from: string, to: string) => StockUsage[] } {
+export function createBackofficeMock({ require, can, audit, nextId, delay, who, receipts, registerRoom, responsibles }: Ctx): BackofficeApi & { stockUsage: (from: string, to: string) => StockUsage[] } {
   const db = structuredClone({
     ops: bx.finOperations,
     materials: bx.materials,
@@ -93,7 +95,7 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
       if (date < bx.FINANCE_START) continue;
       const byAccount = new Map<string, number>();
       for (const t of r.tenders) {
-        const acc = t.method === 'cash' ? 'acc-till' : 'acc-transit';
+        const acc = t.method === 'cash' ? bx.tillOf(registerRoom(r)) : 'acc-transit';
         byAccount.set(acc, (byAccount.get(acc) ?? 0) + (r.refund ? -1 : 1) * t.amountKop);
       }
       for (const [accountId, amountKop] of byAccount) {

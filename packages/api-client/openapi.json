@@ -11892,7 +11892,7 @@
           "transit",
           "bank"
         ],
-        "description": "till — касса ресепшена, transit — карты и СБП до зачисления банком"
+        "description": "till — касса кабинета, у каждой свой счёт; transit — карты и СБП до зачисления банком"
       },
       "FinAccountDto": {
         "type": "object",
@@ -11904,7 +11904,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "till — касса ресепшена, transit — карты и СБП до зачисления банком",
+            "description": "till — касса кабинета, у каждой свой счёт; transit — карты и СБП до зачисления банком",
             "allOf": [
               {
                 "$ref": "#/components/schemas/FinAccountKind"

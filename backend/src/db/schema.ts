@@ -400,6 +400,7 @@ export interface FinAccount {
   id: Generated<string>;
   kind: string;
   name: string;
+  register_id: string | null;
   sort_order: Generated<number>;
 }
 

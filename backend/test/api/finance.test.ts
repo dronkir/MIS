@@ -88,6 +88,51 @@ describeApi('Финансы (ФИН)', (clinic) => {
     });
   });
 
+  describe('счёт у каждой кассы (решение 29.12)', () => {
+    const tills = async () => (await view()).accounts.filter((a) => a.kind === 'till');
+    const till = async (name: string) => (await tills()).find((a) => a.name === name);
+
+    it('наличные попадают на счёт кассы, в смене которой их приняли; возврат уменьшает кассу, где его провели', async () => {
+      const roomId = await desk.room('Кабинет Ф');
+      await desk.register(roomId);
+      const first = (await till('Касса: Кабинет Т'))!.balanceKop;
+      const transit = await balance('transit');
+      expect(await till('Касса: Кабинет Ф')).toMatchObject({ balanceKop: 0 });
+      const patientId = await desk.patient();
+      const visit = await desk.closedVisit(patientId, undefined, roomId);
+      expect((await desk.admin.put('/cash-shifts/register', { roomId })).status).toBe(204);
+      expect((await desk.admin.post('/cash-shifts/open')).status).toBe(204);
+      expect((await desk.pay(visit, [{ kind: 'cash', amountKop: 450_000 }, { kind: 'card', amountKop: 500_000 }])).status).toBe(201);
+      expect([(await till('Касса: Кабинет Т'))!.balanceKop, (await till('Касса: Кабинет Ф'))!.balanceKop, await balance('transit')]).toEqual([first, 450_000, transit + 500_000]);
+      expect(new Set((await view()).operations.map((o) => o.id)).size).toBe((await view()).operations.length);
+      // Деньги одной кассы не покрывают расход другой.
+      const second = (await till('Касса: Кабинет Ф'))!.id;
+      expect(await send({ accountId: second, amountKop: 450_001 })).toMatchObject({ body: { code: 'INSUFFICIENT_FUNDS', detail: expect.stringContaining('Касса: Кабинет Ф') } });
+
+      const [paid] = (await desk.refundable(patientId)).filter((p: { kind: string }) => p.kind === 'payment');
+      await desk.manager.put('/cash-shifts/register', { roomId: desk.roomId });
+      const line = paid.lines[0];
+      expect((await desk.refund({ paymentId: paid.paymentId, expectedLeftKop: paid.leftKop, lines: [{ renderedServiceId: line.renderedServiceId, amountKop: 10_000 }] })).status).toBe(201);
+      const after = [(await till('Касса: Кабинет Т'))!.balanceKop, (await till('Касса: Кабинет Ф'))!.balanceKop, await balance('transit')];
+      expect(after[1]).toBe(450_000);
+      expect(after[0]! + after[2]!).toBe(first + transit + 500_000 - 10_000);
+      await desk.admin.put('/cash-shifts/register', { roomId: desk.roomId });
+    });
+
+    it('отключённая касса без операций не показывается, с операциями остаётся; имя берётся из кабинета', async () => {
+      const roomId = await desk.room('Кабинет Х');
+      await desk.register(roomId);
+      expect(await till('Касса: Кабинет Х')).toBeDefined();
+      await clinic.db.updateTable('cash_register').set({ is_active: false }).where('room_id', '=', roomId).execute();
+      expect((await tills()).map((a) => a.name).join()).not.toContain('Кабинет Х');
+      await clinic.db.updateTable('room').set({ name: 'Хирургия' }).where('id', '=', roomId).execute();
+      const { id } = await clinic.db.selectFrom('fin_account as a').innerJoin('cash_register as c', 'c.id', 'a.register_id').select('a.id').where('c.room_id', '=', roomId).executeTakeFirstOrThrow();
+      const op = await income({ accountId: id });
+      expect(await till('Касса: Хирургия (отключена)')).toMatchObject({ balanceKop: 10_000_000 });
+      await cancel(op.id);
+    });
+  });
+
   describe('операции (ФИН-03…05)', () => {
     it('двойное нажатие проводит операцию один раз; тот же ключ с другой суммой — ошибка', async () => {
       await income();

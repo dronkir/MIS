@@ -3810,14 +3810,14 @@ export interface components {
             approve: boolean;
         };
         /**
-         * @description till — касса ресепшена, transit — карты и СБП до зачисления банком
+         * @description till — касса кабинета, у каждой свой счёт; transit — карты и СБП до зачисления банком
          * @enum {string}
          */
         FinAccountKind: "till" | "cash" | "transit" | "bank";
         FinAccountDto: {
             id: string;
             name: string;
-            /** @description till — касса ресепшена, transit — карты и СБП до зачисления банком */
+            /** @description till — касса кабинета, у каждой свой счёт; transit — карты и СБП до зачисления банком */
             kind: components["schemas"]["FinAccountKind"];
             balanceKop: number;
         };

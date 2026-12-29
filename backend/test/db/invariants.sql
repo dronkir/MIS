@@ -465,4 +465,16 @@ BEGIN
   EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 20f: surplus keeps the price of its batch'; END;
 END $$;
 
+-- 21. У каждой кассы свой счёт в «Финансах».
+DO $$
+DECLARE c uuid := pg_temp.id('c1');
+BEGIN
+  IF (SELECT count(*) FROM fin_account WHERE register_id IN (pg_temp.id('ca1'), pg_temp.id('ca2')) AND kind = 'till') <> 2 THEN RAISE EXCEPTION 'FAIL: register without account'; END IF;
+  RAISE NOTICE 'OK 21a: every register gets its own account';
+  BEGIN
+    INSERT INTO fin_account (clinic_id, name, kind, sort_order) VALUES (c, 'x', 'till', 9);
+    RAISE EXCEPTION 'FAIL: till without register';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 21b: till account belongs to a register'; END;
+END $$;
+
 ROLLBACK;

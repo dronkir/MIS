@@ -60,6 +60,19 @@ describe('Финансы', () => {
     expect(await balance('acc-transit')).toBe(transit + due - 100000);
   });
 
+  it('у кассы каждого кабинета свой счёт: наличные второй кассы первую не трогают', async () => {
+    const [first, second] = (await api.finance()).accounts.filter((a) => a.kind === 'till');
+    expect([first.name, second.name]).toEqual(['Касса: Кабинет 1', 'Касса: Кабинет 2']);
+    const [visit] = await api.toPay();
+    const due = (await api.paymentContext(visit.appointmentId)).lines.reduce((n, l) => n + l.dueKop, 0);
+    await api.selectRegister('r2');
+    await api.openCashShift();
+    await api.pay({ appointmentId: visit.appointmentId, expectedDueKop: due, idempotencyKey: 'p2', tenders: [{ kind: 'cash', amountKop: due }] });
+    expect(await balance(first.id)).toBe(first.balanceKop);
+    expect(await balance(second.id)).toBe(second.balanceKop + due);
+    await expect(api.createFinOperation(pay({ accountId: second.id, amountKop: second.balanceKop + due + 1 }))).rejects.toMatchObject({ code: 'INSUFFICIENT_FUNDS' });
+  });
+
   it('оплаты пациентов нельзя отменить в финансах', async () => {
     const auto = (await api.finance()).operations.find((o) => o.auto)!;
     await expect(api.cancelFinOperation(auto.id, 'ошибка')).rejects.toMatchObject({ code: 'AUTO_OPERATION' });
