@@ -352,7 +352,7 @@ export const mockCabinetApi = createCabinetMock({ ...patientSide, via: VIA_SITE 
 export const mockAppApi = createAppMock({ ...patientSide, db, via: VIA_APP });
 
 /** Киоск в холле: приход отмечает сам пациент, по правилам администратора. */
-export const mockKioskApi = createKioskMock({ db, markArrived, nextId, delay, audit: (action, details) => db.audit.push({ at: fx.DEMO_NOW, who: 'пациент в киоске', action, details }) });
+export const mockKioskApi = createKioskMock({ ...patientSide, db, markArrived, audit: (action, details) => db.audit.push({ at: fx.DEMO_NOW, who: 'пациент в киоске', action, details }) });
 
 /** Демо: выдернуть кассу из сети, чтобы проверить КСС-07. */
 export const setMockFiscalOnline = (online: boolean) => {
