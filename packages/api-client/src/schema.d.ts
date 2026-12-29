@@ -2132,7 +2132,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/public/v1/me/people/{id}/submissions": {
+    "/api/public/v1/me/people/{id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MyCabinetController_profile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/v1/me/people/{id}/profile-changes": {
         parameters: {
             query?: never;
             header?: never;
@@ -2141,7 +2157,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["MyCabinetController_submitData"];
+        post: operations["MyCabinetController_changeData"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4239,7 +4255,7 @@ export interface components {
             start: string;
             /** @description Чего не хватает для договора */
             data: ("passport" | "passportIssued" | "address" | "email" | "inn" | "sex" | "repName" | "repDoc")[];
-            /** @description Данные отправлены, администратор их ещё не сверил */
+            /** @description Данные отправлены, в клинике их ещё не сверили */
             sent: boolean;
             signed: boolean;
             minor: boolean;
@@ -4253,6 +4269,40 @@ export interface components {
         PrepDto: {
             /** @description Нет: предстоящих визитов нет */
             visit?: components["schemas"]["VisitPrepDto"];
+        };
+        ProfileFieldsDto: {
+            /** @description Номер закрыт точками */
+            passport: string;
+            passportIssued: string;
+            address: string;
+            email: string;
+            /** @description Номер закрыт точками */
+            inn: string;
+            /** @enum {string} */
+            sex: "М" | "Ж" | "";
+            repName: string;
+            /** @description Номер закрыт точками */
+            repDoc: string;
+        };
+        ProfileHealthDto: {
+            /** @enum {string} */
+            status: "missing" | "expired" | "ok";
+            /** Format: date-time */
+            filledAt?: string;
+        };
+        PersonProfileDto: {
+            fullName: string;
+            /** Format: date */
+            birthDate: string;
+            phone: string;
+            minor: boolean;
+            /** @description С учётом присланного: у полей из pending здесь новое значение */
+            fields: components["schemas"]["ProfileFieldsDto"];
+            /** @description Присланы пациентом и ещё не сверены */
+            pending: ("passport" | "passportIssued" | "address" | "email" | "inn" | "sex" | "repName" | "repDoc")[];
+            /** @description Письменного согласия на обработку ПДн нет */
+            consent: boolean;
+            health: components["schemas"]["ProfileHealthDto"];
         };
         ContractFormDto: {
             passport?: string;
@@ -9475,7 +9525,35 @@ export interface operations {
             };
         };
     };
-    MyCabinetController_submitData: {
+    MyCabinetController_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description «Мои данные»: что записано в карточке и что ждёт сверки */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonProfileDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MyCabinetController_changeData: {
         parameters: {
             query?: never;
             header?: never;
@@ -9490,7 +9568,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Данные для договора. В карточку попадут после сверки администратором */
+            /** @description Новые данные пациента. В карточку попадут после сверки врачом или ассистентом */
             204: {
                 headers: {
                     [name: string]: unknown;

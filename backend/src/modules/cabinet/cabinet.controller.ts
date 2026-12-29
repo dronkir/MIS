@@ -14,6 +14,7 @@ import {
   IdentifyDto,
   MoveDto,
   NewPersonDto,
+  PersonProfileDto,
   PrepDto,
   RemindersDto,
   SendCodeDto,
@@ -90,11 +91,17 @@ export class MyCabinetController {
     return this.prep.prep(s, id);
   }
 
-  @Post('me/people/:id/submissions')
+  @Get('me/people/:id/profile')
+  @ApiOkResponse({ type: PersonProfileDto, description: '«Мои данные»: что записано в карточке и что ждёт сверки' })
+  profile(@CurrentPatient() s: PatientSession, @Id() id: string): Promise<PersonProfileDto> {
+    return this.prep.profile(s, id);
+  }
+
+  @Post('me/people/:id/profile-changes')
   @HttpCode(204)
-  @ApiNoContentResponse({ description: 'Данные для договора. В карточку попадут после сверки администратором' })
-  submitData(@CurrentPatient() s: PatientSession, @Id() id: string, @Body() dto: SubmitDataDto): Promise<void> {
-    return this.prep.submitData(s, id, dto);
+  @ApiNoContentResponse({ description: 'Новые данные пациента. В карточку попадут после сверки врачом или ассистентом' })
+  changeData(@CurrentPatient() s: PatientSession, @Id() id: string, @Body() dto: SubmitDataDto): Promise<void> {
+    return this.prep.changeData(s, id, dto);
   }
 
   @Post('me/people/:id/health-form')

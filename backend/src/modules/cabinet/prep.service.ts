@@ -8,15 +8,15 @@ import type { PatientDataDto } from '../patients/patients.dto';
 import { PatientsService } from '../patients/patients.service';
 import { SubmissionsService } from '../patients/submissions.service';
 import { VisitsReader } from '../schedule/visits.reader';
-import type { PrepDto, RemindersDto, SubmitDataDto, SubmitHealthDto } from './cabinet.dto';
+import type { PersonProfileDto, PrepDto, RemindersDto, SubmitDataDto, SubmitHealthDto } from './cabinet.dto';
 import type { PatientSession } from './cabinet-auth.service';
 import { isUpcoming } from './cabinet.rules';
 import { CabinetService } from './cabinet.service';
-import { contractErrors, type ContractField, type ContractForm, HEALTH_FORM_VALID_MONTHS, missingFields } from './prep.rules';
+import { changeErrors, CONTRACT_FIELDS, contractErrors, type ContractField, type ContractForm, HEALTH_FORM_VALID_MONTHS, hideNumber, missingFields, SECRET_FIELDS } from './prep.rules';
 
 const isoOf = (d: string, years: number) => `${Number(d.slice(0, 4)) - years}${d.slice(4)}`;
 
-/** Подготовка к визиту из приложения (ПРЛ). Пациент дополняет карточку, а не правит её: сверяет администратор, анкету — врач. */
+/** Подготовка к визиту из приложения (ПРЛ). Пациент карточку не правит: присланное сверяют в клинике, анкету подтверждает врач. */
 @Injectable()
 export class PrepService {
   constructor(
@@ -36,25 +36,42 @@ export class PrepService {
     return { visit: { visitId: c.next.id, start: c.next.start.toISOString(), data, sent, signed, minor, sex, consent, health } };
   }
 
-  submitData(s: PatientSession, id: string, { data, consent }: SubmitDataDto): Promise<void> {
-    return this.write(s, id, consent, async (trx, c) => {
-      // Поля, которые в карточке уже есть, пациент сам не меняет.
-      const allowed = (k: ContractField) => c.data.includes(k) || ((k === 'email' || k === 'inn') && !c.form[k]);
-      const given = Object.fromEntries(Object.entries(data).filter(([k, v]) => v && allowed(k as ContractField))) as Partial<ContractForm>;
+  async profile(s: PatientSession, id: string): Promise<PersonProfileDto> {
+    const c = await this.context(this.db as Trx, s, id);
+    const fields = { ...c.form };
+    for (const k of SECRET_FIELDS) fields[k] = hideNumber(fields[k]);
+    return {
+      fullName: [c.p.last_name, c.p.first_name, c.p.middle_name].filter(Boolean).join(' '),
+      birthDate: String(c.p.birth_date),
+      phone: c.p.phone,
+      minor: c.minor,
+      fields: fields as PersonProfileDto['fields'],
+      pending: CONTRACT_FIELDS.filter((k) => c.form[k] !== c.card[k]),
+      consent: c.consent,
+      health: { status: !c.filledAt ? 'missing' : c.health ? 'expired' : 'ok', ...(c.filledAt && { filledAt: c.filledAt.toISOString() }) },
+    };
+  }
+
+  /** Правка из «Моих данных» (ПРЛ-12). Визит не нужен: пациент сам решил обновить карточку. */
+  changeData(s: PatientSession, id: string, { data, consent }: SubmitDataDto): Promise<void> {
+    return this.write(s, id, consent, false, async (trx, c) => {
+      // Уже указанный пол меняют только в клинике.
+      const given = Object.fromEntries(Object.entries(data).filter(([k, v]) => v && v !== c.form[k as ContractField] && !(k === 'sex' && c.form.sex))) as Partial<ContractForm>;
       const form = { ...c.form, ...given };
-      const errors = Object.entries(contractErrors(form, c.minor)).filter(([k]) => k in given || c.data.includes(k as ContractField));
-      if (errors.length > 0) throw new ApiException('VALIDATION', 'Проверьте поля.', HttpStatus.UNPROCESSABLE_ENTITY, Object.fromEntries(errors));
+      const touched = (k: string) => k in given || (k === 'repDoc' && given.repName) || (k === 'repName' && given.repDoc);
+      const errors = { ...Object.fromEntries(Object.entries(contractErrors(form, c.minor)).filter(([k]) => touched(k))), ...changeErrors(data as Partial<ContractForm>) };
+      if (Object.keys(errors).length > 0) throw new ApiException('VALIDATION', 'Проверьте поля.', HttpStatus.UNPROCESSABLE_ENTITY, errors);
       const n = Object.keys(given).length;
       if (n === 0) return;
       const { repName, repDoc, ...fields } = given;
       const next = { ...c.submitted, ...fields, ...((repName || repDoc) && { representative: { fullName: form.repName, document: form.repDoc } }) };
       await this.submissions.submit(trx, id, 'app', next as PatientDataDto);
-      await this.cards.log(trx, s, id, 'create', `пациент прислал данные для договора, полей: ${n}`);
+      await this.cards.log(trx, s, id, 'create', `пациент прислал свои данные, полей: ${n}`);
     });
   }
 
   submitHealth(s: PatientSession, id: string, { answers, consent }: SubmitHealthDto): Promise<void> {
-    return this.write(s, id, consent, async (trx, c) => {
+    return this.write(s, id, consent, true, async (trx, c) => {
       const version = await this.health.submitByPatient(trx, id, 'app', answers as unknown as Record<string, unknown>, c.sex);
       await this.cards.log(trx, s, id, 'create', `анкета здоровья заполнена пациентом, версия ${version}`);
     });
@@ -70,12 +87,12 @@ export class PrepService {
     return this.db.transaction().execute((trx) => this.cards.setRemindersByPatient(trx, s, id, on));
   }
 
-  /** Данные без повода не собираем: нужен предстоящий визит и согласие, если его ещё не подписали. */
-  private async write(s: PatientSession, id: string, given: boolean, fn: (trx: Trx, c: Awaited<ReturnType<PrepService['context']>>) => Promise<void>): Promise<void> {
+  /** Анкету без повода не собираем: нужен предстоящий визит. Согласие нужно всегда, если его ещё не подписали. */
+  private async write(s: PatientSession, id: string, given: boolean, needVisit: boolean, fn: (trx: Trx, c: Awaited<ReturnType<PrepService['context']>>) => Promise<void>): Promise<void> {
     await this.db.transaction().execute(async (trx) => {
       const c = await this.context(trx, s, id, true);
-      if (!c.next) throw new ApiException('INVALID_STATUS', 'Предстоящих визитов нет, данные пока не нужны.');
-      if (c.consent && !given) throw new ApiException('CONSENT_REQUIRED', 'Без согласия на обработку данных оформить документы может только администратор.', HttpStatus.UNPROCESSABLE_ENTITY);
+      if (needVisit && !c.next) throw new ApiException('INVALID_STATUS', 'Предстоящих визитов нет, данные пока не нужны.');
+      if (c.consent && !given) throw new ApiException('CONSENT_REQUIRED', 'Без согласия на обработку данных заполнить их здесь нельзя.', HttpStatus.UNPROCESSABLE_ENTITY);
       await fn(trx, c);
       if (c.consent) await this.cards.log(trx, s, id, 'create', 'пациент согласился на обработку данных, введённых в приложении');
     });
@@ -99,22 +116,34 @@ export class PrepService {
     const minor = String(p.birth_date) > isoOf(today, 18);
     const was = pending?.data;
     const passport = (p.passport ?? {}) as Passport;
-    const guardian = was?.representative ?? rep;
+    const card: ContractForm = {
+      passport: passport.number ?? '',
+      passportIssued: passport.issued ?? '',
+      address: p.address ?? '',
+      email: p.email ?? '',
+      inn: p.inn ?? '',
+      sex: sexOf(p),
+      repName: rep?.fullName ?? '',
+      repDoc: rep?.document ?? '',
+    };
     const form: ContractForm = {
-      passport: was?.passport ?? passport.number ?? '',
-      passportIssued: was?.passportIssued ?? passport.issued ?? '',
-      address: was?.address ?? p.address ?? '',
-      email: was?.email ?? p.email ?? '',
-      inn: was?.inn ?? p.inn ?? '',
-      sex: was?.sex || sexOf(p),
-      repName: guardian?.fullName ?? '',
-      repDoc: guardian?.document ?? '',
+      passport: was?.passport ?? card.passport,
+      passportIssued: was?.passportIssued ?? card.passportIssued,
+      address: was?.address ?? card.address,
+      email: was?.email ?? card.email,
+      inn: was?.inn ?? card.inn,
+      sex: was?.sex || card.sex,
+      repName: was?.representative?.fullName ?? card.repName,
+      repDoc: was?.representative?.document ?? card.repDoc,
     };
     const firstVisit = !visits.some((a) => a.status === 'completed');
     const filled = forms[0] && (await clinicToday(trx, s.clinicId, forms[0].filled_at));
     return {
+      p,
       next,
       form,
+      card,
+      filledAt: forms[0]?.filled_at,
       submitted: was,
       minor,
       sex: form.sex as 'М' | 'Ж' | '',

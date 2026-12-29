@@ -36,11 +36,6 @@ export function createAppMock(deps: Deps): AppApi {
       return { visitId: next.id, start: next.start, sent: Boolean(db.submissions[p.id]), signed: adminDocsReady(p), ...intake.needs(next, p) };
     },
 
-    async submitData(personId, data, consent) {
-      const { p, next } = await ownVisit(personId);
-      intake.submitData(next, p, data, consent, 'app');
-    },
-
     async profile(personId) {
       return intake.profile((await own(personId)).p);
     },
