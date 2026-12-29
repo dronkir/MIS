@@ -43,6 +43,7 @@ const NAV: NavItem[] = [
   { to: '/app', label: 'Приложение пациента', permission: 'appointment.create', demoOnly: true },
   { to: '/finance', label: 'Финансы', permission: 'finance.manage' },
   { to: '/materials', label: 'Материалы', permission: 'materials.manage' },
+  { to: '/payroll', label: 'Зарплата', permission: 'payroll.manage' },
   { to: '/staff', label: 'Сотрудники', permission: 'staff.manage' },
   // Меняет цены и состав управляющая, администратор и оператор смотрят.
   { to: '/pricelist', label: 'Услуги и цены', permission: 'appointment.create' },
@@ -55,7 +56,7 @@ const NAV: NavItem[] = [
 /** Длинное меню управляющего делится на группы, короткому они ни к чему. */
 const GROUPS: { title: string; paths: string[] }[] = [
   { title: 'Работа с пациентами', paths: ['/my-day', '/schedule', '/patients', '/waitlist', '/cashbox', '/recalls', '/board', '/kiosk', '/cabinet', '/app'] },
-  { title: 'Учёт', paths: ['/finance', '/materials', '/reports'] },
+  { title: 'Учёт', paths: ['/finance', '/payroll', '/materials', '/reports'] },
   { title: 'Настройки', paths: ['/pricelist', '/staff', '/roster', '/settings/devices', '/settings/reminders'] },
 ];
 const GROUP_FROM = 8;

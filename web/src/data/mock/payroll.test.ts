@@ -1,0 +1,237 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { calculatePay, type PayFacts, type PayRule, type PayScheme, schemeProblem } from '../../domain/payroll';
+import { ROLE_PERMISSIONS } from '../../domain/permissions';
+import type { RosterDays } from '../../domain/roster';
+import type { RoleCode } from '../../domain/types';
+import type { MiniMisApi } from '../contract';
+
+let api: MiniMisApi;
+let as: (role: RoleCode) => void;
+
+beforeEach(async () => {
+  vi.resetModules();
+  const m = await import('./mockApi');
+  api = m.mockApi;
+  as = (role) => m.setMockViewer({ name: role, userId: role === 'manager' ? 'u-gromova' : undefined, permissions: ROLE_PERMISSIONS[role] });
+  as('manager');
+});
+
+const JAN = '2027-01';
+const FEB = '2027-02';
+const rub = (n: number) => n * 100;
+const row = async (id: string, month = JAN) => (await api.payroll(month)).rows.find((r) => r.employeeId === id)!;
+const approve = async (month = JAN) => api.approvePayroll(month, (await api.payroll(month)).totalKop);
+const salary = (n: number): PayScheme => ({ rules: [{ kind: 'salary', amountKop: rub(n) }] });
+
+/** Дни по 6 часов, начиная с первого числа. */
+const days = (n: number): RosterDays =>
+  Object.fromEntries(Array.from({ length: n }, (_, i) => [`2027-01-${String(i + 1).padStart(2, '0')}`, { kind: 'work' as const, position: 'doctor' as const, shifts: [{ from: 540, to: 900 }] }]));
+const facts = (p: Partial<PayFacts> = {}): PayFacts => ({ plan: days(10), days: days(10), services: {}, visits: {}, labKop: 0, ...p });
+const total = (rules: PayRule[], f: PayFacts, guaranteeKop?: number) => calculatePay({ rules, guaranteeKop }, f).lines.reduce((n, l) => n + l.amountKop, 0);
+const service = (rubles: number, p = {}) => ({ paidKop: rub(rubles), renderedKop: rub(rubles), ...p });
+
+describe('Правила', () => {
+  it('оклад уменьшается по часам, но не растёт за переработку', () => {
+    const rules: PayRule[] = [{ kind: 'salary', amountKop: rub(60_000) }];
+    expect(total(rules, facts())).toBe(rub(60_000));
+    expect(total(rules, facts({ days: days(5) }))).toBe(rub(30_000));
+    const over = calculatePay({ rules }, facts({ days: days(12) }));
+    expect(over.lines[0].amountKop).toBe(rub(60_000));
+    expect(over.issues[0].text).toContain('12 ч больше нормы');
+    expect(calculatePay({ rules, normHours: 120 }, facts()).lines[0].amountKop).toBe(rub(30_000));
+  });
+
+  it('без часов в графике оклад посчитать не из чего', () => {
+    expect(calculatePay(salary(60_000), facts({ plan: {} })).issues).toEqual([expect.objectContaining({ level: 'error' })]);
+  });
+
+  it('смена и рабочий день — разные единицы', () => {
+    const double: RosterDays = { '2027-01-01': { kind: 'work', position: 'assistant', shifts: [{ from: 540, to: 900 }, { from: 960, to: 1320 }] }, '2027-01-02': { kind: 'sick' } };
+    expect(total([{ kind: 'shift', per: 'shift', rateKop: rub(1000) }], facts({ days: double }))).toBe(rub(2000));
+    expect(total([{ kind: 'shift', per: 'day', rateKop: rub(1000) }], facts({ days: double }))).toBe(rub(1000));
+    expect(total([{ kind: 'hour', rateKop: rub(100) }], facts({ days: double }))).toBe(rub(1200));
+  });
+
+  it('процент: свой по направлению, лаборатория вычитается по проценту ортопедии', () => {
+    const rule: PayRule = { kind: 'percent', scope: 'own', money: 'paid', percent: 30, byDirection: { ortho: 20 }, minusLab: true };
+    const f = facts({ services: { own: [service(10_000, { direction: 'therapy' }), service(50_000, { direction: 'ortho' })] }, labKop: rub(20_000) });
+    expect(total([rule], f)).toBe(rub(3_000 + 10_000 - 4_000));
+    expect(total([{ ...rule, minusLab: undefined }], f)).toBe(rub(13_000));
+  });
+
+  it('процент от оплаченного не начисляется с долга', () => {
+    const f = facts({ services: { own: [{ paidKop: rub(4000), renderedKop: rub(10_000) }] } });
+    expect(total([{ kind: 'percent', scope: 'own', money: 'paid', percent: 10 }], f)).toBe(rub(400));
+    expect(total([{ kind: 'percent', scope: 'own', money: 'rendered', percent: 10 }], f)).toBe(rub(1000));
+  });
+
+  it('гарантия доплачивает до минимума и уменьшается за неполный месяц', () => {
+    const rules: PayRule[] = [{ kind: 'percent', scope: 'own', money: 'paid', percent: 10 }];
+    const own = { own: [service(100_000)] };
+    expect(total(rules, facts({ services: own }), rub(50_000))).toBe(rub(50_000));
+    expect(total(rules, facts({ services: own, days: days(5) }), rub(50_000))).toBe(rub(25_000));
+    expect(total(rules, facts({ services: own }), rub(5_000))).toBe(rub(10_000));
+  });
+
+  it('премия за выручку не считает поправки прошлых месяцев', () => {
+    const rules: PayRule[] = [{ kind: 'bonus', scope: 'clinic', fromKop: rub(100_000), amountKop: rub(5_000) }];
+    expect(total(rules, facts({ services: { clinic: [service(100_000)] } }))).toBe(rub(5_000));
+    expect(total(rules, facts({ services: { clinic: [service(90_000), service(20_000, { late: true })] } }))).toBe(0);
+  });
+
+  it('схема проверяется', () => {
+    expect(schemeProblem({ rules: [] }, 'admin')).toBeTruthy();
+    expect(schemeProblem(salary(0), 'admin')).toContain('сумму');
+    expect(schemeProblem({ rules: [{ kind: 'percent', scope: 'own', money: 'paid', percent: 10 }] }, 'admin')).toBeTruthy();
+    expect(schemeProblem({ rules: [{ kind: 'percent', scope: 'clinic', money: 'paid', percent: 101 }] }, 'admin')).toContain('0 до 100');
+    expect(schemeProblem({ rules: [{ kind: 'percent', scope: 'clinic', money: 'paid', percent: Number.NaN }] }, 'admin')).toContain('0 до 100');
+    expect(schemeProblem({ rules: [{ kind: 'visit', scope: 'own', rateKop: 100, firstOnly: false }] }, 'other')).toContain('не подходит');
+  });
+});
+
+describe('Права', () => {
+  it.each(['admin', 'operator', 'doctor', 'assistant'] as const)('%s не видит зарплату', async (role) => {
+    as(role);
+    const denied = { code: 'PERMISSION_DENIED' };
+    await expect(api.paySchemes()).rejects.toMatchObject(denied);
+    await expect(api.payroll(JAN)).rejects.toMatchObject(denied);
+    await expect(api.setPayScheme({ target: 'position:admin', from: JAN, scheme: salary(1) })).rejects.toMatchObject(denied);
+    await expect(api.previewPayScheme({ target: 'position:admin', scheme: salary(1), month: JAN })).rejects.toMatchObject(denied);
+    await expect(api.addPayAdjustment({ month: JAN, employeeId: 'e-ivanova', kind: 'bonus', amountKop: 1, comment: 'x' })).rejects.toMatchObject(denied);
+    await expect(api.approvePayroll(JAN, 0)).rejects.toMatchObject(denied);
+    await expect(api.reopenPayroll(JAN, 'x')).rejects.toMatchObject(denied);
+  });
+});
+
+describe('Схемы', () => {
+  it('перечислены все должности штата, другая должность — по своему названию', async () => {
+    const v = await api.paySchemes();
+    expect(v.positions.map((p) => p.label)).toEqual(['Врач', 'Ассистент', 'Администратор', 'Оператор КЦ', 'Управляющий', 'Санитарка']);
+    expect(v.positions[0].people).not.toContain('Белов С. П.');
+    expect(v.personal.map((p) => p.target)).toEqual(['employee:d-belov']);
+  });
+
+  it('новая должность без схемы останавливает утверждение', async () => {
+    await api.createEmployee({ lastName: 'Техников', firstName: 'Пётр', middleName: '', position: 'other', jobTitle: 'Зубной техник', phone: '+7 900 000-77-77' });
+    expect((await api.payroll(JAN)).blockers.join()).toContain('Техников');
+    await expect(approve()).rejects.toMatchObject({ code: 'PAYROLL_BLOCKED' });
+    await api.setPayScheme({ target: 'position:other:Зубной техник', from: JAN, scheme: salary(50_000) });
+    expect((await api.payroll(JAN)).blockers).toEqual([]);
+  });
+
+  it('действует с выбранного месяца, прошлые не меняет', async () => {
+    const before = (await row('e-ivanova')).totalKop;
+    await api.setPayScheme({ target: 'position:admin', from: FEB, scheme: { rules: [{ kind: 'shift', per: 'shift', rateKop: rub(100) }] } });
+    expect((await row('e-ivanova')).totalKop).toBe(before);
+    // По 6 февраля включительно — шесть рабочих дней.
+    expect((await row('e-ivanova', FEB)).totalKop).toBe(rub(600));
+  });
+
+  it('личные условия важнее схемы должности и отменяются', async () => {
+    await api.setPayScheme({ target: 'employee:e-ivanova', from: JAN, scheme: { rules: [{ kind: 'hour', rateKop: rub(1) }] } });
+    expect(await row('e-ivanova')).toMatchObject({ personal: true, totalKop: rub(72) });
+    await api.setPayScheme({ target: 'employee:e-ivanova', from: JAN, scheme: null });
+    expect((await row('e-ivanova')).personal).toBe(false);
+  });
+
+  it('предпросмотр ничего не сохраняет и не трогает личные условия', async () => {
+    const before = (await api.payroll(JAN)).totalKop;
+    const rows = await api.previewPayScheme({ target: 'position:doctor', scheme: { rules: [{ kind: 'shift', per: 'day', rateKop: rub(1000) }] }, month: JAN });
+    expect(rows.map((r) => r.name)).not.toContain('Белов С. П.');
+    expect(rows[0].nextKop).toBe(rub(12_000));
+    expect((await api.payroll(JAN)).totalKop).toBe(before);
+  });
+});
+
+describe('Расчёт месяца', () => {
+  it('процент клиники сходится с отчётом «Выручка»', async () => {
+    await api.setPayScheme({ target: 'position:manager', from: JAN, scheme: { rules: [{ kind: 'percent', scope: 'clinic', money: 'rendered', percent: 100 }] } });
+    const report = await api.report({ name: 'revenue', from: '2027-01-01', to: '2027-01-31' });
+    expect((await row('e-gromova')).totalKop).toBe(report.kpis[0].value);
+  });
+
+  it('проценты врачей в сумме равны выручке клиники', async () => {
+    const all: PayScheme = { rules: [{ kind: 'percent', scope: 'own', money: 'paid', percent: 100 }] };
+    await api.setPayScheme({ target: 'position:doctor', from: JAN, scheme: all });
+    await api.setPayScheme({ target: 'employee:d-belov', from: JAN, scheme: all });
+    const report = await api.report({ name: 'revenue', from: '2027-01-01', to: '2027-01-31' });
+    const doctors = (await api.payroll(JAN)).rows.filter((r) => r.employeeId.startsWith('d-'));
+    expect(doctors.reduce((n, r) => n + r.totalKop, 0)).toBe(report.kpis[1].value);
+  });
+
+  it('ассистент получает процент только с визитов своего кабинета и смены', async () => {
+    await api.setPayScheme({ target: 'position:assistant', from: JAN, scheme: { rules: [{ kind: 'percent', scope: 'assisted', money: 'rendered', percent: 100 }] } });
+    const { rows } = await api.payroll(JAN);
+    const of = (id: string) => rows.find((r) => r.employeeId === id)!.totalKop;
+    const report = await api.report({ name: 'revenue', from: '2027-01-01', to: '2027-01-31' });
+    expect(of('e-belkina')).toBeGreaterThan(0);
+    // Оба работают в первом кабинете, второй остаётся без ассистента.
+    expect(of('e-belkina') + of('e-sorokin')).toBeLessThan(Number(report.kpis[0].value));
+  });
+
+  it('уволенный в этом месяце остаётся в расчёте', async () => {
+    expect((await row('e-rybakov')).dismissedAt).toBe('2027-01-29');
+    expect(await row('e-rybakov', FEB)).toBeUndefined();
+  });
+
+  it('оператору платят за первичных, которых он записал', async () => {
+    const line = (await row('e-melnikova')).lines.find((l) => l.label === 'За первичные визиты')!;
+    expect(line.amountKop).toBeGreaterThan(0);
+  });
+
+  it('премия, удержание и лаборатория требуют основания и меняют итог', async () => {
+    const before = (await row('e-lapina')).totalKop;
+    const add = (kind: 'bonus' | 'deduction' | 'lab', amountKop: number, employeeId = 'e-lapina', comment = 'Приказ') => api.addPayAdjustment({ month: JAN, employeeId, kind, amountKop, comment });
+    await expect(add('bonus', rub(100), 'e-lapina', ' ')).rejects.toMatchObject({ code: 'VALIDATION' });
+    await add('bonus', rub(1000));
+    await add('deduction', rub(300));
+    expect((await row('e-lapina')).totalKop).toBe(before + rub(700));
+    const { id } = (await row('e-lapina')).adjustments[0];
+    await api.removePayAdjustment(JAN, id);
+    expect((await row('e-lapina')).totalKop).toBe(before - rub(300));
+
+    await add('lab', rub(10_000), 'd-belov');
+    expect((await row('d-belov')).lines.find((l) => l.label === 'Лаборатория')?.amountKop).toBe(-rub(3_000));
+  });
+});
+
+describe('Утверждение', () => {
+  it('идущий месяц и месяц не по порядку утвердить нельзя', async () => {
+    const { blockers } = await api.payroll(FEB);
+    expect(blockers).toEqual(['Месяц ещё не закончился.', 'Сначала утвердите расчёт: Январь 2027.']);
+  });
+
+  it('закрывает суммы, схемы, ручные правки и табель', async () => {
+    await expect(api.approvePayroll(JAN, 1)).rejects.toMatchObject({ code: 'TOTAL_CHANGED' });
+    await approve();
+    const closed = { code: 'PAYROLL_APPROVED' };
+    await expect(api.setPayScheme({ target: 'position:admin', from: JAN, scheme: salary(1) })).rejects.toMatchObject(closed);
+    await expect(api.addPayAdjustment({ month: JAN, employeeId: 'e-lapina', kind: 'bonus', amountKop: 100, comment: 'x' })).rejects.toMatchObject(closed);
+    await expect(api.changeRoster({ month: JAN, employeeId: 'e-lapina', dates: ['2027-01-20'], cell: null, reason: 'Болезнь' })).rejects.toMatchObject(closed);
+    await expect(approve()).rejects.toMatchObject(closed);
+
+    await expect(api.reopenPayroll(JAN, ' ')).rejects.toMatchObject({ code: 'VALIDATION' });
+    await api.reopenPayroll(JAN, 'Забыли больничный');
+    await api.changeRoster({ month: JAN, employeeId: 'e-lapina', dates: ['2027-01-20'], cell: { kind: 'sick' }, reason: 'Болезнь' });
+    expect((await api.payroll(JAN)).status).toBe('open');
+  });
+
+  it('возврат после утверждения уменьшает следующий месяц, а не прошлый', async () => {
+    await approve();
+    const before = await api.payroll(JAN);
+    const paid = (await api.range('2027-01-18', '2027-01-31')).flatMap((d) => d.appointments).filter((a) => a.doctorId === 'd-orlova' && a.payment === 'paid');
+    const pick = async () => {
+      for (const { patientId } of paid)
+        for (const p of await api.refundable(patientId))
+          if (p.at.startsWith('2027-01') && p.lines[0].renderedServiceId && p.lines[0].leftKop >= rub(1000) && paid.some((a) => a.patientId === patientId && a.closedAt! <= p.at)) return p;
+      throw new Error('нет январской оплаты');
+    };
+    const { paymentId, leftKop, lines: [line] } = await pick();
+    await api.refund({ paymentId, lines: [{ renderedServiceId: line.renderedServiceId, amountKop: rub(1000) }], reason: 'Гарантия', expectedLeftKop: leftKop, idempotencyKey: 'k1' });
+    expect(await api.payroll(JAN)).toEqual(before);
+    const late = (await api.payroll(FEB)).rows.flatMap((r) => r.lines).filter((l) => l.label.includes('поправка'));
+    // Врачу, ассистенту его смены и управляющей: у всех троих есть процент с этой услуги.
+    expect(late.length).toBe(3);
+    expect(late.every((l) => l.amountKop < 0)).toBe(true);
+  });
+});
