@@ -18,6 +18,16 @@ export function contractErrors(form: ContractForm, minor: boolean): Partial<Reco
   return errs;
 }
 
+/** Новый паспорт — новое и «кем выдан», другой представитель — и другой его паспорт: старая запись к ним не подходит. */
+export const changeErrors = (data: Partial<ContractForm>): Partial<Record<ContractField, string>> => ({
+  ...(data.passport?.trim() && !data.passportIssued?.trim() && { passportIssued: 'Укажите для нового документа' }),
+  ...(data.repName?.trim() && !data.repDoc?.trim() && { repDoc: 'Укажите паспорт этого представителя' }),
+});
+
+/** Номера документов в приложение целиком не отдаём: пациенту они не нужны, а телефон могут украсть. */
+export const SECRET_FIELDS: ContractField[] = ['passport', 'repDoc', 'inn'];
+export const hideNumber = (v: string) => [...v].map((c, i) => (i < 2 || i >= v.length - 2 || c === ' ' ? c : '•')).join('');
+
 /** Первичный пациент или не хватает подписей — тогда спрашиваем недостающее, иначе не беспокоим. */
 export const missingFields = (form: ContractForm, minor: boolean, a: { firstVisit: boolean; adminDocsReady: boolean }): ContractField[] =>
   a.firstVisit || !a.adminDocsReady ? CONTRACT_FIELDS.filter((k) => contractErrors(form, minor)[k]) : [];

@@ -320,26 +320,40 @@ describeApi('Кабинет пациента (ЛК)', (clinic) => {
       return { v, id: id as string, phone, prep: async () => (await v.get(`/me/people/${id}/prep`)).body.visit };
     };
 
-    it('данные только к визиту и с согласием, в карточку после сверки, второй раз не спрашиваем', async () => {
+    it('мои данные: правка с согласием и без визита, в карточку после сверки, номера закрыты', async () => {
       const { v, id, prep } = await visitor();
       expect(await prep()).toBeUndefined();
-      const send = (data: object, consent = true) => v.post(`/me/people/${id}/submissions`, { data, consent });
-      expect((await send(DATA)).body.code).toBe('INVALID_STATUS');
+      const send = (data: object, consent = true) => v.post(`/me/people/${id}/profile-changes`, { data, consent });
+      const profile = async () => (await v.get(`/me/people/${id}/profile`)).body;
+      expect(await profile()).toMatchObject({ fullName: 'Новая Ольга', birthDate: '1990-01-01', minor: false, pending: [], consent: true, health: { status: 'missing' }, fields: { passport: '', sex: '' } });
+      expect((await send(DATA, false)).body.code).toBe('CONSENT_REQUIRED');
+      expect((await send({ ...DATA, email: 'a@b' })).body).toMatchObject({ code: 'VALIDATION', details: { email: expect.any(String) } });
+      expect((await send(DATA)).status).toBe(204);
+      expect(await profile()).toMatchObject({ fields: { passport: '45 •• ••••03', address: DATA.address }, pending: ['passport', 'passportIssued', 'address', 'sex'] });
+      expect((await send({ passport: '46 00 000009' })).body).toMatchObject({ code: 'VALIDATION', details: { passportIssued: expect.any(String) } });
+      // Прежние поля при дополнении не пропадают, уже указанный пол не меняется.
+      expect((await send({ email: 'a@example.ru', sex: 'М' })).status).toBe(204);
+      const { submission, patient } = (await admin.get(`/patients/${id}`)).body;
+      expect(submission).toMatchObject({ channel: 'app', data: { ...DATA, email: 'a@example.ru' } });
+      expect(patient.passport).toBeUndefined();
+      await admin.post(`/patients/${id}/submissions/${submission.id}/review`, { accept: ['passport', 'passportIssued', 'address', 'sex', 'email'] });
+      expect(await profile()).toMatchObject({ pending: [], fields: { address: DATA.address, email: 'a@example.ru' } });
+      expect((await send({ address: 'Тверь' })).status).toBe(204);
+      expect(await profile()).toMatchObject({ pending: ['address'], fields: { address: 'Тверь' } });
+    });
+
+    it('анкета только к визиту', async () => {
+      const { v, id, prep } = await visitor();
+      const send = (answers: object) => v.post(`/me/people/${id}/health-form`, { answers, consent: true });
+      expect((await send(healthy)).body.code).toBe('INVALID_STATUS');
       const a = (await v.book(id, 'therapist', (await v.free(id, 'therapist')).at(-9)!)).body;
       expect(await prep()).toEqual({ visitId: a.id, start: a.start, data: ['passport', 'passportIssued', 'address', 'sex'], sent: false, signed: false, minor: false, sex: '', consent: true, health: true });
-      expect((await send(DATA, false)).body.code).toBe('CONSENT_REQUIRED');
-      expect((await send({ ...DATA, address: '' })).body).toMatchObject({ code: 'VALIDATION', details: { address: expect.any(String) } });
-      expect((await send(DATA)).status).toBe(204);
+      expect((await v.post(`/me/people/${id}/profile-changes`, { data: DATA, consent: true })).status).toBe(204);
       expect(await prep()).toMatchObject({ data: [], sent: true, sex: 'Ж', health: true });
-      // Уже присланное пациент сам не меняет, но почту дополнить может, и прежние поля при этом не пропадают.
-      expect((await send({ passport: '00 00 000000', email: 'a@example.ru' })).status).toBe(204);
-      const card = (await admin.get(`/patients/${id}`)).body;
-      expect(card.submission).toMatchObject({ channel: 'app', data: { ...DATA, email: 'a@example.ru' } });
-      expect(card.patient.passport).toBeUndefined();
-
-      expect((await v.post(`/me/people/${id}/health-form`, { answers: {}, consent: true })).body.code).toBe('VALIDATION');
-      expect((await v.post(`/me/people/${id}/health-form`, { answers: healthy, consent: true })).status).toBe(204);
+      expect((await send({})).body.code).toBe('VALIDATION');
+      expect((await send(healthy)).status).toBe(204);
       expect(await prep()).toMatchObject({ health: false });
+      expect((await v.get(`/me/people/${id}/profile`)).body.health).toEqual({ status: 'ok', filledAt: expect.any(String) });
     });
 
     it('отказ от напоминаний отзывает согласие, вернуть его можно там же', async () => {
@@ -357,7 +371,7 @@ describeApi('Кабинет пациента (ЛК)', (clinic) => {
       const { id } = await visitor();
       const { v } = await visitor();
       const path = `/me/people/${id}`;
-      const replies = [await v.get(`${path}/prep`), await v.get(`${path}/reminders`), await v.send('PUT', `${path}/reminders`, { on: false }), await v.post(`${path}/submissions`, { data: DATA, consent: true }), await v.post(`${path}/health-form`, { answers: healthy, consent: true })];
+      const replies = [await v.get(`${path}/prep`), await v.get(`${path}/reminders`), await v.send('PUT', `${path}/reminders`, { on: false }), await v.get(`${path}/profile`), await v.post(`${path}/profile-changes`, { data: DATA, consent: true }), await v.post(`${path}/health-form`, { answers: healthy, consent: true })];
       expect(replies.map((r) => r.body.code)).toEqual(replies.map(() => 'NOT_FOUND'));
     });
 
