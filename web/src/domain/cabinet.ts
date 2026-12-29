@@ -166,8 +166,8 @@ export function toCabinetVisit(a: Appointment, now: Iso): CabinetVisit {
  * Что из свободного времени предложить пациенту. Начала каждые 15 минут дают десятки кнопок,
  * поэтому показываем ровные :00 и :30, а остальные — только если ровных у врача в этот день нет.
  */
-export function offeredSlots(day: FreeDay, now: Iso): CabinetDay {
-  const earliest = Date.parse(addMinutes(now, BOOK_LEAD_MIN));
+export function offeredSlots(day: FreeDay, now: Iso, leadMin = BOOK_LEAD_MIN): CabinetDay {
+  const earliest = Date.parse(addMinutes(now, leadMin));
   const open = day.slots.filter((x) => Date.parse(x.start) >= earliest);
   const round = (x: { start: Iso }) => clinicParts(x.start).mm % 30 === 0;
   const hasRound = new Set(open.filter(round).map((x) => x.doctorId));

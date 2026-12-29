@@ -232,6 +232,8 @@ export interface ToPayItem {
   closedAt: Iso;
   visitDueKop: Kop;
   debtKop: Kop;
+  /** Смену кассы держат только визиты её кабинета. */
+  roomId?: string;
   /** Пациент выбрал в киоске наличные, или киоск сейчас проводит оплату. */
   kiosk?: 'cash' | 'paying';
 }

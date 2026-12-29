@@ -9,8 +9,9 @@ import { ApiError } from '../contract';
 import * as fx from './fixtures';
 
 /** На что пациент записывается сам. Лечение по плану назначает врач, его записывает персонал. */
-const OFFERS: { id: string; serviceId: string; title: string; hint: string; urgent?: boolean; specialties?: string[] }[] = [
-  { id: 'pain', serviceId: 'k-01', title: 'Болит зуб', hint: 'Осмотр врача в ближайшее свободное время', urgent: true, specialties: ['терапевт', 'хирург'] },
+const OFFERS: { id: string; serviceId: string; title: string; hint: string; urgent?: boolean; /** Название визита, если оно не совпадает с услугой. */ visit?: string; kioskOnly?: boolean; specialties?: string[] }[] = [
+  { id: 'soonest', serviceId: 'k-01', title: 'Осмотр врача', hint: 'Терапевт или хирург, кто раньше свободен', visit: 'Осмотр врача', kioskOnly: true, specialties: ['терапевт', 'хирург'] },
+  { id: 'pain', serviceId: 'k-01', title: 'Болит зуб', hint: 'Осмотр врача в ближайшее свободное время', visit: 'Острая боль, осмотр', urgent: true, specialties: ['терапевт', 'хирург'] },
   { id: 'therapist', serviceId: 'k-01', title: 'Консультация терапевта', hint: 'Осмотр и план лечения. Если вы у нас впервые, начните с неё' },
   { id: 'hygiene', serviceId: 'k-07', title: 'Профессиональная чистка', hint: 'Снятие камня и налёта', specialties: ['терапевт'] },
   { id: 'surgeon', serviceId: 'k-02', title: 'Консультация хирурга', hint: 'Удаление зубов, имплантация' },
@@ -19,6 +20,10 @@ const OFFERS: { id: string; serviceId: string; title: string; hint: string; urge
 
 export interface SelfBookingDeps {
   via: { actor: string; source: string };
+  /** За сколько минут до приёма закрывается запись. По умолчанию как на сайте. */
+  leadMin?: number;
+  /** Киоск вместо «Болит зуб» предлагает осмотр у того, кто раньше свободен (решение 29.12). */
+  kiosk?: boolean;
   db: { patients: Patient[]; appointments: Appointment[] };
   shifts: Shift[];
   blocks: RoomBlock[];
@@ -28,7 +33,7 @@ export interface SelfBookingDeps {
 }
 
 /** Самостоятельная запись. Правила одни для сайта, приложения и киоска, различается только вход пациента. */
-export function createSelfBooking({ via, db, shifts, blocks, doctors, nextId, audit }: SelfBookingDeps) {
+export function createSelfBooking({ via, leadMin, kiosk = false, db, shifts, blocks, doctors, nextId, audit }: SelfBookingDeps) {
   const log = (action: string, details: string) => audit(action, `${details} (${via.actor})`);
   const fail = (code: string, message: string): never => {
     throw new ApiError(code, message);
@@ -50,7 +55,7 @@ export function createSelfBooking({ via, db, shifts, blocks, doctors, nextId, au
       const day = freeDay(date, minutes, fx.DEMO_NOW, db.appointments.filter(onDay), shifts.filter((x) => onDay(x) && doctorIds.has(x.doctorId)), blocks.filter(onDay), moving);
       // Срок следующего этапа назначил врач: раньше него нельзя, ткани ещё не зажили или лаборатория не готова.
       if (moving?.planId && date < clinicParts(moving.start).date) continue;
-      const offered = offeredSlots(day, fx.DEMO_NOW);
+      const offered = offeredSlots(day, fx.DEMO_NOW, leadMin);
       if (offered.slots.length > 0) out.push(offered);
     }
     return out;
@@ -90,7 +95,7 @@ export function createSelfBooking({ via, db, shifts, blocks, doctors, nextId, au
       clinicAddress: fx.clinicAddress,
       // Уволенные остаются: их имена нужны в истории визитов.
       doctors: doctors().map(({ id, fullName, specialty, practiceSince, bio }) => ({ id, fullName, specialty, practiceSince, bio })),
-      offers: OFFERS.filter((o) => fx.services.some((x) => x.id === o.serviceId && !x.archived)).map((o): CabinetOffer => {
+      offers: OFFERS.filter((o) => (kiosk ? !o.urgent : !o.kioskOnly) && fx.services.some((x) => x.id === o.serviceId && !x.archived)).map((o): CabinetOffer => {
         const { service } = offer(o.id);
         return { id: o.id, title: o.title, hint: o.hint, urgent: o.urgent, durationMin: service.durationMin, priceKop: service.priceKop };
       }),
@@ -154,7 +159,7 @@ export function createSelfBooking({ via, db, shifts, blocks, doctors, nextId, au
         start: slot.start,
         end,
         ...freshStatus(slot.start),
-        title: o.urgent ? 'Острая боль, осмотр' : o.service.name,
+        title: o.visit ?? o.service.name,
         serviceIds: [o.service.id],
         source: via.source,
         firstVisit: !db.appointments.some((x) => x.patientId === p.id && x.status === 'completed'),

@@ -1,7 +1,7 @@
 import { MOVABLE_STATUSES } from '../../domain/appointment';
 import { isMinor, needsPapers } from '../../domain/arrival';
 import { isSigned } from '../../domain/consents';
-import { type KioskApi, LOCK_MIN, MAX_ATTEMPTS } from '../../domain/kiosk';
+import { KIOSK_LEAD_MIN, type KioskApi, LOCK_MIN, MAX_ATTEMPTS } from '../../domain/kiosk';
 import { phoneDigits } from '../../domain/masks';
 import { clinicParts } from '../../domain/time';
 import type { Appointment, Patient, PatientSubmission } from '../../domain/types';
@@ -56,7 +56,7 @@ export function createKioskMock({ db, shifts, blocks, doctors, markArrived, pay,
     lastMiss = '';
   };
   const byPhone = (phone: string, birthDate: string) => db.patients.filter((p) => phoneDigits(p.phone) === phoneDigits(phone) && p.birthDate === birthDate);
-  const booking = createSelfBooking({ via: VIA_KIOSK, db, shifts, blocks, doctors, nextId, audit });
+  const booking = createSelfBooking({ via: VIA_KIOSK, leadMin: KIOSK_LEAD_MIN, kiosk: true, db, shifts, blocks, doctors, nextId, audit });
   const bookingFor = () => booker ?? fail('SESSION', 'Время вышло. Начните сначала.');
   const needConsent = (p: Patient | undefined, given: boolean) => {
     if (p && isSigned(p, 'pd_consent')) return;

@@ -16,6 +16,8 @@ export const IDLE_WARN_SEC = 15;
 export const DONE_SEC = 20;
 /** Время визита успевают сфотографировать: талон киоск не печатает. */
 export const BOOKED_SEC = 40;
+/** Пациент уже в клинике, дорога ему не нужна: только отметиться и оформить документы. */
+export const KIOSK_LEAD_MIN = 15;
 export const MAX_ATTEMPTS = 5;
 export const LOCK_MIN = 5;
 
@@ -47,7 +49,7 @@ export interface KioskBooker {
   consent: boolean;
 }
 export type KioskNewPerson = Omit<NewPersonInput, 'birthDate'>;
-/** Кого и на что можно записать: те же услуги и врачи, что в кабинете на сайте. */
+/** Услуги и врачи те же, что в кабинете на сайте, но вместо «Болит зуб» осмотр у того, кто раньше свободен. */
 export type KioskBookingInfo = Pick<CabinetInfo, 'offers' | 'doctors'>;
 
 /** Счёт пациента: только суммы. За какие услуги, сказал врач и написано в чеке. */
@@ -103,7 +105,7 @@ export interface KioskApi {
   /** GET /kiosk/booking/slots */
   bookSlots(offerId: string): Promise<CabinetDay[]>;
   /** POST /kiosk/booking. Правила те же, что в кабинете (ЛК-03). */
-  book(input: { offerId: string; slot: CabinetSlot; complaint?: string }, consent: boolean): Promise<{ start: Iso }>;
+  book(input: { offerId: string; slot: CabinetSlot }, consent: boolean): Promise<{ start: Iso }>;
   /** POST /kiosk/payment/identify. «none»: пациента нет, платить нечего или врач ещё не закрыл приём, для киоска это одно и то же. */
   payIdentify(phone: string, birthDate: string): Promise<KioskBillAnswer>;
   /** POST /kiosk/payment. Отвечает, когда ответил банк. */

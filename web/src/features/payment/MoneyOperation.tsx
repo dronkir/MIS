@@ -66,6 +66,7 @@ export function useShift() {
     ready,
     fiscalOnline: Boolean(status?.fiscalOnline),
     shift,
+    register: status?.registers?.find((r) => r.current)?.name,
     notice: status && !ready && (
       <Callout tone="danger" title={shift ? 'Смена открыта больше суток' : 'Кассовая смена закрыта'}>
         {shift ? 'Касса не пробьёт чек. Закройте смену и откройте новую.' : 'Откройте смену, чтобы проводить деньги.'}

@@ -17,9 +17,9 @@ const NAMES = [
 ] as const;
 type Names = Record<(typeof NAMES)[number]['field'], string>;
 
-type Step = 'consent' | 'names' | 'reminders' | 'offer' | 'day' | 'time' | 'complaint' | 'review';
+type Step = 'consent' | 'names' | 'reminders' | 'offer' | 'day' | 'time' | 'review';
 
-/** Запись к врачу (КИО-11). Услуги, сроки и пределы те же, что в кабинете на сайте; киоск только спрашивает по одному вопросу. */
+/** Запись к врачу (КИО-11). Услуги и пределы те же, что в кабинете на сайте, но первым предлагаем ближайшее свободное время; киоск только спрашивает по одному вопросу. */
 export function BookSteps({
   booker,
   clinicPhone,
@@ -48,7 +48,6 @@ export function BookSteps({
   const [doctorId, setDoctorId] = useState('');
   const [date, setDate] = useState('');
   const [slot, setSlot] = useState<CabinetSlot | null>(null);
-  const [complaint, setComplaint] = useState('');
   /** Время увели, пока пациент заполнял. */
   const [taken, setTaken] = useState<string>();
 
@@ -88,7 +87,7 @@ export function BookSteps({
     void run(async (stillHere) => {
       if (!offer || !slot) return;
       try {
-        const { start } = await kioskApi.book({ offerId: offer.id, slot, complaint: complaint || undefined }, true);
+        const { start } = await kioskApi.book({ offerId: offer.id, slot }, true);
         if (stillHere()) onDone(start);
       } catch (e) {
         if (!(e instanceof ApiError) || !['APPOINTMENT_OVERLAP', 'SELF_OVERLAP'].includes(e.code)) throw e;
@@ -168,7 +167,7 @@ export function BookSteps({
         </div>
         <div className={`${s.scroll} ${s.offers}`}>
           {info.offers.map((o) => (
-            <button key={o.id} type="button" className={o.urgent ? `${s.offer} ${s.urgent}` : s.offer} disabled={busy} onClick={() => pickOffer(o)}>
+            <button key={o.id} type="button" className={s.offer} disabled={busy} onClick={() => pickOffer(o)}>
               <b>{o.title}</b>
               <b>{formatKop(o.priceKop)}</b>
               <span>{o.hint}</span>
@@ -182,6 +181,11 @@ export function BookSteps({
 
   if (step === 'day' && offer) {
     const doctors = [...new Set(days.flatMap((d) => d.slots.map((x) => x.doctorId)))];
+    // Пациент уже здесь: чаще всего ему нужно самое раннее время, поэтому оно одной кнопкой.
+    const nearest = days
+      .flatMap((d) => d.slots)
+      .filter((x) => !doctorId || x.doctorId === doctorId)
+      .sort((a, b) => a.start.localeCompare(b.start))[0];
     const open = days.filter((d) => d.slots.some((x) => !doctorId || x.doctorId === doctorId));
     if (days.length === 0) {
       return (
@@ -198,13 +202,12 @@ export function BookSteps({
     return (
       <div className={s.step}>
         <div className={s.ask}>
-          <h1>Выберите день</h1>
+          <h1>Когда вам удобно?</h1>
           {taken && (
             <p className={s.note} role="alert">
               {taken}
             </p>
           )}
-          {offer.urgent && <p className={s.note}>Сильная боль, отёк, температура? Не ждите записи, позвоните: {clinicPhone}</p>}
         </div>
         {doctors.length > 1 && (
           <div className={s.chips} role="group" aria-label="Врач">
@@ -214,6 +217,24 @@ export function BookSteps({
               </button>
             ))}
           </div>
+        )}
+        {nearest && (
+          <button
+            type="button"
+            className={s.offer}
+            onClick={() => {
+              setDate('');
+              setSlot(nearest);
+              setTaken(undefined);
+              setStep('review');
+            }}
+          >
+            <b>Ближайшее время</b>
+            <b>
+              {clinicParts(nearest.start).date === today ? 'Сегодня' : formatDay(clinicParts(nearest.start).date)}, {hhmm(nearest.start)}
+            </b>
+            <span>{shortName(doctor(nearest.doctorId)?.fullName ?? '')}, {doctor(nearest.doctorId)?.specialty}</span>
+          </button>
         )}
         <div className={s.scroll}>
           <div className={s.grid} role="group" aria-label="День">
@@ -267,7 +288,7 @@ export function BookSteps({
                       className={s.cell}
                       onClick={() => {
                         setSlot(x);
-                        setStep(offer.urgent ? 'complaint' : 'review');
+                        setStep('review');
                       }}
                     >
                       {hhmm(x.start)}
@@ -279,23 +300,6 @@ export function BookSteps({
         </div>
         <Back onClick={() => setStep('day')} />
       </div>
-    );
-  }
-
-  if (step === 'complaint') {
-    return (
-      <InputScreen
-        title="Что беспокоит?"
-        hint="Коротко, врач подготовится к приёму"
-        pad="ru"
-        initial={complaint}
-        check={(v) => (v ? undefined : 'Опишите, что беспокоит')}
-        onBack={() => setStep('time')}
-        onNext={(v) => {
-          setComplaint(v);
-          setStep('review');
-        }}
-      />
     );
   }
 
@@ -327,7 +331,7 @@ export function BookSteps({
           {error}
         </p>
         <div className={s.actions}>
-          <button type="button" className={s.second} disabled={busy} onClick={() => setStep(offer.urgent ? 'complaint' : 'time')}>
+          <button type="button" className={s.second} disabled={busy} onClick={() => setStep(date ? 'time' : 'day')}>
             Назад
           </button>
           <button type="button" className={s.main} disabled={busy} onClick={book}>
