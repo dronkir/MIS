@@ -1,5 +1,6 @@
 import { MOVABLE_STATUSES } from '../../domain/appointment';
-import { needsDesk } from '../../domain/arrival';
+import { isMinor, needsDesk } from '../../domain/arrival';
+import { isSigned } from '../../domain/consents';
 import { type KioskApi, LOCK_MIN, MAX_ATTEMPTS } from '../../domain/kiosk';
 import { phoneDigits } from '../../domain/masks';
 import { clinicParts } from '../../domain/time';
@@ -7,20 +8,23 @@ import type { Appointment, Patient, PatientSubmission } from '../../domain/types
 import { ApiError } from '../contract';
 import * as fx from './fixtures';
 import { createIntake } from './intake';
+import { createSelfBooking, type SelfBookingDeps } from './selfBooking';
 
-interface Deps {
-  db: { patients: Patient[]; appointments: Appointment[]; submissions: Record<string, PatientSubmission> };
+const VIA_KIOSK = { actor: 'пациент в киоске', source: 'Киоск' };
+
+interface Deps extends Omit<SelfBookingDeps, 'via'> {
+  db: SelfBookingDeps['db'] & { submissions: Record<string, PatientSubmission> };
   markArrived: (a: Appointment) => void;
-  nextId: (prefix: string) => string;
   delay: <T>(value: T) => Promise<T>;
-  audit: (action: string, details: string) => void;
 }
 
 /** Фасад киоска в памяти браузера: те же визиты и карточки, что видит администратор. */
-export function createKioskMock({ db, markArrived, nextId, delay, audit }: Deps): KioskApi {
+export function createKioskMock({ db, shifts, blocks, doctors, markArrived, nextId, delay, audit }: Deps): KioskApi {
   let offered: string[] = [];
   let current: Appointment | null = null;
+  let booker: { phone: string; birthDate: string; patient?: Patient } | null = null;
   let failures = 0;
+  let lastMiss = '';
   let lockedUntil = 0;
 
   const fail = (code: string, message: string): never => {
@@ -31,24 +35,43 @@ export function createKioskMock({ db, markArrived, nextId, delay, audit }: Deps)
     const a = current ?? fail('SESSION', 'Время вышло. Начните сначала.');
     return { a, p: patient(a) };
   };
+  const checkLock = () => {
+    if (Date.now() < lockedUntil) fail('TOO_MANY', 'Слишком много попыток. Подойдите к администратору, он вам поможет.');
+  };
+  const missed = (phone: string, birthDate: string) => {
+    // Не нашли визит, и пациент тут же записывается с теми же данными: это одна попытка, а не две.
+    const key = `${phoneDigits(phone)} ${birthDate}`;
+    if (key === lastMiss) return;
+    lastMiss = key;
+    if (++failures < MAX_ATTEMPTS) return;
+    failures = 0;
+    lockedUntil = Date.now() + LOCK_MIN * 60_000;
+    audit('kiosk.locked', `${MAX_ATTEMPTS} неудачных попыток подряд`);
+  };
+  const succeeded = () => {
+    failures = 0;
+    lastMiss = '';
+  };
+  const byPhone = (phone: string, birthDate: string) => db.patients.filter((p) => phoneDigits(p.phone) === phoneDigits(phone) && p.birthDate === birthDate);
+  const booking = createSelfBooking({ via: VIA_KIOSK, db, shifts, blocks, doctors, nextId, audit });
+  const bookingFor = () => booker ?? fail('SESSION', 'Время вышло. Начните сначала.');
+  const needConsent = (p: Patient | undefined, given: boolean) => {
+    if (p && isSigned(p, 'pd_consent')) return;
+    if (!given) fail('CONSENT_REQUIRED', 'Без согласия на обработку данных записать вас может только администратор.');
+  };
   const intake = createIntake({ db, nextId, audit });
 
   return {
     async identify(phone, birthDate) {
-      if (Date.now() < lockedUntil) fail('TOO_MANY', 'Слишком много попыток. Подойдите к администратору, он отметит вас.');
-      const digits = phoneDigits(phone);
-      const who = new Set(db.patients.filter((p) => phoneDigits(p.phone) === digits && p.birthDate === birthDate).map((p) => p.id));
+      checkLock();
+      const who = new Set(byPhone(phone, birthDate).map((p) => p.id));
       const visits = db.appointments
         .filter((a) => who.has(a.patientId) && clinicParts(a.start).date === fx.DEMO_TODAY && [...MOVABLE_STATUSES, 'arrived'].includes(a.status))
         .sort((a, b) => a.start.localeCompare(b.start));
       current = null;
       offered = visits.map((a) => a.id);
-      if (visits.length > 0) failures = 0;
-      else if (++failures >= MAX_ATTEMPTS) {
-        failures = 0;
-        lockedUntil = Date.now() + LOCK_MIN * 60_000;
-        audit('kiosk.locked', `${MAX_ATTEMPTS} неудачных попыток подряд`);
-      }
+      if (visits.length > 0) succeeded();
+      else missed(phone, birthDate);
       return delay(visits.map(({ id, start }) => ({ id, start })));
     },
 
@@ -88,8 +111,53 @@ export function createKioskMock({ db, markArrived, nextId, delay, audit }: Deps)
       return delay({ start: a.start, desk: needsDesk(p, db.submissions[p.id]) });
     },
 
+    async bookIdentify(phone, birthDate) {
+      checkLock();
+      const found = byPhone(phone, birthDate);
+      // Близнецов с одним телефоном по дате рождения не различить: спросим имя, и карточка найдётся по нему.
+      const p = found.length === 1 ? found[0] : undefined;
+      booker = { phone, birthDate, patient: p };
+      if (p) {
+        succeeded();
+        // Сразу, а не после выбора времени: иначе пациент заполнит всё зря.
+        booking.checkLimit(p);
+      } else missed(phone, birthDate);
+      return delay({ known: Boolean(p), minor: isMinor(birthDate, fx.DEMO_TODAY), consent: !p || !isSigned(p, 'pd_consent') });
+    },
+
+    async bookPerson(input, consent) {
+      const b = bookingFor();
+      needConsent(undefined, consent);
+      const p = booking.addPatient(b.phone, { ...input, birthDate: b.birthDate });
+      booking.checkLimit(p);
+      b.patient = p;
+      audit('kiosk.consent', `пациент ${p.id}: согласие на обработку введённых данных`);
+      return delay(undefined);
+    },
+
+    async bookInfo() {
+      bookingFor();
+      const { offers, doctors: all } = booking.info();
+      return delay({ offers, doctors: all });
+    },
+
+    async bookSlots(offerId) {
+      bookingFor();
+      return delay(booking.slots(offerId));
+    },
+
+    async book(input, consent) {
+      const { patient: p = fail('SESSION', 'Время вышло. Начните сначала.') } = bookingFor();
+      needConsent(p, consent);
+      const a = booking.book(p, input);
+      succeeded();
+      booker = null;
+      return delay({ start: a.start });
+    },
+
     async finish() {
       current = null;
+      booker = null;
       offered = [];
       return delay(undefined);
     },

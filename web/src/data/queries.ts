@@ -44,6 +44,9 @@ export const qk = {
   staff: ['staff'] as const,
   pricelist: ['pricelist'] as const,
   roster: (month: string) => ['roster', month] as const,
+  paySchemes: ['pay-schemes'] as const,
+  payPreview: (q: unknown) => ['payroll', 'preview', q] as const,
+  payroll: (month: string) => ['payroll', month] as const,
 };
 
 /** После любой операции с визитом, пациентом или деньгами пересчитываются все зависимые экраны. */
@@ -80,6 +83,8 @@ const OPERATIONAL_KEYS = [
   'cash-shifts',
   'revenue-plan',
   'roster',
+  'pay-schemes',
+  'payroll',
 ];
 
 export function useInvalidateOperational() {
@@ -175,6 +180,11 @@ export function useDevicesMutation<TArgs, TResult>(fn: (args: TArgs) => Promise<
 
 export const useStaff = () => useQuery({ queryKey: qk.staff, queryFn: api.staff });
 export const useRoster = (month: string) => useQuery({ queryKey: qk.roster(month), queryFn: () => api.roster(month) });
+
+export const usePaySchemes = () => useQuery({ queryKey: qk.paySchemes, queryFn: api.paySchemes });
+export const usePayroll = (month: string) => useQuery({ queryKey: qk.payroll(month), queryFn: () => api.payroll(month), placeholderData: (prev) => prev });
+export const usePayPreview = (q: Parameters<typeof api.previewPayScheme>[0], enabled: boolean) =>
+  useQuery({ queryKey: qk.payPreview(q), queryFn: () => api.previewPayScheme(q), enabled, placeholderData: (prev) => prev });
 
 export const usePricelist = () => useQuery({ queryKey: qk.pricelist, queryFn: api.pricelist });
 /** Прейскурант и справочники видны на всех экранах через общий справочник. */

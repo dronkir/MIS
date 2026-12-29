@@ -38,6 +38,7 @@ import * as fx from './fixtures';
 import { allReceipts, cashShifts, history } from './history';
 import { createReportsMock } from './reportsMock';
 import { createPricelistMock } from './pricelistMock';
+import { createPayrollMock } from './payrollMock';
 import { createRosterMock } from './rosterMock';
 import { createDevicesMock } from './devicesMock';
 import { createStaffMock } from './staffMock';
@@ -327,7 +328,9 @@ const roster = createRosterMock({
   patientName: (id) => shortName(patientById(id)),
   shifts,
   blocks,
+  payrollApproved: (month) => payroll.isApproved(month),
 });
+const payroll = createPayrollMock({ require, audit, nextId, delay, who: () => viewer.name, members: staff.members, timesheets: roster.timesheets, data: () => db, services: () => fx.services });
 
 const pricelist = createPricelistMock({ require, audit, nextId, delay, who: () => viewer.name });
 
@@ -352,7 +355,7 @@ export const mockCabinetApi = createCabinetMock({ ...patientSide, via: VIA_SITE 
 export const mockAppApi = createAppMock({ ...patientSide, db, via: VIA_APP });
 
 /** Киоск в холле: приход отмечает сам пациент, по правилам администратора. */
-export const mockKioskApi = createKioskMock({ db, markArrived, nextId, delay, audit: (action, details) => db.audit.push({ at: fx.DEMO_NOW, who: 'пациент в киоске', action, details }) });
+export const mockKioskApi = createKioskMock({ ...patientSide, db, markArrived, audit: (action, details) => db.audit.push({ at: fx.DEMO_NOW, who: 'пациент в киоске', action, details }) });
 
 /** Демо: выдернуть кассу из сети, чтобы проверить КСС-07. */
 export const setMockFiscalOnline = (online: boolean) => {
@@ -365,6 +368,7 @@ export const mockApi: MiniMisApi = {
   ...devices.api,
   ...staff.api,
   ...roster.api,
+  ...payroll.api,
   ...pricelist.api,
   ...backoffice,
   ...billing.api,

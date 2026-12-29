@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { IDLE_SEC } from '../../domain/kiosk';
@@ -20,7 +20,10 @@ beforeEach(async () => {
   ({ Kiosk } = await import('./Kiosk'));
   render(<Kiosk now={NOW} today="2027-02-08" />);
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  cleanup();
+});
 
 it('с документами: телефон, дата рождения, готово', async () => {
   await signIn('9000000022', '24121984');
@@ -51,6 +54,28 @@ it('запись не нашлась: одинаковый ответ и воз�
   await signIn('9001111111', '01011990');
   await userEvent.click(await screen.findByRole('button', { name: 'Проверить данные' }));
   expect(screen.getByRole('textbox')).toHaveValue('+7 900 111-11-11');
+});
+
+it('записи нет: пациент записывается к врачу, не вводя телефон второй раз', async () => {
+  await signIn('9005550001', '01011990');
+  await userEvent.click(await screen.findByRole('button', { name: 'Записаться к врачу' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Согласен, продолжить' }));
+  for (const text of ['Новый', 'Иван']) {
+    await userEvent.type(screen.getByRole('textbox'), text);
+    await userEvent.click(screen.getByRole('button', { name: 'Далее' }));
+  }
+  await userEvent.click(screen.getByRole('button', { name: 'Пропустить' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Да, напомнить' }));
+  await userEvent.click(await screen.findByRole('button', { name: /^Болит зуб/ }));
+  await userEvent.click((await screen.findAllByRole('button', { name: /Сегодня/ }))[0]);
+  const time = screen.getAllByRole('button', { name: /^\d\d:\d\d$/ })[0];
+  const at = time.textContent!;
+  await userEvent.click(time);
+  await userEvent.type(screen.getByRole('textbox'), 'Болит слева');
+  await userEvent.click(screen.getByRole('button', { name: 'Далее' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Записаться' }));
+  expect(await screen.findByText('Вы записаны')).toBeInTheDocument();
+  expect(screen.getByText(at)).toBeInTheDocument();
 });
 
 it('пациент отошёл: экран предупреждает и очищается', () => {

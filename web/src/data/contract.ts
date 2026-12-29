@@ -16,7 +16,8 @@ import type { Report, ReportBreakdown, ReportName } from '../domain/reports';
 import type { Tender } from '../domain/fiscal';
 import type { Batch, Material, MaterialOrder, Inventory, StockMove, StockMoveKind, Supply, Warehouse } from '../domain/materials';
 import type { RosterCellInput, RosterCorrection, RosterPeriod, RosterRow } from '../domain/roster';
-import type { AccessInput, EmployeeInput, StaffEvent, StaffMember, UserAccount } from '../domain/staff';
+import type { AdjustmentKind, PayIssue, PayLine, PayScheme, PaySchemeVersion, PayTarget } from '../domain/payroll';
+import type { AccessInput, EmployeeInput, Position, StaffEvent, StaffMember, UserAccount } from '../domain/staff';
 import type {
   BookingScript,
   Complaint,
@@ -583,6 +584,104 @@ export interface RosterApi {
   approveRoster(month: string, version: number): Promise<void>; // POST /rosters/{month}/approve
 }
 
+export interface PaySchemeRow {
+  target: PayTarget;
+  /** Должность или имя сотрудника. */
+  label: string;
+  position: Position;
+  positionText: string;
+  /** Кто считается по этой схеме сейчас. */
+  people: string[];
+  /** Все версии, поздние сверху. */
+  versions: PaySchemeVersion[];
+}
+
+export interface PaySchemesView {
+  /** Все должности штата, в том числе без схемы. */
+  positions: PaySchemeRow[];
+  /** Личные условия, в том числе уже отменённые. */
+  personal: PaySchemeRow[];
+  /** Работающие сотрудники, которым можно задать личные условия. */
+  employees: { id: string; name: string; position: Position; positionText: string }[];
+  /** Текущий месяц и первый месяц, расчёт которого ещё не утверждён: раньше него схему менять нельзя. */
+  month: string;
+  firstOpenMonth: string;
+}
+
+export interface PaySchemeInput {
+  target: PayTarget;
+  /** YYYY-MM */
+  from: string;
+  /** null — вернуть сотрудника к схеме должности. */
+  scheme: PayScheme | null;
+}
+
+/** Что изменится у людей, если применить схему к уже известному месяцу. */
+export interface PayPreviewRow {
+  name: string;
+  /** null — сейчас схемы нет. */
+  currentKop: Kop | null;
+  nextKop: Kop;
+  lines: PayLine[];
+  issues: PayIssue[];
+}
+
+export interface PayAdjustment {
+  id: string;
+  employeeId: string;
+  kind: AdjustmentKind;
+  amountKop: Kop;
+  comment: string;
+  who: string;
+}
+
+export interface PayrollRow {
+  employeeId: string;
+  name: string;
+  positionText: string;
+  dismissedAt?: string;
+  /** Личные условия вместо схемы должности. */
+  personal: boolean;
+  scheme: PayScheme | null;
+  workDays: number;
+  workMin: number;
+  lines: PayLine[];
+  issues: PayIssue[];
+  adjustments: PayAdjustment[];
+  totalKop: Kop;
+}
+
+export interface PayrollView {
+  month: string;
+  /** Месяцы, за которые есть табель, свежие сверху. */
+  months: string[];
+  status: 'open' | 'approved';
+  approvedAt?: Iso;
+  approvedBy?: string;
+  /** Месяц ещё идёт: табель взят по вчерашний день, сумма предварительная. */
+  partial: boolean;
+  rows: PayrollRow[];
+  totalKop: Kop;
+  /** Почему расчёт пока нельзя утвердить. */
+  blockers: string[];
+  /** Расчёт можно вернуть на доработку: следующий месяц ещё не утверждён. */
+  canReopen: boolean;
+}
+
+/** Зарплата (ЗП): схемы оплаты и расчёт за месяц. Всё закрыто правом payroll.manage. */
+export interface PayrollApi {
+  paySchemes(): Promise<PaySchemesView>; // GET /pay-schemes
+  setPayScheme(input: PaySchemeInput): Promise<void>; // POST /pay-schemes
+  /** Расчёт с новой схемой без сохранения. */
+  previewPayScheme(input: { target: PayTarget; scheme: PayScheme; month: string }): Promise<PayPreviewRow[]>; // POST /pay-schemes/preview
+  payroll(month: string): Promise<PayrollView>; // GET /payrolls/{month}
+  addPayAdjustment(input: { month: string; employeeId: string; kind: AdjustmentKind; amountKop: Kop; comment: string }): Promise<void>; // POST /payrolls/{month}/adjustments
+  removePayAdjustment(month: string, id: string): Promise<void>; // DELETE /payrolls/{month}/adjustments/{id}
+  /** expectedTotalKop — итог на экране: если данные изменились, сервер отвечает TOTAL_CHANGED. */
+  approvePayroll(month: string, expectedTotalKop: Kop): Promise<void>; // POST /payrolls/{month}/approve
+  reopenPayroll(month: string, reason: string): Promise<void>; // POST /payrolls/{month}/reopen
+}
+
 export interface LeadSource {
   id: string;
   name: string;
@@ -642,7 +741,7 @@ export interface AuthApi {
   changePassword(currentPassword: string, newPassword: string): Promise<void>; // POST /auth/password
 }
 
-export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi, ReportsApi, PricelistApi, BillingApi, DevicesApi {
+export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi, PayrollApi, ReportsApi, PricelistApi, BillingApi, DevicesApi {
   directory(): Promise<Directory>; // GET /directories/*
   day(date: string): Promise<DayGrid>; // GET /schedule/grid?from&to (один день)
   range(from: string, to: string): Promise<DayGrid[]>; // GET /schedule/grid?from&to

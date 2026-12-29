@@ -109,6 +109,8 @@ function build() {
         title: service.name,
         serviceIds: [service.id],
         source,
+        // Звонки принимает оператор: от этого зависит его доплата за первичных пациентов.
+        createdBy: source === 'Звонок' ? 'Мельникова Д. И.' : undefined,
         firstVisit: first,
         version: 1,
         closedAt: status === 'completed' ? end : undefined,

@@ -26,6 +26,7 @@ export const PERMISSIONS = [
   'report.own.view',
   'report.clinic.view',
   'staff.manage',
+  'payroll.manage',
   'roster.edit',
   'roster.manage',
   'pricelist.manage',

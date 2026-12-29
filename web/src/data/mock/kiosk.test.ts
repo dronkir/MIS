@@ -111,3 +111,44 @@ it('визит, который киоск не предлагал, отмети�
   await kiosk.finish();
   await expect(kiosk.submitData(DATA, true)).rejects.toMatchObject({ code: 'SESSION' });
 });
+
+it('запись к врачу: пациент с карточкой попадает в расписание с источником «Киоск»', async () => {
+  expect(await kiosk.bookIdentify('+7 900 000-00-22', '1984-12-24')).toEqual({ known: true, minor: false, consent: false });
+  const slot = (await kiosk.bookSlots('therapist')).flatMap((d) => d.slots)[0];
+  const { start } = await kiosk.book({ offerId: 'therapist', slot }, false);
+  const found = (await api.day(start.slice(0, 10))).appointments.find((a) => a.patientId === 'p-krylova' && a.start === start);
+  expect(found).toMatchObject({ source: 'Киоск', createdBy: 'пациент в киоске', doctorId: slot.doctorId });
+  // Сеанс закрыт: следующий пациент начинает сначала.
+  await expect(kiosk.bookSlots('therapist')).rejects.toMatchObject({ code: 'SESSION' });
+});
+
+it('запись впервые: без согласия и имени нельзя, время киоска и сайта общее', async () => {
+  expect(await kiosk.bookIdentify('+7 900 555-00-01', '1990-01-01')).toEqual({ known: false, minor: false, consent: true });
+  const slot = (await kiosk.bookSlots('surgeon')).flatMap((d) => d.slots)[0];
+  await expect(kiosk.book({ offerId: 'surgeon', slot }, true)).rejects.toMatchObject({ code: 'SESSION' });
+  const person = { lastName: 'Новый', firstName: 'Иван', middleName: '', reminders: true };
+  await expect(kiosk.bookPerson(person, false)).rejects.toMatchObject({ code: 'CONSENT_REQUIRED' });
+  await kiosk.bookPerson(person, true);
+  await kiosk.book({ offerId: 'surgeon', slot }, true);
+  await kiosk.bookIdentify('+7 900 555-00-02', '1991-01-01');
+  await kiosk.bookPerson({ ...person, lastName: 'Другой' }, true);
+  await expect(kiosk.book({ offerId: 'surgeon', slot }, true)).rejects.toMatchObject({ code: 'APPOINTMENT_OVERLAP' });
+});
+
+it('больше двух предстоящих визитов с киоска не записать, и это видно сразу', async () => {
+  const slots = async () => (await kiosk.bookSlots('therapist')).flatMap((d) => d.slots);
+  await kiosk.bookIdentify('+7 900 555-00-01', '1990-01-01');
+  await kiosk.bookPerson({ lastName: 'Новый', firstName: 'Иван', middleName: '', reminders: false }, true);
+  await kiosk.book({ offerId: 'therapist', slot: (await slots())[0] }, true);
+  await kiosk.bookIdentify('+7 900 555-00-01', '1990-01-01');
+  await kiosk.book({ offerId: 'therapist', slot: (await slots()).at(-1)! }, true);
+  await expect(kiosk.bookIdentify('+7 900 555-00-01', '1990-01-01')).rejects.toMatchObject({ code: 'TOO_MANY_VISITS' });
+});
+
+it('поиск визита и запись с теми же данными считаются одной попыткой', async () => {
+  for (const day of ['01', '02', '03', '04']) {
+    await kiosk.identify('+7 900 111-11-11', `1990-01-${day}`);
+    await kiosk.bookIdentify('+7 900 111-11-11', `1990-01-${day}`);
+  }
+  expect(await kiosk.identify('+7 900 000-00-22', '1984-12-24')).toHaveLength(1);
+});
