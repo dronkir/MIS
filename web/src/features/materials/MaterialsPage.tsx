@@ -4,12 +4,14 @@ import { fatal } from '../../data/connection';
 import { useMaterials } from '../../data/queries';
 import { Empty, ErrorState, Loading, PageHeader, TabPanel, Tabs } from '../../ui';
 import s from '../shared/backoffice.module.css';
+import { InventoryDoc } from './InventoryDoc';
+import { InventoryTab } from './InventoryTab';
 import { MovesTab } from './MovesTab';
 import { OrdersTab } from './OrdersTab';
 import { StockTab } from './StockTab';
 import { SuppliesTab } from './SuppliesTab';
 
-const TABS = { stock: 'Склады', orders: 'Заказы', supplies: 'Поступления', moves: 'Перемещения' };
+const TABS = { stock: 'Склады', orders: 'Заказы', supplies: 'Поступления', moves: 'Перемещения', inventory: 'Инвентаризация' };
 type Tab = keyof typeof TABS;
 
 /** Что открыть на соседней вкладке: форма приёмки по заказу или заказ недостающего. */
@@ -18,7 +20,7 @@ export interface Handoff {
   receiveOrderId?: string;
 }
 
-/** МАТ: склады, заказы, поступления, перемещения. Управляющая и ассистент (materials.manage). */
+/** МАТ: склады, заказы, поступления, перемещения, инвентаризация. Управляющая и ассистент (materials.manage). */
 export function MaterialsPage() {
   const data = useMaterials();
   const params = useParams();
@@ -33,7 +35,14 @@ export function MaterialsPage() {
   if (data.isLoading) return <Loading />;
   if (fatal(data.error) || !data.data) return <ErrorState error={data.error} />;
   const view = data.data;
-  const waiting = view.orders.filter((o) => o.status === 'review').length;
+  const label = (t: Tab) => {
+    const orders = view.orders.filter((o) => o.status === 'review').length;
+    const counts = view.inventories.filter((i) => i.status === 'draft').length;
+    if (t === 'orders' && orders > 0) return `${TABS[t]} (${orders} на согласовании)`;
+    if (t === 'inventory' && counts > 0) return `${TABS[t]} (${counts} в работе)`;
+    return TABS[t];
+  };
+  if (tab === 'inventory' && params.docId) return <InventoryDoc key={params.docId} view={view} id={params.docId} />;
 
   return (
     <>
@@ -43,7 +52,7 @@ export function MaterialsPage() {
         idPrefix="mat"
         value={tab}
         onChange={(t) => go(t)}
-        tabs={(Object.keys(TABS) as Tab[]).map((value) => ({ value, label: value === 'orders' && waiting > 0 ? `${TABS[value]} (${waiting} на согласовании)` : TABS[value] }))}
+        tabs={(Object.keys(TABS) as Tab[]).map((value) => ({ value, label: label(value) }))}
       />
       <TabPanel idPrefix="mat" value={tab}>
         <div className={s.panel}>
@@ -52,6 +61,7 @@ export function MaterialsPage() {
           {tab === 'orders' && <OrdersTab view={view} initialLines={handoff.orderLines} onReceive={(receiveOrderId) => go('supplies', { receiveOrderId })} />}
           {tab === 'supplies' && <SuppliesTab view={view} orderId={handoff.receiveOrderId} />}
           {tab === 'moves' && <MovesTab view={view} />}
+          {tab === 'inventory' && <InventoryTab view={view} />}
         </div>
       </TabPanel>
     </>

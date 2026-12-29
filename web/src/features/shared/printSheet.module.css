@@ -1,0 +1,13 @@
+/* Бланк виден только при печати, и только пока печатается именно он. */
+.printRoot {
+  display: none;
+}
+
+@media print {
+  :global(body[data-print]) > :global(#root) {
+    display: none !important;
+  }
+  :global(body[data-print]) .printRoot {
+    display: block;
+  }
+}

@@ -1,6 +1,6 @@
 /** Демо-данные финансов и материалов. Поставщики, цены и остатки вымышлены. */
 import { FEE_CATEGORY, MATERIALS_CATEGORY, type FinAccount, type FinOperation } from '../../domain/finance';
-import type { Batch, Material, MaterialOrder, StockMove, Supply, SupplyLine, Warehouse } from '../../domain/materials';
+import type { Batch, Inventory, Material, MaterialOrder, StockMove, Supply, SupplyLine, Warehouse } from '../../domain/materials';
 import { clinicIso } from '../../domain/time';
 import { allReceipts } from './history';
 
@@ -192,3 +192,44 @@ export const stockMoves: StockMove[] = [
   { id: 'mv-5', number: 'М-0005', kind: 'writeoff', date: '2027-02-06', fromId: 'w-r1', reason: 'Расход на приёмах', lines: [allLots('m-artic', 'sl-1', 6, 'b-2')], createdBy: ASSISTANT, createdAt: at('2027-02-06', 21, 30) },
   { id: 'mv-6', number: 'М-0006', kind: 'writeoff', date: '2027-02-06', fromId: 'w-r2', reason: 'Расход на приёмах', lines: [allLots('m-glove', 'sl-7', 20, 'b-13')], createdBy: ASSISTANT, createdAt: at('2027-02-06', 21, 35) },
 ];
+
+/** Строки по партиям склада: patch — сколько нашли, если не столько, сколько числилось. */
+const counted = (warehouseId: string, batchIds: string[], patch: Record<string, number> = {}) => {
+  const list = batches.filter((b) => b.warehouseId === warehouseId && batchIds.includes(b.id));
+  return {
+    lines: list.map((b) => ({ batchId: b.id, materialId: b.materialId, lot: b.lot, expiry: b.expiry, expectedQty: b.qty, countedQty: patch[b.id] ?? b.qty, packPriceKop: b.packPriceKop })),
+    counts: list.map((b) => ({ batchId: b.id, expectedQty: b.qty, countedQty: patch[b.id] ?? b.qty })),
+  };
+};
+
+/** Проведённый документ без расхождений и посчитанный черновик с недостачей и излишком. */
+export const inventories: (Inventory & { counts: { batchId: string; countedQty: number; expectedQty: number }[] })[] = [
+  {
+    id: 'inv-1',
+    number: 'И-0001',
+    date: '2027-02-05',
+    warehouseId: 'w-r2',
+    status: 'applied',
+    responsible: 'Сорокин А. П.',
+    comment: 'Проверка кабинета после первой раскладки',
+    ...counted('w-r2', ['b-3', 'b-6']),
+    createdBy: ASSISTANT,
+    createdAt: at('2027-02-05', 21, 10),
+    applied: { at: at('2027-02-05', 21, 40), by: ASSISTANT },
+  },
+  {
+    id: 'inv-2',
+    number: 'И-0002',
+    date: '2027-02-08',
+    warehouseId: 'w-main',
+    status: 'draft',
+    responsible: 'Белкина Ю. О.',
+    comment: 'Плановая, раз в месяц',
+    ...counted('w-main', batches.map((b) => b.id), { 'b-11': 192, 'b-4': 203, 'b-9': 17 }),
+    createdBy: ASSISTANT,
+    createdAt: at('2027-02-08', 8, 30),
+  },
+];
+
+/** Порядок складских документов по времени проведения. */
+export const stockJournal = ['sp-1', 'mv-1', 'mv-2', 'sp-2', 'inv-1', 'mv-3', 'mv-4', 'mv-5', 'mv-6'];

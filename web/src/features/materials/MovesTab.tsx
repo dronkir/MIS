@@ -8,12 +8,11 @@ import { formatDate } from '../../domain/time';
 import { Badge, Button, Empty, Segmented, Table } from '../../ui';
 import s from '../shared/backoffice.module.css';
 import { ReasonModal } from '../shared/ReasonModal';
-import { InventoryTable } from './Inventory';
 import { MoveForm } from './MoveForm';
 
 export function MovesTab({ view }: { view: MaterialsView }) {
   const [adding, setAdding] = useState(false);
-  const [kind, setKind] = useState<'transfer' | 'writeoff' | 'inventory'>('transfer');
+  const [kind, setKind] = useState<'transfer' | 'writeoff'>('transfer');
   const { can, user, today } = useSession();
   const [cancelling, setCancelling] = useState<StockMove | null>(null);
   const cancel = useOperationalMutation((a: { id: string; reason: string }) => api.cancelStockMove(a.id, a.reason));
@@ -31,7 +30,6 @@ export function MovesTab({ view }: { view: MaterialsView }) {
           options={[
             { value: 'transfer', label: 'Перемещения' },
             { value: 'writeoff', label: 'Списания' },
-            { value: 'inventory', label: 'Инвентаризации' },
           ]}
         />
         <div className={s.toolbarEnd}>
@@ -41,9 +39,7 @@ export function MovesTab({ view }: { view: MaterialsView }) {
         </div>
       </div>
       {adding && <MoveForm kind="transfer" view={view} onDone={() => setAdding(false)} />}
-      {kind === 'inventory' ? (
-        <InventoryTable view={view} rows={view.inventories} />
-      ) : rows.length === 0 ? (
+      {rows.length === 0 ? (
         <Empty>Документов пока нет.</Empty>
       ) : (
         <Table caption={kind === 'transfer' ? 'Перемещения между складами' : 'Списания материалов'}>

@@ -8,15 +8,13 @@ import { formatKop } from '../../domain/money';
 import { formatDate } from '../../domain/time';
 import { Badge, Button, Card, Kpi, Modal, numClass, Segmented, Table, TextField, useToast } from '../../ui';
 import s from '../shared/backoffice.module.css';
-import { InventoryForm, InventoryTable } from './Inventory';
 import { MoveForm } from './MoveForm';
 
 export function StockTab({ view, onOrder }: { view: MaterialsView; onOrder: (lines: { materialId: string; packs: number }[]) => void }) {
   const { today, can } = useSession();
   const [warehouse, setWarehouse] = useState('all');
-  const [form, setForm] = useState<'material' | 'warehouse' | 'writeoff' | 'inventory' | null>(null);
+  const [form, setForm] = useState<'material' | 'warehouse' | 'writeoff' | null>(null);
   const [editing, setEditing] = useState<Material | null>(null);
-  const pending = view.inventories.filter((i) => i.status === 'review');
   const warehouseId = warehouse === 'all' ? undefined : warehouse;
   const rows = stockRows(view.materials, view.batches, view.orders, today, warehouseId);
   const toOrder = rows.filter((r) => r.suggestPacks > 0);
@@ -29,7 +27,6 @@ export function StockTab({ view, onOrder }: { view: MaterialsView; onOrder: (lin
         <Segmented legend="Склад" value={warehouse} onChange={setWarehouse} options={[{ value: 'all', label: 'Все' }, ...view.warehouses.map((w) => ({ value: w.id, label: w.name }))]} />
         <div className={s.toolbarEnd}>
           <Button onClick={() => setForm('writeoff')}>Списать</Button>
-          <Button onClick={() => setForm('inventory')}>Инвентаризация</Button>
           <Button onClick={() => setForm('material')}>+ Материал</Button>
           <Button onClick={() => setForm('warehouse')}>+ Склад</Button>
           <Button variant="primary" disabled={toOrder.length === 0} onClick={() => onOrder(toOrder.map((r) => ({ materialId: r.material.id, packs: r.suggestPacks })))}>
@@ -40,17 +37,10 @@ export function StockTab({ view, onOrder }: { view: MaterialsView; onOrder: (lin
       {form === 'material' && <MaterialForm view={view} onDone={() => setForm(null)} />}
       {form === 'warehouse' && <WarehouseForm onDone={() => setForm(null)} />}
       {form === 'writeoff' && <MoveForm key={warehouse} kind="writeoff" view={view} fromId={warehouseId} onDone={() => setForm(null)} />}
-      {form === 'inventory' && <InventoryForm key={`inv-${warehouse}`} view={view} warehouseId={warehouseId} onDone={() => setForm(null)} />}
       {editing && (
         <Modal open title="Изменить материал" onClose={() => setEditing(null)}>
           <MaterialForm view={view} material={editing} onDone={() => setEditing(null)} />
         </Modal>
-      )}
-      {pending.length > 0 && (
-        <Card aria-labelledby="inv-pending">
-          <h2 id="inv-pending">Инвентаризации на проверке</h2>
-          <InventoryTable view={view} rows={pending} />
-        </Card>
       )}
       <div className={s.kpis}>
         <Kpi label="Ниже минимума" value={rows.filter((r) => r.low).length} tone={rows.some((r) => r.low) ? 'warn' : undefined} />

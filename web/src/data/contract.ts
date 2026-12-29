@@ -435,6 +435,8 @@ export interface MaterialsView {
   supplies: Supply[];
   moves: StockMove[];
   inventories: Inventory[];
+  /** Кого можно назначить ответственным за инвентаризацию: работающие ассистенты и управляющие. */
+  responsibles: { id: string; name: string }[];
 }
 
 export interface NewSupply {
@@ -453,6 +455,14 @@ export interface NewStockMove {
   reason?: string;
   lines: { materialId: string; qty: number }[];
   /** Один на форму: повтор после обрыва связи не спишет товар второй раз. */
+  idempotencyKey: string;
+}
+
+export interface NewInventory {
+  warehouseId: string;
+  responsibleId: string;
+  comment?: string;
+  /** Двойное нажатие не заведёт два документа. */
   idempotencyKey: string;
 }
 
@@ -513,8 +523,11 @@ export interface BackofficeApi {
   cancelSupply(id: string, reason: string): Promise<void>; // POST /supplies/{id}/cancel
   createStockMove(input: NewStockMove): Promise<void>; // POST /stock-moves (Idempotency-Key)
   cancelStockMove(id: string, reason: string): Promise<void>; // POST /stock-moves/{id}/cancel
-  createInventory(warehouseId: string, counts: { batchId: string; countedQty: number }[]): Promise<void>; // POST /inventories
-  decideInventory(id: string, approve: boolean, reason?: string): Promise<void>; // POST /inventories/{id}/decision
+  createInventory(input: NewInventory): Promise<{ id: string }>; // POST /inventories (Idempotency-Key): черновик с номером
+  /** Только изменённые строки: двое считают один склад и не затирают друг друга. countedQty: null стирает цифру. */
+  saveInventoryCounts(id: string, counts: { batchId: string; countedQty: number | null }[]): Promise<void>; // PATCH /inventories/{id}/counts
+  applyInventory(id: string): Promise<void>; // POST /inventories/{id}/apply: меняет остатки, обратно нельзя
+  cancelInventory(id: string, reason: string): Promise<void>; // POST /inventories/{id}/cancel
 }
 
 export interface StaffView {

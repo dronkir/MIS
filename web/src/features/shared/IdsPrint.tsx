@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useCallback } from 'react';
 import { IDS_LABEL } from '../../domain/consents';
 import { ageOn, formatDate } from '../../domain/time';
 import type { IdsKind, Patient, Service } from '../../domain/types';
 import s from './IdsPrint.module.css';
+import { usePrintSheet } from './printSheet';
 
 /** Вмешательство, которое попадает в бланк ИДС: услуга из плана, приёма или визита. */
 export interface IdsIntervention {
@@ -130,33 +130,8 @@ export function IdsSheet({ data }: { data: IdsSheetData }) {
   );
 }
 
-/**
- * Печать одного бланка ИДС без остальной страницы: бланк рендерится в портал
- * в body, на время печати body получает data-print="ids", и CSS прячет всё, кроме бланка.
- */
+/** Печать одного бланка ИДС без остальной страницы. */
 export function useIdsPrint() {
-  const [sheet, setSheet] = useState<IdsSheetData | null>(null);
-
-  useEffect(() => {
-    if (!sheet) return;
-    document.body.dataset.print = 'ids';
-    const done = () => {
-      delete document.body.dataset.print;
-      setSheet(null);
-    };
-    window.addEventListener('afterprint', done, { once: true });
-    // Даём React дорисовать портал, затем открываем диалог печати.
-    const t = window.setTimeout(() => {
-      window.print();
-    }, 0);
-    return () => {
-      window.clearTimeout(t);
-      window.removeEventListener('afterprint', done);
-      delete document.body.dataset.print;
-    };
-  }, [sheet]);
-
-  const print = useCallback((data: IdsSheetData) => setSheet(data), []);
-  const portal = sheet ? createPortal(<div className={s.printRoot}><IdsSheet data={sheet} /></div>, document.body) : null;
-  return { print, portal };
+  const { print, portal } = usePrintSheet('ids');
+  return { print: useCallback((data: IdsSheetData) => print(<IdsSheet data={data} />), [print]), portal };
 }
