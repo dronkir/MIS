@@ -16,6 +16,7 @@ import type { Report, ReportBreakdown, ReportName } from '../domain/reports';
 import type { Tender } from '../domain/fiscal';
 import type { Batch, Material, MaterialOrder, Inventory, StockMove, StockMoveKind, Supply, Warehouse } from '../domain/materials';
 import type { RosterCellInput, RosterCorrection, RosterPeriod, RosterRow } from '../domain/roster';
+import type { KpiMetric } from '../domain/doctorKpi';
 import type { AdjustmentKind, PayIssue, PayLine, PayScheme, PaySchemeVersion, PayStepKey, PayTarget } from '../domain/payroll';
 import type { AccessInput, EmployeeInput, Position, StaffEvent, StaffMember, UserAccount } from '../domain/staff';
 import type {
@@ -495,6 +496,8 @@ export interface ReportQuery {
   /** Только для «Выручки». */
   by?: ReportBreakdown;
   doctorId?: string;
+  /** Только для «Показателей врачей»; пусто — все показатели одной таблицей. */
+  metric?: KpiMetric;
   /** Только для «Кассы за смену»; пусто — текущая смена. */
   shift?: number;
 }
@@ -625,7 +628,7 @@ export interface PaySchemesView {
   /** Личные условия, в том числе уже отменённые. */
   personal: PaySchemeRow[];
   /** Работающие сотрудники, которым можно задать личные условия. */
-  employees: { id: string; name: string; position: Position; positionText: string }[];
+  employees: { id: string; name: string; position: Position; positionText: string; /** Схема его должности. */ base: PayTarget }[];
   /** Текущий месяц и первый месяц, расчёт которого ещё не утверждён: раньше него схему менять нельзя. */
   month: string;
   firstOpenMonth: string;

@@ -4,7 +4,7 @@ import type { Permission } from './types';
  * Отчёты (ОТЧ-01…06). Сервер отдаёт их в одном табличном виде, поэтому экран и выгрузка в Excel
  * всегда показывают одни и те же цифры, а новый отчёт не требует новой страницы.
  */
-export type ReportName = 'revenue' | 'load' | 'visits' | 'plan' | 'shift' | 'debtors' | 'my-output' | 'materials';
+export type ReportName = 'revenue' | 'load' | 'visits' | 'plan' | 'shift' | 'debtors' | 'my-output' | 'materials' | 'doctor-kpi';
 export type ReportBreakdown = 'doctor' | 'service' | 'direction' | 'method' | 'patient' | 'day';
 
 /** text — строка, date — YYYY-MM-DD, money — копейки, int — штуки, percent — доля 0…1, minutes — минуты. */
@@ -51,6 +51,7 @@ export const REPORTS: { name: ReportName; label: string; anyOf: Permission[] }[]
   { name: 'my-output', label: 'Моя выработка', anyOf: ['report.own.view'] },
   { name: 'revenue', label: 'Выручка', anyOf: ['report.clinic.view'] },
   { name: 'plan', label: 'План и факт', anyOf: ['report.clinic.view'] },
+  { name: 'doctor-kpi', label: 'Показатели врачей', anyOf: ['report.clinic.view'] },
   { name: 'load', label: 'Загрузка', anyOf: ['report.clinic.view'] },
   { name: 'visits', label: 'Визиты и пациенты', anyOf: ['report.clinic.view'] },
   // Деньги смены и долги видит тот, кто принимает оплату; прошлые смены — только с правом на отчёты клиники.

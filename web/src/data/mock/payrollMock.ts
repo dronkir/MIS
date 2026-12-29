@@ -24,13 +24,15 @@ import {
 import type { Direction } from '../../domain/pricelist';
 import { cellMinutes, type RosterDays, shiftMonth } from '../../domain/roster';
 import { positionText, shortNameOf, type StaffMember } from '../../domain/staff';
-import { clinicParts } from '../../domain/time';
+import { clinicParts, monthEnd } from '../../domain/time';
 import type { Appointment, IdsKind, Permission, RenderedService, Service } from '../../domain/types';
 import { ApiError, type PayAdjustment, type PayrollApi, type PayrollRow, type PayrollView, type PaySchemeRow } from '../contract';
+import type { createDoctorKpiMock } from './doctorKpiMock';
 import { DEMO_NOW, DEMO_TODAY } from './fixtures';
 import { paySchemes, PAYROLL_START } from './payrollFixtures';
 
 interface Ctx {
+  kpi: ReturnType<typeof createDoctorKpiMock>['collect'];
   require: (p: Permission) => void;
   can: (p: Permission) => boolean;
   audit: (action: string, details: string) => void;
@@ -60,7 +62,7 @@ const POSITION_ORDER: StaffMember['position'][] = ['doctor', 'assistant', 'admin
 const byPosition = (a: { position: StaffMember['position'] }, b: { position: StaffMember['position'] }) => POSITION_ORDER.indexOf(a.position) - POSITION_ORDER.indexOf(b.position);
 const monthOf = (iso: string) => clinicParts(iso).date.slice(0, 7);
 
-export function createPayrollMock({ require, can, audit, nextId, delay, who, userKey, members, timesheets, data, services }: Ctx) {
+export function createPayrollMock({ kpi, require, can, audit, nextId, delay, who, userKey, members, timesheets, data, services }: Ctx) {
   const schemes = paySchemes();
   const closed = new Map<string, Closed>();
   const returns = new Map<string, NonNullable<PayrollView['returned']>>();
@@ -118,6 +120,8 @@ export function createPayrollMock({ require, can, audit, nextId, delay, who, use
 
   const factsFor = (month: string) => {
     const sheet = timesheets().find((t) => t.month === month);
+    const metrics = kpi(`${month}-01`, monthEnd(`${month}-01`));
+    const workedBefore = (id: string) => timesheets().some((t) => t.month < month && Object.values(t.days[id] ?? {}).some((c) => c.kind === 'work'));
     const rendered = servicesOf(month);
     const visits = data().appointments.filter((a) => a.status === 'completed' && monthOf(a.start) === month);
     return (e: StaffMember): PayFacts => {
@@ -134,6 +138,8 @@ export function createPayrollMock({ require, can, audit, nextId, delay, who, use
         days,
         services: each((test) => rendered.filter((x) => test(x.visit)).map((x) => x.fact)),
         visits: each((test) => visits.filter(test).map((a) => ({ first: a.firstVisit }))),
+        ...(e.position === 'doctor' && { kpi: metrics.of(e.id).values }),
+        firstMonth: !workedBefore(e.id),
         labKop: adjustments.filter((x) => x.month === month && x.employeeId === e.id && x.kind === 'lab').reduce((n, x) => n + x.amountKop, 0),
       };
     };
@@ -243,7 +249,7 @@ export function createPayrollMock({ require, can, audit, nextId, delay, who, use
       const personal = working
         .filter((e) => schemes.has(employeeTarget(e.id)))
         .map((e): PaySchemeRow => ({ target: employeeTarget(e.id), label: shortNameOf(e), position: e.position, positionText: positionText(e), people: [shortNameOf(e)], versions: versions(employeeTarget(e.id)) }));
-      const employees = [...working].sort(byPosition).map((e) => ({ id: e.id, name: shortNameOf(e), position: e.position, positionText: positionText(e) }));
+      const employees = [...working].sort(byPosition).map((e) => ({ id: e.id, name: shortNameOf(e), position: e.position, positionText: positionText(e), base: positionTarget(e) }));
       return delay(structuredClone({ positions: [...positions.values()], personal, employees, month: thisMonth, firstOpenMonth: firstOpenMonth() }));
     },
 

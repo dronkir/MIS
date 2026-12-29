@@ -6,6 +6,7 @@
 import { amountOf } from '../../domain/appointment';
 import type { MockReceipt } from './billingMock';
 import { holdsSlot } from '../../domain/appointment';
+import type { KpiMetric } from '../../domain/doctorKpi';
 import { formatKop } from '../../domain/money';
 import { REPORTS, type Cell, type Report, type ReportBreakdown, type ReportColumn, type ReportSection } from '../../domain/reports';
 import { addDays, clinicParts, durationMin, formatDate, formatMonth, hhmm, monthEnd, monthStart, weekdayMon0 } from '../../domain/time';
@@ -30,6 +31,7 @@ interface Ctx {
   data: () => { patients: Patient[]; appointments: Appointment[]; rendered: RenderedService[]; receipts: MockReceipt[] };
   debtOf: (patientId: string) => number;
   stockUsage: (from: string, to: string) => StockUsage[];
+  doctorKpi: (from: string, to: string, metric?: KpiMetric) => Omit<Report, 'name' | 'period'>;
 }
 
 const METHODS: Record<PaymentMethod, string> = { cash: 'Наличные', card: 'Карта', sbp: 'СБП' };
@@ -390,7 +392,7 @@ export function createReportsMock(ctx: Ctx): ReportsApi {
         { title: 'По услугам', columns: [col('Услуга', 'text'), col('Количество', 'int'), col('Сумма', 'money', true), col('Доля', 'percent')], rows: [...groupBy(list, (r) => r.name)].map(([k, rs]): Cell[] => [k, sum(rs, (r) => r.qty), sum(rs, amount), share(sum(rs, amount), total)]).sort(desc(2)), total: ['Итого', sum(list, (r) => r.qty), total, total > 0 ? 1 : null], empty: 'За этот период услуг не оказано.' },
         { title: 'По дням', columns: [col('День', 'date'), col('Визитов', 'int'), col('Сумма', 'money', true)], rows: [...groupBy(list, (r) => dayOf(r.renderedAt))].map(([k, rs]): Cell[] => [k, visitsOf(rs), sum(rs, amount)]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))), total: ['Итого', visitsOf(list), total], empty: 'За этот период услуг не оказано.' },
       ],
-      notes: ['Выработка — услуги, которые вы оказали, по цене со скидкой, по дате оказания. Это не расчёт зарплаты: правила начисления клиника ещё не утвердила.'],
+      notes: ['Выработка — услуги, которые вы оказали, по цене со скидкой, по дате оказания. Это не расчёт зарплаты.'],
     };
   }
 
@@ -441,7 +443,7 @@ export function createReportsMock(ctx: Ctx): ReportsApi {
     if (q.name === 'debtors') return { name: q.name, ...debtors() };
     if (!isDate(q.from) || !isDate(q.to) || q.from > q.to) throw new ApiError('VALIDATION', 'Проверьте период отчёта.');
     if (q.name === 'plan') return { name: q.name, period: formatMonth(q.to), ...planReport(q) };
-    const make = { revenue, load, visits: visitsReport, 'my-output': myOutput, materials: materialsReport }[q.name];
+    const make = { revenue, load, visits: visitsReport, 'my-output': myOutput, materials: materialsReport, 'doctor-kpi': (x: ReportQuery) => ctx.doctorKpi(x.from, x.to, x.metric) }[q.name];
     return { name: q.name, period: `${formatDate(q.from)} – ${formatDate(q.to)}`, ...make(q) };
   }
 

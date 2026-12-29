@@ -8,8 +8,38 @@ const rub = (n: number) => n * 100;
 export const PAYROLL_START = '2027-01';
 const DEMO_AUTHOR = 'Условные данные демо';
 
+/** Ступени, показатели и минимум первого месяца. Сумма в час у каждой специализации своя. */
+const doctor = (hourRub: number): PayScheme => ({
+  rules: [
+    {
+      kind: 'percent',
+      scope: 'own',
+      money: 'rendered',
+      percent: 10,
+      steps: [
+        { fromKop: rub(200_000), percent: 12 },
+        { fromKop: rub(400_000), percent: 15 },
+      ],
+      kpi: {
+        red: 0.7,
+        yellow: 0.85,
+        items: [
+          { metric: 'conversion', weight: 1, redBelow: 0.2, greenFrom: 0.5 },
+          { metric: 'redirect', weight: 1, redBelow: 0.1, greenFrom: 0.3 },
+          { metric: 'timing', weight: 1, redBelow: 0.7, greenFrom: 0.9 },
+          { metric: 'hour', weight: 1, redBelow: rub(hourRub / 2), greenFrom: rub(hourRub) },
+        ],
+      },
+    },
+  ],
+  guaranteeKop: rub(50_000),
+  guaranteeFirstMonth: true,
+});
+
 const schemes: Record<PayTarget, PayScheme> = {
-  'position:doctor': { rules: [{ kind: 'percent', scope: 'own', money: 'paid', percent: 25, byDirection: { implant: 15, ortho: 20 }, minusLab: true }], guaranteeKop: rub(60_000) },
+  'position:doctor:терапевт': doctor(6_000),
+  'position:doctor:хирург': doctor(8_000),
+  'position:doctor:ортопед': doctor(10_000),
   'position:assistant': {
     rules: [
       { kind: 'shift', rateKop: rub(2_500), per: 'shift' },

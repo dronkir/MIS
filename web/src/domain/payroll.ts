@@ -3,11 +3,12 @@
  * только считает по ним. Все суммы — до вычета НДФЛ. Это управленческий расчёт, а не бухгалтерия:
  * отпускные, больничные, налоги и взносы сюда не входят.
  */
+import { isMoneyMetric, KPI_LABEL, type KpiMetric } from './doctorKpi';
 import { formatKop } from './money';
 import type { Direction } from './pricelist';
 import { DIRECTION_LABEL } from './pricelist';
 import { cellMinutes, hoursText, type RosterDays } from './roster';
-import { POSITION_LABEL, type Position, type StaffMember } from './staff';
+import { type Position, positionText, type StaffMember } from './staff';
 import { formatDayMonth, formatMonth } from './time';
 import type { Kop, Permission } from './types';
 
@@ -17,6 +18,22 @@ export const monthStartText = (month: string) => `${formatDayMonth(`${month}-01`
 
 /** Чью выручку или визиты берём: врача, врачей в смену ассистента, записанных сотрудником, всей клиники. */
 export type PayScope = 'own' | 'assisted' | 'booked' | 'clinic';
+
+/** Норма одного показателя: ниже redBelow — красная зона, от greenFrom — зелёная, между ними жёлтая. */
+export interface PayKpiItem {
+  metric: KpiMetric;
+  /** Доля показателя в общем коэффициенте. Веса делятся на свою сумму. */
+  weight: number;
+  /** Доля от 0 до 1 или копейки, как у самого показателя. */
+  redBelow: number;
+  greenFrom: number;
+}
+/** Поправочный коэффициент к проценту. В зелёной зоне он всегда 1. */
+export interface PayKpi {
+  red: number;
+  yellow: number;
+  items: PayKpiItem[];
+}
 
 export type PayRule =
   /** Оклад за месяц, полностью отработанный по норме. */
@@ -30,6 +47,10 @@ export type PayRule =
       /** paid — оплаченная часть услуг, rendered — оказанные услуги. */
       money: 'paid' | 'rendered';
       percent: number;
+      /** Ступени: с этой выручки месяца процент действует на всю сумму. До первой ступени — percent. */
+      steps?: { fromKop: Kop; percent: number }[];
+      /** Процент умножается на коэффициент показателей врача. */
+      kpi?: PayKpi;
       /** Направления со своим процентом. */
       byDirection?: Partial<Record<Direction, number>>;
       /** Вычесть затраты на лабораторию из ортопедии до начисления процента. */
@@ -46,6 +67,8 @@ export interface PayScheme {
   rules: PayRule[];
   /** Начислено не меньше этой суммы за полностью отработанный график. */
   guaranteeKop?: Kop;
+  /** Минимум только на первый календарный месяц работы. */
+  guaranteeFirstMonth?: true;
   /** Полный месяц в часах для оклада и гарантии. Пусто — часы утверждённого графика. */
   normHours?: number;
 }
@@ -106,7 +129,9 @@ export function ruleText(r: PayRule): string {
       return `${formatKop(r.rateKop)} за ${r.per === 'day' ? 'рабочий день' : 'смену'}`;
     case 'percent': {
       const special = directionsOf(r).map(([d, p]) => `${DIRECTION_LABEL[d].toLowerCase()} ${percentText(p)}`);
-      return `${percentText(r.percent)} от ${r.money === 'paid' ? 'оплаченных' : 'оказанных'} услуг (${SCOPE_LABEL[r.scope]})${special.length ? `; ${special.join(', ')}` : ''}${r.minusLab ? '; минус лаборатория' : ''}`;
+      const steps = (r.steps ?? []).map((x) => `от ${formatKop(x.fromKop)} ${percentText(x.percent)}`);
+      const kpi = r.kpi ? `; коэффициент: ${r.kpi.items.map((x) => KPI_LABEL[x.metric].toLowerCase()).join(', ')}` : '';
+      return `${percentText(r.percent)} от ${r.money === 'paid' ? 'оплаченных' : 'оказанных'} услуг (${SCOPE_LABEL[r.scope]})${steps.length ? `; ${steps.join(', ')}` : ''}${kpi}${special.length ? `; ${special.join(', ')}` : ''}${r.minusLab ? '; минус лаборатория' : ''}`;
     }
     case 'visit':
       return `${formatKop(r.rateKop)} за ${r.firstOnly ? 'первичный визит' : 'визит'} (${SCOPE_LABEL[r.scope]})`;
@@ -117,7 +142,22 @@ export function ruleText(r: PayRule): string {
 export const schemeText = (s: PayScheme) =>
   s.unpaid
     ? ['Зарплата не начисляется']
-    : [...s.rules.map(ruleText), ...(s.guaranteeKop ? [`Не меньше ${formatKop(s.guaranteeKop)} за месяц`] : []), ...(s.normHours ? [`Норма ${hoursText(s.normHours * 60)} ч в месяц`] : [])];
+    : [...s.rules.map(ruleText), ...(s.guaranteeKop ? [`Не меньше ${formatKop(s.guaranteeKop)} за ${s.guaranteeFirstMonth ? 'первый месяц работы' : 'месяц'}`] : []), ...(s.normHours ? [`Норма ${hoursText(s.normHours * 60)} ч в месяц`] : [])];
+
+/** Новый коэффициент: нормы пустые, их вносит управляющая. */
+export const newKpiItem = (metric: KpiMetric): PayKpiItem => ({ metric, weight: 1, redBelow: 0, greenFrom: 0 });
+
+function kpiProblem(k: PayKpi): string | null {
+  if (k.items.length === 0) return 'Показатели: выберите хотя бы один.';
+  if (![k.red, k.yellow].every((n) => n >= 0 && n <= 1) || k.red > k.yellow) return 'Показатели: коэффициент красной зоны не больше жёлтой, оба от 0 до 100 %.';
+  for (const x of k.items) {
+    const name = `«${KPI_LABEL[x.metric]}»`;
+    if (!(x.weight > 0)) return `${name}: укажите вес больше нуля.`;
+    if (!(x.greenFrom > 0) || !(x.redBelow >= 0) || x.redBelow > x.greenFrom) return `${name}: укажите нормы, граница красной зоны не выше зелёной.`;
+    if (!isMoneyMetric(x.metric) && x.greenFrom > 1) return `${name}: норма не больше 100 %.`;
+  }
+  return null;
+}
 
 const isPercent = (n: number) => Number.isFinite(n) && n >= 0 && n <= 100;
 /** Первая ошибка схемы. Те же правила проверяют экран и сервер. */
@@ -135,6 +175,11 @@ export function schemeProblem(s: PayScheme, position: Position): string | null {
       const all = [r.percent, ...directionsOf(r).map(([, p]) => p)];
       if (!all.every(isPercent)) return `${name}: процент от 0 до 100.`;
       if (!all.some((p) => p > 0)) return `${name}: укажите процент.`;
+      const steps = r.steps ?? [];
+      if (!steps.every((x, i) => x.fromKop > (steps[i - 1]?.fromKop ?? 0) && isPercent(x.percent))) return `${name}: ступени идут по возрастанию выручки, процент от 0 до 100.`;
+      if (r.kpi && r.scope !== 'own') return `${name}: показатели есть только у врача и его пациентов.`;
+      const kpi = r.kpi && kpiProblem(r.kpi);
+      if (kpi) return kpi;
     }
   }
   const kinds = s.rules.map((r) => r.kind);
@@ -151,6 +196,7 @@ export function schemeWarnings(s: PayScheme): string[] {
   const time = s.rules.filter((r) => ['salary', 'hour', 'shift'].includes(r.kind)).length;
   if (time > 1) out.push('Одно и то же время оплачивается дважды: в схеме несколько правил за отработанное время.');
   const scopes = s.rules.flatMap((r) => (r.kind === 'percent' ? [r.scope] : []));
+  for (const r of s.rules) if (r.kind === 'percent' && r.steps?.some((x, i) => x.percent < (r.steps![i - 1]?.percent ?? r.percent))) out.push('На одной из ступеней процент ниже, чем до неё: врачу станет невыгодно её достигать.');
   if (new Set(scopes).size < scopes.length) out.push('Два процента считаются от одной и той же выручки.');
   if (time === 0 && !s.guaranteeKop) out.push('Нет оплаты за время и гарантированного минимума: в пустой месяц начислится 0 ₽.');
   if (s.rules.some((r) => r.kind === 'percent' && r.money === 'rendered')) out.push('Процент от оказанных услуг начислится и с неоплаченных: клиника платит раньше, чем получила деньги.');
@@ -173,6 +219,10 @@ export interface PayFacts {
   days: RosterDays;
   services: Partial<Record<PayScope, PayServiceFact[]>>;
   visits: Partial<Record<PayScope, { first: boolean }[]>>;
+  /** Показатели врача. */
+  kpi?: Record<KpiMetric, number | null>;
+  /** В этом месяце у сотрудника первые смены. */
+  firstMonth?: boolean;
   labKop: Kop;
 }
 
@@ -181,6 +231,8 @@ export interface PayLine {
   /** Как получилась сумма. */
   detail: string;
   amountKop: Kop;
+  /** Из чего сложился коэффициент показателей. */
+  notes?: string[];
 }
 export interface PayIssue {
   level: 'error' | 'warn';
@@ -188,6 +240,25 @@ export interface PayIssue {
 }
 
 const sum = <T>(list: T[], f: (x: T) => number) => list.reduce((n, x) => n + f(x), 0);
+
+const kpiText = (m: KpiMetric, n: number) => (isMoneyMetric(m) ? formatKop(Math.round(n / 100) * 100) : percentText(Math.round(n * 1000) / 10));
+const coefText = (n: number) => String(Math.round(n * 10_000) / 10_000).replace('.', ',');
+
+/** Средний взвешенный коэффициент. Показатель без данных не участвует: врач не виноват, что первичных к нему не записали. */
+export function kpiCoef(kpi: PayKpi, values: PayFacts['kpi']): { coef: number; notes: string[]; missing: KpiMetric[] } {
+  const known = kpi.items.flatMap((x) => {
+    const value = values?.[x.metric] ?? null;
+    if (value === null) return [];
+    const [zone, k] = value < x.redBelow ? ['красная', kpi.red] : value < x.greenFrom ? ['жёлтая', kpi.yellow] : ['зелёная', 1];
+    return [{ x, value, zone, k: k as number }];
+  });
+  const weight = sum(known, ({ x }) => x.weight);
+  return {
+    coef: weight > 0 ? sum(known, ({ x, k }) => x.weight * k) / weight : 1,
+    notes: known.map(({ x, value, zone, k }) => `${KPI_LABEL[x.metric]} ${kpiText(x.metric, value)}: ${zone} зона, ${coefText(k)}, вес ${percentText(Math.round((x.weight / weight) * 1000) / 10)}`),
+    missing: kpi.items.filter((x) => !known.some((y) => y.x === x)).map((x) => x.metric),
+  };
+}
 
 export function calculatePay(scheme: PayScheme, facts: PayFacts): { lines: PayLine[]; issues: PayIssue[] } {
   const lines: PayLine[] = [];
@@ -223,7 +294,7 @@ export function calculatePay(scheme: PayScheme, facts: PayFacts): { lines: PayLi
       const n = r.per === 'day' ? work.length : sum(work, (c) => c.shifts.length);
       lines.push({ label: r.per === 'day' ? 'Ставка за день' : label, detail: `${r.per === 'day' ? 'Дней' : 'Смен'}: ${n} × ${formatKop(r.rateKop)}`, amountKop: n * r.rateKop });
     } else if (r.kind === 'percent') {
-      percentLines(r, facts, lines);
+      percentLines(r, facts, lines, issues);
     } else if (r.kind === 'visit') {
       const n = (facts.visits[r.scope] ?? []).filter((v) => !r.firstOnly || v.first).length;
       lines.push({ label: r.firstOnly ? 'За первичные визиты' : 'За визиты', detail: `Визитов: ${n} × ${formatKop(r.rateKop)}`, amountKop: n * r.rateKop });
@@ -234,7 +305,7 @@ export function calculatePay(scheme: PayScheme, facts: PayFacts): { lines: PayLi
     }
   }
 
-  if (scheme.guaranteeKop) {
+  if (scheme.guaranteeKop && (!scheme.guaranteeFirstMonth || facts.firstMonth)) {
     const floor = Math.round(scheme.guaranteeKop * share(normMin, 'Гарантированный минимум'));
     const earned = sum(lines, (l) => l.amountKop);
     if (earned < floor) {
@@ -246,17 +317,25 @@ export function calculatePay(scheme: PayScheme, facts: PayFacts): { lines: PayLi
 }
 
 /** Направление со своим процентом идёт отдельной строкой, если по нему были услуги. Поправки прошлых месяцев — тоже отдельно. */
-function percentLines(r: Extract<PayRule, { kind: 'percent' }>, facts: PayFacts, lines: PayLine[]) {
+function percentLines(r: Extract<PayRule, { kind: 'percent' }>, facts: PayFacts, lines: PayLine[], issues: PayIssue[]) {
   const what = r.money === 'paid' ? 'оплачено' : 'оказано';
   const base = (x: PayServiceFact) => (r.money === 'paid' ? x.paidKop : x.renderedKop);
   const own = (d?: Direction) => (d ? r.byDirection?.[d] : undefined);
   const services = facts.services[r.scope] ?? [];
-  const add = (name: string, baseKop: Kop, percent: number) => lines.push({ label: `Процент: ${name}`, detail: `${SCOPE_LABEL[r.scope]}, ${what} ${formatKop(baseKop)} × ${percentText(percent)}`, amountKop: Math.round((baseKop * percent) / 100) });
-
   const now = services.filter((x) => !x.late);
+  // Ступень выбирается по всей выручке месяца. Поправки прошлых месяцев её не сдвигают.
+  const reached = sum(now, base);
+  const rate = (r.steps ?? []).filter((x) => x.fromKop <= reached).at(-1)?.percent ?? r.percent;
+  const kpi = r.kpi && kpiCoef(r.kpi, facts.kpi);
+  const coef = kpi?.coef ?? 1;
+  if (kpi && kpi.missing.length > 0 && reached > 0) issues.push({ level: 'warn', text: `Нет данных для показателей: ${kpi.missing.map((m) => KPI_LABEL[m].toLowerCase()).join(', ')}. Коэффициент посчитан без них.` });
+  const times = kpi ? ` × коэффициент ${coefText(coef)}` : '';
+  const add = (name: string, baseKop: Kop, percent: number, notes?: string[]) =>
+    lines.push({ label: `Процент: ${name}`, detail: `${SCOPE_LABEL[r.scope]}, ${what} ${formatKop(baseKop)} × ${percentText(percent)}${times}`, amountKop: Math.round(((baseKop * percent) / 100) * coef), ...(notes?.length && { notes }) });
+
   const common = now.filter((x) => own(x.direction) === undefined);
   const special = directionsOf(r);
-  add(special.length > 0 ? 'остальные услуги' : 'все услуги', sum(common, base), r.percent);
+  add(special.length > 0 ? 'остальные услуги' : 'все услуги', sum(common, base), rate, kpi?.notes);
   for (const [d, p] of special) {
     const list = now.filter((x) => x.direction === d);
     if (list.length > 0) add(DIRECTION_LABEL[d].toLowerCase(), sum(list, base), p);
@@ -268,12 +347,12 @@ function percentLines(r: Extract<PayRule, { kind: 'percent' }>, facts: PayFacts,
     lines.push({
       label: 'Процент: поправка за прошлые месяцы',
       detail: `${SCOPE_LABEL[r.scope]}, оплаченные долги и возвраты: ${formatKop(lateKop)}`,
-      amountKop: Math.round(sum(late, (x) => (base(x) * (own(x.direction) ?? r.percent)) / 100)),
+      amountKop: Math.round(sum(late, (x) => (base(x) * (own(x.direction) ?? rate) * coef) / 100)),
     });
   }
   if (r.minusLab && facts.labKop > 0) {
-    const p = own('ortho') ?? r.percent;
-    lines.push({ label: 'Лаборатория', detail: `Затраты ${formatKop(facts.labKop)} × ${percentText(p)}`, amountKop: -Math.round((facts.labKop * p) / 100) });
+    const p = own('ortho') ?? rate;
+    lines.push({ label: 'Лаборатория', detail: `Затраты ${formatKop(facts.labKop)} × ${percentText(p)}${times}`, amountKop: -Math.round(((facts.labKop * p) / 100) * coef) });
   }
 }
 
@@ -293,13 +372,15 @@ export const ADJUSTMENTS = { bonus: 'Премия', deduction: 'Удержани
 export type AdjustmentKind = keyof typeof ADJUSTMENTS;
 
 /**
- * Кому назначена схема: должности («position:doctor»), «другой должности» по её названию
+ * Кому назначена схема: врачам одной специализации («position:doctor:хирург»), должности («position:admin»), «другой должности» по её названию
  * («position:other:Санитарка») или одному сотруднику («employee:…»).
  */
 export type PayTarget = `position:${string}` | `employee:${string}`;
-export const positionTarget = (e: Pick<StaffMember, 'position' | 'jobTitle'>): PayTarget => (e.position === 'other' ? `position:other:${e.jobTitle ?? ''}` : `position:${e.position}`);
+type Holder = Pick<StaffMember, 'position' | 'jobTitle' | 'specialty'>;
+export const positionTarget = (e: Holder): PayTarget =>
+  e.position === 'other' ? `position:other:${e.jobTitle ?? ''}` : e.position === 'doctor' ? `position:doctor:${e.specialty ?? ''}` : `position:${e.position}`;
 export const employeeTarget = (id: string): PayTarget => `employee:${id}`;
-export const positionName = (e: Pick<StaffMember, 'position' | 'jobTitle'>) => (e.position === 'other' ? (e.jobTitle ?? POSITION_LABEL.other) : POSITION_LABEL[e.position]);
+export const positionName = (e: Holder) => positionText(e);
 
 /** Схема действует с первого числа месяца. Прошлые версии не меняются. null — личные условия отменены. */
 export interface PaySchemeVersion {
