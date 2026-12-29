@@ -30,6 +30,8 @@ export async function createFirstManager(db: Db, args: string[]): Promise<string
       clinic = await trx.insertInto('clinic').values({ name: clinicName, legal_name: legalName, inn, address }).returning('id').executeTakeFirstOrThrow();
       // Без кабинета врачу нельзя поставить смену, а экрана кабинетов пока нет.
       await trx.insertInto('room').values([1, 2].map((n) => ({ clinic_id: clinic!.id, code: String(n), name: `Кабинет ${n}`, sort_order: n }))).execute();
+      // Счета, основной склад и склады кабинетов: после кабинетов.
+      await sql`SELECT open_books(${clinic.id})`.execute(trx);
     }
     const employee = await trx
       .insertInto('employee')

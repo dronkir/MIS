@@ -211,7 +211,7 @@ export interface PatientDocument {
   scanAttached: boolean;
 }
 
-export type ReminderChannel = 'telegram' | 'sms';
+export type ReminderChannel = 'max' | 'sms';
 
 export interface DoctorAlert {
   id: string;
@@ -475,6 +475,8 @@ export interface RecallTask {
   patientPhone: string;
   reason: string;
   dueDate: string;
+  /** Маркер «Только сообщения, не звонить». */
+  noCalls?: boolean;
   /** Звонки по этой задаче, по порядку. */
   attempts: RecallAttempt[];
 }
@@ -503,15 +505,18 @@ export interface NotificationLogEntry {
   patientName: string;
   kind: string;
   channel: ReminderChannel | null;
-  status: 'confirmed' | 'cancel_request' | 'delivered' | 'failed' | 'opted_out';
+  /** sent — шлюз принял, отчёта о доставке ещё нет. */
+  status: 'queued' | 'sent' | 'delivered' | 'confirmed' | 'cancel_request' | 'failed' | 'opted_out';
+  /** Почему не ушло. */
+  error?: string;
 }
 
 export interface ReminderSettings {
   rules: ReminderRule[];
   quietFrom: string;
   quietTo: string;
-  smsProvider: string;
-  cancelRequestEscalationMin: number;
+  /** null — шлюз не подключён, напоминания не уходят. */
+  smsProvider: string | null;
 }
 
 export interface ClinicStatus {

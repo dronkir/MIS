@@ -11,7 +11,7 @@ export const IDS_LABEL: Record<IdsKind, string> = {
 export const DOC_LABEL: Record<Exclude<DocumentKind, `ids_${IdsKind}`>, string> = {
   contract: 'Договор на платные медицинские услуги',
   pd_consent: 'Согласие на обработку персональных данных',
-  reminders_consent: 'Согласие на напоминания (SMS, Telegram)',
+  reminders_consent: 'Согласие на напоминания (SMS, MAX)',
   health_form: 'Анкета здоровья',
 };
 

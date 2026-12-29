@@ -121,6 +121,12 @@ export interface BookingScript {
   version: number;
 }
 
+export interface Books {
+  clinic_id: string;
+  closed_through: string | null;
+  start_date: string;
+}
+
 export interface CabinetCode {
   attempts: Generated<number>;
   clinic_id: string;
@@ -378,6 +384,38 @@ export interface FileObject {
   uploaded_by: string | null;
 }
 
+export interface FinAccount {
+  clinic_id: string;
+  id: Generated<string>;
+  kind: string;
+  name: string;
+  sort_order: Generated<number>;
+}
+
+export interface FinOperation {
+  account_id: string;
+  amount_kop: number;
+  cancel_reason: string | null;
+  cancelled_at: Timestamp | null;
+  cancelled_by: string | null;
+  category: string | null;
+  clinic_id: string;
+  comment: string | null;
+  counterparty: string | null;
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  date: string;
+  fingerprint: Json | null;
+  id: Generated<string>;
+  idempotency_key: string | null;
+  kind: string;
+  seq: number;
+  supplier_id: string | null;
+  supply_id: string | null;
+  to_account_id: string | null;
+  transfer_id: string | null;
+}
+
 export interface FiscalReceipt {
   appointment_id: string | null;
   attempts: Generated<number>;
@@ -401,6 +439,13 @@ export interface FiscalReceipt {
   seq: Generated<number>;
   status: Generated<FiscalStatus>;
   updated_at: Generated<Timestamp>;
+}
+
+export interface GatewayStatus {
+  channel: string;
+  checked_at: Generated<Timestamp>;
+  name: string;
+  online: boolean;
 }
 
 export interface HealthForm {
@@ -437,6 +482,29 @@ export interface Icd10 {
   title: string;
 }
 
+export interface Inventory {
+  clinic_id: string;
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  date: string;
+  decided_at: Timestamp | null;
+  decided_by: string | null;
+  id: Generated<string>;
+  posting: number | null;
+  reason: string | null;
+  seq: number;
+  status: string;
+  warehouse_id: string;
+}
+
+export interface InventoryLine {
+  batch_id: string;
+  counted_qty: number;
+  expected_qty: number;
+  inventory_id: string;
+  position: number;
+}
+
 export interface LeadSource {
   code: string;
   id: Generated<string>;
@@ -464,36 +532,76 @@ export interface MarkerType {
   tone: string;
 }
 
+export interface Material {
+  category: string;
+  clinic_id: string;
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  is_medicine: Generated<boolean>;
+  min_qty: Generated<number>;
+  name: string;
+  pack_price_kop: Generated<number>;
+  pack_size: number;
+  pack_unit: string;
+  unit: string;
+}
+
+export interface MaterialOrder {
+  clinic_id: string;
+  comment: string | null;
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  decided_at: Timestamp | null;
+  decided_by: string | null;
+  fingerprint: Json;
+  id: Generated<string>;
+  idempotency_key: string;
+  reason: string | null;
+  seq: number;
+  status: string;
+  supplier_id: string;
+}
+
+export interface MaterialOrderLine {
+  material_id: string;
+  order_id: string;
+  pack_price_kop: number;
+  packs: number;
+  position: number;
+  received_packs: Generated<number>;
+}
+
 export interface MedicalAlertType {
   code: string;
   id: Generated<string>;
   name: string;
 }
 
-export interface MessageTemplate {
-  body: string;
-  channel: string;
-  code: string;
-  id: Generated<string>;
-  is_active: Generated<boolean>;
-}
-
 export interface Notification {
+  address: string | null;
   appointment_id: string | null;
+  attempts: Generated<number>;
   body: string | null;
-  channel: string;
+  channel: string | null;
+  clinic_id: string;
   created_at: Generated<Timestamp>;
   error: string | null;
+  expires_at: Timestamp;
   id: Generated<string>;
   patient_id: string;
   provider_msg_id: string | null;
   recall_task_id: string | null;
   replied_at: Timestamp | null;
+  /**
+   * yes — придёт, no — просит отменить
+   */
   reply: string | null;
   send_after: Timestamp;
+  sent_at: Timestamp | null;
   status: Generated<string>;
   template_code: string;
   updated_at: Generated<Timestamp>;
+  visit_start: Timestamp | null;
 }
 
 export interface Patient {
@@ -638,8 +746,30 @@ export interface PaymentTender {
   rrn: string | null;
 }
 
+export interface PrepaymentOffset {
+  amount_kop: number;
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  id: Generated<number>;
+  operation_id: string;
+  released_at: Timestamp | null;
+  released_by: string | null;
+  supply_id: string;
+}
+
+export interface RecallAttempt {
+  at: Generated<Timestamp>;
+  called_by: string;
+  id: Generated<number>;
+  next_date: string | null;
+  note: string | null;
+  outcome: string;
+  recall_task_id: string;
+}
+
 export interface RecallTask {
   booked_appointment_id: string | null;
+  call_on: string | null;
   created_at: Generated<Timestamp>;
   doctor_id: string;
   due_date: string;
@@ -648,6 +778,15 @@ export interface RecallTask {
   note: string | null;
   patient_id: string;
   status: Generated<string>;
+}
+
+export interface ReminderSettings {
+  clinic_id: string;
+  quiet_from: string;
+  quiet_to: string;
+  rules: Json;
+  updated_at: Generated<Timestamp>;
+  updated_by: string;
 }
 
 export interface RenderedService {
@@ -797,6 +936,77 @@ export interface Specialty {
   name: string;
 }
 
+export interface StockBatch {
+  id: Generated<string>;
+  qty: number;
+  supply_line_id: string;
+  warehouse_id: string;
+}
+
+export interface StockMove {
+  cancel_reason: string | null;
+  cancelled_at: Timestamp | null;
+  cancelled_by: string | null;
+  clinic_id: string;
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  date: string;
+  fingerprint: Json;
+  from_id: string;
+  id: Generated<string>;
+  idempotency_key: string;
+  kind: string;
+  posting: Generated<number>;
+  reason: string | null;
+  seq: number;
+  to_id: string | null;
+}
+
+export interface StockMoveLot {
+  batch_id: string;
+  move_id: string;
+  position: number;
+  qty: number;
+  to_batch_id: string | null;
+}
+
+export interface Supplier {
+  clinic_id: string;
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  name: string;
+}
+
+export interface Supply {
+  cancel_reason: string | null;
+  cancelled_at: Timestamp | null;
+  cancelled_by: string | null;
+  clinic_id: string;
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  date: string;
+  id: Generated<string>;
+  invoice_no: string;
+  order_id: string | null;
+  posting: Generated<number>;
+  prices_checked_at: Timestamp | null;
+  prices_checked_by: string | null;
+  seq: number;
+  supplier_id: string;
+  warehouse_id: string;
+}
+
+export interface SupplyLine {
+  expiry: string | null;
+  id: Generated<string>;
+  lot: Generated<string>;
+  material_id: string;
+  pack_price_kop: number;
+  packs: number;
+  position: number;
+  supply_id: string;
+}
+
 export interface TextSnippet {
   body: string;
   deleted_at: Timestamp | null;
@@ -900,6 +1110,14 @@ export interface WaitlistEntry {
   status: Generated<string>;
 }
 
+export interface Warehouse {
+  clinic_id: string;
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  name: string;
+  sort_order: Generated<number>;
+}
+
 export interface DB {
   app_user: AppUser;
   appointment: Appointment;
@@ -907,6 +1125,7 @@ export interface DB {
   appointment_service: AppointmentService;
   audit_log: AuditLog;
   booking_script: BookingScript;
+  books: Books;
   cabinet_code: CabinetCode;
   cabinet_offer: CabinetOffer;
   cabinet_session: CabinetSession;
@@ -928,15 +1147,22 @@ export interface DB {
   encounter_diagnosis: EncounterDiagnosis;
   encounter_version: EncounterVersion;
   file_object: FileObject;
+  fin_account: FinAccount;
+  fin_operation: FinOperation;
   fiscal_receipt: FiscalReceipt;
+  gateway_status: GatewayStatus;
   health_form: HealthForm;
   health_form_current: HealthFormCurrent;
   icd10: Icd10;
+  inventory: Inventory;
+  inventory_line: InventoryLine;
   lead_source: LeadSource;
   ledger_entry: LedgerEntry;
   marker_type: MarkerType;
+  material: Material;
+  material_order: MaterialOrder;
+  material_order_line: MaterialOrderLine;
   medical_alert_type: MedicalAlertType;
-  message_template: MessageTemplate;
   notification: Notification;
   patient: Patient;
   patient_alert: PatientAlert;
@@ -950,7 +1176,10 @@ export interface DB {
   payment: Payment;
   payment_allocation: PaymentAllocation;
   payment_tender: PaymentTender;
+  prepayment_offset: PrepaymentOffset;
+  recall_attempt: RecallAttempt;
   recall_task: RecallTask;
+  reminder_settings: ReminderSettings;
   rendered_service: RenderedService;
   revenue_plan: RevenuePlan;
   role: Role;
@@ -965,6 +1194,12 @@ export interface DB {
   service_price: ServicePrice;
   shift_template: ShiftTemplate;
   specialty: Specialty;
+  stock_batch: StockBatch;
+  stock_move: StockMove;
+  stock_move_lot: StockMoveLot;
+  supplier: Supplier;
+  supply: Supply;
+  supply_line: SupplyLine;
   text_snippet: TextSnippet;
   tooth_status: ToothStatus;
   treatment_plan: TreatmentPlan;
@@ -974,4 +1209,5 @@ export interface DB {
   user_role: UserRole;
   user_session: UserSession;
   waitlist_entry: WaitlistEntry;
+  warehouse: Warehouse;
 }

@@ -74,6 +74,13 @@ export class AppointmentsController {
     return this.appointments.create(actor, dto);
   }
 
+  @Get('cancel-requests')
+  @RequirePermission('appointment.manage')
+  @ApiOkResponse({ type: [AppointmentViewDto], description: 'Пациенты просят отменить визит, сотрудник ещё не ответил. По времени визита' })
+  cancelRequests(@CurrentActor() actor: Actor): Promise<AppointmentViewDto[]> {
+    return this.appointments.cancelRequests(actor);
+  }
+
   @Get(':id')
   @RequirePermission('schedule.view')
   @ApiOkResponse({ type: AppointmentViewDto })

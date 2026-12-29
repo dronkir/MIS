@@ -29,6 +29,7 @@ export const qk = {
   fiscalProblems: ['fiscal-problems'] as const,
   discountRequests: ['discount-requests'] as const,
   recalls: ['recalls'] as const,
+  cancelRequests: ['cancel-requests'] as const,
   reminderSettings: ['reminder-settings'] as const,
   notificationLog: ['notification-log'] as const,
   range: (from: string, to: string) => ['range', from, to] as const,
@@ -71,6 +72,7 @@ const OPERATIONAL_KEYS = [
   'fiscal-problems',
   'discount-requests',
   'recalls',
+  'cancel-requests',
   'range',
   'load',
   'free-days',
@@ -121,12 +123,27 @@ export const useFiscalProblems = (enabled = true) => useQuery({ queryKey: qk.fis
 export const useDiscountRequests = (enabled: boolean) => useQuery({ queryKey: qk.discountRequests, queryFn: api.discountRequests, enabled, refetchInterval: 15_000 });
 export const useReceiptsOf = (patientId: string, enabled = true) =>
   useQuery({ queryKey: qk.receiptsOf(patientId), queryFn: () => api.receiptsOf(patientId), enabled });
-export const useRecalls = () => useQuery({ queryKey: qk.recalls, queryFn: api.recalls });
+export const useRecalls = (enabled = true) => useQuery({ queryKey: qk.recalls, queryFn: api.recalls, enabled });
+/** Просят отменить визит: ответ на напоминание или просьба из кабинета на сайте. */
+export const useCancelRequests = (enabled = true) =>
+  useQuery({ queryKey: qk.cancelRequests, queryFn: api.cancelRequests, enabled, refetchInterval: 30_000 });
 export const useReminderSettings = () => useQuery({ queryKey: qk.reminderSettings, queryFn: api.reminderSettings });
-export const useNotificationLog = () => useQuery({ queryKey: qk.notificationLog, queryFn: api.notificationLog });
+export const useNotificationLog = () => useQuery({ queryKey: qk.notificationLog, queryFn: api.notificationLog, refetchInterval: 30_000 });
 
 /** Отказы, которые значат, что на экране устаревшие данные. */
-const STALE_CODES = ['VERSION_CONFLICT', 'INVALID_STATUS', 'APPOINTMENT_OVERLAP'];
+const STALE_CODES = [
+  'VERSION_CONFLICT',
+  'INVALID_STATUS',
+  'APPOINTMENT_OVERLAP',
+  'INSUFFICIENT_FUNDS',
+  'INSUFFICIENT_STOCK',
+  'PERIOD_CLOSED',
+  'ALREADY_PAID',
+  'ALREADY_USED',
+  'OVERPAY',
+  'OVER_ORDER',
+  'STOCK_CHANGED',
+];
 
 /** Мутация, после которой обновляются все операционные экраны. */
 export function useOperationalMutation<TArgs, TResult>(fn: (args: TArgs) => Promise<TResult>) {
@@ -147,8 +164,8 @@ export const useLoad = (from: string, to: string, filter: ScheduleFilter, enable
 export const useFreeDays = (q: FreeDaysQuery, enabled = true) =>
   useQuery({ queryKey: qk.freeDays(q), queryFn: () => api.freeDays(q), enabled, refetchInterval: 30_000 });
 export const useWaitlist = (enabled = true) => useQuery({ queryKey: qk.waitlist, queryFn: api.waitlist, enabled });
-export const useFinance = () => useQuery({ queryKey: qk.finance, queryFn: api.finance });
-export const useMaterials = () => useQuery({ queryKey: qk.materials, queryFn: api.materials });
+export const useFinance = () => useQuery({ queryKey: qk.finance, queryFn: api.finance, refetchInterval: 60_000 });
+export const useMaterials = () => useQuery({ queryKey: qk.materials, queryFn: api.materials, refetchInterval: 60_000 });
 export const useReport = (q: ReportQuery) =>
   useQuery({ queryKey: qk.report(q), queryFn: () => api.report(q), placeholderData: (prev) => (prev?.name === q.name ? prev : undefined), refetchInterval: 30_000 });
 export const useCashShifts = (enabled: boolean) => useQuery({ queryKey: qk.cashShifts, queryFn: api.cashShifts, enabled });

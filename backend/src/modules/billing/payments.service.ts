@@ -1,7 +1,7 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { sql } from 'kysely';
 import { ApiException, invalid, notFound } from '../../common/errors';
-import { normalizePhone, shortNameOf, staffNames } from '../../common/text';
+import { normalizePhone, rub, shortNameOf, staffNames } from '../../common/text';
 import { type Db, InjectDb, type Trx } from '../../db/database';
 import { AuditService } from '../audit/audit.service';
 import { type Actor, can } from '../auth/actor';
@@ -20,7 +20,6 @@ import { discountOf, type FiscalAttribute, type MoneyMethod, planPayment, takeFr
 
 const now = sql<Date>`now()`;
 const sum = <T>(xs: T[], f: (x: T) => number) => xs.reduce((s, x) => s + f(x), 0);
-const rub = (kop: number) => `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(kop / 100)} ₽`;
 
 type Line = PaymentLineDto & { plainName: string };
 interface Operation {
