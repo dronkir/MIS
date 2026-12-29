@@ -3,7 +3,8 @@ name: Mobile
 # Сборка приложения пациента на демо-данных. В магазины ничего не отправляет, ключей подписи не использует.
 on:
   pull_request:
-    paths: ['mobile/**', '.github/workflows/mobile.yml']
+    # Экраны приложения лежат в web/: их правка тоже может не открыться на телефоне.
+    paths: ['mobile/**', 'web/src/features/app/**', 'web/src/domain/app.ts', 'web/src/data/app.ts', 'web/src/data/http/**', '.github/workflows/mobile.yml']
   workflow_dispatch:
 
 permissions:
@@ -63,7 +64,7 @@ jobs:
           path: android.png
           retention-days: 14
 
-  # Минута macOS на GitHub стоит как десять минут Linux, поэтому только при изменениях в mobile/.
+  # Минута macOS на GitHub стоит как десять минут Linux, поэтому только при изменениях в приложении.
   ios:
     runs-on: macos-latest
     timeout-minutes: 30
