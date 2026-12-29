@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import type { MaterialsView } from '../../data/contract';
@@ -16,7 +17,7 @@ export function MovesTab({ view }: { view: MaterialsView }) {
   const { can, user, today } = useSession();
   const [cancelling, setCancelling] = useState<StockMove | null>(null);
   const cancel = useOperationalMutation((a: { id: string; reason: string }) => api.cancelStockMove(a.id, a.reason));
-  const canCancel = (m: StockMove) => !m.cancelled && (can('materials.cost.view') || (m.createdBy === user.name && m.date === today));
+  const canCancel = (m: StockMove) => !m.cancelled && !m.inventoryId && (can('materials.cost.view') || (m.createdBy === user.name && m.date === today));
   const rows = view.moves.filter((m) => m.kind === kind);
   const warehouse = (id?: string) => view.warehouses.find((w) => w.id === id)?.name ?? '—';
   const material = (id: string) => view.materials.find((m) => m.id === id);
@@ -59,7 +60,7 @@ export function MovesTab({ view }: { view: MaterialsView }) {
               <tr key={m.id} className={m.cancelled ? s.cancelled : undefined}>
                 <td>
                   {formatDate(m.date)}
-                  <span className={s.muted}>{m.number}</span>
+                  <span className={s.muted}>{m.inventoryId ? <Link to={`/materials/moves/${m.id}`}>{m.number}</Link> : m.number}</span>
                 </td>
                 <td>
                   {m.kind === 'transfer' ? (
@@ -67,6 +68,11 @@ export function MovesTab({ view }: { view: MaterialsView }) {
                   ) : (
                     <>
                       {warehouse(m.fromId)} <Badge>{m.reason}</Badge>
+                      {m.inventoryId && (
+                        <span className={s.muted}>
+                          {m.cause}, <Link to={`/materials/inventory/${m.inventoryId}`}>инвентаризация {view.inventories.find((i) => i.id === m.inventoryId)?.number}</Link>
+                        </span>
+                      )}
                     </>
                   )}
                 </td>

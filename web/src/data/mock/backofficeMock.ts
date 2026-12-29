@@ -8,15 +8,20 @@ import {
   allCounted,
   allocate,
   availableFor,
-  lineDiff,
   linesTotal,
   type Batch,
   type CountLine,
+  type FoundLine,
   type Inventory,
   isCounted,
   type MaterialOrder,
   type MoveLine,
+  sameLot,
   type StockMove,
+  type ReceiptLine,
+  SHORTAGE_CAUSES,
+  type StockReceipt,
+  WRITEOFF_SHORTAGE,
   type Supply,
   WRITEOFF_REASONS,
 } from '../../domain/materials';
@@ -73,6 +78,7 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
   let offsets: { opId: string; supplyId: string; amountKop: number }[] = [];
   let closedThrough: string | undefined;
   const inventories: InventoryDoc[] = structuredClone(bx.inventories);
+  const receiptDocs: StockReceipt[] = [];
   const inventoryKeys = new Map<string, string>();
   /** Порядок складских документов: нельзя отменить то, что уже пересчитано инвентаризацией. */
   const journal: string[] = [...bx.stockJournal];
@@ -150,9 +156,11 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
     // Учётный остаток открываем, когда посчитано всё: расхождения нужно увидеть до проведения.
     return allCounted(lines) ? lines.map((l) => ({ ...l, expectedQty: find(db.batches, l.batchId, 'Партия').qty })) : lines;
   };
+  /** Цена находки: у той же серии, если она уже покупалась, иначе цена последней поставки материала. */
+  const foundPrice = (f: FoundLine) => (f.lot ? db.batches.find((b) => sameLot(b, f))?.packPriceKop : undefined) ?? material(f.materialId).packPriceKop ?? 0;
   const inventoryView = ({ counts, ...inv }: InventoryDoc): Inventory => {
-    if (inv.status === 'draft') return { ...inv, lines: draftLines({ ...inv, counts }).map(hideCost) };
-    return { ...inv, lines: inv.lines.map(hideCost) };
+    const found: FoundLine[] = (receiptDocs.find((r) => r.id === inv.receiptId)?.lines.filter((l) => !l.batchId) ?? inv.found.map((f) => ({ ...f, packPriceKop: foundPrice(f) }))).map((f: FoundLine) => hideCost(f));
+    return { ...inv, found, lines: (inv.status === 'draft' ? draftLines({ ...inv, counts }) : inv.lines).map(hideCost) };
   };
   const inventoryDraft = (id: string) => {
     const inv = find(inventories, id, 'Инвентаризация');
@@ -207,10 +215,9 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
       return [
         ...db.moves
           .filter((m) => m.kind === 'writeoff' && !m.cancelled && inPeriod(m))
-          .flatMap((m) => m.lines.flatMap((l) => l.lots.map((x) => row(l.materialId, m.reason!, x.qty, db.batches.find((b) => b.id === x.batchId)?.packPriceKop)))),
-        ...inventories
-          .filter((i) => i.status === 'applied' && inPeriod(i))
-          .flatMap((i) => i.lines.filter((l) => lineDiff(l)).map((l) => row(l.materialId, COUNT_DIFF, -lineDiff(l)!, l.packPriceKop))),
+          .flatMap((m) => m.lines.flatMap((l) => l.lots.map((x) => row(l.materialId, m.inventoryId ? COUNT_DIFF : m.reason!, x.qty, db.batches.find((b) => b.id === x.batchId)?.packPriceKop)))),
+        // Расхождения берём из документов инвентаризации, а не из неё самой: иначе они посчитаются дважды.
+        ...receiptDocs.filter(inPeriod).flatMap((r) => r.lines.map((l) => row(l.materialId, COUNT_DIFF, -l.qty, l.packPriceKop))),
       ];
     },
 
@@ -354,6 +361,7 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
           supplies: db.supplies.map((s) => ({ ...s, lines: s.lines.map(hideCost) })).reverse(),
           moves: [...db.moves].reverse(),
           inventories: inventories.map(inventoryView).reverse(),
+          receipts: receiptDocs.map((r) => ({ ...r, lines: r.lines.map(hideCost) })).reverse(),
           responsibles: responsibles(),
         }),
       );
@@ -588,7 +596,7 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
           const lot: MoveLine['lots'][number] = { batchId: batch.id, lot: batch.lot, expiry: batch.expiry, qty };
           lots.push(lot);
           if (kind !== 'transfer') continue;
-          const same = db.batches.find((b) => b.warehouseId === toId && b.supplyLineId === batch.supplyLineId && b.materialId === batch.materialId && b.lot === batch.lot);
+          const same = db.batches.find((b) => b.warehouseId === toId && b.supplyLineId === batch.supplyLineId && b.receiptLineId === batch.receiptLineId && b.materialId === batch.materialId && b.lot === batch.lot);
           const target = same ?? { ...batch, id: nextId('b'), warehouseId: toId!, qty: 0 };
           target.qty += qty;
           if (!same) db.batches.push(target);
@@ -607,6 +615,7 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
       require('materials.manage');
       const m = find(db.moves, id, 'Документ');
       if (m.cancelled) throw new ApiError('INVALID_STATUS', 'Документ уже отменён.');
+      if (m.inventoryId) throw new ApiError('ALREADY_COUNTED', `Списание создано инвентаризацией ${find(inventories, m.inventoryId, 'Инвентаризация').number}, отдельно его не отменяют. Ошибку исправляет новая инвентаризация.`);
       // Ассистент исправляет свою свежую ошибку, остальное — управляющая: иначе недостачу можно спрятать задним числом.
       if (!can('materials.cost.view') && (m.createdBy !== who() || m.date !== DEMO_TODAY)) throw new ApiError('PERMISSION_DENIED', 'Ассистент отменяет только свои документы за сегодня. Остальные отменяет управляющая.');
       if (!reason.trim()) throw invalid('Укажите причину отмены.');
@@ -636,7 +645,6 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
       if (!responsible) throw invalid('Выберите ответственного.');
       const open = inventories.find((i) => i.warehouseId === warehouseId && i.status === 'draft');
       if (open) throw new ApiError('INVALID_STATUS', `По складу «${w.name}» уже открыта ${open.number}: проведите или отмените её.`);
-      if (!db.batches.some((b) => b.warehouseId === warehouseId && b.qty > 0)) throw invalid('На складе нет остатков: пересчитывать нечего.');
       const inv: InventoryDoc = {
         id: nextId('inv'),
         number: docNo('И', inventories),
@@ -646,6 +654,7 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
         responsible: responsible.name,
         comment: comment?.trim() || undefined,
         lines: [],
+        found: [],
         counts: [],
         createdBy: who(),
         createdAt: DEMO_NOW,
@@ -673,7 +682,50 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
       return delay(undefined);
     },
 
-    async applyInventory(id) {
+    async addFoundBatch(id, input) {
+      require('materials.manage');
+      if (usedKeys.has(input.idempotencyKey)) return delay(undefined);
+      const inv = inventoryDraft(id);
+      const m = material(input.materialId);
+      const f: FoundLine = { id: nextId('fd'), materialId: m.id, qty: input.qty, lot: input.lot.trim(), expiry: input.expiry || undefined };
+      if (!isCount(f.qty)) throw invalid(`${m.name}: укажите целое количество больше нуля.`);
+      if (m.medicine && (!f.lot || !f.expiry)) throw invalid(`${m.name}: для лекарства обязательны серия и срок годности.`);
+      if (f.expiry && !isDate(f.expiry)) throw invalid(`${m.name}: срок годности указан неверно.`);
+      if (draftLines(inv).some((l) => sameLot(l, f))) throw new ApiError('DUPLICATE', `${m.name}: эта партия уже есть в списке подсчёта. Впишите количество в её строку.`);
+      if (inv.found.some((x) => sameLot(x, f))) throw new ApiError('DUPLICATE', `${m.name}: эта партия уже добавлена в найденные.`);
+      inv.found.push(f);
+      usedKeys.add(input.idempotencyKey);
+      audit('inventory.found_added', `${inv.number}: ${m.name}, ${f.qty} ${m.unit}`);
+      return delay(undefined);
+    },
+
+    async removeFoundBatch(id, foundId) {
+      require('materials.manage');
+      const inv = inventoryDraft(id);
+      const f = find(inv.found, foundId, 'Найденная партия');
+      inv.found = inv.found.filter((x) => x !== f);
+      const m = material(f.materialId);
+      audit('inventory.found_removed', `${inv.number}: ${m.name}, ${f.qty} ${m.unit}`);
+      return delay(undefined);
+    },
+
+    async checkReceiptPrices(id, prices) {
+      require('materials.cost.view');
+      const r = find(receiptDocs, id, 'Оприходование');
+      r.lines = r.lines.map((l) => {
+        const p = prices.find((x) => x.lineId === l.id)?.packPriceKop;
+        if (l.batchId) return l;
+        if (p === undefined || !isCount(p)) throw invalid(`${material(l.materialId).name}: укажите цену упаковки.`);
+        return { ...l, packPriceKop: p };
+      });
+      r.pricesCheckedAt = DEMO_NOW;
+      // Справочник не трогаем: там цена последней поставки, а это оценка находки.
+      for (const l of r.lines) for (const b of db.batches) if (b.receiptLineId === l.id) b.packPriceKop = l.packPriceKop;
+      audit('stock_receipt.prices_checked', r.number);
+      return delay(undefined);
+    },
+
+    async applyInventory(id, shortageCause) {
       require('materials.manage');
       const inv = inventoryDraft(id);
       const lines = draftLines(inv);
@@ -684,11 +736,69 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
       }
       const left = lines.filter((l) => !isCounted(l));
       if (left.length > 0) throw invalid(`Не посчитано партий: ${left.length}. Первая: ${material(left[0].materialId).name}. Если партии нет, поставьте 0.`);
+      if (lines.length + inv.found.length === 0) throw invalid('Документ пуст: на складе ничего не числится и ничего не найдено.');
+      // Пока считали, партию могли переместить сюда документом: тогда она уже не находка.
+      const known = inv.found.find((f) => lines.some((l) => sameLot(l, f)));
+      if (known) throw new ApiError('STOCK_CHANGED', `${material(known.materialId).name}: найденная партия теперь числится на складе. Удалите её из найденных и проверьте количество в списке.`);
+      const diffs = lines.map((l) => ({ l, batch: find(db.batches, l.batchId, 'Партия'), diff: l.countedQty! - l.expectedQty! }));
+      const short = diffs.filter((x) => x.diff < 0);
+      const over = diffs.filter((x) => x.diff > 0);
+      if (short.length > 0 && !SHORTAGE_CAUSES.includes(shortageCause ?? '')) throw invalid('Есть недостача: выберите, чем она объясняется.');
       inv.lines = lines.map(({ recount: _, ...l }) => l);
-      for (const l of inv.lines) find(db.batches, l.batchId, 'Партия').qty = l.countedQty!;
       inv.status = 'applied';
       inv.applied = { at: DEMO_NOW, by: who() };
       journal.push(inv.id);
+      // Остатки меняют только эти два документа: сама инвентаризация их не трогает, поэтому недостача не спишется дважды.
+      if (short.length > 0) {
+        const byMaterial = new Map<string, MoveLine>();
+        for (const { l, batch, diff } of short) {
+          const line = byMaterial.get(l.materialId) ?? { materialId: l.materialId, qty: 0, lots: [] };
+          line.qty -= diff;
+          line.lots.push({ batchId: batch.id, lot: batch.lot, expiry: batch.expiry, qty: -diff });
+          byMaterial.set(l.materialId, line);
+          batch.qty += diff;
+        }
+        const writeoff: StockMove = {
+          id: nextId('mv'),
+          number: docNo('М', db.moves),
+          kind: 'writeoff',
+          date: DEMO_TODAY,
+          fromId: inv.warehouseId,
+          reason: WRITEOFF_SHORTAGE,
+          cause: shortageCause,
+          inventoryId: inv.id,
+          lines: [...byMaterial.values()],
+          createdBy: who(),
+          createdAt: DEMO_NOW,
+        };
+        db.moves.push(writeoff);
+        journal.push(writeoff.id);
+        inv.writeoffId = writeoff.id;
+        audit('stock.writeoff', `${writeoff.number} по ${inv.number}: ${shortageCause}`);
+      }
+      if (over.length + inv.found.length > 0) {
+        const surplus = over.map(({ l, batch, diff }): ReceiptLine => {
+          batch.qty += diff;
+          return { id: nextId('rl'), batchId: batch.id, materialId: l.materialId, qty: diff, lot: batch.lot, expiry: batch.expiry, packPriceKop: batch.packPriceKop };
+        });
+        const receipt: StockReceipt = {
+          id: nextId('rc'),
+          number: docNo('ОП', receiptDocs),
+          date: DEMO_TODAY,
+          warehouseId: inv.warehouseId,
+          inventoryId: inv.id,
+          lines: [...surplus, ...inv.found.map((f) => ({ ...f, packPriceKop: foundPrice(f) }))],
+          createdBy: who(),
+          createdAt: DEMO_NOW,
+          // У излишка в известной партии цена уже есть: проверять нечего.
+          ...(inv.found.length === 0 && { pricesCheckedAt: DEMO_NOW }),
+        };
+        for (const { id: receiptLineId, ...l } of receipt.lines.filter((x) => !x.batchId)) db.batches.push({ ...l, id: nextId('b'), warehouseId: inv.warehouseId, receiptLineId });
+        receiptDocs.push(receipt);
+        journal.push(receipt.id);
+        inv.receiptId = receipt.id;
+        audit('stock_receipt.created', `${receipt.number} по ${inv.number}`);
+      }
       audit('inventory.applied', inv.number);
       return delay(undefined);
     },

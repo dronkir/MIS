@@ -255,7 +255,8 @@ const billing: BillingApi = {
 
 const created = <T extends { createdAt: string }>(x: T): T => ({ ...x, createdAt: clinicTime(x.createdAt) });
 
-const backoffice: BackofficeApi = {
+/** Найденные партии и оприходование: сервера ещё нет, методы ответят «ещё не подключён». */
+const backoffice: Omit<BackofficeApi, 'addFoundBatch' | 'removeFoundBatch' | 'checkReceiptPrices'> = {
   finance: () => call(http.GET('/api/v1/finance')),
   createFinOperation: ({ idempotencyKey, ...body }) => call(http.POST('/api/v1/finance/operations', { ...keyed(idempotencyKey), body })),
   cancelFinOperation: (id, reason) => call(http.POST('/api/v1/finance/operations/{id}/cancel', { ...byId(id), body: { reason } })),
@@ -268,7 +269,8 @@ const backoffice: BackofficeApi = {
     return {
       ...v,
       orders: v.orders.map(created),
-      inventories: v.inventories.map((i) => ({ ...created(i), applied: moment(i.applied), cancelled: moment(i.cancelled) })),
+      inventories: v.inventories.map((i) => ({ ...created(i), found: [], applied: moment(i.applied), cancelled: moment(i.cancelled) })),
+      receipts: [],
     };
   },
   addMaterial: ({ name, category, unit, packUnit, packSize, minQty, medicine }) => call(http.POST('/api/v1/materials', { body: { name, category, unit, packUnit, packSize, minQty, medicine } })),
@@ -284,7 +286,8 @@ const backoffice: BackofficeApi = {
   cancelStockMove: (id, reason) => call(http.POST('/api/v1/stock-moves/{id}/cancel', { ...byId(id), body: { reason } })),
   createInventory: ({ idempotencyKey, ...body }) => call(http.POST('/api/v1/inventories', { ...keyed(idempotencyKey), body })),
   saveInventoryCounts: (id, counts) => call(http.PATCH('/api/v1/inventories/{id}/counts', { ...byId(id), body: { counts } })),
-  applyInventory: (id) => call(http.POST('/api/v1/inventories/{id}/apply', byId(id))),
+  // Сервер ещё не заводит списание и причину не сохранит: с недостачей честно отказываем.
+  applyInventory: (id, shortageCause) => shortageCause ? Promise.reject(new ApiError('NOT_CONNECTED', 'Списание недостачи документом ещё не подключено к серверу.')) : call(http.POST('/api/v1/inventories/{id}/apply', byId(id))),
   cancelInventory: (id, reason) => call(http.POST('/api/v1/inventories/{id}/cancel', { ...byId(id), body: { reason } })),
 };
 

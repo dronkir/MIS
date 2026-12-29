@@ -14,7 +14,7 @@ import type { Direction, ImportResult, ImportRow, PricelistService, ServiceCateg
 import type { Icd10Row } from '../domain/pricelistFile';
 import type { Report, ReportBreakdown, ReportName } from '../domain/reports';
 import type { Tender } from '../domain/fiscal';
-import type { Batch, Material, MaterialOrder, Inventory, StockMove, StockMoveKind, Supply, Warehouse } from '../domain/materials';
+import type { Batch, Material, MaterialOrder, Inventory, StockMove, StockMoveKind, StockReceipt, Supply, Warehouse } from '../domain/materials';
 import type { RosterCellInput, RosterCorrection, RosterPeriod, RosterRow } from '../domain/roster';
 import type { AdjustmentKind, PayIssue, PayLine, PayScheme, PaySchemeVersion, PayTarget } from '../domain/payroll';
 import type { AccessInput, EmployeeInput, Position, StaffEvent, StaffMember, UserAccount } from '../domain/staff';
@@ -436,6 +436,8 @@ export interface MaterialsView {
   supplies: Supply[];
   moves: StockMove[];
   inventories: Inventory[];
+  /** Оприходования по инвентаризациям. */
+  receipts: StockReceipt[];
   /** Кого можно назначить ответственным за инвентаризацию: работающие ассистенты и управляющие. */
   responsibles: { id: string; name: string }[];
 }
@@ -464,6 +466,15 @@ export interface NewInventory {
   responsibleId: string;
   comment?: string;
   /** Двойное нажатие не заведёт два документа. */
+  idempotencyKey: string;
+}
+
+export interface NewFoundBatch {
+  materialId: string;
+  qty: number;
+  lot: string;
+  expiry?: string;
+  /** Один на форму: повтор после обрыва связи не добавит партию второй раз. */
   idempotencyKey: string;
 }
 
@@ -527,7 +538,14 @@ export interface BackofficeApi {
   createInventory(input: NewInventory): Promise<{ id: string }>; // POST /inventories (Idempotency-Key): черновик с номером
   /** Только изменённые строки: двое считают один склад и не затирают друг друга. countedQty: null стирает цифру. */
   saveInventoryCounts(id: string, counts: { batchId: string; countedQty: number | null }[]): Promise<void>; // PATCH /inventories/{id}/counts
-  applyInventory(id: string): Promise<void>; // POST /inventories/{id}/apply: меняет остатки, обратно нельзя
+  addFoundBatch(id: string, input: NewFoundBatch): Promise<void>; // POST /inventories/{id}/found (Idempotency-Key)
+  removeFoundBatch(id: string, foundId: string): Promise<void>; // DELETE /inventories/{id}/found/{foundId}
+  /**
+   * Обратно нельзя. Сама инвентаризация остатки не меняет, их меняют созданные ею документы:
+   * списание недостачи и оприходование излишков и найденного. Причина обязательна, если есть недостача.
+   */
+  applyInventory(id: string, shortageCause?: string): Promise<void>; // POST /inventories/{id}/apply
+  checkReceiptPrices(id: string, prices: { lineId: string; packPriceKop: Kop }[]): Promise<void>; // POST /stock-receipts/{id}/check-prices
   cancelInventory(id: string, reason: string): Promise<void>; // POST /inventories/{id}/cancel
 }
 

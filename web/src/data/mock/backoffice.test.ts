@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { inventoryDiff } from '../../domain/materials';
+import { foundHints, inventoryDiff } from '../../domain/materials';
 import { ROLE_PERMISSIONS } from '../../domain/permissions';
 import type { RoleCode } from '../../domain/types';
 import type { MiniMisApi, NewFinOperation } from '../contract';
@@ -248,7 +248,9 @@ describe('Исправление ошибок и контроль', () => {
     expect(inv.lines.find((l) => l.materialId === 'm-glove')).toMatchObject({ expectedQty: 50, countedQty: 42 });
     expect(JSON.stringify(inv)).not.toContain('packPriceKop');
     expect(await qty('m-glove', 'w-r1')).toBe(50);
-    await api.applyInventory(id);
+    await expect(api.applyInventory(id)).rejects.toMatchObject({ code: 'VALIDATION' });
+    expect(await qty('m-glove', 'w-r1')).toBe(50);
+    await api.applyInventory(id, 'Расход не записали');
     expect(await qty('m-glove', 'w-r1')).toBe(42);
     await expect(api.applyInventory(id)).rejects.toMatchObject({ code: 'INVALID_STATUS' });
     await expect(api.saveInventoryCounts(id, [])).rejects.toMatchObject({ code: 'INVALID_STATUS' });
@@ -265,7 +267,7 @@ describe('Исправление ошибок и контроль', () => {
     const stale = (await inventory(id)).lines.filter((l) => l.recount);
     expect(stale.map((l) => l.materialId)).toEqual(['m-glove']);
     await api.saveInventoryCounts(id, [{ batchId: stale[0].batchId, countedQty: 44 }]);
-    await api.applyInventory(id);
+    await api.applyInventory(id, 'Расход не записали');
     expect(await qty('m-glove', 'w-r1')).toBe(44);
   });
 
@@ -294,8 +296,115 @@ describe('Исправление ошибок и контроль', () => {
     const v = await api.materials();
     const inv = v.inventories.find((i) => i.id === 'inv-2')!;
     expect(inventoryDiff(inv, v.materials)).toEqual({ short: 2, over: 1, shortKop: 8800 + 55000, overKop: 2700 });
-    await api.applyInventory('inv-2');
+    await api.applyInventory('inv-2', 'Расход не записали');
     expect(await qty('m-glove', 'w-main')).toBe(192);
+    expect(await qty('m-needle', 'w-main')).toBe(203);
+    expect(await qty('m-file', 'w-main')).toBe(17);
+    expect(await qty('m-bond', 'w-main')).toBe(3);
+    const after = await api.materials();
+    const [writeoff] = after.moves;
+    const [receipt] = after.receipts;
+    expect(after.inventories.find((i) => i.id === 'inv-2')).toMatchObject({ writeoffId: writeoff.id, receiptId: receipt.id, found: [{ lot: 'B1204' }] });
+    expect(writeoff).toMatchObject({ kind: 'writeoff', reason: 'Недостача', cause: 'Расход не записали', inventoryId: 'inv-2' });
+    expect(writeoff.lines.map((l) => [l.materialId, l.qty]).sort()).toEqual([['m-file', 1], ['m-glove', 8]]);
+    expect(receipt.lines.map((l) => [l.materialId, l.qty, Boolean(l.batchId)])).toEqual([['m-needle', 3, true], ['m-bond', 1, false]]);
+    // Списание по инвентаризации отдельно не отменяют: иначе остаток разойдётся с подсчётом.
+    await expect(api.cancelStockMove(writeoff.id, 'x')).rejects.toMatchObject({ code: 'ALREADY_COUNTED' });
+    // В отчёте о расходе расхождение стоит один раз: 8 пар не хватает.
+    const report = await api.report({ name: 'materials', from: TODAY, to: TODAY });
+    expect(report.sections[0].rows.find((r) => String(r[0]).startsWith('Перчатки'))![5]).toBe(8);
+  });
+
+  it('если партии нет совсем, она целиком уходит в списание; без расхождений документов нет', async () => {
+    const gone = await counted('w-r1', { 'm-glove': 0 });
+    await api.applyInventory(gone, 'Причина не установлена');
+    const v = await api.materials();
+    expect(v.moves[0].lines).toMatchObject([{ materialId: 'm-glove', qty: 50 }]);
+    expect(await qty('m-glove', 'w-r1')).toBe(0);
+    const before = v.moves.length;
+    const clean = await counted('w-r2');
+    await api.applyInventory(clean);
+    const after = await api.materials();
+    expect(after.moves).toHaveLength(before);
+    expect(after.receipts).toHaveLength(0);
+  });
+
+  it('найденная партия встаёт на учёт отдельным документом оприходования, и только при проведении', async () => {
+    as('assistant');
+    const id = await counted('w-r1');
+    const found = { materialId: 'm-comp', qty: 5, lot: ' X-1 ', expiry: '2028-01-31', idempotencyKey: 'f1' };
+    await api.addFoundBatch(id, found);
+    await api.addFoundBatch(id, found);
+    expect((await inventory(id)).found).toHaveLength(1);
+    expect(await qty('m-comp', 'w-r1')).toBe(0);
+    await api.applyInventory(id);
+    expect(await qty('m-comp', 'w-r1')).toBe(5);
+    const v = await api.materials();
+    expect(v.receipts[0]).toMatchObject({ number: 'ОП-0001', inventoryId: id, warehouseId: 'w-r1', lines: [{ materialId: 'm-comp', qty: 5, lot: 'X-1' }] });
+    expect((await inventory(id)).receiptId).toBe(v.receipts[0].id);
+    expect(JSON.stringify(v)).not.toContain('packPriceKop');
+    await expect(api.addFoundBatch(id, { ...found, idempotencyKey: 'f2' })).rejects.toMatchObject({ code: 'INVALID_STATUS' });
+  });
+
+  it('цена находки: по последней поставке, управляющая исправляет её и в остатке, который успели переместить', async () => {
+    const id = await counted('w-r1');
+    await api.addFoundBatch(id, { materialId: 'm-comp', qty: 5, lot: 'X-1', idempotencyKey: 'f1' });
+    await api.applyInventory(id);
+    const [doc] = (await api.materials()).receipts;
+    expect(doc.lines[0].packPriceKop).toBe(290000);
+    expect(doc.pricesCheckedAt).toBeUndefined();
+    await api.createStockMove({ kind: 'transfer', fromId: 'w-r1', toId: 'w-r2', lines: [{ materialId: 'm-comp', qty: 2 }], idempotencyKey: 'mv' });
+    as('assistant');
+    await expect(api.checkReceiptPrices(doc.id, [])).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    as('manager');
+    await expect(api.checkReceiptPrices(doc.id, [])).rejects.toMatchObject({ code: 'VALIDATION' });
+    await api.checkReceiptPrices(doc.id, [{ lineId: doc.lines[0].id, packPriceKop: 100000 }]);
+    const v = await api.materials();
+    expect(v.batches.filter((b) => b.lot === 'X-1').map((b) => [b.qty, b.packPriceKop])).toEqual([[3, 100000], [2, 100000]]);
+    expect(v.materials.find((m) => m.id === 'm-comp')!.packPriceKop).toBe(290000);
+  });
+
+  it('находкой нельзя назвать партию из списка; лекарству нужны серия и срок; лишнюю строку можно убрать', async () => {
+    const id = await counted('w-r1');
+    const add = (p: object) => api.addFoundBatch(id, { materialId: 'm-artic', qty: 5, lot: 'ZZ', expiry: '2028-01-31', idempotencyKey: `f${++key}`, ...p });
+    await expect(add({ lot: 'a2611' })).rejects.toMatchObject({ code: 'DUPLICATE' });
+    await expect(add({ lot: '' })).rejects.toMatchObject({ code: 'VALIDATION' });
+    await expect(add({ expiry: undefined })).rejects.toMatchObject({ code: 'VALIDATION' });
+    await expect(add({ qty: 0 })).rejects.toMatchObject({ code: 'VALIDATION' });
+    await add({});
+    await expect(add({ lot: 'zz' })).rejects.toMatchObject({ code: 'DUPLICATE' });
+    await api.removeFoundBatch(id, (await inventory(id)).found[0].id);
+    await api.applyInventory(id);
+    expect((await api.materials()).receipts).toHaveLength(0);
+  });
+
+  it('если найденную партию успели переместить на склад документом, она не считается дважды', async () => {
+    const id = await counted('w-r1');
+    await api.addFoundBatch(id, { materialId: 'm-comp', qty: 2, lot: 'C7781', idempotencyKey: 'f1' });
+    await api.createStockMove({ kind: 'transfer', fromId: 'w-main', toId: 'w-r1', lines: [{ materialId: 'm-comp', qty: 2 }], idempotencyKey: 'mv' });
+    const moved = (await inventory(id)).lines.find((l) => l.materialId === 'm-comp')!;
+    await api.saveInventoryCounts(id, [{ batchId: moved.batchId, countedQty: 2 }]);
+    await expect(api.applyInventory(id)).rejects.toMatchObject({ code: 'STOCK_CHANGED' });
+    await api.removeFoundBatch(id, (await inventory(id)).found[0].id);
+    await api.applyInventory(id);
+    expect(await qty('m-comp', 'w-r1')).toBe(2);
+  });
+
+  it('на пустом складе инвентаризация ставит на учёт всё найденное; пустой документ не проводится', async () => {
+    await api.addWarehouse('Кабинет 3');
+    const v = await api.materials();
+    const warehouseId = v.warehouses.at(-1)!.id;
+    const { id } = await api.createInventory({ warehouseId, responsibleId: v.responsibles[0].id, idempotencyKey: 'e' });
+    await expect(api.applyInventory(id)).rejects.toMatchObject({ code: 'VALIDATION' });
+    await api.addFoundBatch(id, { materialId: 'm-mask', qty: 7, lot: '', idempotencyKey: 'f1' });
+    await api.applyInventory(id);
+    expect(await qty('m-mask', warehouseId)).toBe(7);
+  });
+
+  it('подсказывает, если находка похожа на неоформленное перемещение или непринятую поставку', async () => {
+    const v = await api.materials();
+    expect(foundHints({ materialId: 'm-comp', lot: 'c7781' }, 'w-r1', v.batches, v.orders)).toEqual({ otherWarehouseIds: ['w-main'], orders: [] });
+    expect(foundHints({ materialId: 'm-saliva', lot: '' }, 'w-r1', v.batches, v.orders)).toEqual({ otherWarehouseIds: [], orders: ['З-0001'] });
   });
 
   it('у материала меняется минимум, но не размер упаковки', async () => {
