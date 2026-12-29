@@ -79,7 +79,7 @@ it('впервые: данные из дома отправлены, «Наза�
   await userEvent.type(screen.getByLabelText(/Кем и когда выдан/), 'ГУВД Москвы');
   await userEvent.type(screen.getByLabelText(/Адрес регистрации/), 'Москва');
   await click('Отправить в клинику');
-  expect(await screen.findByText('Отправлены, администратор сверит их с паспортом')).toBeInTheDocument();
+  expect(await screen.findByText('Отправлены, в клинике их сверят с паспортом')).toBeInTheDocument();
 
   await click('Заполнить: анкета здоровья');
   await click('Согласен, заполнить');

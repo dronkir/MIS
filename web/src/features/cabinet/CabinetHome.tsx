@@ -88,7 +88,7 @@ export function VisitCard({ info, visit, onMove }: { info: CabinetInfo; visit: C
         </div>
         <div className={s.muted}>{info.clinicAddress}</div>
       </div>
-      {asked && <p>Администратор снимет запись и может вам позвонить. До этого время остаётся за вами.</p>}
+      {asked && <p>Клиника снимет запись и может вам позвонить. До этого время остаётся за вами.</p>}
       {confirm.error && <Problem error={confirm.error} />}
       <div className={s.actions}>
         {visit.canConfirm && (

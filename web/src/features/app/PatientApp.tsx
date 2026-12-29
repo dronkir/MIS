@@ -220,7 +220,7 @@ function Main({ home, locked, info, session, offline, onSignOut, onDeleted }: {
                 }}
               />
             )}
-            {over.name === 'data' && <MyData info={info} person={person} onBack={close} onHealth={(prep) => setOver({ name: 'prep', part: 'health', prep })} />}
+            {over.name === 'data' && <MyData person={person} onBack={close} onHealth={(prep) => setOver({ name: 'prep', part: 'health', prep })} />}
             {over.name === 'move' && <MoveVisit info={info} visit={over.visit} onBack={close} onDone={finish} />}
             {over.name === 'prep' && <Prep part={over.part} person={person} prep={over.prep} onBack={close} onDone={finish} />}
             {over.name === 'person' && (

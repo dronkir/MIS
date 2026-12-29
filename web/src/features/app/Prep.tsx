@@ -55,7 +55,7 @@ function DataForm({ person, prep, onBack, onDone }: StepProps) {
   const [fields] = useState(() => ASK_ORDER.filter((f) => prep.data.includes(f) || f === 'email'));
   const [data, setData] = useState<Partial<Record<AskedField, string>>>({});
   const [tried, setTried] = useState(false);
-  const send = useMutation({ mutationFn: () => api.submitData(person.id, data, true), onSuccess: () => onDone('Данные отправлены. Возьмите на приём паспорт, администратор их сверит') });
+  const send = useMutation({ mutationFn: () => api.submitData(person.id, data, true), onSuccess: () => onDone('Данные отправлены. Возьмите на приём паспорт, в клинике их сверят') });
   const errorOf = (f: AskedField) => askedFieldError(f, data[f] ?? '', prep.minor);
   const submit = (e: FormEvent) => {
     e.preventDefault();

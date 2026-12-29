@@ -622,7 +622,7 @@ function Markers({ summary }: { summary: PatientSummary }) {
       ) : (
         <>
           {p.markers.length > 0 ? <MarkerChips codes={p.markers} defs={defs} /> : <span className={s.muted}>Ручных маркеров нет.</span>}
-          {can('patient.edit') && (
+          {can('patient.edit') && can('appointment.manage') && (
             <Button
               onClick={() => {
                 setDraft(p.markers);

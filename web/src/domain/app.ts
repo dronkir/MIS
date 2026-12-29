@@ -21,7 +21,7 @@ export interface VisitPrep {
   start: Iso;
   /** Поля договора, которых не хватает. Пусто — спрашивать нечего. */
   data: ContractField[];
-  /** Пациент прислал данные, администратор ещё не сверил их с паспортом. */
+  /** Пациент прислал данные, клиника ещё не сверила их с паспортом. */
   sent: boolean;
   /** Договор и согласия подписаны. Подпись пока только на бумаге в клинике. */
   signed: boolean;
@@ -41,7 +41,7 @@ export interface PersonProfile {
   minor: boolean;
   /** Номера документов сервер отдаёт закрытыми: целиком они пациенту не нужны, а телефон могут украсть. */
   fields: ContractForm;
-  /** Поля, которые пациент прислал, а администратор ещё не сверил. В fields уже новое значение. */
+  /** Поля, которые пациент прислал, а клиника ещё не сверила. В fields уже новое значение. */
   pending: ContractField[];
   consent: boolean;
   health: { status: 'missing' | 'expired' | 'ok'; filledAt?: Iso };
@@ -62,7 +62,7 @@ export const changeErrors = (data: Partial<ContractForm>): Partial<Record<Contra
 export interface AppApi extends CabinetApi {
   /** GET /me/people/{id}/prep. null: предстоящих визитов нет, данных без повода не собираем. */
   prep(personId: string): Promise<VisitPrep | null>;
-  /** POST /me/people/{id}/submissions. В карточку попадёт после сверки администратором. */
+  /** POST /me/people/{id}/submissions. В карточку попадёт после сверки врачом или ассистентом. */
   submitData(personId: string, data: Partial<ContractForm>, consent: boolean): Promise<void>;
   /** GET /me/people/{id}/profile */
   profile(personId: string): Promise<PersonProfile>;

@@ -859,6 +859,8 @@ export const mockApi: MiniMisApi = {
 
   async setMarkers(patientId, markers) {
     require('patient.edit');
+    // Врач и ассистент правят данные и документы, но не маркеры: их ставит тот, кто ведёт запись.
+    require('appointment.manage');
     const p = patientById(patientId);
     const manual = new Set(fx.markers.filter((m) => !m.system).map((m) => m.code));
     const bad = markers.find((m) => !manual.has(m));

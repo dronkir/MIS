@@ -179,7 +179,7 @@ function PrepCard({ prep, person, onOpen }: { prep: VisitPrep; person: CabinetPe
         {needData ? (
           <Todo label="Данные для договора" hint="Понадобится паспорт" onOpen={() => onOpen('data')} />
         ) : (
-          <Ready label="Данные для договора" hint={prep.sent ? 'Отправлены, администратор сверит их с паспортом' : undefined} />
+          <Ready label="Данные для договора" hint={prep.sent ? 'Отправлены, в клинике их сверят с паспортом' : undefined} />
         )}
         {prep.health ? (
           <Todo label="Анкета здоровья" hint="Около 2 минут. Ответы увидят только врач и ассистент" onOpen={() => onOpen('health')} />

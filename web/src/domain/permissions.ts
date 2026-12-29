@@ -26,6 +26,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, Permission[]> = {
     'appointment.start',
     'patient.view',
     'patient.card.view',
+    'patient.edit',
     'patient.medical.view',
     'consent.ids.sign',
     'encounter.edit',
@@ -39,7 +40,8 @@ export const ROLE_PERMISSIONS: Record<RoleCode, Permission[]> = {
   // ИДС, анкету и дневник ведёт врач.
   // Решение 23.12: в разделе «Материалы» ассистент работает (заказы, приёмка, перемещения), но без закупочных цен.
   // Решение 23.12: ассистент составляет черновик графика. Утверждает и меняет табель управляющая.
-  assistant: ['schedule.view', 'doctor.day', 'patient.view', 'patient.card.view', 'patient.medical.view', 'plan.view', 'materials.manage', 'report.view', 'roster.edit'],
+  // Решение 29.12: администраторов в клинике не будет, документы пациента оформляет врач или ассистент.
+  assistant: ['schedule.view', 'doctor.day', 'patient.view', 'patient.card.view', 'patient.edit', 'patient.medical.view', 'plan.view', 'materials.manage', 'report.view', 'roster.edit'],
   manager: [
     'schedule.view',
     'appointment.create',

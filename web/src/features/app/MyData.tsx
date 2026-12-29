@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { changeErrors, type PersonProfile, SECRET_FIELDS, type VisitPrep } from '../../domain/app';
 import { ASK, ASK_ORDER, askedFieldError, type ContractField, type ContractForm, isPassportField, maskPassport } from '../../domain/arrival';
-import type { CabinetInfo, CabinetPerson } from '../../domain/cabinet';
+import type { CabinetPerson } from '../../domain/cabinet';
 import { formatDate } from '../../domain/time';
 import { Badge, Button, Callout, Card, Loading, Segmented, TextField } from '../../ui';
 import { BackButton, Problem } from '../cabinet/shared';
@@ -32,7 +32,7 @@ export function useProfile(person: CabinetPerson) {
 }
 
 /** «Мои данные»: посмотреть, что записано в карточке, дополнить или исправить. */
-export function MyData({ info, person, onBack, onHealth }: { info: CabinetInfo; person: CabinetPerson; onBack: () => void; onHealth: (prep: VisitPrep) => void }) {
+export function MyData({ person, onBack, onHealth }: { person: CabinetPerson; onBack: () => void; onHealth: (prep: VisitPrep) => void }) {
   const { api } = useApp();
   const profile = useProfile(person);
   const prep = useQuery({ queryKey: [APP_SCOPE, 'prep', person.id], queryFn: () => api.prep(person.id) });
@@ -73,7 +73,7 @@ export function MyData({ info, person, onBack, onHealth }: { info: CabinetInfo; 
       <h1>{person.child ? 'Данные ребёнка' : 'Мои данные'}</h1>
       {sent && (
         <Callout tone="ok" role="status">
-          <b>Данные отправлены. Администратор сверит их с паспортом, когда вы придёте.</b>
+          <b>Данные отправлены. Врач или ассистент сверит их с паспортом, когда вы придёте.</b>
         </Callout>
       )}
       <Card aria-labelledby="who">
@@ -84,7 +84,7 @@ export function MyData({ info, person, onBack, onHealth }: { info: CabinetInfo; 
           <dt>Телефон в карточке</dt>
           <dd>{p.phone}</dd>
         </dl>
-        <p className={s.muted}>Имя, дату рождения и телефон меняет администратор по паспорту: {info.clinicPhone}</p>
+        <p className={s.muted}>Имя, дату рождения и телефон врач или ассистент изменит на приёме по паспорту.</p>
       </Card>
       <Card aria-labelledby="contract">
         <h2 id="contract">Для договора</h2>
@@ -174,7 +174,7 @@ function EditForm({ person, profile, onBack, onSent }: { person: CabinetPerson; 
     <>
       <BackButton onClick={onBack}>Назад</BackButton>
       <h1>Изменить данные</h1>
-      <p className={s.muted}>{person.name} Новые данные попадут в карточку, когда администратор сверит их с паспортом.</p>
+      <p className={s.muted}>{person.name} Новые данные попадут в карточку, когда врач или ассистент сверит их с паспортом.</p>
       <Card>
         <form className={s.fields} noValidate onSubmit={submit}>
           {fields.map((f) => {

@@ -55,7 +55,7 @@ export function Book({ info, people, person: known, startWith, onBack, onMove, o
         <BackButton onClick={onBack}>Назад</BackButton>
         <h1>У вас уже {MAX_UPCOMING} записи</h1>
         <Card>
-          <p>Больше в приложении не записываем. Перенесите одну из записей или позвоните, администратор запишет вас ещё раз.</p>
+          <p>Больше в приложении не записываем. Перенесите одну из записей или позвоните, и мы запишем вас ещё раз.</p>
           <a className={s.link} href={telHref(info.clinicPhone)}>
             Позвонить {info.clinicPhone}
           </a>

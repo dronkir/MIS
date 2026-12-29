@@ -48,10 +48,12 @@ describe('Анкета здоровья (решение 21.12)', () => {
     expect((await api.patientSummary('p-kovaleva')).patient.medicalAlerts).toEqual(['Болезнь щитовидной железы']);
   });
 
-  it('данные, которые пациент ввёл сам, видит и принимает администратор, в карточку идут только отмеченные', async () => {
-    as('doctor');
+  it('данные, которые пациент ввёл сам, видит и принимает врач или ассистент (решение 29.12), в карточку идут только отмеченные', async () => {
+    as('operator');
     expect((await api.patientSummary('p-lebedev')).submission).toBeUndefined();
-    as('admin');
+    as('assistant');
+    expect((await api.patientSummary('p-lebedev')).submission).toBeDefined();
+    as('doctor');
     const { submission, patient } = await api.patientSummary('p-lebedev');
     expect(patient.passport).toBeUndefined();
     await expect(api.reviewSubmission('p-lebedev', submission!.id, [])).rejects.toMatchObject({ code: 'VALIDATION' });
