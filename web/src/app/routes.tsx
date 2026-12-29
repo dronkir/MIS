@@ -53,7 +53,7 @@ function Booking() {
 
 function Home() {
   const { can } = useSession();
-  return <Navigate to={can('doctor.day') ? '/my-day' : '/schedule'} replace />;
+  return <Navigate to={can('doctor.day') ? '/my-day' : can('schedule.view') ? '/schedule' : '/payroll'} replace />;
 }
 
 const g = (permission: Permission, el: ReactNode) => <Guard permission={permission}>{el}</Guard>;
@@ -88,7 +88,7 @@ const routes: RouteObject[] = [
       { path: 'finance/:tab?', element: g('finance.manage', <FinancePage />) },
       { path: 'materials/:tab?/:docId?', element: g('materials.manage', <MaterialsPage />) },
       { path: 'staff/:tab?', element: g('staff.manage', <StaffPage />) },
-      { path: 'payroll/:tab?', element: g('payroll.manage', <PayrollPage />) },
+      { path: 'payroll/:tab?', element: g('payroll.view', <PayrollPage />) },
       { path: 'pricelist/:tab?', element: g('appointment.create', <PricelistPage />) },
       { path: 'roster/:month?', element: g('roster.edit', <RosterPage />) },
       { path: 'waitlist', element: g('appointment.create', <WaitlistPage />) },

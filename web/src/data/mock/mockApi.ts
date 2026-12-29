@@ -329,9 +329,9 @@ const roster = createRosterMock({
   patientName: (id) => shortName(patientById(id)),
   shifts,
   blocks,
-  payrollApproved: (month) => payroll.isApproved(month),
+  payrollClosed: (month) => payroll.isClosed(month),
 });
-const payroll = createPayrollMock({ require, audit, nextId, delay, who: () => viewer.name, members: staff.members, timesheets: roster.timesheets, data: () => db, services: () => fx.services });
+const payroll = createPayrollMock({ require, can, audit, nextId, delay, who: () => viewer.name, userKey: () => viewer.userId ?? viewer.name, members: staff.members, timesheets: roster.timesheets, data: () => db, services: () => fx.services });
 
 const pricelist = createPricelistMock({ require, audit, nextId, delay, who: () => viewer.name });
 

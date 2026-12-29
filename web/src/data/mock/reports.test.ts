@@ -25,6 +25,8 @@ describe('Доступ к отчётам по ролям (ТЗ, раздел 2)'
   const EXPECTED: Record<RoleCode, ReportName[]> = {
     admin: ['shift', 'debtors'],
     operator: [],
+    accountant: [],
+    owner: [],
     doctor: ['my-output'],
     // Решение 29.12: ассистент принимает наличные, поэтому видит кассу за смену и должников.
     assistant: ['shift', 'debtors', 'materials'],

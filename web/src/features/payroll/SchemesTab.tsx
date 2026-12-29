@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSession } from '../../app/session';
 import { DATA_SOURCE } from '../../data/api';
 import { fatal } from '../../data/connection';
 import type { PaySchemeRow, PaySchemesView } from '../../data/contract';
@@ -11,6 +12,8 @@ import { SchemeForm } from './SchemeForm';
 
 
 export function SchemesTab() {
+  const { can } = useSession();
+  const canEdit = can('payroll.manage');
   const schemes = usePaySchemes();
   const [editing, setEditing] = useState<PayTarget>();
   if (schemes.isLoading) return <Loading />;
@@ -22,23 +25,23 @@ export function SchemesTab() {
   return (
     <>
       {DATA_SOURCE === 'demo' && <Callout tone="warn">Ставки и проценты здесь условные. Настоящие условия клиники нужно внести вместо них.</Callout>}
-      {missing.length > 0 && <Callout tone="danger">Схема не настроена: {missing.map((p) => p.label).join(', ')}. Без неё расчёт не утвердить.</Callout>}
+      {missing.length > 0 && <Callout tone="danger">Схема не настроена: {missing.map((p) => p.label).join(', ')}. Без неё расчёт не отправить на проверку.</Callout>}
       <Rules title="Как работают схемы">
         <ul>
           <li>Схема должности действует на всех, у кого нет личных условий. Правила в схеме складываются.</li>
-          <li>Новая схема действует с первого числа выбранного месяца. Утверждённые месяцы не пересчитываются.</li>
+          <li>Новая схема действует с первого числа выбранного месяца. Месяцы, отправленные на проверку, не пересчитываются.</li>
           <li>Часы, дни и смены берутся из утверждённого табеля, выручка и визиты из закрытых приёмов.</li>
           <li>Все суммы до вычета НДФЛ. Отпускные и больничные считает бухгалтер.</li>
         </ul>
       </Rules>
 
-      {editing && <SchemeForm key={editing} view={view} target={editing} onDone={() => setEditing(undefined)} />}
+      {editing && canEdit && <SchemeForm key={editing} view={view} target={editing} onDone={() => setEditing(undefined)} />}
 
       <section className={shared.panel} aria-labelledby="pay-positions">
         <h2 id="pay-positions" className={s.h2}>
           По должностям
         </h2>
-        <SchemeTable caption="Схемы оплаты по должностям" rows={view.positions} view={view} onEdit={setEditing} />
+        <SchemeTable caption="Схемы оплаты по должностям" rows={view.positions} view={view} onEdit={canEdit ? setEditing : undefined} />
       </section>
 
       <section className={shared.panel} aria-labelledby="pay-personal">
@@ -46,24 +49,26 @@ export function SchemesTab() {
           <h2 id="pay-personal" className={s.h2}>
             Личные условия
           </h2>
-          <div className={shared.toolbarEnd}>
-            <SelectField label="Задать личные условия" value="" onChange={(e) => e.target.value && setEditing(employeeTarget(e.target.value))}>
-              <option value="">— выберите сотрудника —</option>
-              {free.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.name}, {e.positionText.toLowerCase()}
-                </option>
-              ))}
-            </SelectField>
-          </div>
+          {canEdit && (
+            <div className={shared.toolbarEnd}>
+              <SelectField label="Задать личные условия" value="" onChange={(e) => e.target.value && setEditing(employeeTarget(e.target.value))}>
+                <option value="">— выберите сотрудника —</option>
+                {free.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.name}, {e.positionText.toLowerCase()}
+                  </option>
+                ))}
+              </SelectField>
+            </div>
+          )}
         </div>
-        {view.personal.length === 0 ? <Empty>Все считаются по схеме своей должности.</Empty> : <SchemeTable caption="Личные условия сотрудников" rows={view.personal} view={view} onEdit={setEditing} personal />}
+        {view.personal.length === 0 ? <Empty>Все считаются по схеме своей должности.</Empty> : <SchemeTable caption="Личные условия сотрудников" rows={view.personal} view={view} onEdit={canEdit ? setEditing : undefined} personal />}
       </section>
     </>
   );
 }
 
-function SchemeTable({ caption, rows, view, onEdit, personal }: { caption: string; rows: PaySchemeRow[]; view: PaySchemesView; onEdit: (t: PayTarget) => void; personal?: boolean }) {
+function SchemeTable({ caption, rows, view, onEdit, personal }: { caption: string; rows: PaySchemeRow[]; view: PaySchemesView; onEdit?: (t: PayTarget) => void; personal?: boolean }) {
   return (
     <Table caption={caption}>
       <thead>
@@ -71,9 +76,11 @@ function SchemeTable({ caption, rows, view, onEdit, personal }: { caption: strin
           <th>{personal ? 'Сотрудник' : 'Должность'}</th>
           <th>Как считается</th>
           <th>Действует</th>
-          <th>
-            <span className="visually-hidden">Действия</span>
-          </th>
+          {onEdit && (
+            <th>
+              <span className="visually-hidden">Действия</span>
+            </th>
+          )}
         </tr>
       </thead>
       <tbody>
@@ -112,13 +119,15 @@ function SchemeTable({ caption, rows, view, onEdit, personal }: { caption: strin
                   </>
                 )}
               </td>
-              <td>
-                <div className={shared.rowActions}>
-                  <Button onClick={() => onEdit(r.target)} aria-label={`Настроить: ${r.label}`}>
-                    Настроить
-                  </Button>
-                </div>
-              </td>
+              {onEdit && (
+                <td>
+                  <div className={shared.rowActions}>
+                    <Button onClick={() => onEdit(r.target)} aria-label={`Настроить: ${r.label}`}>
+                      Настроить
+                    </Button>
+                  </div>
+                </td>
+              )}
             </tr>
           );
         })}

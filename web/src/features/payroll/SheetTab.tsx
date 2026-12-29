@@ -5,7 +5,7 @@ import { fatal } from '../../data/connection';
 import type { PayrollRow, PayrollView } from '../../data/contract';
 import { useOperationalMutation, usePayroll } from '../../data/queries';
 import { formatKop } from '../../domain/money';
-import { type AdjustmentKind, ADJUSTMENTS, monthName } from '../../domain/payroll';
+import { type AdjustmentKind, ADJUSTMENTS, monthName, PAY_STEPS } from '../../domain/payroll';
 import { hoursText, shiftMonth } from '../../domain/roster';
 import { formatDate } from '../../domain/time';
 import { Badge, Button, Callout, ErrorState, Kpi, Loading, Modal, numClass, SelectField, Table, TextField, useToast } from '../../ui';
@@ -21,20 +21,20 @@ const HINT: Record<AdjustmentKind, string> = {
   lab: 'Сумма по счетам лаборатории за месяц. Уменьшит выручку, с которой считается процент.',
 };
 
-/** ЗП-04…06: расчёт месяца с расшифровкой. После утверждения суммы не меняются. */
+/** ЗП-04…06: расчёт месяца с расшифровкой и проверкой тремя людьми. После отправки на проверку суммы не меняются. */
 export function SheetTab() {
   const { today } = useSession();
   // Зарплату считают за прошедший месяц.
   const [month, setMonth] = useState(shiftMonth(today.slice(0, 7), -1));
   const [openId, setOpenId] = useState<string>();
-  const [dialog, setDialog] = useState<'approve' | 'reopen'>();
+  const [dialog, setDialog] = useState<'sign' | 'return'>();
   const payroll = usePayroll(month);
-  const reopen = useOperationalMutation((reason: string) => api.reopenPayroll(month, reason));
+  const giveBack = useOperationalMutation((reason: string) => api.returnPayroll(month, reason));
 
   if (payroll.isLoading) return <Loading />;
   if (fatal(payroll.error) || !payroll.data) return <ErrorState error={payroll.error} />;
   const view = payroll.data;
-  const approved = view.status === 'approved';
+  const next = PAY_STEPS.find((x) => x.key === view.next);
   const current = view.rows.find((r) => r.employeeId === openId);
 
   return (
@@ -47,26 +47,26 @@ export function SheetTab() {
             </option>
           ))}
         </SelectField>
-        {approved ? (
-          <Badge tone="ok">
-            Утверждён {formatDate(view.approvedAt!)}, {view.approvedBy}
-          </Badge>
-        ) : (
-          <Badge tone="warn">{view.partial ? 'Месяц идёт, сумма предварительная' : 'Не утверждён'}</Badge>
-        )}
+        {view.status === 'approved' ? <Badge tone="ok">Утверждён</Badge> : <Badge tone="warn">{view.partial ? 'Месяц идёт, сумма предварительная' : view.status === 'review' ? 'На проверке, суммы закрыты' : 'Не отправлен на проверку'}</Badge>}
         <div className={shared.toolbarEnd}>
-          {approved
-            ? view.canReopen && <Button onClick={() => setDialog('reopen')}>Вернуть на доработку</Button>
-            : !view.partial && (
-                <Button variant="primary" disabled={view.blockers.length > 0} onClick={() => setDialog('approve')}>
-                  Утвердить расчёт
-                </Button>
-              )}
+          {view.canReturn && <Button onClick={() => setDialog('return')}>Вернуть на доработку</Button>}
+          {view.canSign && !view.partial && (
+            <Button variant="primary" disabled={view.blockers.length > 0} onClick={() => setDialog('sign')}>
+              {next?.action}
+            </Button>
+          )}
         </div>
       </div>
 
+      {!view.partial && <Steps view={view} />}
+      {view.returned && (
+        <Callout tone="warn" title={`Вернули на доработку: ${view.returned.by}, ${formatDate(view.returned.at)}`}>
+          {view.returned.reason}
+        </Callout>
+      )}
+      {view.samePerson && <Callout tone="warn">Вы уже подтвердили этот расчёт. Следующую проверку должен сделать другой человек.</Callout>}
       {!view.partial && view.blockers.length > 0 && (
-        <Callout tone="danger" title="Утвердить пока нельзя">
+        <Callout tone="danger" title="Отправить на проверку пока нельзя">
           <ul className={shared.list}>
             {view.blockers.map((b) => (
               <li key={b}>{b}</li>
@@ -136,31 +136,62 @@ export function SheetTab() {
       </Table>
 
       {current && <DetailModal view={view} row={current} onClose={() => setOpenId(undefined)} />}
-      {dialog === 'approve' && <ApproveModal view={view} onClose={() => setDialog(undefined)} />}
-      {dialog === 'reopen' && (
+      {dialog === 'sign' && <SignModal view={view} onClose={() => setDialog(undefined)} />}
+      {dialog === 'return' && (
         <ReasonModal
           title={`Вернуть расчёт: ${monthName(month)}?`}
-          text="Суммы снова будут считаться по текущим данным и могут измениться. Если зарплату уже выплатили, лучше внести премию или удержание в следующем месяце."
+          text={`Все подтверждения снимутся, и проверка начнётся с управляющего. Суммы снова будут считаться по текущим данным.${view.status === 'approved' ? ' Если зарплату уже выплатили, лучше внести премию или удержание в следующем месяце.' : ''}`}
           action="Вернуть на доработку"
           onClose={() => setDialog(undefined)}
-          run={(reason) => reopen.mutateAsync(reason)}
+          run={(reason) => giveBack.mutateAsync(reason)}
         />
       )}
     </>
   );
 }
 
-function ApproveModal({ view, onClose }: { view: PayrollView; onClose: () => void }) {
-  const toast = useToast();
-  const approve = useOperationalMutation(() => api.approvePayroll(view.month, view.totalKop));
-  const check = view.rows.filter((r) => r.issues.length > 0);
+/** Кто уже подтвердил расчёт и чья сейчас очередь. */
+function Steps({ view }: { view: PayrollView }) {
   return (
-    <Modal open title={`Утвердить расчёт: ${monthName(view.month)}`} onClose={onClose}>
+    <ol className={s.steps} aria-label="Проверка расчёта">
+      {PAY_STEPS.map(({ key, label, checks }) => {
+        const step = view.steps.find((x) => x.key === key);
+        const current = view.next === key;
+        return (
+          <li key={key} className={current ? s.current : undefined} aria-current={current ? 'step' : undefined}>
+            <span className={shared.strong}>{label}</span>
+            {step?.by ? (
+              <Badge tone="ok">
+                Подтверждено: {step.by}, {formatDate(step.at!)}
+              </Badge>
+            ) : (
+              <Badge tone={current ? 'warn' : 'neutral'}>{current ? 'Сейчас проверяет' : 'Ждёт очереди'}</Badge>
+            )}
+            <span className={shared.muted}>{checks}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function SignModal({ view, onClose }: { view: PayrollView; onClose: () => void }) {
+  const toast = useToast();
+  const sign = useOperationalMutation(() => api.signPayroll(view.month, view.totalKop));
+  const check = view.rows.filter((r) => r.issues.length > 0);
+  const n = PAY_STEPS.findIndex((x) => x.key === view.next);
+  const step = PAY_STEPS[n];
+  const after = PAY_STEPS[n + 1];
+  if (!step) return null;
+  return (
+    <Modal open title={`${step.action}: ${monthName(view.month)}`} onClose={onClose}>
       <p>
-        Итого {formatKop(view.totalKop)} до НДФЛ, сотрудников: {view.rows.length}. Суммы и табель этого месяца закроются. Долги, оплаченные позже, и возвраты попадут поправкой в следующий месяц.
+        Итого {formatKop(view.totalKop)} до НДФЛ, сотрудников: {view.rows.length}. {after ? `Дальше проверяет ${after.label.toLowerCase()}.` : 'Это последняя подпись, после неё можно платить.'}
       </p>
+      <p>Проверьте: {step.checks.charAt(0).toLowerCase() + step.checks.slice(1)}</p>
+      {n === 0 && <p>Суммы, схемы и табель этого месяца закроются. Долги, оплаченные позже, и возвраты попадут поправкой в следующий месяц.</p>}
       {check.length > 0 && (
-        <Callout tone="warn" title="Проверьте перед утверждением">
+        <Callout tone="warn" title="Обратите внимание">
           <ul>
             {check.flatMap((r) => r.issues.map((i) => <li key={r.employeeId + i.text}>{`${r.name}: ${i.text}`}</li>))}
           </ul>
@@ -169,18 +200,18 @@ function ApproveModal({ view, onClose }: { view: PayrollView; onClose: () => voi
       <div className={shared.formActions}>
         <Button
           variant="primary"
-          disabled={approve.isPending}
+          disabled={sign.isPending}
           onClick={() =>
-            approve.mutate(undefined, {
+            sign.mutate(undefined, {
               onSuccess: () => {
-                toast.notify('Расчёт утверждён. Выплату проведите в «Финансах», статья «Зарплата».');
+                toast.notify(after ? `Готово. Теперь расчёт проверяет ${after.label.toLowerCase()}.` : 'Расчёт утверждён. Выплату управляющий проводит в «Финансах», статья «Зарплата».');
                 onClose();
               },
               onError: toast.fail,
             })
           }
         >
-          Утвердить
+          {step.action}
         </Button>
         <Button variant="ghost" onClick={onClose}>
           Отмена
@@ -193,7 +224,8 @@ function ApproveModal({ view, onClose }: { view: PayrollView; onClose: () => voi
 function DetailModal({ view, row, onClose }: { view: PayrollView; row: PayrollRow; onClose: () => void }) {
   const toast = useToast();
   const remove = useOperationalMutation((id: string) => api.removePayAdjustment(view.month, id));
-  const open = view.status === 'open';
+  const { can } = useSession();
+  const open = view.status === 'open' && can('payroll.manage');
   return (
     <Modal open title={`${row.name}: ${monthName(view.month)}`} onClose={onClose}>
       <Table caption="Из чего сложилась сумма">

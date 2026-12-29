@@ -4,7 +4,8 @@ import { ArrayNotEmpty, ArrayUnique, IsArray, IsEmail, IsIn, IsInt, IsOptional, 
 import { Trim } from '../../common/text';
 import { type RoleCode, ROLES } from '../auth/permissions';
 
-export const POSITIONS = [...ROLES, 'other'] as const;
+/** Бухгалтер и руководитель — только роли входа, в штате это «другая должность». */
+export const POSITIONS = ['admin', 'operator', 'doctor', 'assistant', 'manager', 'other'] as const;
 export type Position = (typeof POSITIONS)[number];
 
 const NAME_MAX = { message: 'Фамилия, имя и отчество: не больше 100 знаков каждое.' };

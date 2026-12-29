@@ -5,6 +5,7 @@
 import { amountOf } from '../../domain/appointment';
 import {
   ADJUSTMENTS,
+  PAY_STEPS,
   calculatePay,
   employeeTarget,
   monthName,
@@ -23,7 +24,7 @@ import {
 import type { Direction } from '../../domain/pricelist';
 import { cellMinutes, type RosterDays, shiftMonth } from '../../domain/roster';
 import { positionText, shortNameOf, type StaffMember } from '../../domain/staff';
-import { clinicParts, formatDate } from '../../domain/time';
+import { clinicParts } from '../../domain/time';
 import type { Appointment, IdsKind, Permission, RenderedService, Service } from '../../domain/types';
 import { ApiError, type PayAdjustment, type PayrollApi, type PayrollRow, type PayrollView, type PaySchemeRow } from '../contract';
 import { DEMO_NOW, DEMO_TODAY } from './fixtures';
@@ -31,10 +32,13 @@ import { paySchemes, PAYROLL_START } from './payrollFixtures';
 
 interface Ctx {
   require: (p: Permission) => void;
+  can: (p: Permission) => boolean;
   audit: (action: string, details: string) => void;
   nextId: (prefix: string) => string;
   delay: <T>(v: T) => Promise<T>;
   who: () => string;
+  /** Вход, а не имя: один человек не должен подтвердить расчёт дважды. */
+  userKey: () => string;
   members: () => StaffMember[];
   /** Только утверждённые месяцы графика. */
   timesheets: () => { month: string; plan: Record<string, RosterDays>; days: Record<string, RosterDays> }[];
@@ -42,9 +46,9 @@ interface Ctx {
   services: () => Service[];
 }
 
-interface Approved {
-  at: string;
-  by: string;
+/** Расчёт, отправленный на проверку: суммы больше не пересчитываются. Подписи идут в порядке PAY_STEPS. */
+interface Closed {
+  signs: { by: string; userKey: string; at: string }[];
   rows: PayrollRow[];
   /** Сколько по каждой услуге уже учтено: разница попадёт в следующий месяц. */
   counted: Map<string, { paidKop: number; renderedKop: number }>;
@@ -56,15 +60,17 @@ const POSITION_ORDER: StaffMember['position'][] = ['doctor', 'assistant', 'admin
 const byPosition = (a: { position: StaffMember['position'] }, b: { position: StaffMember['position'] }) => POSITION_ORDER.indexOf(a.position) - POSITION_ORDER.indexOf(b.position);
 const monthOf = (iso: string) => clinicParts(iso).date.slice(0, 7);
 
-export function createPayrollMock({ require, audit, nextId, delay, who, members, timesheets, data, services }: Ctx) {
+export function createPayrollMock({ require, can, audit, nextId, delay, who, userKey, members, timesheets, data, services }: Ctx) {
   const schemes = paySchemes();
-  const approved = new Map<string, Approved>();
+  const closed = new Map<string, Closed>();
+  const returns = new Map<string, NonNullable<PayrollView['returned']>>();
+  const isApproved = (month: string) => closed.get(month)?.signs.length === PAY_STEPS.length;
   const adjustments: (PayAdjustment & { month: string })[] = [];
   const thisMonth = DEMO_TODAY.slice(0, 7);
 
   const firstOpenMonth = () => {
     let m = PAYROLL_START;
-    while (approved.has(m)) m = shiftMonth(m, 1);
+    while (closed.has(m)) m = shiftMonth(m, 1);
     return m;
   };
   const checkMonth = (month: string) => {
@@ -72,7 +78,7 @@ export function createPayrollMock({ require, audit, nextId, delay, who, members,
     if (month < PAYROLL_START || month > thisMonth) throw invalid('За этот месяц расчёта нет.');
   };
   const assertOpen = (month: string) => {
-    if (approved.has(month)) throw new ApiError('PAYROLL_APPROVED', 'Расчёт утверждён. Чтобы его изменить, верните его на доработку.');
+    if (closed.has(month)) throw new ApiError('PAYROLL_CLOSED', 'Расчёт на проверке или утверждён. Чтобы его изменить, верните его на доработку.');
   };
 
   const schemeOf = (e: StaffMember, month: string): { scheme: PayScheme | null; personal: boolean } => {
@@ -86,10 +92,10 @@ export function createPayrollMock({ require, audit, nextId, delay, who, members,
     return s && (s.category?.startsWith('Имплантация') ? 'implant' : BY_KIND[s.idsKind]);
   };
 
-  /** Услуги месяца и поправки к уже утверждённым месяцам вместе с визитом, к которому они относятся. */
+  /** Услуги месяца и поправки к уже закрытым месяцам вместе с визитом, к которому они относятся. */
   const servicesOf = (month: string) => {
     const visits = new Map(data().appointments.map((a) => [a.id, a]));
-    const prev = approved.get(shiftMonth(month, -1));
+    const prev = closed.get(shiftMonth(month, -1));
     return data().rendered.flatMap((r) => {
       const visit = visits.get(r.appointmentId);
       const m = monthOf(r.renderedAt);
@@ -149,6 +155,8 @@ export function createPayrollMock({ require, audit, nextId, delay, who, members,
     return members()
       .map((e) => ({ e, f: facts(e) }))
       .filter(({ e, f }) => !e.dismissedAt || Object.keys(f.days).length > 0 || (f.services.own ?? []).length > 0 || adjustments.some((x) => x.month === month && x.employeeId === e.id))
+      // Кому зарплата не начисляется, в расчёте нет, пока ему не внесли сумму вручную.
+      .filter(({ e }) => !schemeOf(e, month).scheme?.unpaid || adjustments.some((x) => x.month === month && x.employeeId === e.id))
       .sort((a, b) => byPosition(a.e, b.e))
       .map(({ e, f }) => {
         const { scheme, personal } = schemeOf(e, month);
@@ -175,30 +183,37 @@ export function createPayrollMock({ require, audit, nextId, delay, who, members,
       });
   };
 
+  const signedBefore = (c?: Closed) => c?.signs.some((x) => x.userKey === userKey()) ?? false;
+
   const viewOf = (month: string): PayrollView => {
-    const done = approved.get(month);
+    const done = closed.get(month);
     const rows = done?.rows ?? rowsOf(month);
+    const next = PAY_STEPS[done?.signs.length ?? 0];
+    const months: string[] = [];
+    for (let m = thisMonth; m >= PAYROLL_START; m = shiftMonth(m, -1)) months.push(m);
     const blockers: string[] = [];
     if (!done) {
       if (month >= thisMonth) blockers.push('Месяц ещё не закончился.');
       if (!timesheets().some((t) => t.month === month)) blockers.push('Табель за месяц не утверждён.');
-      if (firstOpenMonth() < month) blockers.push(`Сначала утвердите расчёт: ${monthName(firstOpenMonth())}.`);
+      const waiting = months.filter((m) => m < month && !isApproved(m)).at(-1);
+      if (waiting) blockers.push(`Сначала нужно утвердить расчёт: ${monthName(waiting)}.`);
       const bad = rows.filter((r) => r.issues.some((i) => i.level === 'error'));
       if (bad.length > 0) blockers.push(`Есть ошибки в расчёте: ${bad.map((r) => r.name).join(', ')}.`);
     }
-    const months: string[] = [];
-    for (let m = thisMonth; m >= PAYROLL_START; m = shiftMonth(m, -1)) months.push(m);
     return {
       month,
       months,
-      status: done ? 'approved' : 'open',
-      approvedAt: done?.at,
-      approvedBy: done?.by,
+      status: !done ? 'open' : next ? 'review' : 'approved',
+      steps: PAY_STEPS.map(({ key }, i) => ({ key, by: done?.signs[i]?.by, at: done?.signs[i]?.at })),
+      next: next?.key,
+      canSign: Boolean(next && can(next.permission)) && !signedBefore(done),
+      samePerson: Boolean(next && can(next.permission)) && signedBefore(done),
+      returned: done ? undefined : returns.get(month),
       partial: month === thisMonth,
       rows,
       totalKop: rows.reduce((n, r) => n + r.totalKop, 0),
       blockers,
-      canReopen: Boolean(done) && !approved.has(shiftMonth(month, 1)),
+      canReturn: Boolean(done) && (next ? true : can('payroll.approve') && !closed.has(shiftMonth(month, 1))),
     };
   };
 
@@ -215,7 +230,7 @@ export function createPayrollMock({ require, audit, nextId, delay, who, members,
 
   const api: PayrollApi = {
     async paySchemes() {
-      require('payroll.manage');
+      require('payroll.view');
       const working = members().filter((e) => !e.dismissedAt);
       const versions = (t: PayTarget) => [...(schemes.get(t) ?? [])].sort((a, b) => b.from.localeCompare(a.from));
       const positions = new Map<PayTarget, PaySchemeRow>();
@@ -236,7 +251,7 @@ export function createPayrollMock({ require, audit, nextId, delay, who, members,
       require('payroll.manage');
       const e = holderOf(target);
       if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(from)) throw invalid('Выберите месяц, с которого действует схема.');
-      if (from < firstOpenMonth()) throw new ApiError('PAYROLL_APPROVED', `Расчёт за этот месяц утверждён. Схему можно изменить с ${monthStartText(firstOpenMonth())}.`);
+      if (from < firstOpenMonth()) throw new ApiError('PAYROLL_CLOSED', `Расчёт за этот месяц на проверке или утверждён. Схему можно изменить с ${monthStartText(firstOpenMonth())}.`);
       if (scheme) checkScheme(scheme, e);
       else if (!target.startsWith('employee:') || !schemes.has(target)) throw invalid('Отменить можно только личные условия.');
       const list = (schemes.get(target) ?? []).filter((v) => v.from !== from);
@@ -262,7 +277,7 @@ export function createPayrollMock({ require, audit, nextId, delay, who, members,
     },
 
     async payroll(month) {
-      require('payroll.manage');
+      require('payroll.view');
       checkMonth(month);
       return delay(structuredClone(viewOf(month)));
     },
@@ -291,30 +306,44 @@ export function createPayrollMock({ require, audit, nextId, delay, who, members,
       return delay(undefined);
     },
 
-    async approvePayroll(month, expectedTotalKop) {
-      require('payroll.manage');
+    async signPayroll(month, expectedTotalKop) {
+      require('payroll.view');
       checkMonth(month);
-      assertOpen(month);
       const v = viewOf(month);
+      const step = PAY_STEPS.find((x) => x.key === v.next);
+      if (!step) throw new ApiError('PAYROLL_CLOSED', 'Расчёт уже утверждён.');
+      require(step.permission);
+      if (v.samePerson) throw new ApiError('SAME_PERSON', 'Вы уже подтвердили этот расчёт. Следующую проверку должен сделать другой человек.');
       if (v.blockers.length > 0) throw new ApiError('PAYROLL_BLOCKED', v.blockers.join(' '));
-      if (v.totalKop !== expectedTotalKop) throw new ApiError('TOTAL_CHANGED', 'Данные изменились, пока вы проверяли расчёт. Посмотрите новые суммы и утвердите ещё раз.');
-      const counted = new Map(data().rendered.filter((r) => monthOf(r.renderedAt) <= month).map((r) => [r.id, { paidKop: r.paidKop, renderedKop: amountOf(r) }]));
-      approved.set(month, { at: DEMO_NOW, by: who(), rows: structuredClone(v.rows), counted });
-      audit('payroll.approve', monthName(month));
+      if (v.totalKop !== expectedTotalKop) throw new ApiError('TOTAL_CHANGED', 'Данные изменились, пока вы проверяли расчёт. Посмотрите новые суммы и подтвердите ещё раз.');
+      const sign = { by: who(), userKey: userKey(), at: DEMO_NOW };
+      const sheet = closed.get(month);
+      if (sheet) sheet.signs.push(sign);
+      else {
+        // Суммы закрываются уже здесь: все трое должны проверить одни и те же цифры.
+        const counted = new Map(data().rendered.filter((r) => monthOf(r.renderedAt) <= month).map((r) => [r.id, { paidKop: r.paidKop, renderedKop: amountOf(r) }]));
+        closed.set(month, { signs: [sign], rows: structuredClone(v.rows), counted });
+        returns.delete(month);
+      }
+      audit('payroll.sign', `${monthName(month)}: ${step.label.toLowerCase()}`);
       return delay(undefined);
     },
 
-    async reopenPayroll(month, reason) {
-      require('payroll.manage');
-      const done = approved.get(month);
-      if (!done) throw new ApiError('INVALID_STATUS', 'Расчёт не утверждён.');
-      if (!viewOf(month).canReopen) throw new ApiError('INVALID_STATUS', `Утверждён следующий месяц: ${monthName(shiftMonth(month, 1))}. Сначала верните его.`);
+    async returnPayroll(month, reason) {
+      require('payroll.view');
+      const sheet = closed.get(month);
+      if (!sheet) throw new ApiError('INVALID_STATUS', 'Расчёт ещё не отправлен на проверку.');
+      if (isApproved(month)) {
+        require('payroll.approve');
+        if (closed.has(shiftMonth(month, 1))) throw new ApiError('INVALID_STATUS', `Уже отправлен следующий месяц: ${monthName(shiftMonth(month, 1))}. Сначала верните его.`);
+      }
       if (!reason.trim()) throw invalid('Укажите причину.');
-      approved.delete(month);
-      audit('payroll.reopen', `${monthName(month)}, утверждён ${formatDate(done.at)}: ${reason.trim()}`);
+      closed.delete(month);
+      returns.set(month, { by: who(), at: DEMO_NOW, reason: reason.trim() });
+      audit('payroll.return', `${monthName(month)}, подтвердили: ${sheet.signs.map((x) => x.by).join(', ')}. ${reason.trim()}`);
       return delay(undefined);
     },
   };
 
-  return { api, isApproved: (month: string) => approved.has(month) };
+  return { api, isClosed: (month: string) => closed.has(month) };
 }
