@@ -1246,6 +1246,40 @@
         ]
       }
     },
+    "/api/v1/patients/{id}/reminders/stop": {
+      "post": {
+        "operationId": "PatientsController_stopReminders",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Пациент отказался от напоминаний. Возвращает их новая подпись согласия"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "patients"
+        ]
+      }
+    },
     "/api/v1/patients/{id}/health-form": {
       "put": {
         "operationId": "PatientsController_saveHealthForm",
@@ -2797,6 +2831,41 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AppointmentViewDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "appointments"
+        ]
+      }
+    },
+    "/api/v1/appointments/cancel-requests": {
+      "get": {
+        "operationId": "AppointmentsController_cancelRequests",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Пациенты просят отменить визит, сотрудник ещё не ответил. По времени визита",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AppointmentViewDto"
+                  }
                 }
               }
             }
@@ -4775,6 +4844,978 @@
         ]
       }
     },
+    "/api/v1/finance": {
+      "get": {
+        "operationId": "FinanceController_view",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/api/v1/finance/operations": {
+      "post": {
+        "operationId": "FinanceController_create",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "UUID операции. Повтор с тем же ключом вернёт прежний результат",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewFinOperationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Остаток счёта не может стать отрицательным ни в один день"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/api/v1/finance/operations/{id}/cancel": {
+      "post": {
+        "operationId": "FinanceController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Комиссия отменяется вместе с перемещением. Строки из кассы не отменяются"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/api/v1/finance/periods/close": {
+      "post": {
+        "operationId": "FinanceController_close",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClosePeriodDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/api/v1/finance/periods/reopen": {
+      "post": {
+        "operationId": "FinanceController_reopen",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Причина остаётся в журнале действий"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/api/v1/supplies/{id}/offset-prepayment": {
+      "post": {
+        "operationId": "FinanceController_offset",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Зачёт предоплаты поставщику. Деньги со счёта второй раз не списываются"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/api/v1/materials": {
+      "get": {
+        "operationId": "MaterialsController_view",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Закупочных цен нет в ответе без права materials.cost.view",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaterialsDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "materials"
+        ]
+      },
+      "post": {
+        "operationId": "MaterialsController_addMaterial",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewMaterialDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/v1/materials/{id}": {
+      "patch": {
+        "operationId": "MaterialsController_updateMaterial",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaterialPatchDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Единица и размер упаковки не меняются"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/v1/warehouses": {
+      "post": {
+        "operationId": "MaterialsController_addWarehouse",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewWarehouseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/v1/material-orders": {
+      "post": {
+        "operationId": "MaterialsController_createOrder",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "UUID операции. Повтор с тем же ключом вернёт прежний результат",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewOrderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Заказ управляющей согласован сразу, заказ ассистента ждёт её решения"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/v1/material-orders/{id}/decision": {
+      "post": {
+        "operationId": "MaterialsController_decideOrder",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/v1/material-orders/{id}/cancel": {
+      "post": {
+        "operationId": "MaterialsController_cancelOrder",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "После согласования отменяет только управляющая"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/v1/supplies": {
+      "post": {
+        "operationId": "MaterialsController_createSupply",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewSupplyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Повторная накладная поставщика за тот же год не принимается"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/v1/supplies/{id}/check-prices": {
+      "post": {
+        "operationId": "MaterialsController_checkPrices",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckPricesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Зачёт предоплаты снимается: сумма поставки изменилась"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/v1/supplies/{id}/cancel": {
+      "post": {
+        "operationId": "MaterialsController_cancelSupply",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/v1/stock-moves": {
+      "post": {
+        "operationId": "MaterialsController_move",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "UUID операции. Повтор с тем же ключом вернёт прежний результат",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewStockMoveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Партии подбирает сервер: первой уходит та, что раньше истекает"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/v1/stock-moves/{id}/cancel": {
+      "post": {
+        "operationId": "MaterialsController_cancelMove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Ассистент отменяет только свои документы за сегодня"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/v1/inventories": {
+      "post": {
+        "operationId": "MaterialsController_count",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewInventoryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Остатки меняются сразу только у управляющей"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/v1/inventories/{id}/decision": {
+      "post": {
+        "operationId": "MaterialsController_decideCount",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/v1/recalls": {
+      "get": {
+        "operationId": "RecallsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Кому звонить сегодня: срок наступил, а пациент не записан",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RecallTaskDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "recalls"
+        ]
+      }
+    },
+    "/api/v1/recalls/{id}/attempts": {
+      "post": {
+        "operationId": "RecallsController_attempt",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecallAttemptInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Итог звонка. call_later убирает из списка до nextDate, declined — насовсем"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "recalls"
+        ]
+      }
+    },
+    "/api/v1/notifications": {
+      "get": {
+        "operationId": "NotificationsController_log",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Журнал отправки: последние 200, свежие сверху",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NotificationLogEntryDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/settings": {
+      "get": {
+        "operationId": "NotificationsController_view",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderSettingsDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "notifications"
+        ]
+      },
+      "put": {
+        "operationId": "NotificationsController_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReminderSettingsInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
     "/api/public/v1/info": {
       "get": {
         "operationId": "CabinetController_info",
@@ -6502,7 +7543,7 @@
           "reminderChannel": {
             "type": "string",
             "enum": [
-              "telegram",
+              "max",
               "sms"
             ],
             "nullable": true
@@ -10465,6 +11506,1471 @@
         },
         "required": [
           "approve"
+        ]
+      },
+      "FinAccountKind": {
+        "type": "string",
+        "enum": [
+          "till",
+          "cash",
+          "transit",
+          "bank"
+        ],
+        "description": "till — касса ресепшена, transit — карты и СБП до зачисления банком"
+      },
+      "FinAccountDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "description": "till — касса ресепшена, transit — карты и СБП до зачисления банком",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FinAccountKind"
+              }
+            ]
+          },
+          "balanceKop": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "balanceKop"
+        ]
+      },
+      "FinKind": {
+        "type": "string",
+        "enum": [
+          "income",
+          "expense",
+          "transfer"
+        ]
+      },
+      "CancelledDto": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "by",
+          "reason"
+        ]
+      },
+      "FinOperationDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FinKind"
+              }
+            ]
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "accountId": {
+            "type": "string"
+          },
+          "toAccountId": {
+            "type": "string"
+          },
+          "amountKop": {
+            "type": "number",
+            "description": "У дня, когда вернули больше, чем приняли, сумма отрицательная"
+          },
+          "category": {
+            "type": "string"
+          },
+          "counterparty": {
+            "type": "string"
+          },
+          "comment": {
+            "type": "string"
+          },
+          "supplyId": {
+            "type": "string"
+          },
+          "transferId": {
+            "type": "string",
+            "description": "Комиссия этого перемещения"
+          },
+          "auto": {
+            "type": "boolean",
+            "description": "Собрана из оплат пациентов за день: не правится и не отменяется"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cancelled": {
+            "$ref": "#/components/schemas/CancelledDto"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "kind",
+          "date",
+          "accountId",
+          "amountKop",
+          "createdBy",
+          "createdAt"
+        ]
+      },
+      "PayableDto": {
+        "type": "object",
+        "properties": {
+          "supplyId": {
+            "type": "string"
+          },
+          "supplier": {
+            "type": "string"
+          },
+          "invoiceNo": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "totalKop": {
+            "type": "number"
+          },
+          "dueKop": {
+            "type": "number",
+            "description": "0 — оплачена полностью"
+          },
+          "offsetKop": {
+            "type": "number",
+            "description": "Закрыто зачётом предоплаты"
+          },
+          "checked": {
+            "type": "boolean",
+            "description": "Цены сверены с накладной: без этого оплатить нельзя"
+          }
+        },
+        "required": [
+          "supplyId",
+          "supplier",
+          "invoiceNo",
+          "date",
+          "totalKop",
+          "dueKop",
+          "offsetKop",
+          "checked"
+        ]
+      },
+      "PrepaymentDto": {
+        "type": "object",
+        "properties": {
+          "supplier": {
+            "type": "string"
+          },
+          "leftKop": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "supplier",
+          "leftKop"
+        ]
+      },
+      "FinanceDto": {
+        "type": "object",
+        "properties": {
+          "startDate": {
+            "type": "string",
+            "format": "date",
+            "description": "С этого дня ведётся учёт"
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinAccountDto"
+            }
+          },
+          "operations": {
+            "description": "Свежие сверху",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinOperationDto"
+            }
+          },
+          "payables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayableDto"
+            }
+          },
+          "prepayments": {
+            "description": "Ещё не зачтённые",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrepaymentDto"
+            }
+          },
+          "suppliers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "closedThrough": {
+            "type": "string",
+            "format": "date",
+            "description": "Период закрыт по этот день включительно"
+          }
+        },
+        "required": [
+          "startDate",
+          "accounts",
+          "operations",
+          "payables",
+          "prepayments",
+          "suppliers"
+        ]
+      },
+      "NewFinOperationDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FinKind"
+              }
+            ]
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "Не в будущем и не в закрытом периоде"
+          },
+          "accountId": {
+            "type": "string"
+          },
+          "toAccountId": {
+            "type": "string",
+            "description": "Только для перемещения"
+          },
+          "amountKop": {
+            "type": "number",
+            "maximum": 10000000000
+          },
+          "feeKop": {
+            "type": "number",
+            "description": "Комиссия банка при перемещении, сверх суммы со счёта-источника"
+          },
+          "category": {
+            "type": "string",
+            "description": "Статья. Обязательна, кроме перемещений"
+          },
+          "counterparty": {
+            "type": "string",
+            "description": "От кого или кому. Для предоплаты за материалы — поставщик, обязателен",
+            "maxLength": 300
+          },
+          "comment": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "supplyId": {
+            "type": "string",
+            "description": "Какую поставку оплачиваем"
+          }
+        },
+        "required": [
+          "kind",
+          "date",
+          "accountId",
+          "amountKop"
+        ]
+      },
+      "ClosePeriodDto": {
+        "type": "object",
+        "properties": {
+          "through": {
+            "type": "string",
+            "format": "date",
+            "description": "По этот день включительно. Только прошедшие дни"
+          }
+        },
+        "required": [
+          "through"
+        ]
+      },
+      "MaterialDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "packUnit": {
+            "type": "string"
+          },
+          "packSize": {
+            "type": "number"
+          },
+          "minQty": {
+            "type": "number"
+          },
+          "medicine": {
+            "type": "boolean"
+          },
+          "packPriceKop": {
+            "type": "number",
+            "description": "Закупочная цена упаковки. Только с правом materials.cost.view"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "category",
+          "unit",
+          "packUnit",
+          "packSize",
+          "minQty",
+          "medicine"
+        ]
+      },
+      "WarehouseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "BatchDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "materialId": {
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "string"
+          },
+          "lot": {
+            "type": "string"
+          },
+          "expiry": {
+            "type": "string",
+            "format": "date"
+          },
+          "qty": {
+            "type": "number"
+          },
+          "supplyLineId": {
+            "type": "string"
+          },
+          "packPriceKop": {
+            "type": "number",
+            "description": "Закупочная цена упаковки. Только с правом materials.cost.view"
+          }
+        },
+        "required": [
+          "id",
+          "materialId",
+          "warehouseId",
+          "lot",
+          "qty",
+          "supplyLineId"
+        ]
+      },
+      "MaterialOrderStatus": {
+        "type": "string",
+        "enum": [
+          "review",
+          "approved",
+          "partial",
+          "received",
+          "rejected",
+          "cancelled"
+        ]
+      },
+      "OrderLineDto": {
+        "type": "object",
+        "properties": {
+          "materialId": {
+            "type": "string"
+          },
+          "packs": {
+            "type": "number"
+          },
+          "receivedPacks": {
+            "type": "number"
+          },
+          "packPriceKop": {
+            "type": "number",
+            "description": "Закупочная цена упаковки. Только с правом materials.cost.view"
+          }
+        },
+        "required": [
+          "materialId",
+          "packs",
+          "receivedPacks"
+        ]
+      },
+      "MaterialOrderDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "supplier": {
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MaterialOrderStatus"
+              }
+            ]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderLineDto"
+            }
+          },
+          "comment": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Почему отклонён, отменён или закрыт с недопоставкой"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "supplier",
+          "status",
+          "lines",
+          "createdAt",
+          "createdBy"
+        ]
+      },
+      "SupplyLineDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "materialId": {
+            "type": "string"
+          },
+          "packs": {
+            "type": "number"
+          },
+          "lot": {
+            "type": "string"
+          },
+          "expiry": {
+            "type": "string",
+            "format": "date"
+          },
+          "packPriceKop": {
+            "type": "number",
+            "description": "Закупочная цена упаковки. Только с правом materials.cost.view"
+          }
+        },
+        "required": [
+          "id",
+          "materialId",
+          "packs",
+          "lot"
+        ]
+      },
+      "SupplyDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "supplier": {
+            "type": "string"
+          },
+          "invoiceNo": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplyLineDto"
+            }
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pricesCheckedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Цены сверены с накладной"
+          },
+          "cancelled": {
+            "$ref": "#/components/schemas/CancelledDto"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "date",
+          "supplier",
+          "invoiceNo",
+          "warehouseId",
+          "lines",
+          "createdBy",
+          "createdAt"
+        ]
+      },
+      "StockMoveKind": {
+        "type": "string",
+        "enum": [
+          "transfer",
+          "writeoff"
+        ]
+      },
+      "MoveLotDto": {
+        "type": "object",
+        "properties": {
+          "batchId": {
+            "type": "string"
+          },
+          "toBatchId": {
+            "type": "string"
+          },
+          "lot": {
+            "type": "string"
+          },
+          "expiry": {
+            "type": "string",
+            "format": "date"
+          },
+          "qty": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "batchId",
+          "lot",
+          "qty"
+        ]
+      },
+      "MoveLineDto": {
+        "type": "object",
+        "properties": {
+          "materialId": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "number"
+          },
+          "lots": {
+            "description": "Из каких партий взято: первой та, что раньше истекает",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MoveLotDto"
+            }
+          }
+        },
+        "required": [
+          "materialId",
+          "qty",
+          "lots"
+        ]
+      },
+      "StockMoveDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StockMoveKind"
+              }
+            ]
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "fromId": {
+            "type": "string"
+          },
+          "toId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MoveLineDto"
+            }
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cancelled": {
+            "$ref": "#/components/schemas/CancelledDto"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "kind",
+          "date",
+          "fromId",
+          "lines",
+          "createdBy",
+          "createdAt"
+        ]
+      },
+      "InventoryStatus": {
+        "type": "string",
+        "enum": [
+          "review",
+          "applied",
+          "rejected"
+        ]
+      },
+      "CountLineDto": {
+        "type": "object",
+        "properties": {
+          "batchId": {
+            "type": "string"
+          },
+          "materialId": {
+            "type": "string"
+          },
+          "lot": {
+            "type": "string"
+          },
+          "expiry": {
+            "type": "string",
+            "format": "date"
+          },
+          "expectedQty": {
+            "type": "number"
+          },
+          "countedQty": {
+            "type": "number"
+          },
+          "packPriceKop": {
+            "type": "number",
+            "description": "Закупочная цена упаковки. Только с правом materials.cost.view"
+          }
+        },
+        "required": [
+          "batchId",
+          "materialId",
+          "lot",
+          "expectedQty",
+          "countedQty"
+        ]
+      },
+      "InventoryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "warehouseId": {
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InventoryStatus"
+              }
+            ]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountLineDto"
+            }
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "date",
+          "warehouseId",
+          "status",
+          "lines",
+          "createdBy",
+          "createdAt"
+        ]
+      },
+      "MaterialsDto": {
+        "type": "object",
+        "properties": {
+          "materials": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaterialDto"
+            }
+          },
+          "warehouses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WarehouseDto"
+            }
+          },
+          "suppliers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "batches": {
+            "description": "Только с остатком",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BatchDto"
+            }
+          },
+          "orders": {
+            "description": "Свежие сверху, как и остальные документы",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaterialOrderDto"
+            }
+          },
+          "supplies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplyDto"
+            }
+          },
+          "moves": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockMoveDto"
+            }
+          },
+          "inventories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InventoryDto"
+            }
+          }
+        },
+        "required": [
+          "materials",
+          "warehouses",
+          "suppliers",
+          "batches",
+          "orders",
+          "supplies",
+          "moves",
+          "inventories"
+        ]
+      },
+      "NewMaterialDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Группа в справочнике"
+          },
+          "minQty": {
+            "type": "number",
+            "description": "Минимум по клинике в единицах расхода"
+          },
+          "medicine": {
+            "type": "boolean",
+            "description": "Лекарство: при приёмке обязательны серия и срок"
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Единица расхода. Потом не меняется"
+          },
+          "packUnit": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "packSize": {
+            "type": "number",
+            "description": "Единиц расхода в упаковке. Потом не меняется"
+          }
+        },
+        "required": [
+          "name",
+          "category",
+          "minQty",
+          "unit",
+          "packUnit",
+          "packSize"
+        ]
+      },
+      "MaterialPatchDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Группа в справочнике"
+          },
+          "minQty": {
+            "type": "number",
+            "description": "Минимум по клинике в единицах расхода"
+          },
+          "medicine": {
+            "type": "boolean",
+            "description": "Лекарство: при приёмке обязательны серия и срок"
+          }
+        },
+        "required": [
+          "name",
+          "category",
+          "minQty"
+        ]
+      },
+      "NewWarehouseDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "NewOrderLineDto": {
+        "type": "object",
+        "properties": {
+          "materialId": {
+            "type": "string"
+          },
+          "packs": {
+            "type": "number",
+            "maximum": 10000
+          }
+        },
+        "required": [
+          "materialId",
+          "packs"
+        ]
+      },
+      "NewOrderDto": {
+        "type": "object",
+        "properties": {
+          "supplier": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "comment": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewOrderLineDto"
+            }
+          }
+        },
+        "required": [
+          "supplier",
+          "lines"
+        ]
+      },
+      "DecisionDto": {
+        "type": "object",
+        "properties": {
+          "approve": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Обязательна при отказе",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "approve"
+        ]
+      },
+      "NewSupplyLineDto": {
+        "type": "object",
+        "properties": {
+          "materialId": {
+            "type": "string"
+          },
+          "packs": {
+            "type": "number",
+            "maximum": 10000
+          },
+          "lot": {
+            "type": "string",
+            "description": "Серия. Пусто — не указана; для лекарства обязательна",
+            "maxLength": 100
+          },
+          "expiry": {
+            "type": "string",
+            "format": "date",
+            "description": "Годен до конца этого дня; для лекарства обязателен"
+          }
+        },
+        "required": [
+          "materialId",
+          "packs",
+          "lot"
+        ]
+      },
+      "NewSupplyDto": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "description": "Без заказа принимает только управляющая"
+          },
+          "supplier": {
+            "type": "string",
+            "description": "Обязателен без заказа, иначе берётся из него",
+            "maxLength": 200
+          },
+          "invoiceNo": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "warehouseId": {
+            "type": "string"
+          },
+          "lines": {
+            "description": "Разные серии одного материала — разными строками",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewSupplyLineDto"
+            }
+          }
+        },
+        "required": [
+          "invoiceNo",
+          "date",
+          "warehouseId",
+          "lines"
+        ]
+      },
+      "LinePriceDto": {
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "string"
+          },
+          "packPriceKop": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "lineId",
+          "packPriceKop"
+        ]
+      },
+      "CheckPricesDto": {
+        "type": "object",
+        "properties": {
+          "prices": {
+            "description": "Цена каждой строки по накладной",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinePriceDto"
+            }
+          }
+        },
+        "required": [
+          "prices"
+        ]
+      },
+      "NewMoveLineDto": {
+        "type": "object",
+        "properties": {
+          "materialId": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "number",
+            "description": "В единицах расхода"
+          }
+        },
+        "required": [
+          "materialId",
+          "qty"
+        ]
+      },
+      "NewStockMoveDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StockMoveKind"
+              }
+            ]
+          },
+          "fromId": {
+            "type": "string"
+          },
+          "toId": {
+            "type": "string",
+            "description": "Только для перемещения"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Причина списания: Расход на приёмах, Истёк срок годности, Брак или бой, Недостача"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewMoveLineDto"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "fromId",
+          "lines"
+        ]
+      },
+      "BatchCountDto": {
+        "type": "object",
+        "properties": {
+          "batchId": {
+            "type": "string"
+          },
+          "countedQty": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "batchId",
+          "countedQty"
+        ]
+      },
+      "NewInventoryDto": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string"
+          },
+          "counts": {
+            "description": "Каждая партия склада. Нет товара — 0",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BatchCountDto"
+            }
+          }
+        },
+        "required": [
+          "warehouseId",
+          "counts"
+        ]
+      },
+      "RecallAttemptDto": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "no_answer",
+              "call_later",
+              "declined"
+            ]
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "by",
+          "outcome"
+        ]
+      },
+      "RecallTaskDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patientName": {
+            "type": "string"
+          },
+          "patientPhone": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Срок врача или день, когда пациент просил перезвонить"
+          },
+          "noCalls": {
+            "type": "boolean",
+            "description": "Маркер «Только сообщения, не звонить»"
+          },
+          "attempts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecallAttemptDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "patientId",
+          "patientName",
+          "patientPhone",
+          "reason",
+          "dueDate",
+          "attempts"
+        ]
+      },
+      "RecallAttemptInputDto": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "no_answer",
+              "call_later",
+              "declined"
+            ]
+          },
+          "nextDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Обязательна для call_later"
+          },
+          "note": {
+            "type": "string",
+            "description": "Обязателен для declined"
+          }
+        },
+        "required": [
+          "outcome"
+        ]
+      },
+      "NotificationLogEntryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "patientName": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "max",
+              "sms"
+            ],
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "sent",
+              "delivered",
+              "confirmed",
+              "cancel_request",
+              "failed",
+              "opted_out"
+            ],
+            "description": "sent — шлюз принял, отчёта о доставке ещё нет"
+          },
+          "error": {
+            "type": "string",
+            "description": "Почему не ушло"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "patientName",
+          "kind",
+          "channel",
+          "status"
+        ]
+      },
+      "ReminderRuleDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "visit_24h",
+              "visit_2h",
+              "recall"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "template": {
+            "type": "string",
+            "description": "Подстановки: {имя}, {дата}, {время}, {врач}, {адрес}"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "hint",
+          "unit",
+          "value",
+          "enabled",
+          "template"
+        ]
+      },
+      "ReminderSettingsDto": {
+        "type": "object",
+        "properties": {
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReminderRuleDto"
+            }
+          },
+          "quietFrom": {
+            "type": "string",
+            "example": "22:00"
+          },
+          "quietTo": {
+            "type": "string",
+            "example": "09:00"
+          },
+          "smsProvider": {
+            "type": "string",
+            "nullable": true,
+            "description": "null — шлюз не подключён, напоминания не уходят"
+          }
+        },
+        "required": [
+          "rules",
+          "quietFrom",
+          "quietTo",
+          "smsProvider"
+        ]
+      },
+      "ReminderRuleInputDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "visit_24h",
+              "visit_2h",
+              "recall"
+            ]
+          },
+          "value": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "template": {
+            "type": "string",
+            "description": "Подстановки: {имя}, {дата}, {время}, {врач}, {адрес}"
+          }
+        },
+        "required": [
+          "code",
+          "value",
+          "enabled",
+          "template"
+        ]
+      },
+      "ReminderSettingsInputDto": {
+        "type": "object",
+        "properties": {
+          "quietFrom": {
+            "type": "string",
+            "example": "22:00"
+          },
+          "quietTo": {
+            "type": "string",
+            "example": "09:00"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReminderRuleInputDto"
+            }
+          }
+        },
+        "required": [
+          "quietFrom",
+          "quietTo",
+          "rules"
         ]
       },
       "CabinetDoctorDto": {

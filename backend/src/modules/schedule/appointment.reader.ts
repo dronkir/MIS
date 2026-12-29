@@ -26,6 +26,15 @@ export class AppointmentReader {
     return ids.length === 0 ? Promise.resolve([]) : this.find(actor, sql`a.id = ANY(${ids}::uuid[])`, db);
   }
 
+  /** Просьбы пациентов об отмене, на которые ещё не ответили: визиты с сегодняшнего дня и дальше, без предела вперёд. */
+  cancelRequests(actor: Actor): Promise<AppointmentViewDto[]> {
+    return this.find(
+      actor,
+      sql`a.cancel_requested_at IS NOT NULL AND a.status IN ('booked', 'confirmed')
+        AND lower(a.period) >= (SELECT date_trunc('day', now() AT TIME ZONE timezone) AT TIME ZONE timezone FROM clinic WHERE id = ${actor.clinicId})`,
+    );
+  }
+
   ofPatient(actor: Actor, patientId: string): Promise<AppointmentViewDto[]> {
     return this.find(actor, sql`a.patient_id = ${patientId}`);
   }

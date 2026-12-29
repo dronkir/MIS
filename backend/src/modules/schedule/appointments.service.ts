@@ -79,7 +79,7 @@ const fresh = (by: Author, start: Date) =>
   !by.userId && start.getTime() - Date.now() <= CONFIRMED_MS ? { status: 'confirmed' as const, confirmed_at: now } : { status: 'booked' as const, confirmed_at: null };
 
 /**
- * Жизнь визита (РАС-03…07, КЦ-04). Порядок блокировок: график, визит, пациент, лист ожидания, план;
+ * Жизнь визита (РАС-03…07, КЦ-04). Порядок блокировок: очередь записи клиники, график, визит, пациент, лист ожидания, план;
  * журнал действий — последним.
  */
 @Injectable()
@@ -106,6 +106,10 @@ export class AppointmentsService {
     return a;
   }
 
+  cancelRequests(actor: Actor): Promise<AppointmentViewDto[]> {
+    return this.reader.cancelRequests(actor);
+  }
+
   /** Все визиты пациента, свежие сверху. */
   async ofPatient(actor: Actor, patientId: string): Promise<AppointmentViewDto[]> {
     await this.patients.row(this.db, actor, patientId);
@@ -117,7 +121,7 @@ export class AppointmentsService {
 
   async create(actor: Actor, input: NewAppointmentDto): Promise<AppointmentViewDto> {
     if (input.planId) this.require(actor, 'plan.view');
-    return this.one(actor, await this.booking((trx) => this.insert(trx, actor, input)));
+    return this.one(actor, await this.booking(actor, (trx) => this.insert(trx, actor, input)));
   }
 
   private async insert(trx: Trx, actor: Author, input: NewAppointmentDto, check?: PatientCheck): Promise<string> {
@@ -160,7 +164,7 @@ export class AppointmentsService {
   }
 
   reschedule(actor: Actor, id: string, input: RescheduleDto): Promise<void> {
-    return this.booking(async (trx) => {
+    return this.booking(actor, async (trx) => {
       await this.shifts.hold(trx, actor.clinicId);
       const a = await this.lock(trx, actor, id);
       this.assertVersion(a, input.version);
@@ -219,12 +223,12 @@ export class AppointmentsService {
 
   /** ЛК-03. check выполняется под блокировкой пациента: два окна браузера не обойдут предел записей. */
   createByPatient(by: Visitor, input: NewAppointmentDto, check: PatientCheck): Promise<string> {
-    return this.booking((trx) => this.insert(trx, by, input, check));
+    return this.booking(by, (trx) => this.insert(trx, by, input, check));
   }
 
   /** ЛК-04. allow решает, его ли это визит и можно ли его ещё перенести. */
   rescheduleByPatient(by: Visitor, id: string, input: Omit<RescheduleDto, 'reason'>, allow: (a: Visit) => void, check: PatientCheck): Promise<void> {
-    return this.booking(async (trx) => {
+    return this.booking(by, async (trx) => {
       await this.shifts.hold(trx, by.clinicId);
       const a = await this.lock(trx, by, id);
       allow(a);
@@ -267,7 +271,7 @@ export class AppointmentsService {
       if (to !== 'cancelled') throw invalid('В лист ожидания вносят только при отмене визита.');
       this.require(actor, 'appointment.create');
     }
-    return this.booking(async (trx) => {
+    return this.booking(actor, async (trx) => {
       if (input.waitlist) await this.shifts.hold(trx, actor.clinicId);
       const a = await this.lock(trx, actor, id);
       const undo = to === 'booked' && UNDOABLE.includes(a.status);
@@ -316,6 +320,22 @@ export class AppointmentsService {
       await this.step(trx, actor, a, confirm ? 'confirmed' : a.status, { cancel_requested_at: null, ...(confirm && { confirmed_at: now, confirmed_by: actor.userId }) });
       await this.log(trx, actor, id, a.patientId, 'update', 'запрос на отмену закрыт: пациент придёт');
     });
+  }
+
+  /**
+   * НПМ-03: пациент сам ответил на напоминание. «Приду» подтверждает визит и снимает его же просьбу об отмене.
+   * «Отменить» только просит: время держится, пока сотрудник не созвонится. Визит проверяет и блокирует вызывающий.
+   */
+  async patientAnswer(trx: Trx, clinicId: string, id: string, coming: boolean, channel: 'sms'): Promise<void> {
+    const a = await this.lock(trx, { clinicId }, id);
+    // Повторный ответ и ответ после звонка администратора ничего не меняют.
+    if (coming ? a.status === 'confirmed' && !a.cancelRequested : a.cancelRequested) return;
+    const confirm = coming && a.status === 'booked';
+    await this.step(trx, { userId: null, channel }, a, confirm ? 'confirmed' : a.status, {
+      cancel_requested_at: coming ? null : now,
+      ...(confirm && { confirmed_at: now, confirmed_by: null }),
+    });
+    await this.audit.write(trx, {}, { action: 'update', entity: 'appointment', entityId: id, patientId: a.patientId, summary: coming ? 'пациент ответил на напоминание: придёт' : 'пациент ответил на напоминание: просит отменить' });
   }
 
   /** Замечание 7: оператор озвучил пациенту обязательный текст. */
@@ -440,10 +460,17 @@ export class AppointmentsService {
 
   // ------------------------------------------------------------- внутреннее
 
-  /** РАС-04 окончательно решает БД: вторая из двух одновременных записей получает понятный отказ. */
-  private async booking<T>(fn: (trx: Trx) => Promise<T>, taken = 'Это время только что заняли. Выберите другое.'): Promise<T> {
+  /**
+   * РАС-04 окончательно решает БД: вторая из двух одновременных записей получает понятный отказ.
+   * Записи одной клиники идут по очереди: иначе вставки на одно время ждут друг друга,
+   * и PostgreSQL прерывает их взаимной блокировкой, без внятной причины для оператора.
+   */
+  private async booking<T>(actor: ClinicScope, fn: (trx: Trx) => Promise<T>, taken = 'Это время только что заняли. Выберите другое.'): Promise<T> {
     try {
-      return await this.db.transaction().execute(fn);
+      return await this.db.transaction().execute(async (trx) => {
+        await sql`SELECT pg_advisory_xact_lock(hashtext('booking'), hashtext(${actor.clinicId}))`.execute(trx);
+        return fn(trx);
+      });
     } catch (e) {
       if ((e as { code?: string }).code === '23P01') throw new ApiException('APPOINTMENT_OVERLAP', taken);
       throw e;
@@ -508,11 +535,11 @@ export class AppointmentsService {
     await this.log(trx, actor, a.id, a.patientId, 'update', `визит отменён${waitlist ? ', пациент внесён в лист ожидания' : ''}`);
   }
 
-  private async step(trx: Trx, actor: Author, a: Visit, to: AppointmentStatus, set: Record<string, unknown>, reasonId?: string): Promise<void> {
+  private async step(trx: Trx, by: Author | { userId: null; channel: string }, a: Visit, to: AppointmentStatus, set: Record<string, unknown>, reasonId?: string): Promise<void> {
     await trx.updateTable('appointment').set({ called_at: null, called_seq: null, ...set, status: to, version: a.version + 1, updated_at: now }).where('id', '=', a.id).execute();
     await trx
       .insertInto('appointment_history')
-      .values({ appointment_id: a.id, changed_by: actor.userId, action: to === 'cancelled' ? 'cancel' : 'status', old_status: a.status, new_status: to, cancel_reason_id: reasonId, channel: channelOf(actor) })
+      .values({ appointment_id: a.id, changed_by: by.userId, action: to === 'cancelled' ? 'cancel' : 'status', old_status: a.status, new_status: to, cancel_reason_id: reasonId, channel: 'channel' in by ? by.channel : channelOf(by) })
       .execute();
   }
 

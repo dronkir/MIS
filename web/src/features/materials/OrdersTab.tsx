@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import type { MaterialsView } from '../../data/contract';
@@ -121,13 +121,14 @@ function OrderForm({ view, initialLines, onDone }: { view: MaterialsView; initia
   const [supplier, setSupplier] = useState('');
   const [comment, setComment] = useState('');
   const [lines, setLines] = useState<Line[]>(initialLines?.map((l) => ({ materialId: l.materialId, packs: String(l.packs) })) ?? [{ materialId: '', packs: '' }]);
+  const key = useRef(crypto.randomUUID());
   const create = useOperationalMutation(api.createOrder);
   const setLine = (i: number, patch: Partial<Line>) => setLines((l) => l.map((x, n) => (n === i ? { ...x, ...patch } : x)));
   const ready = supplier.trim() && lines.every((l) => l.materialId && Number(l.packs) > 0);
 
   const submit = () =>
     create.mutate(
-      { supplier, comment, lines: lines.map((l) => ({ materialId: l.materialId, packs: Number(l.packs) })) },
+      { supplier, comment, lines: lines.map((l) => ({ materialId: l.materialId, packs: Number(l.packs) })), idempotencyKey: key.current },
       {
         onSuccess: () => {
           toast.notify('Заказ создан.');
