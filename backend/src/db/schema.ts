@@ -403,6 +403,13 @@ export interface FiscalReceipt {
   updated_at: Generated<Timestamp>;
 }
 
+export interface GatewayStatus {
+  channel: string;
+  checked_at: Generated<Timestamp>;
+  name: string;
+  online: boolean;
+}
+
 export interface HealthForm {
   answers: Json;
   channel: string;
@@ -470,30 +477,31 @@ export interface MedicalAlertType {
   name: string;
 }
 
-export interface MessageTemplate {
-  body: string;
-  channel: string;
-  code: string;
-  id: Generated<string>;
-  is_active: Generated<boolean>;
-}
-
 export interface Notification {
+  address: string | null;
   appointment_id: string | null;
+  attempts: Generated<number>;
   body: string | null;
-  channel: string;
+  channel: string | null;
+  clinic_id: string;
   created_at: Generated<Timestamp>;
   error: string | null;
+  expires_at: Timestamp;
   id: Generated<string>;
   patient_id: string;
   provider_msg_id: string | null;
   recall_task_id: string | null;
   replied_at: Timestamp | null;
+  /**
+   * yes — придёт, no — просит отменить
+   */
   reply: string | null;
   send_after: Timestamp;
+  sent_at: Timestamp | null;
   status: Generated<string>;
   template_code: string;
   updated_at: Generated<Timestamp>;
+  visit_start: Timestamp | null;
 }
 
 export interface Patient {
@@ -638,8 +646,19 @@ export interface PaymentTender {
   rrn: string | null;
 }
 
+export interface RecallAttempt {
+  at: Generated<Timestamp>;
+  called_by: string;
+  id: Generated<number>;
+  next_date: string | null;
+  note: string | null;
+  outcome: string;
+  recall_task_id: string;
+}
+
 export interface RecallTask {
   booked_appointment_id: string | null;
+  call_on: string | null;
   created_at: Generated<Timestamp>;
   doctor_id: string;
   due_date: string;
@@ -648,6 +667,15 @@ export interface RecallTask {
   note: string | null;
   patient_id: string;
   status: Generated<string>;
+}
+
+export interface ReminderSettings {
+  clinic_id: string;
+  quiet_from: string;
+  quiet_to: string;
+  rules: Json;
+  updated_at: Generated<Timestamp>;
+  updated_by: string;
 }
 
 export interface RenderedService {
@@ -929,6 +957,7 @@ export interface DB {
   encounter_version: EncounterVersion;
   file_object: FileObject;
   fiscal_receipt: FiscalReceipt;
+  gateway_status: GatewayStatus;
   health_form: HealthForm;
   health_form_current: HealthFormCurrent;
   icd10: Icd10;
@@ -936,7 +965,6 @@ export interface DB {
   ledger_entry: LedgerEntry;
   marker_type: MarkerType;
   medical_alert_type: MedicalAlertType;
-  message_template: MessageTemplate;
   notification: Notification;
   patient: Patient;
   patient_alert: PatientAlert;
@@ -950,7 +978,9 @@ export interface DB {
   payment: Payment;
   payment_allocation: PaymentAllocation;
   payment_tender: PaymentTender;
+  recall_attempt: RecallAttempt;
   recall_task: RecallTask;
+  reminder_settings: ReminderSettings;
   rendered_service: RenderedService;
   revenue_plan: RevenuePlan;
   role: Role;

@@ -7,6 +7,7 @@ import { AuditService } from '../audit/audit.service';
 import { type Actor, can } from '../auth/actor';
 import { isReceipt, type ReceiptContent } from '../fiscal/atol';
 import { FiscalService, receiptNumber } from '../fiscal/fiscal.service';
+import { GatewayStatus } from '../notifications/gateway-status';
 import type { ClinicStatusDto, FiscalProblemDto, MethodSumsDto, ShiftTotalsDto } from './billing.dto';
 
 const now = sql<Date>`now()`;
@@ -23,6 +24,7 @@ export class CashShiftsService {
     @InjectDb() private readonly db: Db,
     private readonly audit: AuditService,
     private readonly fiscal: FiscalService,
+    private readonly gateway: GatewayStatus,
   ) {}
 
   /** Видно всем: из строки состояния. Кто кассир и сколько денег — здесь не сообщается никому лишнему. */
@@ -32,7 +34,7 @@ export class CashShiftsService {
     return {
       cashShift: s ? { open: true, number: s.number, openedAt: s.opened_at.toISOString(), cashier: cashier ?? '', expired: s.expired } : null,
       fiscalOnline: this.fiscal.online,
-      gatewayOnline: false, // шлюз SMS и Telegram добавит блок «Напоминания»
+      gatewayOnline: (await this.gateway.read())?.online ?? false,
     };
   }
 

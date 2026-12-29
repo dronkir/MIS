@@ -107,6 +107,14 @@ export class PatientsController {
     return this.patients.markDocument(actor, id, dto);
   }
 
+  @Post(':id/reminders/stop')
+  @RequirePermission('patient.edit')
+  @HttpCode(204)
+  @ApiNoContentResponse({ description: 'Пациент отказался от напоминаний. Возвращает их новая подпись согласия' })
+  stopReminders(@CurrentActor() actor: Actor, @Id() id: string): Promise<void> {
+    return this.patients.stopReminders(actor, id);
+  }
+
   @Put(':id/health-form')
   @RequirePermission('health_form.edit')
   @HttpCode(204)

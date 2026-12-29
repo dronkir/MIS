@@ -4,9 +4,9 @@ import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import type { AppointmentView } from '../../data/contract';
 import { canChangeConfirmation } from '../../domain/appointment';
-import { useOperationalMutation, useRecalls } from '../../data/queries';
+import { useCancelRequests, useOperationalMutation, useRecalls } from '../../data/queries';
 import { telHref } from '../../domain/masks';
-import { clinicParts, durationMin, hhmm } from '../../domain/time';
+import { clinicParts, durationMin, formatDayMonth, hhmm } from '../../domain/time';
 import { Button, Card, useToast } from '../../ui';
 import { CancelVisitModal } from '../shared/CancelVisitModal';
 import s from './schedule.module.css';
@@ -14,11 +14,15 @@ import s from './schedule.module.css';
 /** Обзванивают по порядку, поэтому показываем ближайших, а остальных — числом. */
 const UNCONFIRMED_SHOWN = 3;
 
+/** С сайта просят и ночью, и за месяц: минутами такое ожидание не читается. */
+const waiting = (min: number) => (min < 60 ? `${Math.max(0, min)} мин` : min < 48 * 60 ? `${Math.floor(min / 60)} ч` : `${Math.floor(min / 1440)} дн.`);
+
 /** «Требует действия»: запросы на отмену, первичные пациенты, неподтверждённые визиты, задачи «позвонить». */
 export function ActionList({ appointments, roomName }: { appointments: AppointmentView[]; roomName: (id: string) => string }) {
   const { can, now, today } = useSession();
   const toast = useToast();
-  const recalls = useRecalls();
+  const recalls = useRecalls(can('appointment.manage'));
+  const requested = useCancelRequests(can('appointment.manage')).data ?? [];
   const [cancelling, setCancelling] = useState<AppointmentView | null>(null);
   const resolve = useOperationalMutation((id: string) => api.resolveCancelRequest(id, false));
 
@@ -38,7 +42,10 @@ export function ActionList({ appointments, roomName }: { appointments: Appointme
       </div>
     );
 
-  const cancelRequests = appointments.filter((a) => a.cancelRequestedAt && ['booked', 'confirmed'].includes(a.status));
+  // Просьбы открытого дня и всех следующих: пациент отвечает накануне, а администратор смотрит сегодняшний журнал.
+  const ofDay = appointments.filter((a) => a.cancelRequestedAt && ['booked', 'confirmed'].includes(a.status));
+  const cancelRequests = [...ofDay, ...requested.filter((a) => !ofDay.some((x) => x.id === a.id))];
+  const when = (at: string) => (clinicParts(at).date === today ? hhmm(at) : `${formatDayMonth(at)}, ${hhmm(at)}`);
   // Приход оформляет администратор. Оператору КЦ первичный пациент важен, только если не подтвердил визит.
   const canArrive = can('appointment.arrive');
   const firstVisits = appointments.filter((a) => canArrive && a.firstVisit && ['booked', 'confirmed'].includes(a.status));
@@ -67,11 +74,11 @@ export function ActionList({ appointments, roomName }: { appointments: Appointme
 
       {cancelRequests.map((a) => (
         <div key={a.id} className={s.todo}>
-          <span className={`${s.todoKind} ${s.kindWarn}`}>Запрос на отмену · ждёт {durationMin(a.cancelRequestedAt!, now)} мин</span>
+          <span className={`${s.todoKind} ${s.kindWarn}`}>Запрос на отмену · ждёт {waiting(durationMin(a.cancelRequestedAt!, now))}</span>
           <span className={s.todoWho}>
-            {a.patientShortName}, {hhmm(a.start)}, {roomName(a.roomId).toLowerCase()}
+            {a.patientShortName}, {when(a.start)}, {roomName(a.roomId).toLowerCase()}
           </span>
-          <span className={s.todoWhat}>Пациент ответил «Отменить» в {hhmm(a.cancelRequestedAt!)}. Слот занят, пока вы не отмените визит. Позвоните пациенту.</span>
+          <span className={s.todoWhat}>Пациент попросил отменить: {when(a.cancelRequestedAt!)}. Слот занят, пока вы не отмените визит. Позвоните пациенту.</span>
           {can('appointment.manage') && (
             <div className={s.todoActions}>
               <Button variant="danger" onClick={() => setCancelling(a)}>

@@ -96,25 +96,3 @@
   padding: 10px 12px;
   font-size: 13px;
 }
-.tg {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  background: #e7f1fb;
-  border-radius: 12px 12px 12px 2px;
-  padding: 10px 12px;
-  font-size: 13px;
-}
-.tgButtons {
-  display: flex;
-  gap: 6px;
-}
-.tgButtons span {
-  flex: 1;
-  text-align: center;
-  background: #fff;
-  border-radius: var(--radius-s);
-  padding: 6px;
-  font-weight: 600;
-  color: var(--c-primary);
-}

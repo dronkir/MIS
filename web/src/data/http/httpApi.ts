@@ -100,6 +100,7 @@ const schedule = {
   load: (from, to, filter) => call(http.GET('/api/v1/schedule/load', { params: { query: { from, to, ...filter } } })),
   freeDays: async (query) => (await call(http.GET('/api/v1/schedule/free', { params: { query } }))).map((d) => ({ ...d, slots: d.slots.map(slotTime) })),
   doctorDay: async (doctorId, date) => (await call(http.GET('/api/v1/schedule/doctors/{doctorId}', { params: { path: { doctorId }, query: { date } } }))).map(toVisit),
+  cancelRequests: async () => (await call(http.GET('/api/v1/appointments/cancel-requests'))).map(toVisit),
   appointment: async (id) => toVisit(await call(http.GET('/api/v1/appointments/{id}', byId(id)))),
   createAppointment: async (input) => toVisit(await call(http.POST('/api/v1/appointments', { body: input }))),
   reschedule: (id, roomId, start, durationMin, version, reason) =>
@@ -252,6 +253,17 @@ const billing: BillingApi = {
   decideDiscount: (id, approve) => call(http.POST('/api/v1/discount-requests/{id}/decision', { ...byId(id), body: { approve } })),
 };
 
+const reminders = {
+  recalls: async () =>
+    (await call(http.GET('/api/v1/recalls'))).map((r) => ({ ...r, patientPhone: maskPhone(r.patientPhone), attempts: r.attempts.map((a) => ({ ...a, at: clinicTime(a.at) })) })),
+  logRecall: (id, outcome, nextDate, note) => call(http.POST('/api/v1/recalls/{id}/attempts', { ...byId(id), body: { outcome, nextDate, note } })),
+  stopReminders: (id) => call(http.POST('/api/v1/patients/{id}/reminders/stop', byId(id))),
+  reminderSettings: () => call(http.GET('/api/v1/notifications/settings')),
+  saveReminderSettings: ({ rules, quietFrom, quietTo }) =>
+    call(http.PUT('/api/v1/notifications/settings', { body: { rules: rules.map(({ code, value, enabled, template }) => ({ code, value, enabled, template })), quietFrom, quietTo } })),
+  notificationLog: async () => (await call(http.GET('/api/v1/notifications'))).map((n) => ({ ...n, at: clinicTime(n.at) })),
+} satisfies Partial<MiniMisApi>;
+
 /** Общий справочник экранов. Чего на сервере ещё нет, то пусто: каждый блок добавляет своё. */
 const directory: MiniMisApi['directory'] = async () => {
   const [rooms, employees, services, icd10, cancelReasons, leadSources, markers, diarySnippets, booking, discountPresets] = await Promise.all([
@@ -283,7 +295,7 @@ const directory: MiniMisApi['directory'] = async () => {
 };
 
 /** Блоки, у которых уже есть сервер. Новый блок добавляет сюда свои методы. */
-const connected: Partial<MiniMisApi> = { ...auth, ...staff, ...devices, ...patients, ...schedule, ...roster, ...pricelist, ...treatment, ...billing, directory };
+const connected: Partial<MiniMisApi> = { ...auth, ...staff, ...devices, ...patients, ...schedule, ...roster, ...pricelist, ...treatment, ...billing, ...reminders, directory };
 
 /** Остальные методы честно отвечают, что сервера ещё нет: демо-данные рядом с настоящими недопустимы. */
 export const httpApi = new Proxy(connected, {
