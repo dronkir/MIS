@@ -12,12 +12,11 @@ import s from './app.module.css';
 export const upcomingOf = (visits: CabinetVisit[], info: CabinetInfo) => visits.filter((v) => OPEN_STATES.includes(v.state) && Date.parse(v.end) > Date.parse(info.now));
 
 /** Кнопка «Записаться» есть на всех вкладках. Кого записываем и можно ли, выясняем до формы, а не после. */
-export function Book({ info, people, person: known, startWith, onBack, onMove, onDone }: {
+export function Book({ info, people, person: known, onBack, onMove, onDone }: {
   info: CabinetInfo;
   people: CabinetPerson[];
   /** Не задан: на экране не было видно, чьи записи открыты. */
   person?: CabinetPerson;
-  startWith?: string;
   onBack: () => void;
   onMove: (v: CabinetVisit) => void;
   onDone: (person: CabinetPerson, text: string) => Promise<void>;
@@ -66,5 +65,5 @@ export function Book({ info, people, person: known, startWith, onBack, onMove, o
       </>
     );
   }
-  return <BookVisit info={info} person={person} startWith={startWith} onBack={onBack} onDone={(text) => onDone(person, text)} />;
+  return <BookVisit info={info} person={person} onBack={onBack} onDone={(text) => onDone(person, text)} />;
 }

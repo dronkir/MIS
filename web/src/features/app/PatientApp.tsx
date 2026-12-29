@@ -14,16 +14,16 @@ import site from '../cabinet/cabinet.module.css';
 import { Book } from './Book';
 import { APP_SCOPE, AppContext, useApp } from './client';
 import { Clinic } from './Clinic';
-import { Home, type HomeView } from './Home';
+import { Home } from './Home';
 import { MyData } from './MyData';
 import { PinLock, PinSetup } from './Pin';
-import { Prep, type PrepPart } from './Prep';
+import { Health } from './Prep';
 import { Profile } from './Profile';
 import s from './app.module.css';
 
 type Tab = 'home' | 'visits' | 'clinic' | 'profile';
 /** Экраны поверх вкладок: пока они открыты, нижнего меню нет. */
-type Over = { name: 'book'; offerId?: string } | { name: 'data' } | { name: 'move'; visit: CabinetVisit } | { name: 'person' } | { name: 'prep'; part: PrepPart; prep: VisitPrep };
+type Over = { name: 'book' } | { name: 'data' } | { name: 'move'; visit: CabinetVisit } | { name: 'person' } | { name: 'health'; prep: VisitPrep };
 
 const PLUS = 'M12 5v14M5 12h14';
 const TABS: { id: Tab; label: string; icon: string }[] = [
@@ -34,14 +34,14 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 ];
 
 /** Приложение пациента. О сотрудниках, адресной строке и самом телефоне не знает: сервер и телефон ему передают. */
-export function PatientApp({ api, device, home = 'visit' }: { api: AppApi; device: AppDevice; home?: HomeView }) {
+export function PatientApp({ api, device }: { api: AppApi; device: AppDevice }) {
   const [ctx] = useState(() => ({ api, device }));
   const [cabinet] = useState(() => ({ api, scope: APP_SCOPE }));
   return (
     <AppContext value={ctx}>
       <CabinetClientContext value={cabinet}>
         <div className={`${site.site} ${s.app}`}>
-          <Gate api={api} device={device} home={home} />
+          <Gate api={api} device={device} />
         </div>
       </CabinetClientContext>
     </AppContext>
@@ -49,7 +49,7 @@ export function PatientApp({ api, device, home = 'visit' }: { api: AppApi; devic
 }
 
 /** Кто открыл приложение: вход по SMS, затем код на телефоне. */
-function Gate({ api, device, home }: { api: AppApi; device: AppDevice; home: HomeView }) {
+function Gate({ api, device }: { api: AppApi; device: AppDevice }) {
   const qc = useQueryClient();
   const info = useQuery({ queryKey: [APP_SCOPE, 'info'], queryFn: () => api.info() });
   const session = useQuery({ queryKey: [APP_SCOPE, 'session'], queryFn: () => api.session() });
@@ -115,7 +115,7 @@ function Gate({ api, device, home }: { api: AppApi; device: AppDevice; home: Hom
           <PinLock onUnlock={open} onForgot={signOut} />
         </Entry>
       )}
-      <Main home={home} locked={locked} info={info.data} session={session.data} offline={Boolean(error)} onSignOut={signOut} onDeleted={leave} />
+      <Main locked={locked} info={info.data} session={session.data} offline={Boolean(error)} onSignOut={signOut} onDeleted={leave} />
     </>
   );
 }
@@ -129,8 +129,7 @@ function Entry({ children }: { children: ReactNode }) {
   );
 }
 
-function Main({ home, locked, info, session, offline, onSignOut, onDeleted }: {
-  home: HomeView;
+function Main({ locked, info, session, offline, onSignOut, onDeleted }: {
   locked: boolean;
   info: Awaited<ReturnType<AppApi['info']>>;
   session: Extract<Awaited<ReturnType<AppApi['session']>>, { stage: 'ready' }>;
@@ -188,7 +187,8 @@ function Main({ home, locked, info, session, offline, onSignOut, onDeleted }: {
 
   if (!opened) return null;
   const close = () => setOver(null);
-  const book = (offerId?: string) => setOver({ name: 'book', offerId });
+  const book = () => setOver({ name: 'book' });
+  const health = (prep: VisitPrep) => setOver({ name: 'health', prep });
   const showData = (id: string) => {
     setPersonId(id);
     setOver({ name: 'data' });
@@ -211,7 +211,6 @@ function Main({ home, locked, info, session, offline, onSignOut, onDeleted }: {
                 info={info}
                 people={session.people}
                 person={tab === 'home' || tab === 'visits' ? person : undefined}
-                startWith={over.offerId}
                 onBack={close}
                 onMove={move}
                 onDone={(p, text) => {
@@ -220,9 +219,9 @@ function Main({ home, locked, info, session, offline, onSignOut, onDeleted }: {
                 }}
               />
             )}
-            {over.name === 'data' && <MyData person={person} onBack={close} onHealth={(prep) => setOver({ name: 'prep', part: 'health', prep })} />}
+            {over.name === 'data' && <MyData person={person} onBack={close} onHealth={health} />}
             {over.name === 'move' && <MoveVisit info={info} visit={over.visit} onBack={close} onDone={finish} />}
-            {over.name === 'prep' && <Prep part={over.part} person={person} prep={over.prep} onBack={close} onDone={finish} />}
+            {over.name === 'health' && <Health person={person} prep={over.prep} onBack={close} onDone={finish} />}
             {over.name === 'person' && (
               <PersonForm
                 today={clinicParts(info.now).date}
@@ -260,20 +259,18 @@ function Main({ home, locked, info, session, offline, onSignOut, onDeleted }: {
             {tab === 'home' && (
               <Home
                 key={person.id}
-                view={home}
                 info={info}
                 person={person}
                 done={done}
                 onBook={book}
-                onMove={move}
-                onPrep={(part, prep) => setOver({ name: 'prep', part, prep })}
+                onHealth={health}
                 onVisits={() => go('visits')}
                 onData={() => showData(person.id)}
                 onFamily={() => go('profile')}
                 onClinic={() => go('clinic')}
               />
             )}
-            {tab === 'visits' && <CabinetHome key={person.id} info={info} person={person} onBook={() => book()} onMove={move} />}
+            {tab === 'visits' && <CabinetHome key={person.id} info={info} person={person} onBook={book} onMove={move} />}
             {tab === 'clinic' && <Clinic info={info} />}
             {tab === 'profile' && <Profile phone={session.phone} people={session.people} onData={(p) => showData(p.id)} onAdd={() => setOver({ name: 'person' })} onSignOut={onSignOut} onDeleted={onDeleted} />}
           </>
@@ -284,7 +281,7 @@ function Main({ home, locked, info, session, offline, onSignOut, onDeleted }: {
           {TABS.map((t, i) => (
             <Fragment key={t.id}>
               {i === 2 && (
-                <button type="button" className={s.tabBook} onClick={() => book()}>
+                <button type="button" className={s.tabBook} onClick={book}>
                   <svg viewBox="0 0 24 24" aria-hidden>
                     <path d={PLUS} />
                   </svg>

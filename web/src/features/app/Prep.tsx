@@ -1,15 +1,13 @@
 import { useMutation } from '@tanstack/react-query';
-import { type FormEvent, type ReactNode, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import type { VisitPrep } from '../../domain/app';
-import { ASK, ASK_ORDER, type AskedField, askedFieldError, isPassportField, maskPassport } from '../../domain/arrival';
 import type { CabinetPerson } from '../../domain/cabinet';
 import { type HealthAnswers, type HealthAnswerValue, questionsFor } from '../../domain/healthForm';
-import { Button, Card, Segmented, TextField } from '../../ui';
+import { Button, Card, TextField } from '../../ui';
 import { BackButton, Problem } from '../cabinet/shared';
 import { useApp } from './client';
 import s from './app.module.css';
 
-export type PrepPart = 'data' | 'health';
 interface StepProps {
   person: CabinetPerson;
   prep: VisitPrep;
@@ -17,11 +15,11 @@ interface StepProps {
   onDone: (text: string) => Promise<void>;
 }
 
-/** Данные и анкета из дома. Вопросы и проверки те же, что в киоске. */
-export function Prep({ part, ...props }: StepProps & { part: PrepPart }) {
+/** Анкета здоровья из дома. Вопросы те же, что в киоске. */
+export function Health(props: StepProps) {
   return (
     <ConsentGate needed={props.prep.consent} onBack={props.onBack}>
-      {part === 'data' ? <DataForm {...props} /> : <HealthForm {...props} />}
+      <HealthForm {...props} />
     </ConsentGate>
   );
 }
@@ -44,71 +42,6 @@ export function ConsentGate({ needed, onBack, children }: { needed: boolean; onB
         <Button size="lg" block onClick={onBack}>
           Заполню в клинике
         </Button>
-      </Card>
-    </>
-  );
-}
-
-function DataForm({ person, prep, onBack, onDone }: StepProps) {
-  const { api } = useApp();
-  // Набор полей фиксируем при открытии: он не должен меняться под руками.
-  const [fields] = useState(() => ASK_ORDER.filter((f) => prep.data.includes(f) || f === 'email'));
-  const [data, setData] = useState<Partial<Record<AskedField, string>>>({});
-  const [tried, setTried] = useState(false);
-  const send = useMutation({ mutationFn: () => api.submitData(person.id, data, true), onSuccess: () => onDone('Данные отправлены. Возьмите на приём паспорт, в клинике их сверят') });
-  const errorOf = (f: AskedField) => askedFieldError(f, data[f] ?? '', prep.minor);
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    setTried(true);
-    if (!send.isPending && !fields.some(errorOf)) send.mutate();
-  };
-  const set = (f: AskedField, v: string) => setData((d) => ({ ...d, [f]: v }));
-  return (
-    <>
-      <BackButton onClick={onBack}>Назад</BackButton>
-      <h1>Данные для договора</h1>
-      <p className={s.muted}>Пациент: {person.name} Спрашиваем только то, чего нет в карточке.</p>
-      <Card>
-        <form className={s.fields} noValidate onSubmit={submit}>
-          {fields.map((f) =>
-            f === 'sex' ? (
-              <div key={f}>
-                <Segmented
-                  legend={prep.minor ? 'Пол ребёнка' : 'Пол'}
-                  large
-                  value={data.sex ?? ''}
-                  onChange={(v) => set('sex', v)}
-                  options={[
-                    { value: 'Ж', label: 'Женский' },
-                    { value: 'М', label: 'Мужской' },
-                  ]}
-                />
-                {tried && errorOf('sex') && (
-                  <span className={s.error} role="alert">
-                    Выберите пол, он нужен для медкарты
-                  </span>
-                )}
-              </div>
-            ) : (
-              <TextField
-                key={f}
-                label={(prep.minor && ASK[f].childTitle) || ASK[f].title}
-                hint={ASK[f].hint}
-                placeholder={f === 'passport' && prep.minor ? undefined : ASK[f].placeholder}
-                inputMode={f === 'email' ? 'email' : isPassportField(f, prep.minor) ? 'numeric' : undefined}
-                autoComplete={f === 'email' ? 'email' : 'off'}
-                maxLength={300}
-                value={data[f] ?? ''}
-                onChange={(e) => set(f, isPassportField(f, prep.minor) ? maskPassport(e.target.value) : e.target.value)}
-                error={tried ? errorOf(f) : undefined}
-              />
-            ),
-          )}
-          {send.error && <Problem error={send.error} />}
-          <Button type="submit" variant="primary" size="lg" block disabled={send.isPending}>
-            {send.isPending ? 'Отправляем…' : 'Отправить в клинику'}
-          </Button>
-        </form>
       </Card>
     </>
   );

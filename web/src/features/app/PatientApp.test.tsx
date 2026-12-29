@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-let show: (home?: 'menu' | 'visit' | 'services') => () => void;
+let show: () => () => void;
 let device: typeof import('./demoDevice');
 let setDemoOffline: (v: boolean) => void;
 const click = async (name: string | RegExp) => userEvent.click(await screen.findByRole('button', { name }));
@@ -31,7 +31,7 @@ beforeEach(async () => {
   device = await import('./demoDevice');
   setDemoOffline = net.setDemoOffline;
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  show = (home) => render(<QueryClientProvider client={qc}><PatientApp api={demoAppApi} device={device.demoDevice} home={home} /></QueryClientProvider>).unmount;
+  show = () => render(<QueryClientProvider client={qc}><PatientApp api={demoAppApi} device={device.demoDevice} /></QueryClientProvider>).unmount;
 });
 
 it('после перезапуска нужен код, пять ошибок возвращают ко входу по SMS', async () => {
@@ -67,33 +67,22 @@ it('без связи подобрать код нельзя: экран ост�
   expect(screen.queryByText('Придумайте код для входа')).toBeNull();
 });
 
-it('впервые: данные из дома отправлены, «Назад» телефона возвращает по шагам', async () => {
+it('анкета из дома: «Назад» телефона возвращает по шагам', async () => {
   show();
   await signIn('9000000003', '17061994');
-  await click('Заполнить: данные для договора');
-  await click('Согласен, заполнить');
-  await click('Отправить в клинику');
-  expect(screen.getAllByText('Заполните поле').length).toBeGreaterThan(1);
-  await userEvent.click(screen.getByLabelText('Женский'));
-  await userEvent.type(screen.getByLabelText(/Серия и номер паспорта/), '4500000003');
-  await userEvent.type(screen.getByLabelText(/Кем и когда выдан/), 'ГУВД Москвы');
-  await userEvent.type(screen.getByLabelText(/Адрес регистрации/), 'Москва');
-  await click('Отправить в клинику');
-  expect(await screen.findByText('Отправлены, в клинике их сверят с паспортом')).toBeInTheDocument();
-
-  await click('Заполнить: анкета здоровья');
+  await click(/^Анкета здоровья/);
   await click('Согласен, заполнить');
   await click('Нет');
   expect(await screen.findByText(/Вопрос 2 из/)).toBeInTheDocument();
   device.pressBack();
   expect(await screen.findByText(/Вопрос 1 из/)).toBeInTheDocument();
   device.pressBack();
-  expect(await screen.findByText('Ближайший визит')).toBeInTheDocument();
+  expect(await screen.findByText('Здравствуйте!')).toBeInTheDocument();
   expect(device.pressBack()).toBe(false);
 });
 
 it('меню: свои данные можно посмотреть и исправить, запись открывается с любой вкладки', async () => {
-  show('menu');
+  show();
   await signIn('9000000003', '17061994');
   await click(/^Мои данные/);
   expect(await screen.findAllByText('Не заполнено')).not.toHaveLength(0);
@@ -112,13 +101,4 @@ it('меню: свои данные можно посмотреть и испр�
   await click('Клиника');
   await click('Записаться');
   expect(await screen.findByText(/^Запись: /)).toBeInTheDocument();
-});
-
-it('услуги на главном: нажатие ведёт сразу к выбору времени, «Назад» возвращает на главный', async () => {
-  show('services');
-  await signIn('9000000003', '17061994');
-  await click(/Профессиональная чистка/);
-  expect(await screen.findByRole('group', { name: 'День' })).toBeInTheDocument();
-  await click('‹ Назад');
-  expect(await screen.findByText('На что записаться?')).toBeInTheDocument();
 });

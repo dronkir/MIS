@@ -10,26 +10,10 @@ import s from './cabinet.module.css';
 
 const STEPS = ['Что нужно', 'Время', 'Проверка'];
 
-export function OfferList({ info, onPick }: { info: CabinetInfo; onPick: (offerId: string) => void }) {
-  return (
-    <div className={s.offers}>
-      {info.offers.map((o) => (
-        <button key={o.id} type="button" className={o.urgent ? `${s.offer} ${s.urgent}` : s.offer} onClick={() => onPick(o.id)}>
-          <b>{o.title}</b>
-          <span>{o.hint}</span>
-          <span className={s.muted}>
-            {o.durationMin} мин · {formatKop(o.priceKop)}
-          </span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
-export function BookVisit({ info, person, startWith = '', onBack, onDone }: { info: CabinetInfo; person: CabinetPerson; /** Услугу уже выбрали на предыдущем экране. */ startWith?: string; onBack: () => void; onDone: (text: string) => Promise<void> }) {
+export function BookVisit({ info, person, onBack, onDone }: { info: CabinetInfo; person: CabinetPerson; onBack: () => void; onDone: (text: string) => Promise<void> }) {
   const { api, scope } = useCabinet();
-  const [step, setStep] = useState(startWith ? 1 : 0);
-  const [offerId, setOfferId] = useState(startWith);
+  const [step, setStep] = useState(0);
+  const [offerId, setOfferId] = useState('');
   const [slot, setSlot] = useState<CabinetSlot | null>(null);
   const [complaint, setComplaint] = useState('');
   const [tried, setTried] = useState(false);
@@ -50,20 +34,32 @@ export function BookVisit({ info, person, startWith = '', onBack, onDone }: { in
 
   return (
     <>
-      <BackButton onClick={step === 0 || (startWith && step === 1) ? onBack : () => setStep(step - 1)}>{step === 0 ? 'К моим визитам' : 'Назад'}</BackButton>
+      <BackButton onClick={step === 0 ? onBack : () => setStep(step - 1)}>{step === 0 ? 'К моим визитам' : 'Назад'}</BackButton>
       <h1>Запись: {person.name}</h1>
       <Steps label="Шаги записи" steps={STEPS} current={step} />
       {step === 0 && (
         <>
-          <OfferList
-            info={info}
-            onPick={(id) => {
-              if (id !== offerId) setSlot(null);
-              setOfferId(id);
-              book.reset();
-              setStep(1);
-            }}
-          />
+          <div className={s.offers}>
+            {info.offers.map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                className={o.urgent ? `${s.offer} ${s.urgent}` : s.offer}
+                onClick={() => {
+                  if (o.id !== offerId) setSlot(null);
+                  setOfferId(o.id);
+                  book.reset();
+                  setStep(1);
+                }}
+              >
+                <b>{o.title}</b>
+                <span>{o.hint}</span>
+                <span className={s.muted}>
+                  {o.durationMin} мин · {formatKop(o.priceKop)}
+                </span>
+              </button>
+            ))}
+          </div>
           <p className={s.muted}>Продолжаете лечение по плану? Срок следующего визита назначает врач, поэтому запишитесь по телефону: {info.clinicPhone}</p>
         </>
       )}
