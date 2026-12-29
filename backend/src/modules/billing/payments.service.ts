@@ -69,7 +69,7 @@ export class PaymentsService implements OnModuleInit {
       .innerJoin('patient as p', 'p.id', 'a.patient_id')
       .innerJoin('employee as d', 'd.id', 'a.doctor_id')
       .innerJoin('room as m', 'm.id', 'a.room_id')
-      .select(['a.id', 'a.patient_id', 'a.closed_at', 'm.name as room', 'p.last_name', 'p.first_name', 'p.middle_name', 'd.last_name as d_last', 'd.first_name as d_first', 'd.middle_name as d_middle'])
+      .select(['a.id', 'a.patient_id', 'a.closed_at', 'm.id as room_id', 'm.name as room', 'p.last_name', 'p.first_name', 'p.middle_name', 'd.last_name as d_last', 'd.first_name as d_first', 'd.middle_name as d_middle'])
       .select([
         sql<number>`sum(r.total_kop - rendered_paid(r.id))::bigint`.as('due'),
         sql<number>`(SELECT coalesce(sum(x.total_kop - rendered_paid(x.id)), 0)::bigint FROM rendered_service x WHERE x.patient_id = a.patient_id AND x.cancelled_at IS NULL AND x.credited_at IS NOT NULL)`.as('debt'),
@@ -88,6 +88,7 @@ export class PaymentsService implements OnModuleInit {
       patientName: shortNameOf(r),
       doctorName: shortNameOf({ last_name: r.d_last, first_name: r.d_first, middle_name: r.d_middle }),
       roomName: r.room,
+      roomId: r.room_id,
       closedAt: r.closed_at!.toISOString(),
       visitDueKop: r.due,
       debtKop: r.debt,

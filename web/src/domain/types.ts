@@ -522,7 +522,7 @@ export interface ReminderSettings {
 export interface ClinicStatus {
   cashShift: { open: boolean; number: number; openedAt: Iso; cashier: string; /** Открыта больше суток: касса чек не пробьёт. */ expired: boolean } | null;
   fiscalOnline: boolean;
-  /** Кассы стоят в кабинетах врачей (решение 29.12). Смена и связь выше относятся к выбранной кассе. */
+  /** Кассы стоят в кабинетах врачей (решение 29.12). Смена и связь выше относятся к выбранной кассе; не выбрана ни одна — денег не принять. */
   registers?: { roomId: string; name: string; open: boolean; current: boolean }[];
   gatewayOnline: boolean;
 }

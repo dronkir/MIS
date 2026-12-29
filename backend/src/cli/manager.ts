@@ -1,9 +1,13 @@
 /**
- * Доступ управляющей с консоли сервера. Нужен дважды: при первом запуске, когда входа нет ни у кого,
+ * Команды с консоли сервера. Доступ управляющей нужен дважды: при первом запуске, когда входа нет ни у кого,
  * и если единственная управляющая забыла пароль.
  *
  *   node dist/cli/manager.js create "Фамилия Имя Отчество" логин телефон "Клиника" "ООО Юрлицо" ИНН "Адрес"
  *   node dist/cli/manager.js reset логин
+ *
+ * Кассы кабинетов: адрес Web-сервера АТОЛ, none — касса без ККТ, off — кассы в кабинете нет.
+ *
+ *   node dist/cli/manager.js register "Кабинет 1" http://192.168.1.21:16732
  */
 import { sql } from 'kysely';
 import { normalizePhone } from '../common/text';
@@ -29,7 +33,8 @@ export async function createFirstManager(db: Db, args: string[]): Promise<string
     if (!clinic) {
       clinic = await trx.insertInto('clinic').values({ name: clinicName, legal_name: legalName, inn, address }).returning('id').executeTakeFirstOrThrow();
       // Без кабинета врачу нельзя поставить смену, а экрана кабинетов пока нет.
-      await trx.insertInto('room').values([1, 2].map((n) => ({ clinic_id: clinic!.id, code: String(n), name: `Кабинет ${n}`, sort_order: n }))).execute();
+      const rooms = await trx.insertInto('room').values([1, 2].map((n) => ({ clinic_id: clinic!.id, code: String(n), name: `Кабинет ${n}`, sort_order: n }))).returning('id').execute();
+      await trx.insertInto('cash_register').values(rooms.map((r) => ({ clinic_id: clinic!.id, room_id: r.id }))).execute();
       // Счета, основной склад и склады кабинетов: после кабинетов.
       await sql`SELECT open_books(${clinic.id})`.execute(trx);
     }
@@ -68,11 +73,47 @@ export async function resetFromConsole(db: Db, login: string | undefined): Promi
   return password;
 }
 
+/** Экрана касс нет: их ставит тот, кто настраивает ККТ на рабочих местах. */
+export async function setRegister(db: Db, roomName: string | undefined, target: string | undefined): Promise<string> {
+  if (!roomName || !target) throw new Error('Укажите кабинет и адрес кассы, none или off');
+  if (!['none', 'off'].includes(target) && !/^https?:\/\/[^/\s]+$/.test(target)) throw new Error('Адрес кассы: например, http://192.168.1.21:16732, без пути');
+  return db.transaction().execute(async (trx) => {
+    const room = await trx.selectFrom('room').select(['id', 'clinic_id', 'name']).where('name', '=', roomName).where('is_active', '=', true).executeTakeFirst();
+    if (!room) throw new Error(`Кабинета «${roomName}» нет`);
+    const { id } = await trx
+      .insertInto('cash_register')
+      .values({ clinic_id: room.clinic_id, room_id: room.id })
+      .onConflict((c) => c.column('room_id').doUpdateSet({ room_id: room.id }))
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const busy = await trx
+      .selectFrom('cash_shift as s')
+      .select('s.id')
+      .where('s.register_id', '=', id)
+      .where((eb) =>
+        eb.or([
+          eb('s.closed_at', 'is', null),
+          eb.exists(eb.selectFrom('fiscal_receipt as f').select('f.id').whereRef('f.cash_shift_id', '=', 's.id').where('f.status', 'in', ['pending', 'sent'])),
+          // Непробитый чек коррекции пробивает только своя касса.
+          ...(target === 'off' ? [eb.exists(eb.selectFrom('fiscal_receipt as f').select('f.id').whereRef('f.cash_shift_id', '=', 's.id').where('f.status', '=', 'needs_correction'))] : []),
+        ]),
+      )
+      .limit(1)
+      .executeTakeFirst();
+    if (busy) throw new Error(`${room.name}: сначала закройте смену и разберите непробитые чеки`);
+    await trx.updateTable('cash_register').set({ is_active: target !== 'off', atol_url: target === 'none' || target === 'off' ? null : target }).where('id', '=', id).execute();
+    const state = target === 'off' ? 'кассы нет' : target === 'none' ? 'касса без ККТ' : `касса ${target}`;
+    await new AuditService(db).write(trx, {}, { action: 'update', entity: 'cash_register', entityId: id, summary: `${room.name}: ${state}, с консоли сервера` });
+    return `${room.name}: ${state}`;
+  });
+}
+
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
   const db = createDb();
   try {
-    if (command !== 'create' && command !== 'reset') throw new Error('Команда: create или reset');
+    if (command === 'register') return console.log(await setRegister(db, args[0], args[1]));
+    if (command !== 'create' && command !== 'reset') throw new Error('Команда: create, reset или register');
     const password = command === 'create' ? await createFirstManager(db, args) : await resetFromConsole(db, args[0]);
     console.log(`Временный пароль: ${password}\nПри первом входе система попросит задать свой.`);
   } catch (e) {

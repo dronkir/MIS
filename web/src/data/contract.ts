@@ -233,7 +233,7 @@ export interface ToPayItem {
   visitDueKop: Kop;
   debtKop: Kop;
   /** Смену кассы держат только визиты её кабинета. */
-  roomId?: string;
+  roomId: string;
   /** Пациент выбрал в киоске наличные, или киоск сейчас проводит оплату. */
   kiosk?: 'cash' | 'paying';
 }
@@ -316,6 +316,8 @@ export interface FiscalProblem {
   number: string;
   createdAt: Iso;
   title: string;
+  /** Какая касса не напечатала: коррекцию пробивает она же. */
+  registerName: string;
   patientName?: string;
   amountKop: Kop;
   error?: string;
@@ -346,6 +348,8 @@ export interface BillingApi {
   refund(input: RefundInput): Promise<Receipt[]>; // POST /refunds (Idempotency-Key)
   receiptsOf(patientId: string): Promise<Receipt[]>; // GET /patients/{id}/receipts
 
+  /** «Моя касса»: выбор действует на этом рабочем месте до выхода. */
+  selectRegister(roomId: string): Promise<void>; // PUT /cash-shifts/register
   openCashShift(): Promise<void>; // POST /cash-shifts/open
   /** number — смена на экране: чужую, открытую следом, так не закрыть. */
   closeCashShift(number: number): Promise<void>; // POST /cash-shifts/close

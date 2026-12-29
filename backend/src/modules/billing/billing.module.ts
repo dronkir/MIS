@@ -8,10 +8,11 @@ import { CashShiftsController, DiscountsController, FiscalController, PaymentsCo
 import { CashShiftsService } from './cash-shifts.service';
 import { DiscountsService } from './discounts.service';
 import { PaymentsService } from './payments.service';
+import { RegistersService } from './registers.service';
 
 @Module({
   imports: [AuthModule, PatientsModule, ScheduleModule, FiscalModule, GatewayStatusModule],
   controllers: [PaymentsController, CashShiftsController, FiscalController, DiscountsController],
-  providers: [PaymentsService, CashShiftsService, DiscountsService],
+  providers: [PaymentsService, CashShiftsService, RegistersService, DiscountsService],
 })
 export class BillingModule {}

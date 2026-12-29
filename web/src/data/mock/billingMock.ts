@@ -71,7 +71,7 @@ export function createBillingMock(ctx: Ctx) {
   // Касса в каждом кабинете со своей сменой. db.status показывает выбранную, остальные ждут здесь.
   const registers = fx.rooms.map((r, i) => ({ roomId: r.id, name: r.name, cashShift: i === 0 ? db.status.cashShift : null, fiscalOnline: i === 0 ? db.status.fiscalOnline : true }));
   let register = registers[0]!;
-  const selectRegister = (roomId: string) => {
+  const chooseRegister = (roomId: string) => {
     const next = registers.find((r) => r.roomId === roomId);
     if (!next) throw new ApiError('NOT_FOUND', 'Кассы в этом кабинете нет.');
     Object.assign(register, { cashShift: db.status.cashShift, fiscalOnline: db.status.fiscalOnline });
@@ -344,6 +344,12 @@ export function createBillingMock(ctx: Ctx) {
 
     // -------------------------------------------------------------- смена
 
+    async selectRegister(roomId) {
+      require('payment.create');
+      chooseRegister(roomId);
+      return delay(undefined);
+    },
+
     async openCashShift() {
       require('payment.create');
       if (db.status.cashShift) throw new ApiError('CASH_SHIFT_OPEN', 'Смена уже открыта. Обновите экран.');
@@ -359,7 +365,7 @@ export function createBillingMock(ctx: Ctx) {
       const shift = db.status.cashShift;
       if (shift?.number !== number) throw new ApiError('CASH_SHIFT_CLOSED', `Смена № ${number} уже закрыта. Обновите экран.`);
       const waiting = queue().filter(({ a }) => a.roomId === register.roomId).length;
-      if (waiting > 0) throw new ApiError('TO_PAY_NOT_EMPTY', `В очереди «К оплате» пациентов: ${waiting}. Примите оплату или переведите визит в долг.`);
+      if (waiting > 0) throw new ApiError('TO_PAY_NOT_EMPTY', `В очереди «К оплате» этой кассы пациентов: ${waiting}. Примите оплату или переведите визит в долг.`);
       const { date } = clinicParts(shift.openedAt);
       const income = shiftSums(number, date, (r) => r.status === 'done' && !r.refund);
       const back = shiftSums(number, date, (r) => r.status === 'done' && Boolean(r.refund));
@@ -393,6 +399,7 @@ export function createBillingMock(ctx: Ctx) {
             number: r.number,
             createdAt: r.createdAt,
             title: r.refund ? 'Возврат' : 'Приход',
+            registerName: cashShifts.find((x) => x.number === r.shift)?.roomName ?? registers[0]!.name,
             patientName: ctx.initials(ctx.patientById(r.patientId)),
             amountKop: sum(r.lines, (l) => l.amountKop),
             error: 'Касса была не на связи.',
@@ -470,6 +477,6 @@ export function createBillingMock(ctx: Ctx) {
     },
   };
 
-  return { api, kioskPay, selectRegister, presets: () => clone(presets) };
+  return { api, kioskPay, presets: () => clone(presets) };
 }
 

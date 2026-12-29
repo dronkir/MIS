@@ -11,11 +11,11 @@ export class CashDesk {
   doctor!: Staff;
   endo!: string;
   anest!: string;
-  private roomId!: string;
+  roomId!: string;
   private n = 0;
   constructor(private readonly clinic: TestClinic) {}
 
-  async prepare(): Promise<void> {
+  async prepare(atolUrl?: string): Promise<void> {
     const { clinic } = this;
     this.admin = await clinic.as('admin', 'Иванова');
     this.manager = await clinic.as('manager', 'Громова');
@@ -31,8 +31,12 @@ export class CashDesk {
     this.endo = await service('Т-1', 'Лечение каналов', 790_000);
     this.anest = await service('Т-2', 'Анестезия', 160_000);
     await clinic.db.insertInto('icd10').values({ code: 'K04.0', title: 'Пульпит' }).execute();
-    this.roomId = (await clinic.db.insertInto('room').values({ clinic_id: clinic.clinicId, code: 'T', name: 'Кабинет Т' }).returning('id').executeTakeFirstOrThrow()).id;
+    this.roomId = await this.room('Кабинет Т');
+    await this.register(this.roomId, atolUrl);
   }
+
+  room = async (name: string): Promise<string> => (await this.clinic.db.insertInto('room').values({ clinic_id: this.clinic.clinicId, code: name, name }).returning('id').executeTakeFirstOrThrow()).id;
+  register = (roomId: string, atolUrl?: string) => this.clinic.db.insertInto('cash_register').values({ clinic_id: this.clinic.clinicId, room_id: roomId, atol_url: atolUrl }).execute();
 
   async patient(): Promise<string> {
     const n = ++this.n;
@@ -42,11 +46,11 @@ export class CashDesk {
   }
 
   /** Закрытый приём на 9 500 ₽: каналы 7 900 и анестезия 1 600. */
-  async closedVisit(patientId: string, services = [this.endo, this.anest]): Promise<string> {
+  async closedVisit(patientId: string, services = [this.endo, this.anest], roomId = this.roomId): Promise<string> {
     const start = new Date(Date.UTC(2027, 0, 1) + ++this.n * 3_600_000);
     const { id } = await this.clinic.db
       .insertInto('appointment')
-      .values({ clinic_id: this.clinic.clinicId, patient_id: patientId, doctor_id: this.doctor.person.employeeId, room_id: this.roomId, status: 'arrived', period: sql<string>`tstzrange(${start}, ${new Date(start.getTime() + 1_800_000)})` })
+      .values({ clinic_id: this.clinic.clinicId, patient_id: patientId, doctor_id: this.doctor.person.employeeId, room_id: roomId, status: 'arrived', period: sql<string>`tstzrange(${start}, ${new Date(start.getTime() + 1_800_000)})` })
       .returning('id')
       .executeTakeFirstOrThrow();
     await this.clinic.db.insertInto('appointment_service').values(services.map((service_id, position) => ({ appointment_id: id, service_id, position }))).execute();

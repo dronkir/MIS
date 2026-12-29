@@ -7,8 +7,8 @@ import { CashDesk } from '../support/cash';
 import { FakeAtol } from '../support/fake-atol';
 
 const atol = new FakeAtol();
-// Адрес кассы читается при сборке приложения, поэтому задаётся до него.
-process.env.ATOL_URL = await atol.listen();
+const url = await atol.listen();
+// СНО читается при сборке приложения, поэтому задаётся до него.
 process.env.ATOL_TAXATION = 'usnIncome';
 afterAll(() => atol.close());
 
@@ -26,7 +26,7 @@ describeApi('Чеки АТОЛ (КСС-04, КСС-05, КСС-07)', (clinic) => {
   const age = () => clinic.db.updateTable('fiscal_receipt').set({ created_at: sql<Date>`now() - interval '3 minutes'` }).where('status', 'in', ['pending', 'sent']).execute();
 
   beforeAll(async () => {
-    await desk.prepare();
+    await desk.prepare(url);
     expect((await desk.admin.post('/cash-shifts/open')).status).toBe(204);
   });
   beforeEach(() => {
@@ -129,6 +129,32 @@ describeApi('Чеки АТОЛ (КСС-04, КСС-05, КСС-07)', (clinic) => {
     expect(await problems()).toEqual([]);
   });
 
+  it('касса соседнего кабинета печатает, пока эта не на связи', async () => {
+    const next = new FakeAtol();
+    const roomId = await desk.room('Кабинет Н');
+    await desk.register(roomId, await next.listen());
+    const helper = await clinic.as('assistant', 'Белова');
+    await helper.put('/cash-shifts/register', { roomId });
+    await helper.post('/cash-shifts/open');
+    await desk.admin.put('/cash-shifts/register', { roomId: desk.roomId });
+    atol.mode = 'offline';
+    const waiting = (await desk.pay(await visit(), [{ kind: 'cash', amountKop: ALL }])).body[0];
+    const printed = (await desk.pay(await visit(), [{ kind: 'cash', amountKop: ALL }], { client: helper })).body[0];
+    expect([waiting.status, printed.status]).toEqual(['pending', 'done']);
+    expect(next.tape.map((j) => j.request[0]!.type)).toEqual(['openShift', 'sell']);
+    expect((await helper.get('/cash-shifts/current')).body.fiscalOnline).toBe(true);
+    expect((await desk.admin.get('/cash-shifts/current')).body.fiscalOnline).toBe(false);
+    // Коррекцию пробивает та касса, где лежат деньги, кто бы ни нажал кнопку.
+    await age();
+    await tick();
+    atol.mode = 'ok';
+    expect((await helper.get('/fiscal/receipts/problems')).body).toMatchObject([{ id: waiting.id, registerName: 'Кабинет Т' }]);
+    expect((await helper.post(`/fiscal/receipts/${waiting.id}/correction`)).status).toBe(204);
+    expect(last().type).toBe('sellCorrection');
+    expect(next.tape).toHaveLength(2);
+    next.close();
+  });
+
   it('закрытие смены печатает Z-отчёт и сохраняет его', async () => {
     expect((await desk.admin.post('/cash-shifts/x-report')).status).toBe(204);
     expect(last().type).toBe('reportX');
@@ -139,6 +165,6 @@ describeApi('Чеки АТОЛ (КСС-04, КСС-05, КСС-07)', (clinic) => {
     await tick();
     expect((await desk.admin.post('/cash-shifts/close', { number: 1 })).status).toBe(204);
     expect(atol.tape.at(-1)!.request.map((x) => x.type)).toEqual(['getShiftTotals', 'closeShift']);
-    expect((await clinic.db.selectFrom('cash_shift').select('z_report').executeTakeFirstOrThrow()).z_report).toMatchObject([{ shiftTotals: { shiftNumber: 7 } }, { fiscalParams: { shiftNumber: 7 } }]);
+    expect((await clinic.db.selectFrom('cash_shift').select('z_report').where('number', '=', 1).executeTakeFirstOrThrow()).z_report).toMatchObject([{ shiftTotals: { shiftNumber: 7 } }, { fiscalParams: { shiftNumber: 7 } }]);
   });
 });
