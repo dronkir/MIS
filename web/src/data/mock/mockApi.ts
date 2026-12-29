@@ -4,7 +4,7 @@
  * и версию записи; не отдаёт текст медпредупреждений без права patient.medical.view.
  * Данные сбрасываются при перезагрузке страницы.
  */
-import { amountOf, canChangeConfirmation, canInvite, canTransition, canUndoArrival, holdsSlot, MOVABLE_STATUSES, paymentState, STATUS_LABEL, TRANSITIONS, UNDOABLE_STATUSES } from '../../domain/appointment';
+import { amountOf, canChangeConfirmation, canTransition, canUndoArrival, holdsSlot, MOVABLE_STATUSES, paymentState, STATUS_LABEL, TRANSITIONS, UNDOABLE_STATUSES } from '../../domain/appointment';
 import { buildBoard } from '../../domain/board';
 import { adminDocsReady, idsKindsFor, IDS_LABEL, isSigned, startGate } from '../../domain/consents';
 import { questionsFor, syncHealthForm, validateAnswers } from '../../domain/healthForm';
@@ -456,9 +456,6 @@ export const mockApi: MiniMisApi = {
   async invite(id, version) {
     const a = invitable(id, version);
     if (!isToday(a.start)) throw new ApiError('INVALID_STATUS', 'Пригласить можно только в день визита.');
-    if (!canInvite({ ...a, adminDocsReady: adminDocsReady(patientById(a.patientId)) }, fx.DEMO_TODAY, can, viewer.doctorId)) {
-      throw new ApiError('DOCS_NOT_READY', 'Сначала администратор оформляет договор и согласие на ПДн.');
-    }
     const sameRoom = db.appointments.filter((x) => x.id !== a.id && x.roomId === a.roomId && isToday(x.start));
     if (sameRoom.some((x) => x.status === 'in_chair')) throw new ApiError('ROOM_BUSY', 'В кабинете ещё идёт приём. Закройте его, затем приглашайте следующего пациента.');
     // В кабинет приглашён кто-то один: прежнее приглашение снимается.
@@ -859,6 +856,8 @@ export const mockApi: MiniMisApi = {
 
   async setMarkers(patientId, markers) {
     require('patient.edit');
+    // Врач и ассистент правят данные и документы, но не маркеры: их ставит тот, кто ведёт запись.
+    require('appointment.manage');
     const p = patientById(patientId);
     const manual = new Set(fx.markers.filter((m) => !m.system).map((m) => m.code));
     const bad = markers.find((m) => !manual.has(m));
@@ -937,7 +936,7 @@ export const mockApi: MiniMisApi = {
     const doc = upsertDoc(p, kind);
     if (action === 'sign') {
       doc.signedAt = fx.DEMO_NOW;
-      doc.signedBy = kind.startsWith('ids_') ? viewer.name : 'Администратор';
+      doc.signedBy = viewer.name;
     }
     if (action === 'scan') doc.scanAttached = true;
     if (kind === 'reminders_consent' && action === 'sign' && !p.reminderChannel) p.reminderChannel = 'sms';

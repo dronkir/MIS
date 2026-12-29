@@ -226,7 +226,9 @@ export class PatientsService {
     await this.log(trx, actor, p.id, 'update', `${verb}: ${names.join(', ')}`, diff);
   }
 
-  setMarkers(actor: Actor, id: string, markers: MarkerCode[]): Promise<void> {
+  async setMarkers(actor: Actor, id: string, markers: MarkerCode[]): Promise<void> {
+    // Врач и ассистент правят данные и документы, но не маркеры: их ставит тот, кто ведёт запись.
+    this.require(actor, 'appointment.manage');
     return this.change(actor, id, async (trx) => {
       const types = await trx.selectFrom('marker_type').select(['code', 'label', 'is_system']).orderBy('sort_order').execute();
       if (types.some((t) => t.is_system && markers.includes(t.code as MarkerCode))) throw invalid('Системный маркер ставит только система.');

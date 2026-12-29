@@ -24,7 +24,7 @@ function show(key: SubmissionField, data: SubmissionData): string {
   return key === 'phone' ? maskPhone(v) : v;
 }
 
-/** Пациент ввёл данные сам: администратор сверяет их с документами и принимает, а не набирает заново. */
+/** Пациент ввёл данные сам: сотрудник сверяет их с документами и принимает, а не набирает заново. */
 export function SubmissionReview({
   patient,
   submission,

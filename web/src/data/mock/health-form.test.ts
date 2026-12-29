@@ -48,10 +48,10 @@ describe('Анкета здоровья (решение 21.12)', () => {
     expect((await api.patientSummary('p-kovaleva')).patient.medicalAlerts).toEqual(['Болезнь щитовидной железы']);
   });
 
-  it('данные, которые пациент ввёл сам, видит и принимает администратор, в карточку идут только отмеченные', async () => {
-    as('doctor');
+  it('данные, которые пациент ввёл сам, принимает врач или ассистент, в карточку идут только отмеченные', async () => {
+    as('operator');
     expect((await api.patientSummary('p-lebedev')).submission).toBeUndefined();
-    as('admin');
+    as('assistant');
     const { submission, patient } = await api.patientSummary('p-lebedev');
     expect(patient.passport).toBeUndefined();
     await expect(api.reviewSubmission('p-lebedev', submission!.id, [])).rejects.toMatchObject({ code: 'VALIDATION' });
@@ -60,6 +60,19 @@ describe('Анкета здоровья (решение 21.12)', () => {
     expect(after.submission).toBeUndefined();
     expect(after.patient.passport).toBe('45 00 000002');
     expect(after.patient.address).toBeUndefined();
+  });
+
+  it('решение 29.12: ассистент оформляет документы пациента из киоска, после этого врач начинает приём', async () => {
+    as('assistant', 'Белкина');
+    for (const kind of ['contract', 'pd_consent'] as const) await api.markDocument('p-lebedev', kind, 'sign');
+    const { documents } = (await api.patientSummary('p-lebedev')).patient;
+    expect(documents.find((d) => d.kind === 'contract')).toMatchObject({ signedBy: 'Белкина' });
+    const visit = (await api.day('2027-02-08')).appointments.find((a) => a.patientId === 'p-lebedev')!;
+    expect(visit.adminDocsReady).toBe(true);
+    await api.setStatus(visit.id, 'arrived', visit.version);
+    as('doctor');
+    await api.markDocument('p-lebedev', 'ids_therapy', 'sign');
+    await api.startVisit(visit.id, { kind: 'new', title: 'Консультация' });
   });
 
   it('ассистент жалобы не добавляет и не закрывает: он только смотрит', async () => {

@@ -5,6 +5,8 @@ import { fatal } from '../../data/connection';
 import { api } from '../../data/api';
 import type { AppointmentView, VisitTreatment } from '../../data/contract';
 import { useDirectory, useDoctorDay, useOperationalMutation, usePatientSummary } from '../../data/queries';
+import { canTransition } from '../../domain/appointment';
+import { needsArrivalForm } from '../../domain/arrival';
 import { startGate } from '../../domain/consents';
 import { clinicParts, formatDay, hhmm } from '../../domain/time';
 import type { DocumentKind, IdsKind } from '../../domain/types';
@@ -99,6 +101,7 @@ function VisitPanel({ visit }: { visit: AppointmentView }) {
   const [titleError, setTitleError] = useState('');
 
   const sign = useOperationalMutation((kind: DocumentKind) => api.markDocument(visit.patientId, kind, 'sign'));
+  const arrive = useOperationalMutation(() => api.setStatus(visit.id, 'arrived', visit.version));
   const start = useOperationalMutation(({ treatment, emergency }: { treatment: VisitTreatment; emergency?: string }) => api.startVisit(visit.id, treatment, emergency));
 
   if (!summary.data || !dir.data) return <Loading />;
@@ -125,7 +128,9 @@ function VisitPanel({ visit }: { visit: AppointmentView }) {
       ),
     });
   const blocked = gate.some((g) => !g.ok);
-  const adminMissing = gate.filter((g) => !g.ok && g.owner === 'admin');
+  const papersMissing = gate.filter((g) => !g.ok && g.owner === 'arrival');
+  const canArrive = canTransition(visit.status, 'arrived', can);
+  const arrivalPath = `/arrival/${visit.id}`;
 
   const go = (emergency?: string) => {
     let treatment = toVisitTreatment(pick, draft);
@@ -191,12 +196,17 @@ function VisitPanel({ visit }: { visit: AppointmentView }) {
             </ul>
             {blocked && (
               <Callout tone="danger" title="Начать приём нельзя">
-                {adminMissing.length > 0
-                  ? `Нет: ${adminMissing.map((g) => g.label.toLowerCase()).join(', ')}. Их оформляет администратор на приходе.`
+                {papersMissing.length > 0
+                  ? `Нет: ${papersMissing.map((g) => g.label.toLowerCase()).join(', ')}. Сверьте паспорт и дайте пациенту подписать документы.`
                   : can('consent.ids.sign')
                     ? 'Разъясните пациенту вмешательство и отметьте подписанное ИДС.'
                     : 'ИДС отмечает врач после разъяснения.'}
               </Callout>
+            )}
+            {(papersMissing.length > 0 || summary.data.submission) && can('patient.edit') && (
+              <LinkButton to={arrivalPath} variant="primary" size="lg" block>
+                {papersMissing.length > 0 ? 'Оформить документы' : 'Сверить данные от пациента'}
+              </LinkButton>
             )}
             {!blocked && can('appointment.start') && (
               <TreatmentChoice
@@ -219,10 +229,7 @@ function VisitPanel({ visit }: { visit: AppointmentView }) {
                 {blocked ? 'Начать приём' : startLabel}
               </Button>
             ) : (
-              <span className={s.muted}>Начинает приём, выбирает лечение и ведёт план только врач. Ассистент видит приём для подготовки.</span>
-            )}
-            {adminMissing.length > 0 && (
-              <span className={s.muted}>Администратор уже видит этого пациента: он стоит первым в списке «Требует действия» с пометкой «Врач ждёт».</span>
+              <span className={s.muted}>Начинает приём, выбирает лечение и ведёт план только врач. Ассистент оформляет документы и готовит приём.</span>
             )}
             {blocked && can('appointment.start') && (
               <details className={s.emergency}>
@@ -259,7 +266,17 @@ function VisitPanel({ visit }: { visit: AppointmentView }) {
             Открыть запись приёма
           </LinkButton>
         )}
-        {['booked', 'confirmed'].includes(visit.status) && <span className={s.muted}>Пациент ещё не отмечен как пришедший.</span>}
+        {['booked', 'confirmed'].includes(visit.status) && <span className={s.muted}>Пациент ещё не отметился в киоске. Если он уже здесь, отметьте приход сами.</span>}
+        {canArrive &&
+          (needsArrivalForm(visit) ? (
+            <LinkButton to={arrivalPath} size="lg" block>
+              Оформить приход
+            </LinkButton>
+          ) : (
+            <Button size="lg" block disabled={arrive.isPending} onClick={() => arrive.mutate(undefined, { onSuccess: () => toast.notify('Отмечено: пришёл.'), onError: toast.fail })}>
+              Пришёл
+            </Button>
+          ))}
         <LinkButton to={`/patients/${visit.patientId}`} variant="ghost">
           Карточка пациента
         </LinkButton>
@@ -281,7 +298,7 @@ function GateRules() {
       <span className={s.muted}>
         Приём всегда идёт в рамках плана лечения. Продолжаете начатое — выберите план. Новое лечение — сначала формируете план и смету, затем переходите к приёму. При острой боли врач добавляет услугу в план прямо в приёме, пациент подписывает. План подписывается целиком; не подписал — приём без лечения, только консультация.
       </span>
-      <span className={s.muted}>«Начать приём» ставит статус «В кресле». Нажать может только врач: ассистент и администратор этот статус не ставят.</span>
+      <span className={s.muted}>«Начать приём» ставит статус «В кресле». Нажать может только врач.</span>
     </Rules>
   );
 }
