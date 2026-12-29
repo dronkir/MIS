@@ -494,6 +494,9 @@ export interface ReportQuery {
   to: string;
   /** Только для «Выручки». */
   by?: ReportBreakdown;
+  /** Вид отчёта из REPORT_VIEWS; пусто — первый. */
+  view?: string;
+  /** «Выручка», «Оказанные услуги», «Скидки», «Посетившие пациенты». */
   doctorId?: string;
   /** Только для «Кассы за смену»; пусто — текущая смена. */
   shift?: number;

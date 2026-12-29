@@ -5,7 +5,7 @@ import { fatal } from '../../data/connection';
 import { api } from '../../data/api';
 import type { ReportQuery } from '../../data/contract';
 import { useCashShifts, useDirectory, useReport } from '../../data/queries';
-import { reportsFor, type ReportBreakdown, type ReportName } from '../../domain/reports';
+import { REPORT_GROUPS, REPORT_VIEWS, reportsFor, type ReportBreakdown, type ReportName } from '../../domain/reports';
 import { addDays, formatDate, formatMonth, monthEnd, monthStart, weekStart } from '../../domain/time';
 import { Button, Callout, ErrorState, Kpi, Loading, PageHeader, Segmented, SelectField, TabPanel, Tabs, TextField, useToast } from '../../ui';
 import s from '../shared/backoffice.module.css';
@@ -22,9 +22,14 @@ const BREAKDOWNS: { value: ReportBreakdown; label: string }[] = [
   { value: 'day', label: 'Дни' },
 ];
 /** Отчёты, которые строятся за произвольный период. */
-const WITH_PERIOD: ReportName[] = ['revenue', 'load', 'visits', 'my-output', 'materials'];
+const WITH_PERIOD: ReportName[] = ['finance', 'services', 'discounts', 'patients', 'rating', 'revenue', 'load', 'visits', 'my-output', 'materials'];
 
-/** ОТЧ-01…06. Список вкладок зависит от прав: правила в domain/reports.ts, их же проверяет сервер. */
+/** Отчёты, где можно выбрать одного врача. */
+const WITH_DOCTOR: ReportName[] = ['services', 'discounts', 'patients'];
+/** Меньше этого числа отчётов группы только мешают: врачу и ассистенту хватает вкладок. */
+const GROUPS_FROM = 6;
+
+/** ОТЧ-01…12. Список вкладок зависит от прав: правила в domain/reports.ts, их же проверяет сервер. */
 export function ReportsPage() {
   const { can, today } = useSession();
   const params = useParams();
@@ -34,24 +39,42 @@ export function ReportsPage() {
   const [from, setFrom] = useState(monthStart(today));
   const [to, setTo] = useState(today);
   const [by, setBy] = useState<ReportBreakdown>('doctor');
+  const [viewOf, setViewOf] = useState<Partial<Record<ReportName, string>>>({});
   const [doctorId, setDoctorId] = useState('');
   const [shift, setShift] = useState<number>();
   const [month, setMonth] = useState(today.slice(0, 7));
 
   if (!current) return <ErrorState error={null} />;
-  const { name } = current;
+  const { name, group } = current;
+  const grouped = available.length >= GROUPS_FROM;
+  const tabs = grouped ? available.filter((x) => x.group === group) : available;
+  const open = (t: ReportName) => navigate(`/reports/${t}`, { replace: true });
+  const views = REPORT_VIEWS[name];
+  const view = views && (viewOf[name] ?? views.options[0].value);
+  const showDoctor = WITH_DOCTOR.includes(name) || (name === 'revenue' && by !== 'method' && by !== 'doctor');
   const query: ReportQuery = {
     name,
     from: name === 'plan' ? `${month}-01` : from,
     to: name === 'plan' ? `${month}-01` : to,
-    ...(name === 'revenue' && { by, doctorId: by === 'method' || by === 'doctor' ? undefined : doctorId || undefined }),
+    ...(name === 'revenue' && { by }),
+    ...(view && { view }),
+    ...(showDoctor && { doctorId: doctorId || undefined }),
     ...(name === 'shift' && { shift }),
   };
 
   return (
     <>
       <PageHeader title="Отчёты" />
-      <Tabs label="Отчёты" idPrefix="rep" value={name} onChange={(t) => navigate(`/reports/${t}`, { replace: true })} tabs={available.map((x) => ({ value: x.name, label: x.label }))} />
+      {grouped && (
+        <Segmented
+          legend="Раздел отчётов"
+          hideLegend
+          options={REPORT_GROUPS.filter((g) => available.some((x) => x.group === g.value))}
+          value={group}
+          onChange={(g) => open(available.find((x) => x.group === g)!.name)}
+        />
+      )}
+      <Tabs label="Отчёты" idPrefix="rep" value={name} onChange={open} tabs={tabs.map((x) => ({ value: x.name, label: x.label }))} />
       <TabPanel idPrefix="rep" value={name}>
         <div className={s.panel}>
           <div className={s.toolbar}>
@@ -67,10 +90,11 @@ export function ReportsPage() {
             )}
             {name === 'plan' && <MonthField month={month} onChange={setMonth} />}
             {name === 'shift' && <ShiftField shift={shift} onChange={setShift} />}
-            {name === 'revenue' && by !== 'method' && by !== 'doctor' && <DoctorField value={doctorId} onChange={setDoctorId} />}
+            {showDoctor && <DoctorField value={doctorId} onChange={setDoctorId} />}
             <ReportActions query={query} month={month} />
           </div>
           {name === 'revenue' && <Segmented legend="Разрез" options={BREAKDOWNS} value={by} onChange={setBy} />}
+          {views && <Segmented legend={views.legend} options={views.options} value={view!} onChange={(v) => setViewOf({ ...viewOf, [name]: v })} />}
           <ReportBody query={query} />
         </div>
       </TabPanel>

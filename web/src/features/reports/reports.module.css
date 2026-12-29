@@ -37,3 +37,6 @@
 .notes li {
   margin-top: 4px;
 }
+.short {
+  white-space: nowrap;
+}

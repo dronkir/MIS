@@ -6,6 +6,7 @@
 import { formWith } from '../../domain/healthForm';
 import { addDays, addMinutes, clinicIso, clinicParts, overlaps, weekdayMon0 } from '../../domain/time';
 import type { Appointment, CashShift, Patient, PaymentMethod, Receipt, RenderedService } from '../../domain/types';
+import type { DiscountEntry } from './billingMock';
 import { appointments, buildShifts, clinicStatus, DEMO_TODAY, receipts, services } from './fixtures';
 
 const HISTORY_START = addDays(DEMO_TODAY, -21);
@@ -65,11 +66,17 @@ const SERVICES: Record<string, { first: string; next: [string, number][] }> = {
   'd-novikov': { first: 'k-02', next: [['k-18', 2], ['k-14', 3], ['k-19', 1], ['k-07', 2]] },
 };
 
+type Offer = { percent: number; entry: Pick<DiscountEntry, 'name' | 'approvedBy' | 'reason'> };
+const REPEAT: Offer = { percent: 5, entry: { name: 'Повторный пациент' } };
+const ONE_OFF: Offer = { percent: 10, entry: { name: 'Разовая скидка', approvedBy: 'Управляющий', reason: 'пациент ждал приёма 40 минут' } };
+
 function build() {
+  let repeatVisits = 0;
   const patients: Patient[] = [];
   const visits: Appointment[] = [];
   const rendered: RenderedService[] = [];
   const paid: Omit<Receipt, 'number'>[] = [];
+  const discounts: DiscountEntry[] = [];
   const shifts = buildShifts().shifts.filter((s) => s.start < DEMO_TODAY && s.start >= HISTORY_START);
 
   for (const shift of shifts) {
@@ -122,7 +129,12 @@ function build() {
       });
       if (status === 'completed') {
         const debt = !first && service.priceKop > 500_000 && rnd() < 0.05;
-        const paidKop = debt ? Math.round(service.priceKop / 200_000) * 100_000 : service.priceKop;
+        // Скидки — каждому девятому и каждому двадцать первому платному повторному визиту, без генератора: цифры истории от них не сдвигаются.
+        const turn = first || debt ? 0 : ++repeatVisits;
+        const offer = turn > 0 && turn % 21 === 0 ? ONE_OFF : turn > 0 && turn % 9 === 0 ? REPEAT : undefined;
+        const discountKop = offer && (service.priceKop * offer.percent) / 100;
+        const amountKop = service.priceKop - (discountKop ?? 0);
+        const paidKop = debt ? Math.round(service.priceKop / 200_000) * 100_000 : amountKop;
         const at = addMinutes(end, 5);
         rendered.push({
           id: `rsh-${rendered.length + 1}`,
@@ -137,12 +149,14 @@ function build() {
           sourceNote: 'По прейскуранту',
           renderedAt: end,
           creditedAt: debt ? at : undefined,
+          discountKop,
         });
+        if (offer && discountKop) discounts.push({ renderedServiceId: `rsh-${rendered.length}`, amountKop: discountKop, by: 'Иванова А.', ...offer.entry });
         paid.push({
           id: `rch-${paid.length + 1}`,
           createdAt: at,
           patientId: patient.id,
-          lines: [{ name: service.name, amountKop: service.priceKop, paidKop, attribute: debt ? 'Частичный расчёт и кредит' : 'Полный расчёт' }],
+          lines: [{ name: service.name, amountKop, paidKop, attribute: debt ? 'Частичный расчёт и кредит' : 'Полный расчёт' }],
           tenders: [{ method: weighted([['card', 6], ['cash', 3], ['sbp', 2]] as [PaymentMethod, number][]), amountKop: paidKop }],
           status: 'done',
         });
@@ -150,7 +164,7 @@ function build() {
       start = end;
     }
   }
-  return { patients, appointments: visits, rendered, receipts: paid };
+  return { patients, appointments: visits, rendered, receipts: paid, discounts };
 }
 
 const built = build();
@@ -159,7 +173,7 @@ const FAILED_DAY = addDays(DEMO_TODAY, -4);
 const failed = built.receipts.filter((r) => r.createdAt.startsWith(FAILED_DAY)).at(-1);
 if (failed) failed.status = 'needs_correction';
 
-export const history = { patients: built.patients, appointments: built.appointments, rendered: built.rendered };
+export const history = { patients: built.patients, appointments: built.appointments, rendered: built.rendered, discounts: built.discounts };
 
 /** Все чеки по порядку времени; номера ККТ сквозные. */
 export const allReceipts: Receipt[] = [...receipts, ...built.receipts]
