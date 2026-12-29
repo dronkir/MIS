@@ -128,17 +128,21 @@ export interface CountLine {
   materialId: string;
   lot: string;
   expiry?: string;
-  expectedQty: number;
-  countedQty: number;
+  /** Учётный остаток. В черновике появляется, когда посчитаны все партии: сначала считают товар, а не переписывают цифру. */
+  expectedQty?: number;
+  /** Нет — партию ещё не посчитали. */
+  countedQty?: number;
+  /** После подсчёта партию двигали: прежняя цифра неверна, нужно посчитать заново. */
+  recount?: boolean;
   packPriceKop?: Kop;
 }
 
-export type InventoryStatus = 'review' | 'applied' | 'rejected';
+export type InventoryStatus = 'draft' | 'applied' | 'cancelled';
 
-export const INVENTORY_STATUS: Record<InventoryStatus, { label: string; tone: 'ok' | 'warn' | 'danger' }> = {
-  review: { label: 'Ждёт проверки', tone: 'warn' },
+export const INVENTORY_STATUS: Record<InventoryStatus, { label: string; tone: 'neutral' | 'ok' | 'info' }> = {
+  draft: { label: 'Черновик', tone: 'info' },
   applied: { label: 'Проведена', tone: 'ok' },
-  rejected: { label: 'Отклонена', tone: 'danger' },
+  cancelled: { label: 'Отменена', tone: 'neutral' },
 };
 
 export interface Inventory {
@@ -147,22 +151,42 @@ export interface Inventory {
   date: string;
   warehouseId: string;
   status: InventoryStatus;
+  /** Материально ответственный: подписывает ведомость. */
+  responsible: string;
+  comment?: string;
   lines: CountLine[];
   createdBy: string;
   createdAt: Iso;
-  decidedBy?: string;
-  reason?: string;
+  applied?: { at: Iso; by: string };
+  cancelled?: { at: Iso; by: string; reason: string };
 }
 
-/** Сумма расхождений: минус — недостача. undefined, если цены скрыты правами. */
-export function inventoryDiffKop(inv: Inventory, materials: Material[]): Kop | undefined {
-  let sum = 0;
+export const isCounted = (l: CountLine) => l.countedQty !== undefined && !l.recount;
+export const allCounted = (lines: CountLine[]) => lines.every(isCounted);
+/** Расхождение строки: минус — недостача. undefined, пока посчитаны не все партии. */
+export const lineDiff = (l: CountLine) => (l.countedQty === undefined || l.expectedQty === undefined ? undefined : l.countedQty - l.expectedQty);
+
+/** Недостача и излишек отдельно: сложенные вместе, они прячут друг друга. Суммы нет, если цены скрыты правами. */
+export function inventoryDiff(inv: Inventory, materials: Material[]): { short: number; over: number; shortKop?: Kop; overKop?: Kop } {
+  const out = { short: 0, over: 0, shortKop: 0, overKop: 0 };
+  let priced = true;
   for (const l of inv.lines) {
-    const m = materials.find((x) => x.id === l.materialId);
-    if (!m || l.packPriceKop === undefined) return undefined;
-    sum += ((l.countedQty - l.expectedQty) * l.packPriceKop) / m.packSize;
+    const diff = lineDiff(l);
+    if (!diff) continue;
+    const kop = lineDiffKop(l, materials);
+    if (kop === undefined) priced = false;
+    const side = diff < 0 ? 'short' : 'over';
+    out[side] += 1;
+    out[`${side}Kop`] += Math.abs(kop ?? 0);
   }
-  return Math.round(sum);
+  return priced ? out : { short: out.short, over: out.over };
+}
+
+export function lineDiffKop(l: CountLine, materials: Material[]): Kop | undefined {
+  const diff = lineDiff(l);
+  const m = materials.find((x) => x.id === l.materialId);
+  if (diff === undefined || !m || l.packPriceKop === undefined) return undefined;
+  return Math.round((diff * l.packPriceKop) / m.packSize);
 }
 
 /** Срок годности действует до конца указанного дня. */

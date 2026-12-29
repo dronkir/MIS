@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { inventoryDiff } from '../../domain/materials';
 import { ROLE_PERMISSIONS } from '../../domain/permissions';
 import type { RoleCode } from '../../domain/types';
 import type { MiniMisApi, NewFinOperation } from '../contract';
@@ -226,36 +227,75 @@ describe('Исправление ошибок и контроль', () => {
     expect(await qty('m-glove', 'w-r1')).toBe(49);
   });
 
-  const count = async (warehouseId: string, patch: Record<string, number> = {}) =>
-    (await api.materials()).batches.filter((b) => b.warehouseId === warehouseId).map((b) => ({ batchId: b.id, countedQty: patch[b.materialId] ?? b.qty }));
+  /** Черновик по складу, где посчитано всё; patch — сколько нашли вместо учётного. */
+  const counted = async (warehouseId: string, patch: Record<string, number> = {}) => {
+    const v = await api.materials();
+    const { id } = await api.createInventory({ warehouseId, responsibleId: v.responsibles[0].id, idempotencyKey: `inv${++key}` });
+    await api.saveInventoryCounts(id, v.batches.filter((b) => b.warehouseId === warehouseId).map((b) => ({ batchId: b.id, countedQty: patch[b.materialId] ?? b.qty })));
+    return id;
+  };
+  const inventory = async (id: string) => (await api.materials()).inventories.find((i) => i.id === id)!;
 
-  it('подсчёт ассистента меняет остатки только после проверки управляющей', async () => {
+  it('ассистент считает и проводит сам; остатки меняет только проведение', async () => {
     as('assistant');
-    await api.createInventory('w-r1', await count('w-r1', { 'm-glove': 42 }));
-    expect(await qty('m-glove', 'w-r1')).toBe(50);
-    const inv = (await api.materials()).inventories[0];
+    const responsibleId = (await api.materials()).responsibles[0].id;
+    const draft = await api.createInventory({ warehouseId: 'w-r2', responsibleId, idempotencyKey: 'blind' });
+    // Пока посчитано не всё, учётного остатка в документе нет.
+    expect(JSON.stringify(await inventory(draft.id))).not.toContain('expectedQty');
+    const id = await counted('w-r1', { 'm-glove': 42 });
+    const inv = await inventory(id);
+    expect(inv).toMatchObject({ number: 'И-0004', status: 'draft' });
+    expect(inv.lines.find((l) => l.materialId === 'm-glove')).toMatchObject({ expectedQty: 50, countedQty: 42 });
     expect(JSON.stringify(inv)).not.toContain('packPriceKop');
-    await expect(api.decideInventory(inv.id, true)).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
-    as('manager');
-    await api.decideInventory(inv.id, true);
+    expect(await qty('m-glove', 'w-r1')).toBe(50);
+    await api.applyInventory(id);
     expect(await qty('m-glove', 'w-r1')).toBe(42);
+    await expect(api.applyInventory(id)).rejects.toMatchObject({ code: 'INVALID_STATUS' });
+    await expect(api.saveInventoryCounts(id, [])).rejects.toMatchObject({ code: 'INVALID_STATUS' });
+    await expect(api.cancelInventory(id, 'x')).rejects.toMatchObject({ code: 'INVALID_STATUS' });
     // Более ранний документ этого склада уже нельзя отменить: остаток подтверждён подсчётом.
+    as('manager');
     await expect(api.cancelStockMove('mv-3', 'поздно')).rejects.toMatchObject({ code: 'ALREADY_COUNTED' });
   });
 
-  it('если после подсчёта товар взяли, инвентаризацию провести нельзя', async () => {
-    as('assistant');
-    await api.createInventory('w-r1', await count('w-r1'));
+  it('если после подсчёта товар взяли, пересчитать нужно только эту партию', async () => {
+    const id = await counted('w-r1');
     await takeGloves(5);
-    as('manager');
-    const { id } = (await api.materials()).inventories[0];
-    await expect(api.decideInventory(id, true)).rejects.toMatchObject({ code: 'STOCK_CHANGED' });
-    await api.decideInventory(id, false, 'пересчитать');
-    expect(await qty('m-glove', 'w-r1')).toBe(45);
+    await expect(api.applyInventory(id)).rejects.toMatchObject({ code: 'STOCK_CHANGED' });
+    const stale = (await inventory(id)).lines.filter((l) => l.recount);
+    expect(stale.map((l) => l.materialId)).toEqual(['m-glove']);
+    await api.saveInventoryCounts(id, [{ batchId: stale[0].batchId, countedQty: 44 }]);
+    await api.applyInventory(id);
+    expect(await qty('m-glove', 'w-r1')).toBe(44);
   });
 
-  it('инвентаризация требует подсчёта каждой партии', async () => {
-    await expect(api.createInventory('w-r1', [])).rejects.toMatchObject({ code: 'VALIDATION' });
+  it('провести можно, только когда посчитана каждая партия; цифру можно стереть', async () => {
+    const id = await counted('w-r1');
+    const [first] = (await inventory(id)).lines;
+    await expect(api.saveInventoryCounts(id, [{ batchId: first.batchId, countedQty: -1 }])).rejects.toMatchObject({ code: 'VALIDATION' });
+    await expect(api.saveInventoryCounts(id, [{ batchId: 'b-1', countedQty: 1 }])).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await api.saveInventoryCounts(id, [{ batchId: first.batchId, countedQty: null }]);
+    await expect(api.applyInventory(id)).rejects.toMatchObject({ code: 'VALIDATION' });
+  });
+
+  it('по складу открыта одна инвентаризация; повтор запроса не создаёт вторую; отменённая остаётся в списке', async () => {
+    const responsibleId = (await api.materials()).responsibles[0].id;
+    const input = { warehouseId: 'w-r1', responsibleId, idempotencyKey: 'same' };
+    const { id } = await api.createInventory(input);
+    expect((await api.createInventory(input)).id).toBe(id);
+    await expect(api.createInventory({ ...input, idempotencyKey: 'other' })).rejects.toMatchObject({ code: 'INVALID_STATUS' });
+    await expect(api.createInventory({ ...input, warehouseId: 'w-r2', responsibleId: 'd-orlova', idempotencyKey: 'x' })).rejects.toMatchObject({ code: 'VALIDATION' });
+    await api.cancelInventory(id, 'не тот склад');
+    expect(await inventory(id)).toMatchObject({ number: 'И-0003', status: 'cancelled', cancelled: { reason: 'не тот склад' } });
+    await api.createInventory({ ...input, idempotencyKey: 'again' });
+  });
+
+  it('документ из демо проводится: недостача и излишек считаются отдельно', async () => {
+    const v = await api.materials();
+    const inv = v.inventories.find((i) => i.id === 'inv-2')!;
+    expect(inventoryDiff(inv, v.materials)).toEqual({ short: 2, over: 1, shortKop: 8800 + 55000, overKop: 2700 });
+    await api.applyInventory('inv-2');
+    expect(await qty('m-glove', 'w-main')).toBe(192);
   });
 
   it('у материала меняется минимум, но не размер упаковки', async () => {

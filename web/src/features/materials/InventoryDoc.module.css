@@ -1,0 +1,25 @@
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 28px;
+  margin: 0;
+}
+.facts dt {
+  color: var(--c-muted);
+  font-size: 12px;
+}
+.facts dd {
+  margin: 0;
+}
+.count {
+  width: 120px;
+}
+.error {
+  display: block;
+  color: var(--c-danger);
+  font-size: 12px;
+}
+.progress {
+  align-self: center;
+  color: var(--c-muted);
+}

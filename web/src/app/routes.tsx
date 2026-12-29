@@ -86,7 +86,7 @@ const routes: RouteObject[] = [
       { path: 'cashbox', element: g('payment.create', <CashboxPage />) },
       { path: 'payment/:appointmentId', element: g('payment.create', <PaymentPage />) },
       { path: 'finance/:tab?', element: g('finance.manage', <FinancePage />) },
-      { path: 'materials/:tab?', element: g('materials.manage', <MaterialsPage />) },
+      { path: 'materials/:tab?/:docId?', element: g('materials.manage', <MaterialsPage />) },
       { path: 'staff/:tab?', element: g('staff.manage', <StaffPage />) },
       { path: 'payroll/:tab?', element: g('payroll.manage', <PayrollPage />) },
       { path: 'pricelist/:tab?', element: g('appointment.create', <PricelistPage />) },
