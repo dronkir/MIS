@@ -289,6 +289,98 @@
   color: #fff;
 }
 
+/* Запись к врачу: услуги, врачи, дни, время. Список длиннее экрана прокручивается пальцем, кнопки под ним остаются на месте. */
+.scroll {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 1.4);
+}
+.offer {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: calc(var(--u) * 0.3) calc(var(--u) * 2);
+  padding: calc(var(--u) * 1.5) calc(var(--u) * 2.4);
+  background: var(--c-primary-bg);
+  color: var(--c-text);
+  text-align: left;
+}
+.offer:active {
+  background: #c9f0e7;
+}
+.offer :nth-child(even) {
+  text-align: right;
+  white-space: nowrap;
+}
+.offer b {
+  font-size: calc(var(--u) * 2.6);
+  color: var(--c-primary-hover);
+}
+.urgent,
+.note {
+  background: var(--c-attention-bg);
+}
+.urgent b {
+  color: var(--c-attention-fg);
+}
+.note {
+  padding: calc(var(--u) * 1.4) calc(var(--u) * 2);
+  border-radius: calc(var(--u) * 1.2);
+  color: var(--c-attention-fg);
+  font-weight: 700;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--u) * 1);
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: calc(var(--u) * 1);
+}
+.chip,
+.cell {
+  min-height: calc(var(--u) * 6);
+  padding: 0 calc(var(--u) * 1.6);
+  background: #edf1f1;
+  color: var(--c-text);
+  font-weight: 700;
+}
+.cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  font-size: calc(var(--u) * 2.4);
+}
+.cell small {
+  font-size: calc(var(--u) * 1.7);
+  font-weight: 400;
+}
+.chip.on,
+.cell:active {
+  background: var(--c-primary);
+  color: #fff;
+}
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: calc(var(--u) * 1) calc(var(--u) * 3);
+  margin: 0;
+  font-size: calc(var(--u) * 2.3);
+}
+.facts dt {
+  color: var(--c-muted);
+}
+.facts dd {
+  margin: 0;
+  font-weight: 700;
+}
+
 .progress {
   width: 100%;
   max-width: calc(var(--u) * 78);
@@ -423,6 +515,41 @@
   .numbers {
     padding: 0;
     font-size: calc(var(--u) * 3.6);
+  }
+  .grid {
+    grid-template-columns: repeat(7, 1fr);
+  }
+  /* Списку на лежачем экране нужна высота: остальное на шагах записи ниже. */
+  .step:has(> .scroll) {
+    gap: calc(var(--u) * 1);
+  }
+  .scroll {
+    gap: calc(var(--u) * 0.7);
+  }
+  .step:has(> .scroll) .hint {
+    max-width: none;
+  }
+  .offer {
+    row-gap: 0;
+    padding-block: calc(var(--u) * 0.5);
+  }
+  .note {
+    padding-block: calc(var(--u) * 0.7);
+  }
+  .chips {
+    flex-wrap: nowrap;
+  }
+  .chip {
+    flex: 1 1 auto;
+    min-height: calc(var(--u) * 4.6);
+    padding: 0 calc(var(--u) * 0.6);
+    font-size: calc(var(--u) * 1.6);
+  }
+  .cell {
+    min-height: calc(var(--u) * 5.2);
+  }
+  .step:has(> .scroll) .actions button {
+    min-height: calc(var(--u) * 5);
   }
   .step > .keypad {
     grid-area: 1 / 2 / 3 / 3;
