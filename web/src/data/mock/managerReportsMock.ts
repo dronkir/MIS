@@ -5,11 +5,14 @@
 import { amountOf } from '../../domain/appointment';
 import { effectOn, type FinAccount, type FinOperation } from '../../domain/finance';
 import type { Cell, Report, ReportColumn, ReportSection } from '../../domain/reports';
-import { addDays, clinicParts, durationMin, formatDate, monthEnd, monthStart } from '../../domain/time';
-import type { Appointment, Employee, Patient, PaymentMethod, RenderedService, Service, Shift } from '../../domain/types';
+import { addDays, clinicParts, formatDate, monthEnd, monthStart } from '../../domain/time';
+import type { Appointment, Employee, Patient, PaymentMethod, RenderedService, Service } from '../../domain/types';
 import type { ReportQuery } from '../contract';
+import type { createDoctorKpiMock } from './doctorKpiMock';
 import type { DiscountEntry, MockReceipt } from './billingMock';
 import { DEMO_NOW, DEMO_TODAY } from './fixtures';
+
+export type DoctorKpiSource = ReturnType<typeof createDoctorKpiMock>['collect'];
 
 type Body = Omit<Report, 'name' | 'period'>;
 interface Period {
@@ -29,7 +32,7 @@ export interface FinanceData {
 interface Ctx {
   employees: () => Employee[];
   services: () => Service[];
-  shifts: () => Shift[];
+  kpi: DoctorKpiSource;
   data: () => { patients: Patient[]; appointments: Appointment[]; rendered: RenderedService[]; receipts: MockReceipt[] };
   debtOf: (patientId: string) => number;
   discounts: () => DiscountEntry[];
@@ -414,19 +417,14 @@ export function createManagerReports(ctx: Ctx) {
 
   // ---------------------------------------------------------------- рейтинг врачей
 
-  const workedMinutes = (doctorId: string, p: Period) =>
-    sum(ctx.shifts().filter((s) => s.doctorId === doctorId && inPeriod(s.start, p)), (s) => durationMin(s.start, s.end));
-
+  /** Выработка, часы и средние — из «Показателей врачей»: рейтинг, отчёт и зарплата показывают одну цифру. */
   function ranked(p: Period, by: 'total' | 'perHour') {
-    const visits = visitIndex();
-    const own = groupBy(renderedIn(p), (r) => visits.get(r.appointmentId)?.doctorId ?? '');
+    const kpi = ctx.kpi(p.from, p.to);
     return ctx
       .employees()
       .map((e) => {
-        const list = own.get(e.id) ?? [];
-        const minutes = workedMinutes(e.id, p);
-        const total = sum(list, amountOf);
-        return { e, minutes, total, visits: visitsOf(list), average: averageVisit(list), perHour: minutes > 0 ? Math.round((total * 60) / minutes / 100) * 100 : null };
+        const k = kpi.of(e.id);
+        return { e, minutes: k.workMin, total: k.amountKop, visits: k.visits.length, average: k.values.check, perHour: k.values.hour };
       })
       .filter((x) => x.minutes > 0 || x.total > 0)
       .sort((a, b) => (b[by] ?? -1) - (a[by] ?? -1));

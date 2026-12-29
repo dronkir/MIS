@@ -39,6 +39,7 @@ import * as fx from './fixtures';
 import { allReceipts, cashShifts, history } from './history';
 import { createReportsMock } from './reportsMock';
 import { createPricelistMock } from './pricelistMock';
+import { createDoctorKpiMock } from './doctorKpiMock';
 import { createPayrollMock } from './payrollMock';
 import { createRosterMock } from './rosterMock';
 import { createDevicesMock } from './devicesMock';
@@ -331,7 +332,8 @@ const roster = createRosterMock({
   blocks,
   payrollClosed: (month) => payroll.isClosed(month),
 });
-const payroll = createPayrollMock({ require, can, audit, nextId, delay, who: () => viewer.name, userKey: () => viewer.userId ?? viewer.name, members: staff.members, timesheets: roster.timesheets, data: () => db, services: () => fx.services });
+const doctorKpi = createDoctorKpiMock({ employees: staff.doctors, shifts: () => shifts, data: () => db });
+const payroll = createPayrollMock({ kpi: doctorKpi.collect, require, can, audit, nextId, delay, who: () => viewer.name, userKey: () => viewer.userId ?? viewer.name, members: staff.members, timesheets: roster.timesheets, data: () => db, services: () => fx.services });
 
 const pricelist = createPricelistMock({ require, audit, nextId, delay, who: () => viewer.name });
 
@@ -410,6 +412,8 @@ export const mockApi: MiniMisApi = {
     stockUsage,
     discounts: billing.discounts,
     finance: financeData,
+    doctorKpi: doctorKpi.report,
+    kpi: doctorKpi.collect,
   }),
 
   async directory() {

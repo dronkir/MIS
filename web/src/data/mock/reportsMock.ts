@@ -5,8 +5,9 @@
  */
 import { amountOf } from '../../domain/appointment';
 import type { DiscountEntry, MockReceipt } from './billingMock';
-import { createManagerReports, type FinanceData } from './managerReportsMock';
+import { createManagerReports, type DoctorKpiSource, type FinanceData } from './managerReportsMock';
 import { holdsSlot } from '../../domain/appointment';
+import { KPI_LABEL, type KpiMetric } from '../../domain/doctorKpi';
 import { formatKop } from '../../domain/money';
 import { REPORTS, type Cell, type Report, type ReportBreakdown, type ReportColumn, type ReportSection } from '../../domain/reports';
 import { addDays, clinicParts, durationMin, formatDate, formatMonth, hhmm, monthEnd, monthStart, weekdayMon0 } from '../../domain/time';
@@ -31,8 +32,10 @@ interface Ctx {
   data: () => { patients: Patient[]; appointments: Appointment[]; rendered: RenderedService[]; receipts: MockReceipt[] };
   debtOf: (patientId: string) => number;
   stockUsage: (from: string, to: string) => StockUsage[];
+  kpi: DoctorKpiSource;
   discounts: () => DiscountEntry[];
   finance: () => FinanceData;
+  doctorKpi: (from: string, to: string, metric?: KpiMetric) => Omit<Report, 'name' | 'period'>;
 }
 
 const METHODS: Record<PaymentMethod, string> = { cash: 'Наличные', card: 'Карта', sbp: 'СБП' };
@@ -58,6 +61,8 @@ const receiptSum = (r: Receipt) => sign(r) * sum(r.tenders, (t) => t.amountKop);
 const byMethod = (list: Receipt[], method: PaymentMethod) => sum(list, (r) => sign(r) * sum(r.tenders.filter((t) => t.method === method), (t) => t.amountKop));
 /** По убыванию числа в столбце i. */
 const desc = (i: number) => (a: Cell[], b: Cell[]) => Number(b[i]) - Number(a[i]);
+
+const isMetric = (v: string | undefined): v is KpiMetric => v !== undefined && Object.hasOwn(KPI_LABEL, v);
 
 /** Чем старше долг, тем меньше шансов его вернуть: сроки — стандартные для работы с дебиторкой. */
 const AGES: [string, number, number][] = [['До 30 дней', 0, 30], ['31–60 дней', 31, 60], ['61–90 дней', 61, 90], ['Больше 90 дней', 91, Infinity]];
@@ -418,7 +423,7 @@ export function createReportsMock(ctx: Ctx): ReportsApi {
         { title: 'По услугам', columns: [col('Услуга', 'text'), col('Количество', 'int'), col('Сумма', 'money', true), col('Доля', 'percent')], rows: [...groupBy(list, (r) => r.name)].map(([k, rs]): Cell[] => [k, sum(rs, (r) => r.qty), sum(rs, amount), share(sum(rs, amount), total)]).sort(desc(2)), total: ['Итого', sum(list, (r) => r.qty), total, total > 0 ? 1 : null], empty: 'За этот период услуг не оказано.' },
         { title: 'По дням', columns: [col('День', 'date'), col('Визитов', 'int'), col('Сумма', 'money', true)], rows: [...groupBy(list, (r) => dayOf(r.renderedAt))].map(([k, rs]): Cell[] => [k, visitsOf(rs), sum(rs, amount)]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))), total: ['Итого', visitsOf(list), total], empty: 'За этот период услуг не оказано.' },
       ],
-      notes: ['Выработка — услуги, которые вы оказали, по цене со скидкой, по дате оказания. Это не расчёт зарплаты: правила начисления клиника ещё не утвердила.'],
+      notes: ['Выработка — услуги, которые вы оказали, по цене со скидкой, по дате оказания. Это не расчёт зарплаты.'],
     };
   }
 
@@ -469,7 +474,7 @@ export function createReportsMock(ctx: Ctx): ReportsApi {
     if (q.name === 'debtors') return { name: q.name, ...debtors() };
     if (!isDate(q.from) || !isDate(q.to) || q.from > q.to) throw new ApiError('VALIDATION', 'Проверьте период отчёта.');
     if (q.name === 'plan') return { name: q.name, period: formatMonth(q.to), ...planReport(q) };
-    const make = { ...manager, revenue, load, visits: visitsReport, 'my-output': myOutput, materials: materialsReport }[q.name];
+    const make = { ...manager, 'doctor-kpi': (x: ReportQuery) => ctx.doctorKpi(x.from, x.to, isMetric(x.view) ? x.view : undefined), revenue, load, visits: visitsReport, 'my-output': myOutput, materials: materialsReport }[q.name];
     return { name: q.name, period: `${formatDate(q.from)} – ${formatDate(q.to)}`, ...make(q) };
   }
 

@@ -22,7 +22,7 @@ const BREAKDOWNS: { value: ReportBreakdown; label: string }[] = [
   { value: 'day', label: 'Дни' },
 ];
 /** Отчёты, которые строятся за произвольный период. */
-const WITH_PERIOD: ReportName[] = ['finance', 'services', 'discounts', 'patients', 'rating', 'revenue', 'load', 'visits', 'my-output', 'materials'];
+const WITH_PERIOD: ReportName[] = ['finance', 'services', 'discounts', 'patients', 'rating', 'revenue', 'load', 'visits', 'my-output', 'materials', 'doctor-kpi'];
 
 /** Отчёты, где можно выбрать одного врача. */
 const WITH_DOCTOR: ReportName[] = ['services', 'discounts', 'patients'];

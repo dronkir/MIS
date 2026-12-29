@@ -628,7 +628,7 @@ export interface PaySchemesView {
   /** Личные условия, в том числе уже отменённые. */
   personal: PaySchemeRow[];
   /** Работающие сотрудники, которым можно задать личные условия. */
-  employees: { id: string; name: string; position: Position; positionText: string }[];
+  employees: { id: string; name: string; position: Position; positionText: string; /** Схема его должности. */ base: PayTarget }[];
   /** Текущий месяц и первый месяц, расчёт которого ещё не утверждён: раньше него схему менять нельзя. */
   month: string;
   firstOpenMonth: string;

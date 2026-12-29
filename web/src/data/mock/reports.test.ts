@@ -30,7 +30,7 @@ describe('Доступ к отчётам по ролям (ТЗ, раздел 2)'
     doctor: ['my-output'],
     // Решение 29.12: ассистент принимает наличные, поэтому видит кассу за смену и должников.
     assistant: ['shift', 'debtors', 'materials'],
-    manager: ['finance', 'revenue', 'plan', 'load', 'visits', 'shift', 'debtors', 'discounts', 'rating', 'services', 'patients', 'materials'],
+    manager: ['finance', 'revenue', 'plan', 'doctor-kpi', 'load', 'visits', 'shift', 'debtors', 'discounts', 'rating', 'services', 'patients', 'materials'],
   };
 
   it.each(Object.keys(EXPECTED) as RoleCode[])('%s видит только свои отчёты, остальные закрывает сервер', async (role) => {
@@ -237,6 +237,8 @@ describe('Отчёты управляющей', () => {
     const values = r.sections[0].rows.map((x) => Number(x[3]));
     expect(values).toEqual([...values].sort((a, b) => b - a));
     expect(values.reduce((a, b) => a + b, 0)).toBe(kpi(await get('revenue', { to: '2027-02-07' }), 'Выручка'));
+    const kpiHour = (await get('doctor-kpi', { view: 'hour' })).sections[0];
+    for (const x of r.sections[0].rows) expect(x[6], String(x[1])).toBe(kpiHour.rows.find((y) => y[0] === x[1])!.at(-1));
     const hour = (await get('rating', { view: 'hour' })).sections[0].rows.map((x) => Number(x[6]));
     expect(hour).toEqual([...hour].sort((a, b) => b - a));
   });

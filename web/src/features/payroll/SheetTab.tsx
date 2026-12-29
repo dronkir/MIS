@@ -235,6 +235,11 @@ function DetailModal({ view, row, onClose }: { view: PayrollView; row: PayrollRo
               <td>
                 {l.label}
                 <span className={shared.muted}>{l.detail}</span>
+                {l.notes?.map((n) => (
+                  <span key={n} className={shared.muted}>
+                    {n}
+                  </span>
+                ))}
               </td>
               <td className={numClass}>{signed(l.amountKop)}</td>
             </tr>

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { calculatePay, type PayFacts, type PayRule, type PayScheme, schemeProblem } from '../../domain/payroll';
+import { calculatePay, kpiCoef, newKpiItem, type PayFacts, type PayKpi, type PayRule, type PayScheme, schemeProblem } from '../../domain/payroll';
 import { ROLE_PERMISSIONS } from '../../domain/permissions';
 import type { RosterDays } from '../../domain/roster';
 import type { Permission, RoleCode } from '../../domain/types';
@@ -89,6 +89,41 @@ describe('Правила', () => {
     expect(total(rules, facts({ services: { clinic: [service(90_000), service(20_000, { late: true })] } }))).toBe(0);
   });
 
+  it('ступень действует на всю выручку месяца', () => {
+    const rule: PayRule = { kind: 'percent', scope: 'own', money: 'rendered', percent: 10, steps: [{ fromKop: rub(100_000), percent: 20 }, { fromKop: rub(200_000), percent: 30 }] };
+    const at = (n: number) => total([rule], facts({ services: { own: [service(n)] } }));
+    expect([at(99_999), at(100_000), at(200_000)]).toEqual([rub(9_999.9), rub(20_000), rub(60_000)]);
+    // Поправка прошлого месяца ступень не сдвигает.
+    expect(total([rule], facts({ services: { own: [service(90_000), service(50_000, { late: true })] } }))).toBe(rub(14_000));
+  });
+
+  it('коэффициент показателей: зоны, веса и пропуск показателя без данных', () => {
+    const kpi: PayKpi = {
+      red: 0.5,
+      yellow: 0.8,
+      items: [
+        { metric: 'conversion', weight: 3, redBelow: 0.2, greenFrom: 0.4 },
+        { metric: 'hour', weight: 1, redBelow: rub(1000), greenFrom: rub(2000) },
+      ],
+    };
+    const values = (conversion: number | null, hour: number | null) => ({ conversion, hour, redirect: null, timing: null, check: null });
+    expect(kpiCoef(kpi, values(0.4, rub(2000))).coef).toBe(1);
+    expect(kpiCoef(kpi, values(0.2, rub(999))).coef).toBeCloseTo((3 * 0.8 + 0.5) / 4);
+    expect(kpiCoef(kpi, values(null, rub(1000)))).toMatchObject({ coef: 0.8, missing: ['conversion'] });
+    expect(kpiCoef(kpi, values(null, null)).coef).toBe(1);
+
+    const rules: PayRule[] = [{ kind: 'percent', scope: 'own', money: 'rendered', percent: 10, kpi }];
+    const r = calculatePay({ rules }, facts({ services: { own: [service(100_000)] }, kpi: values(null, rub(1000)) }));
+    expect(r.lines[0]).toMatchObject({ amountKop: rub(8_000), notes: [expect.stringContaining('жёлтая зона')] });
+    expect(r.issues[0].text).toContain('конверсия');
+  });
+
+  it('минимум первого месяца во втором не действует', () => {
+    const s: PayScheme = { rules: [{ kind: 'percent', scope: 'own', money: 'paid', percent: 10 }], guaranteeKop: rub(50_000), guaranteeFirstMonth: true };
+    const sum = (firstMonth: boolean) => calculatePay(s, facts({ firstMonth, services: { own: [service(100_000)] } })).lines.reduce((n, l) => n + l.amountKop, 0);
+    expect([sum(true), sum(false)]).toEqual([rub(50_000), rub(10_000)]);
+  });
+
   it('схема проверяется', () => {
     expect(schemeProblem({ rules: [] }, 'admin')).toBeTruthy();
     expect(schemeProblem(salary(0), 'admin')).toContain('сумму');
@@ -96,6 +131,10 @@ describe('Правила', () => {
     expect(schemeProblem({ rules: [{ kind: 'percent', scope: 'clinic', money: 'paid', percent: 101 }] }, 'admin')).toContain('0 до 100');
     expect(schemeProblem({ rules: [{ kind: 'percent', scope: 'clinic', money: 'paid', percent: Number.NaN }] }, 'admin')).toContain('0 до 100');
     expect(schemeProblem({ rules: [{ kind: 'visit', scope: 'own', rateKop: 100, firstOnly: false }] }, 'other')).toContain('не подходит');
+    const percent = { kind: 'percent', scope: 'own', money: 'paid', percent: 10 } as const;
+    expect(schemeProblem({ rules: [{ ...percent, steps: [{ fromKop: 200, percent: 20 }, { fromKop: 100, percent: 30 }] }] }, 'doctor')).toContain('по возрастанию');
+    expect(schemeProblem({ rules: [{ ...percent, kpi: { red: 0.9, yellow: 0.8, items: [newKpiItem('timing')] } }] }, 'doctor')).toContain('красной зоны');
+    expect(schemeProblem({ rules: [{ ...percent, kpi: { red: 0.8, yellow: 0.9, items: [newKpiItem('timing')] } }] }, 'doctor')).toContain('нормы');
   });
 });
 
@@ -116,8 +155,9 @@ describe('Права', () => {
 describe('Схемы', () => {
   it('перечислены все должности штата, другая должность — по своему названию', async () => {
     const v = await api.paySchemes();
-    expect(v.positions.map((p) => p.label)).toEqual(['Врач', 'Ассистент', 'Администратор', 'Оператор КЦ', 'Управляющий', 'Санитарка', 'Бухгалтер', 'Руководитель']);
-    expect(v.positions[0].people).not.toContain('Белов С. П.');
+    expect(v.positions.map((p) => p.label)).toEqual(['Врач, терапевт', 'Врач, ортопед', 'Врач, хирург', 'Ассистент', 'Администратор', 'Оператор КЦ', 'Управляющий', 'Санитарка', 'Бухгалтер', 'Руководитель']);
+    // У ортопеда личные условия, поэтому по схеме специализации он не считается.
+    expect(v.positions[1].people).toEqual([]);
     expect(v.personal.map((p) => p.target)).toEqual(['employee:d-belov']);
   });
 
@@ -146,7 +186,7 @@ describe('Схемы', () => {
 
   it('предпросмотр ничего не сохраняет и не трогает личные условия', async () => {
     const before = (await api.payroll(JAN)).totalKop;
-    const rows = await api.previewPayScheme({ target: 'position:doctor', scheme: { rules: [{ kind: 'shift', per: 'day', rateKop: rub(1000) }] }, month: JAN });
+    const rows = await api.previewPayScheme({ target: 'position:doctor:хирург', scheme: { rules: [{ kind: 'shift', per: 'day', rateKop: rub(1000) }] }, month: JAN });
     expect(rows.map((r) => r.name)).not.toContain('Белов С. П.');
     expect(rows[0].nextKop).toBe(rub(12_000));
     expect((await api.payroll(JAN)).totalKop).toBe(before);
@@ -162,7 +202,7 @@ describe('Расчёт месяца', () => {
 
   it('проценты врачей в сумме равны выручке клиники', async () => {
     const all: PayScheme = { rules: [{ kind: 'percent', scope: 'own', money: 'paid', percent: 100 }] };
-    await api.setPayScheme({ target: 'position:doctor', from: JAN, scheme: all });
+    for (const s of ['терапевт', 'хирург']) await api.setPayScheme({ target: `position:doctor:${s}`, from: JAN, scheme: all });
     await api.setPayScheme({ target: 'employee:d-belov', from: JAN, scheme: all });
     const report = await api.report({ name: 'revenue', from: '2027-01-01', to: '2027-01-31' });
     const doctors = (await api.payroll(JAN)).rows.filter((r) => r.employeeId.startsWith('d-'));
@@ -177,6 +217,13 @@ describe('Расчёт месяца', () => {
     expect(of('e-belkina')).toBeGreaterThan(0);
     // Оба работают в первом кабинете, второй остаётся без ассистента.
     expect(of('e-belkina') + of('e-sorokin')).toBeLessThan(Number(report.kpis[0].value));
+  });
+
+  it('показатели в зарплате те же, что в отчёте', async () => {
+    const report = await api.report({ name: 'doctor-kpi', from: '2027-01-01', to: '2027-01-31' });
+    const [, , conversion, , , timing] = report.sections[0].rows.find((r) => r[0] === 'Орлова Т. А.')!;
+    const notes = (await row('d-orlova')).lines.flatMap((l) => l.notes ?? []).join('; ');
+    for (const v of [conversion, timing]) expect(notes).toContain(`${String(Math.round(Number(v) * 1000) / 10).replace('.', ',')}`);
   });
 
   it('уволенный в этом месяце остаётся в расчёте', async () => {

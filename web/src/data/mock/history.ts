@@ -70,6 +70,15 @@ type Offer = { percent: number; entry: Pick<DiscountEntry, 'name' | 'approvedBy'
 const REPEAT: Offer = { percent: 5, entry: { name: 'Повторный пациент' } };
 const ONE_OFF: Offer = { percent: 10, entry: { name: 'Разовая скидка', approvedBy: 'Управляющий', reason: 'пациент ждал приёма 40 минут' } };
 
+/** Отметки «Начать» и «Завершить приём». Без rnd(), чтобы не сдвинуть остальную историю. */
+const PACE = [0.8, 0.95, 1, 0.9, 1.15, 0.85, 1, 0.95, 1.3, 0.9, 1];
+function timing(n: number, start: string, planMin: number) {
+  // Изредка врач забывает нажать кнопку: такой приём в тайминг не входит.
+  const startedAt = addMinutes(start, n % 4);
+  const closedAt = addMinutes(startedAt, Math.round(planMin * PACE[n % PACE.length]));
+  return n % 29 === 7 ? { closedAt } : { startedAt, closedAt };
+}
+
 function build() {
   let repeatVisits = 0;
   const patients: Patient[] = [];
@@ -120,7 +129,7 @@ function build() {
         createdBy: source === 'Звонок' ? 'Мельникова Д. И.' : undefined,
         firstVisit: first,
         version: 1,
-        closedAt: status === 'completed' ? end : undefined,
+        ...(status === 'completed' && timing(visits.length, start, service.durationMin)),
         cancelReason: status === 'cancelled' ? weighted([['Просьба пациента', 5], ['Болезнь пациента', 4], ['Болезнь врача', 1], ['Ошибка записи', 1]] as [string, number][]) : undefined,
         reschedules:
           rnd() < 0.08
