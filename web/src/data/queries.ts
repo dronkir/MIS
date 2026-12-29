@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from './api';
+import { api, DATA_SOURCE } from './api';
+import { kioskCashbox } from './kiosk';
 import { ApiError, type FreeDaysQuery, type ReportQuery, type ScheduleFilter } from './contract';
 
 /** Ключи запросов в одном месте: инвалидация после мутаций не должна расходиться со списком запросов. */
@@ -113,7 +114,9 @@ export const useChartsOf = (patientId: string | undefined) =>
   useQuery({ queryKey: qk.chartsOf(patientId ?? ''), queryFn: () => api.chartsOf(patientId!), enabled: Boolean(patientId) });
 export const usePlansOf = (patientId: string, enabled = true) =>
   useQuery({ queryKey: qk.plansOf(patientId), queryFn: () => api.plansOf(patientId), enabled });
-export const useToPay = () => useQuery({ queryKey: qk.toPay, queryFn: api.toPay, refetchInterval: 15_000 });
+export const useToPay = (enabled = true) => useQuery({ queryKey: qk.toPay, queryFn: api.toPay, enabled, refetchInterval: 15_000 });
+/** Киоск пока только в демо. */
+export const useKioskCashbox = (enabled = true) => useQuery({ queryKey: ['kiosk-cashbox'], queryFn: kioskCashbox.state, enabled: enabled && DATA_SOURCE === 'demo', refetchInterval: 15_000 });
 export const usePaymentContext = (id: string) => 
   // Ждём ответа управляющей на разовую скидку: он приходит с другого рабочего места.
   useQuery({ queryKey: qk.payment(id), queryFn: () => api.paymentContext(id), refetchInterval: (q) => (q.state.data?.discountRequest?.status === 'pending' ? 10_000 : false) });
