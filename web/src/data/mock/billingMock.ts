@@ -3,15 +3,17 @@ import { amountOf } from '../../domain/appointment';
 import { formatKop } from '../../domain/money';
 import { clinicParts, formatDate } from '../../domain/time';
 import type { Appointment, CashShift, ClinicStatus, DiscountPreset, FiscalAttribute, Patient, PaymentMethod, Permission, Receipt, RenderedService } from '../../domain/types';
-import { ApiError, type AppointmentView, type BillingApi, type DiscountRequest, type MethodSums, type PaymentContext, type PaymentLine, type Refundable } from '../contract';
+import { ApiError, type AppointmentView, type BillingApi, type DiscountRequest, type MethodSums, type PayInput, type PaymentContext, type PaymentLine, type Refundable } from '../contract';
 import * as fx from './fixtures';
+import { createKioskPay, type KioskBillItem } from './kioskPay';
 
 /** Чек с номером смены: в демо две смены могут пройти в один день. */
-export type MockReceipt = Receipt & { shift?: number };
+export type MockReceipt = Receipt & { shift?: number; register?: 'kiosk' };
 
 interface Ctx {
   require: (p: Permission) => void;
   audit: (action: string, details: string) => void;
+  kioskAudit: (action: string, details: string) => void;
   delay: <T>(v: T) => Promise<T>;
   nextId: (prefix: string) => string;
   who: () => string;
@@ -66,6 +68,17 @@ export function createBillingMock(ctx: Ctx) {
     return lines.length === r.lines.length ? [{ id: `pay-${r.id}`, at: r.createdAt, kind: 'payment', patientId: r.patientId, lines, tenders: r.tenders.map((t) => ({ kind: t.method, amountKop: t.amountKop })) }] : [];
   }
 
+  // Касса в каждом кабинете со своей сменой. db.status показывает выбранную, остальные ждут здесь.
+  const registers = fx.rooms.map((r, i) => ({ roomId: r.id, name: r.name, cashShift: i === 0 ? db.status.cashShift : null, fiscalOnline: i === 0 ? db.status.fiscalOnline : true }));
+  let register = registers[0]!;
+  const selectRegister = (roomId: string) => {
+    const next = registers.find((r) => r.roomId === roomId);
+    if (!next) throw new ApiError('NOT_FOUND', 'Кассы в этом кабинете нет.');
+    Object.assign(register, { cashShift: db.status.cashShift, fiscalOnline: db.status.fiscalOnline });
+    register = next;
+    Object.assign(db.status, { cashShift: next.cashShift, fiscalOnline: next.fiscalOnline });
+  };
+
   const openShift = () => {
     if (!db.status.cashShift) throw new ApiError('CASH_SHIFT_CLOSED', 'Кассовая смена закрыта. Откройте её в разделе «Касса».');
     return db.status.cashShift.number;
@@ -75,7 +88,7 @@ export function createBillingMock(ctx: Ctx) {
     if (done && done.input !== JSON.stringify(input)) throw new ApiError('IDEMPOTENCY_MISMATCH', 'Эта операция уже проведена с другими данными. Обновите экран и проверьте чеки пациента.');
     return done && clone(done.receipts);
   };
-  const receipt = (patientId: string, lines: Receipt['lines'], tenders: Tender[], refund = false): MockReceipt => {
+  const receipt = (patientId: string, lines: Receipt['lines'], tenders: Tender[], refund = false, kiosk = false): MockReceipt => {
     const r: MockReceipt = {
       id: nextId('rc'),
       number: String(db.receipts.length + 1).padStart(4, '0'),
@@ -85,8 +98,8 @@ export function createBillingMock(ctx: Ctx) {
       lines: lines.map(({ name, amountKop, paidKop, attribute }) => ({ name, amountKop, paidKop, attribute })),
       tenders: tenders.filter((t) => t.kind !== 'advance').map((t) => ({ method: t.kind as PaymentMethod, amountKop: t.amountKop })),
       advanceKop: sum(tenders.filter((t) => t.kind === 'advance'), (t) => t.amountKop),
-      status: db.status.fiscalOnline ? 'done' : 'needs_correction',
-      shift: openShift(),
+      status: (kiosk ? !kioskPay.receiptLost() : db.status.fiscalOnline) ? 'done' : 'needs_correction',
+      ...(kiosk ? { register: 'kiosk' as const } : { shift: openShift() }),
     };
     db.receipts.push(r);
     return r;
@@ -121,28 +134,106 @@ export function createBillingMock(ctx: Ctx) {
   };
   const shiftSums = (number: number, date: string, ok: (r: MockReceipt) => boolean) => {
     const sums = noSums();
-    for (const r of db.receipts) if ((r.shift === undefined ? clinicParts(r.createdAt).date === date && cashShifts.find((x) => clinicParts(x.openedAt).date === date)?.number === number : r.shift === number) && ok(r)) for (const t of r.tenders) sums[t.method] += t.amountKop;
+    for (const r of db.receipts) if (!r.register && (r.shift === undefined ? clinicParts(r.createdAt).date === date && cashShifts.find((x) => clinicParts(x.openedAt).date === date)?.number === number : r.shift === number) && ok(r)) for (const t of r.tenders) sums[t.method] += t.amountKop;
     return sums;
   };
 
+  const held = new Set<string>();
+  const cashWanted = new Set<string>();
+  const notHeld = (appointmentId: string) => {
+    if (held.has(appointmentId)) throw new ApiError('KIOSK_PAYING', 'Этот приём оплачивают в киоске. Дождитесь ответа банка. Если банк не ответил, проверьте оплату в разделе «Касса».');
+  };
+
+  /** Одна оплата для кассы ассистента и для киоска: правила общие, смена и касса разные. */
+  const takePayment = (input: Omit<PayInput, 'idempotencyKey'>, kiosk = false): MockReceipt[] => {
+    const a = ctx.apptById(input.appointmentId);
+    const p = ctx.patientById(a.patientId);
+    if (a.status !== 'completed') throw new ApiError('INVALID_STATUS', 'Оплату принимают после закрытия приёма. До него деньги можно внести авансом.');
+    if (!kiosk) {
+      openShift();
+      notHeld(a.id);
+    }
+    const lines = linesOf(a);
+    const due = sum(lines, (l) => l.dueKop);
+    if (due !== input.expectedDueKop) throw changed(`Сумма к оплате изменилась: сейчас ${formatKop(due)}. Возможно, оплата уже прошла. Проверьте чеки пациента, прежде чем проводить карту.`);
+    if (due === 0) throw new ApiError('NOTHING_DUE', 'Платить нечего: визит оплачен.');
+
+    const visit = lines.filter((l) => l.today);
+    const discount = input.discountId ? discountBy(input.discountId, a.id) : undefined;
+    const cuts = discount ? discountOf(visit.map((l) => l.dueKop), discount.percent, discount.maxKop) : [];
+    const cutOf = new Map(visit.map((l, i) => [l.renderedServiceId, cuts[i] ?? 0]));
+    const plan = planPayment(lines.map((l) => ({ id: l.renderedServiceId, name: l.plainName, today: l.today, dueKop: l.dueKop - (cutOf.get(l.renderedServiceId) ?? 0) })), input.tenders);
+    if (plan.overpayKop > 0) throw new ApiError('OVERPAY', 'Сумма больше, чем нужно за услуги. Излишек оформите авансом. Аванс зачитывается только в услуги этого визита.');
+    const advance = sum(input.tenders.filter((t) => t.kind === 'advance'), (t) => t.amountKop);
+    if (advance > p.advanceKop) throw changed('На счёте пациента меньше аванса, чем на экране. Обновите экран.');
+
+    const paid: Payment['lines'] = [];
+    for (const l of plan.receipts.flatMap((r) => r.lines)) {
+      const s = db.rendered.find((x) => x.id === l.id)!;
+      s.discountKop = (s.discountKop ?? 0) + (cutOf.get(l.id) ?? 0);
+      s.paidKop += l.paidKop;
+      if (l.creditKop > 0) s.creditedAt = fx.DEMO_NOW;
+      if (l.paidKop > 0) paid.push({ renderedServiceId: l.id, name: l.name, leftKop: l.paidKop, attribute: l.attribute });
+    }
+    p.advanceKop -= advance;
+    payments.push({ id: nextId('pay'), at: fx.DEMO_NOW, kind: 'payment', patientId: p.id, lines: paid, tenders: clone(input.tenders) });
+    (kiosk ? ctx.kioskAudit : audit)('payment', `оплата ${formatKop(sum(input.tenders, (t) => t.amountKop))}${discount ? `, скидка ${discount.percent} %` : ''}`);
+    cashWanted.delete(a.id);
+    return plan.receipts.map((r) => receipt(p.id, r.lines, r.tenders, false, kiosk));
+  };
+
+  /** Старый долг без визита сегодня: в очередь попадает, только если пациент в киоске выбрал наличные. */
+  const debtors = () => db.appointments.filter((a) => cashWanted.has(a.id) && freshOf(a.id).length === 0 && linesOf(a).length > 0).map((a) => ({ a, due: 0 }));
+  const itemsOf = (patientId: string): KioskBillItem[] => {
+    const items: KioskBillItem[] = queue()
+      .filter(({ a }) => a.patientId === patientId)
+      .map(({ a, due }) => {
+        const d = requests.filter((x) => x.appointmentId === a.id).at(-1);
+        const approved = d?.status === 'approved' ? d : undefined;
+        const discountKop = approved ? sum(discountOf(freshOf(a.id).map(dueOf), approved.percent), (x) => x) : 0;
+        return { appointmentId: a.id, visitKop: due, discountKop, discountId: approved?.id, discountPending: d?.status === 'pending', debtKop: 0 };
+      });
+    const last = items.at(-1)?.appointmentId ?? db.appointments.filter((a) => a.patientId === patientId && a.status === 'completed').sort((x, y) => x.start.localeCompare(y.start)).at(-1)?.id;
+    if (!last) return [];
+    const debtKop = sum(linesOf(ctx.apptById(last)).filter((l) => !l.today), (l) => l.dueKop);
+    if (items.length > 0) items.at(-1)!.debtKop = debtKop;
+    else if (debtKop > 0) items.push({ appointmentId: last, visitKop: 0, discountKop: 0, discountPending: false, debtKop });
+    return items;
+  };
+  const kioskPay = createKioskPay({
+    itemsOf,
+    charge: ({ appointmentId, discountId }, tenders) => void takePayment({ appointmentId, discountId, tenders, expectedDueKop: sum(linesOf(ctx.apptById(appointmentId)), (l) => l.dueKop) }, true),
+    held,
+    cashWanted,
+    patientById: ctx.patientById,
+    initials: ctx.initials,
+    nextId,
+    audit: ctx.kioskAudit,
+  });
+
   const api: BillingApi = {
     async clinicStatus() {
-      return delay(clone(db.status));
+      return delay({
+        ...clone(db.status),
+        registers: registers.map((r) => ({ roomId: r.roomId, name: r.name, current: r === register, open: Boolean(r === register ? db.status.cashShift : r.cashShift) })),
+      });
     },
 
     async toPay() {
       require('payment.create');
       return delay(
-        queue()
+        [...queue(), ...debtors()]
           .map(({ a, due }) => ({
             appointmentId: a.id,
             patientId: a.patientId,
             patientName: ctx.initials(ctx.patientById(a.patientId)),
             doctorName: ctx.employeeName(a.doctorId),
             roomName: ctx.roomName(a.roomId),
+            roomId: a.roomId,
             closedAt: a.closedAt ?? a.end,
             visitDueKop: due,
-            debtKop: ctx.debtOf(a.patientId, a.id),
+            debtKop: sum(linesOf(a).filter((l) => !l.today), (l) => l.dueKop),
+            kiosk: held.has(a.id) ? ('paying' as const) : cashWanted.has(a.id) ? ('cash' as const) : undefined,
           }))
           .sort((x, y) => x.closedAt.localeCompare(y.closedAt)),
       );
@@ -159,6 +250,7 @@ export function createBillingMock(ctx: Ctx) {
         lines: linesOf(a).map(({ plainName: _, ...l }) => l),
         advanceKop: p.advanceKop,
         patientEmail: p.email,
+        cashWanted: cashWanted.has(a.id),
         discountRequest: d && { id: d.id, percent: d.percent, status: d.status, decidedBy: d.decidedBy },
       };
       return delay(result);
@@ -168,36 +260,7 @@ export function createBillingMock(ctx: Ctx) {
       require('payment.create');
       const done = replay(idempotencyKey, input);
       if (done) return delay(done);
-      const a = ctx.apptById(input.appointmentId);
-      const p = ctx.patientById(a.patientId);
-      if (a.status !== 'completed') throw new ApiError('INVALID_STATUS', 'Оплату принимают после закрытия приёма. До него деньги можно внести авансом.');
-      openShift();
-      const lines = linesOf(a);
-      const due = sum(lines, (l) => l.dueKop);
-      if (due !== input.expectedDueKop) throw changed(`Сумма к оплате изменилась: сейчас ${formatKop(due)}. Возможно, оплата уже прошла. Проверьте чеки пациента, прежде чем проводить карту.`);
-      if (due === 0) throw new ApiError('NOTHING_DUE', 'Платить нечего: визит оплачен.');
-
-      const visit = lines.filter((l) => l.today);
-      const discount = input.discountId ? discountBy(input.discountId, a.id) : undefined;
-      const cuts = discount ? discountOf(visit.map((l) => l.dueKop), discount.percent, discount.maxKop) : [];
-      const cutOf = new Map(visit.map((l, i) => [l.renderedServiceId, cuts[i] ?? 0]));
-      const plan = planPayment(lines.map((l) => ({ id: l.renderedServiceId, name: l.plainName, today: l.today, dueKop: l.dueKop - (cutOf.get(l.renderedServiceId) ?? 0) })), input.tenders);
-      if (plan.overpayKop > 0) throw new ApiError('OVERPAY', 'Сумма больше, чем нужно за услуги. Излишек оформите авансом. Аванс зачитывается только в услуги этого визита.');
-      const advance = sum(input.tenders.filter((t) => t.kind === 'advance'), (t) => t.amountKop);
-      if (advance > p.advanceKop) throw changed('На счёте пациента меньше аванса, чем на экране. Обновите экран.');
-
-      const paid: Payment['lines'] = [];
-      for (const l of plan.receipts.flatMap((r) => r.lines)) {
-        const s = db.rendered.find((x) => x.id === l.id)!;
-        s.discountKop = (s.discountKop ?? 0) + (cutOf.get(l.id) ?? 0);
-        s.paidKop += l.paidKop;
-        if (l.creditKop > 0) s.creditedAt = fx.DEMO_NOW;
-        if (l.paidKop > 0) paid.push({ renderedServiceId: l.id, name: l.name, leftKop: l.paidKop, attribute: l.attribute });
-      }
-      p.advanceKop -= advance;
-      payments.push({ id: nextId('pay'), at: fx.DEMO_NOW, kind: 'payment', patientId: p.id, lines: paid, tenders: clone(input.tenders) });
-      audit('payment', `оплата ${formatKop(sum(input.tenders, (t) => t.amountKop))}${discount ? `, скидка ${discount.percent} %` : ''}`);
-      return finish(idempotencyKey, input, plan.receipts.map((r) => receipt(p.id, r.lines, r.tenders)));
+      return finish(idempotencyKey, input, takePayment(input));
     },
 
     async creditVisit(appointmentId) {
@@ -210,6 +273,7 @@ export function createBillingMock(ctx: Ctx) {
         throw new ApiError('NOTHING_DUE', 'Переводить в долг нечего: визит оплачен.');
       }
       openShift();
+      notHeld(a.id);
       const r = receipt(a.patientId, lines.map((x) => ({ name: x.name, amountKop: dueOf(x), paidKop: 0, attribute: 'Передача в кредит' })), []);
       for (const x of lines) x.creditedAt = fx.DEMO_NOW;
       return (await finish(`credit-${a.id}`, {}, [r]))[0];
@@ -283,9 +347,9 @@ export function createBillingMock(ctx: Ctx) {
     async openCashShift() {
       require('payment.create');
       if (db.status.cashShift) throw new ApiError('CASH_SHIFT_OPEN', 'Смена уже открыта. Обновите экран.');
-      const shift = { number: cashShifts.at(-1)!.number + 1, openedAt: fx.DEMO_NOW, cashier: who() };
+      const shift = { number: cashShifts.at(-1)!.number + 1, openedAt: fx.DEMO_NOW, cashier: who(), roomName: register.name };
       cashShifts.push(shift);
-      db.status.cashShift = { ...shift, open: true, expired: false };
+      db.status.cashShift = { number: shift.number, openedAt: shift.openedAt, cashier: shift.cashier, open: true, expired: false };
       audit('cash_shift', `кассовая смена № ${shift.number} открыта`);
       return delay(undefined);
     },
@@ -294,7 +358,7 @@ export function createBillingMock(ctx: Ctx) {
       require('payment.create');
       const shift = db.status.cashShift;
       if (shift?.number !== number) throw new ApiError('CASH_SHIFT_CLOSED', `Смена № ${number} уже закрыта. Обновите экран.`);
-      const waiting = queue().length;
+      const waiting = queue().filter(({ a }) => a.roomId === register.roomId).length;
       if (waiting > 0) throw new ApiError('TO_PAY_NOT_EMPTY', `В очереди «К оплате» пациентов: ${waiting}. Примите оплату или переведите визит в долг.`);
       const { date } = clinicParts(shift.openedAt);
       const income = shiftSums(number, date, (r) => r.status === 'done' && !r.refund);
@@ -406,6 +470,6 @@ export function createBillingMock(ctx: Ctx) {
     },
   };
 
-  return { api, presets: () => clone(presets) };
+  return { api, kioskPay, selectRegister, presets: () => clone(presets) };
 }
 

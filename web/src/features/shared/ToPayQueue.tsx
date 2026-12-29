@@ -2,23 +2,26 @@ import type { ToPayItem } from '../../data/contract';
 import { useToPay } from '../../data/queries';
 import { formatKop } from '../../domain/money';
 import { hhmm } from '../../domain/time';
-import { LinkButton } from '../../ui';
+import { Badge, LinkButton } from '../../ui';
 import s from './ToPayQueue.module.css';
 
-/** К-4 ревью дизайна: врач закрыл приём — администратор сразу видит пациента в очереди на оплату. */
-export function ToPayQueue({ hideWhenEmpty, compact }: { hideWhenEmpty?: boolean; compact?: boolean }) {
-  const { data = [], isLoading } = useToPay();
-  if (isLoading || (hideWhenEmpty && data.length === 0)) return null;
+/** К-4 ревью дизайна: врач закрыл приём, и пациент сразу виден в очереди на оплату. */
+export function ToPayQueue({ cashOnly, compact }: { /** Только те, кто ждёт с наличными: остальные платят в киоске без ассистента. */ cashOnly?: boolean; compact?: boolean }) {
+  const { data: all = [], isLoading } = useToPay();
+  const data = cashOnly ? all.filter((q) => q.kiosk === 'cash') : all;
+  if (isLoading || (cashOnly && data.length === 0)) return null;
 
   if (compact) return <CompactQueue data={data} />;
 
   return (
     <section aria-labelledby="to-pay-title" className={s.queue}>
       <div className={s.head}>
-        <h2 id="to-pay-title">К оплате: {data.length}</h2>
-        <span className={s.note}>
-          Врач закрыл приём, пациент идёт на ресепшен. Кассу нельзя закрыть, пока здесь кто-то есть: визит оплачивается или переводится в долг с чеком.
-        </span>
+        <h2 id="to-pay-title">{cashOnly ? 'Ждут с наличными' : 'К оплате'}: {data.length}</h2>
+        {!cashOnly && (
+          <span className={s.note}>
+            Врач закрыл приём. Картой и по СБП пациент платит в киоске сам, наличные принимает ассистент. Смену нельзя закрыть, пока здесь кто-то есть: визит оплачивается или переводится в долг с чеком.
+          </span>
+        )}
       </div>
       {data.length === 0 ? (
         <p className={s.empty}>Очередь пуста.</p>
@@ -31,6 +34,7 @@ export function ToPayQueue({ hideWhenEmpty, compact }: { hideWhenEmpty?: boolean
                 {q.doctorName}, {q.roomName.toLowerCase()}
               </span>
               <span className={s.meta}>Приём закрыт в {hhmm(q.closedAt)}</span>
+              <KioskNote kiosk={q.kiosk} />
               <span className={s.sum}>
                 {formatKop(q.visitDueKop + q.debtKop)}
                 {q.debtKop > 0 && <span className={s.debt}> (в т. ч. долг {formatKop(q.debtKop)})</span>}
@@ -46,6 +50,11 @@ export function ToPayQueue({ hideWhenEmpty, compact }: { hideWhenEmpty?: boolean
   );
 }
 
+function KioskNote({ kiosk }: Pick<ToPayItem, 'kiosk'>) {
+  if (!kiosk) return null;
+  return kiosk === 'cash' ? <Badge tone="warn">Ждёт с наличными</Badge> : <Badge tone="info">Платит в киоске</Badge>;
+}
+
 const dueOf = (q: ToPayItem) => q.visitDueKop + q.debtKop;
 
 /** Над сеткой очередь занимает одну строку, сколько бы человек в ней ни было: список раскрывается поверх. */
@@ -58,6 +67,7 @@ function CompactQueue({ data }: { data: ToPayItem[] }) {
         <span>
           К оплате: <b>{only.patientName}</b>, {formatKop(dueOf(only))}
         </span>
+        <KioskNote kiosk={only.kiosk} />
         <LinkButton to={`/payment/${only.appointmentId}`} variant="primary">
           Принять оплату
         </LinkButton>
@@ -76,6 +86,7 @@ function CompactQueue({ data }: { data: ToPayItem[] }) {
           <li key={q.appointmentId} className={s.row}>
             <span className={s.name}>{q.patientName}</span>
             <span className={s.meta}>Приём закрыт в {hhmm(q.closedAt)}</span>
+            <KioskNote kiosk={q.kiosk} />
             <span className={s.sum}>{formatKop(dueOf(q))}</span>
             <LinkButton to={`/payment/${q.appointmentId}`} variant="primary">
               Принять оплату

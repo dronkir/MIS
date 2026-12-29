@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../../data/contract';
 import { kioskApi } from '../../data/kiosk';
-import { BOOKED_SEC, DONE_SEC, IDLE_SEC, IDLE_WARN_SEC, type KioskBooker, type KioskNeeds, type KioskVisit } from '../../domain/kiosk';
+import { BOOKED_SEC, DONE_SEC, IDLE_SEC, IDLE_WARN_SEC, type KioskBill, type KioskBooker, type KioskNeeds, type KioskVisit } from '../../domain/kiosk';
 import { checkBirthDate, maskDate, maskPhone, phoneDigits, phoneError } from '../../domain/masks';
 import { clinicParts, formatDay, formatDayMonth, hhmm } from '../../domain/time';
 import logo from '../../ui/clinic-logo.jpg';
@@ -10,6 +10,7 @@ import { DataSteps } from './DataSteps';
 import { HealthSteps } from './HealthSteps';
 import { InputScreen } from './InputScreen';
 import s from './kiosk.module.css';
+import { Checking, PaySteps } from './PaySteps';
 import { Message, useCountdown } from './screens';
 
 type Step =
@@ -20,6 +21,8 @@ type Step =
   | { name: 'not_found' }
   | { name: 'book'; booker: KioskBooker }
   | { name: 'booked'; start: string }
+  | { name: 'pay'; bill: KioskBill }
+  | { name: 'no_bill' | 'checking' }
   | { name: 'consent' }
   | { name: 'data' }
   | { name: 'health_offer' }
@@ -30,8 +33,8 @@ type Step =
 /** Путь пациента. Правила те же, что у администратора на приходе; киоск только спрашивает по одному вопросу. */
 export function Kiosk({ now, today, clinicPhone }: { now: string; today: string; clinicPhone: string }) {
   const [step, setStep] = useState<Step>({ name: 'welcome' });
-  /** Зачем пришёл: отметиться или записаться к врачу. Телефон и дату рождения спрашиваем в обоих случаях. */
-  const [goal, setGoal] = useState<'arrive' | 'book'>('arrive');
+  /** Зачем пришёл: отметиться, записаться к врачу или заплатить. Телефон и дату рождения спрашиваем всегда. */
+  const [goal, setGoal] = useState<'arrive' | 'book' | 'pay'>('arrive');
   const [phone, setPhone] = useState('');
   const [birth, setBirth] = useState('');
   const [needs, setNeeds] = useState<KioskNeeds | null>(null);
@@ -100,6 +103,15 @@ export function Kiosk({ now, today, clinicPhone }: { now: string; today: string;
       const booker = await kioskApi.bookIdentify(phone, birthDate);
       if (stillHere()) setStep({ name: 'book', booker });
     });
+  const startPay = (birthDate: string) =>
+    void run(async (stillHere) => {
+      const r = await kioskApi.payIdentify(phone, birthDate);
+      if (!stillHere()) return;
+      if (r.state === 'bill') setStep({ name: 'pay', bill: r.bill });
+      else setStep({ name: r.state === 'none' ? 'no_bill' : 'checking' });
+    });
+  /** Пока ждём банк, экран не сбрасываем: уйти можно только через отмену. */
+  const paying = step.name === 'pay' && busy;
   const begin = (g: typeof goal) => {
     setGoal(g);
     setStep({ name: 'phone' });
@@ -122,9 +134,14 @@ export function Kiosk({ now, today, clinicPhone }: { now: string; today: string;
             <button type="button" className={s.start} onClick={() => begin('arrive')}>
               Отметить приход
             </button>
-            <button type="button" className={s.second} onClick={() => begin('book')}>
-              Записаться к врачу
-            </button>
+            <div className={s.pair}>
+              <button type="button" className={s.second} onClick={() => begin('pay')}>
+                Оплатить приём
+              </button>
+              <button type="button" className={s.second} onClick={() => begin('book')}>
+                Записаться к врачу
+              </button>
+            </div>
             <p className={s.hint}>Понадобятся номер телефона и дата рождения.</p>
           </div>
         )}
@@ -162,6 +179,7 @@ export function Kiosk({ now, today, clinicPhone }: { now: string; today: string;
               if (!('iso' in r)) return;
               setBirth(r.iso);
               if (goal === 'book') startBooking(r.iso);
+              else if (goal === 'pay') startPay(r.iso);
               else identify(r.iso);
             }}
           />
@@ -203,8 +221,49 @@ export function Kiosk({ now, today, clinicPhone }: { now: string; today: string;
             </button>
           </Message>
         )}
+        {step.name === 'pay' && (
+          <PaySteps
+            bill={step.bill}
+            phone={phone}
+            clinicPhone={clinicPhone}
+            busy={busy}
+            run={(work) => void run(work)}
+            onLeave={reset}
+            onBook={() => {
+              setGoal('book');
+              if (phoneDigits(phone).startsWith('9')) startBooking(birth);
+              else setStep({ name: 'phone' });
+            }}
+          />
+        )}
+        {step.name === 'checking' && <Checking clinicPhone={clinicPhone} onEnd={reset} />}
+        {step.name === 'no_bill' && (
+          <Message title="Счёта к оплате нет" text="Если вы только что вышли от врача, подождите пару минут: счёт появится, когда врач закроет приём. Если ждёте дольше, проверьте номер телефона и дату рождения.">
+            <button type="button" className={s.main} disabled={busy} onClick={() => startPay(birth)}>
+              Проверить ещё раз
+            </button>
+            <button type="button" className={s.second} onClick={() => setStep({ name: 'phone' })}>
+              Исправить данные
+            </button>
+            <button type="button" className={s.link} onClick={reset}>
+              Закончить
+            </button>
+          </Message>
+        )}
         {step.name === 'book' && <BookSteps booker={step.booker} clinicPhone={clinicPhone} today={today} busy={busy} error={error} run={run} onLeave={reset} onDone={(start) => setStep({ name: 'booked', start })} />}
-        {step.name === 'booked' && <Booked start={step.start} clinicPhone={clinicPhone} onEnd={reset} />}
+        {step.name === 'booked' && <Booked
+            start={step.start}
+            clinicPhone={clinicPhone}
+            onEnd={reset}
+            onArrive={
+              clinicParts(step.start).date === today
+                ? () => {
+                    setGoal('arrive');
+                    identify(birth);
+                  }
+                : undefined
+            }
+          />}
         {step.name === 'consent' && needs && (
           <Message mark="ok" title={`Вы отмечены, запись на ${hhmm(needs.start)}`} text="До приёма нужно оформить документы. Заполните данные здесь, тогда останется только подписать.">
             <p className={s.hint}>
@@ -272,18 +331,18 @@ export function Kiosk({ now, today, clinicPhone }: { now: string; today: string;
       </main>
       <footer className={s.foot}>
         <span>Нужна помощь? Позвоните: {clinicPhone}</span>
-        {!['welcome', 'done', 'booked', 'stop', 'not_found'].includes(step.name) && (
+        {!['welcome', 'done', 'booked', 'stop', 'not_found', 'no_bill', 'checking'].includes(step.name) && !paying && (
           <button type="button" className={s.quit} onClick={reset}>
             Закончить
           </button>
         )}
       </footer>
-      {!['welcome', 'done', 'booked'].includes(step.name) && <IdleGuard onTimeout={reset} />}
+      {!['welcome', 'done', 'booked'].includes(step.name) && !paying && <IdleGuard onTimeout={reset} />}
     </div>
   );
 }
 
-function Booked({ start, clinicPhone, onEnd }: { start: string; clinicPhone: string; onEnd: () => void }) {
+function Booked({ start, clinicPhone, onEnd, onArrive }: { start: string; clinicPhone: string; onEnd: () => void; /** Приём сегодня: пациент может остаться ждать. */ onArrive?: () => void }) {
   const left = useCountdown(BOOKED_SEC, onEnd);
   return (
     <div className={`${s.step} ${s.center}`} role="status">
@@ -295,11 +354,18 @@ function Booked({ start, clinicPhone, onEnd }: { start: string; clinicPhone: str
         <span>{formatDay(clinicParts(start).date)}</span>
         <time>{hhmm(start)}</time>
       </div>
-      <p className={s.lead}>Сфотографируйте экран, чтобы не забыть время. Возьмите с собой паспорт. Когда придёте, отметьтесь здесь же.</p>
-      <p className={s.hint}>Перенести или отменить запись можно по телефону {clinicPhone}</p>
-      <button type="button" className={s.main} onClick={onEnd}>
-        Хорошо ({left})
-      </button>
+      <p className={s.lead}>{onArrive ? 'Останетесь ждать, отметим приход сейчас. Уйдёте, отметьтесь здесь, когда вернётесь.' : 'Сфотографируйте экран, чтобы не забыть время. Возьмите с собой паспорт. Когда придёте, отметьтесь здесь же.'}</p>
+      {!onArrive && <p className={s.hint}>Перенести или отменить запись можно по телефону {clinicPhone}</p>}
+      <div className={s.pair}>
+        {onArrive && (
+          <button type="button" className={s.main} onClick={onArrive}>
+            Останусь ждать
+          </button>
+        )}
+        <button type="button" className={onArrive ? s.second : s.main} onClick={onEnd}>
+          Хорошо ({left})
+        </button>
+      </div>
     </div>
   );
 }

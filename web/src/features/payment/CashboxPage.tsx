@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { useSession } from '../../app/session';
 import { api, DATA_SOURCE } from '../../data/api';
 import type { MethodSums } from '../../data/contract';
-import { setMockFiscalOnline } from '../../data/mock/mockApi';
+import { selectMockRegister, setMockFiscalOnline } from '../../data/mock/mockApi';
 import { useClinicStatus, useDiscountRequests, useFiscalProblems, useOperationalMutation, useShiftTotals, useToPay } from '../../data/queries';
 import { formatKop } from '../../domain/money';
 import { formatDate, hhmm } from '../../domain/time';
 import type { ClinicStatus } from '../../domain/types';
 import { Badge, Button, Callout, Card, ErrorState, Loading, Modal, numClass, PageHeader, Table, useToast } from '../../ui';
 import { ToPayQueue } from '../shared/ToPayQueue';
+import { KioskCashbox } from './KioskCashbox';
 import s from './payment.module.css';
 
 export function CashboxPage() {
@@ -20,12 +21,30 @@ export function CashboxPage() {
       <PageHeader title="Касса" meta={status.data && (shift ? <span>Смена № {shift.number} открыта {formatDate(shift.openedAt)} в {hhmm(shift.openedAt)}</span> : <span>Смена закрыта</span>)} />
       {can('discount.approve') && <DiscountRequests />}
       <ToPayQueue />
+      {DATA_SOURCE === 'demo' && <KioskCashbox />}
       <Problems />
+      {status.data?.registers && <Registers list={status.data.registers} />}
       {status.isLoading && <Loading />}
       {status.error && !status.data && <ErrorState error={status.error} />}
       {status.data && <Shift status={status.data} />}
       {DATA_SOURCE === 'demo' && status.data && <DemoFiscal online={status.data.fiscalOnline} />}
     </>
+  );
+}
+
+/** Касса стоит в кабинете каждого врача. Выбранная действует и на экране оплаты. */
+function Registers({ list }: { list: NonNullable<ClinicStatus['registers']> }) {
+  const toast = useToast();
+  const select = useOperationalMutation(selectMockRegister);
+  return (
+    <div className={s.row} role="group" aria-label="Касса кабинета">
+      <span>Моя касса:</span>
+      {list.map((r) => (
+        <Button key={r.roomId} variant={r.current ? 'primary' : undefined} aria-pressed={r.current} disabled={select.isPending} onClick={() => select.mutate(r.roomId, { onError: toast.fail })}>
+          {r.name}: {r.open ? 'смена открыта' : 'смена закрыта'}
+        </Button>
+      ))}
+    </div>
   );
 }
 
@@ -37,9 +56,11 @@ const METHODS: [keyof MethodSums, string][] = [
 const total = (m: MethodSums) => m.cash + m.card + m.sbp;
 
 /** КСС-05: открытие, итоги, X-отчёт и закрытие с Z-отчётом. */
-function Shift({ status: { cashShift, fiscalOnline } }: { status: ClinicStatus }) {
+function Shift({ status: { cashShift, fiscalOnline, registers } }: { status: ClinicStatus }) {
   const toast = useToast();
-  const waiting = useToPay().data?.length ?? 0;
+  const register = registers?.find((r) => r.current);
+  // Каждую смену держат только визиты её кабинета.
+  const waiting = useToPay().data?.filter((q) => !register || q.roomId === register.roomId).length ?? 0;
   const totals = useShiftTotals(cashShift !== null).data;
   const [closing, setClosing] = useState(false);
   const open = useOperationalMutation(api.openCashShift);
@@ -107,7 +128,7 @@ function Shift({ status: { cashShift, fiscalOnline } }: { status: ClinicStatus }
         <Button disabled={waiting > 0 && !cashShift.expired} onClick={() => setClosing(true)}>
           Закрыть смену
         </Button>
-        {waiting > 0 && !cashShift.expired && <span className={s.muted}>Закрыть нельзя: в очереди «К оплате» пациентов: {waiting}.</span>}
+        {waiting > 0 && !cashShift.expired && <span className={s.muted}>Закрыть нельзя: в очереди «К оплате»{register && `, ${register.name.toLowerCase()},`} пациентов: {waiting}.</span>}
       </div>
       <Modal open={closing} title={`Закрыть смену № ${cashShift.number}?`} onClose={() => setClosing(false)}>
         <p>

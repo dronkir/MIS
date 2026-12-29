@@ -26,7 +26,8 @@ describe('Доступ к отчётам по ролям (ТЗ, раздел 2)'
     admin: ['shift', 'debtors'],
     operator: [],
     doctor: ['my-output'],
-    assistant: ['materials'],
+    // Решение 29.12: ассистент принимает наличные, поэтому видит кассу за смену и должников.
+    assistant: ['shift', 'debtors', 'materials'],
     manager: ['revenue', 'plan', 'load', 'visits', 'shift', 'debtors', 'materials'],
   };
 

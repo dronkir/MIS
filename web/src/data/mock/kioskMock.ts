@@ -1,12 +1,13 @@
 import { MOVABLE_STATUSES } from '../../domain/appointment';
 import { isMinor, needsPapers } from '../../domain/arrival';
 import { isSigned } from '../../domain/consents';
-import { type KioskApi, LOCK_MIN, MAX_ATTEMPTS } from '../../domain/kiosk';
+import { KIOSK_LEAD_MIN, type KioskApi, LOCK_MIN, MAX_ATTEMPTS } from '../../domain/kiosk';
 import { phoneDigits } from '../../domain/masks';
 import { clinicParts } from '../../domain/time';
 import type { Appointment, Patient, PatientSubmission } from '../../domain/types';
 import { ApiError } from '../contract';
 import * as fx from './fixtures';
+import type { createKioskPay } from './kioskPay';
 import { createIntake } from './intake';
 import { createSelfBooking, type SelfBookingDeps } from './selfBooking';
 
@@ -15,14 +16,16 @@ const VIA_KIOSK = { actor: 'пациент в киоске', source: 'Киоск
 interface Deps extends Omit<SelfBookingDeps, 'via'> {
   db: SelfBookingDeps['db'] & { submissions: Record<string, PatientSubmission> };
   markArrived: (a: Appointment) => void;
+  pay: Pick<ReturnType<typeof createKioskPay>, 'billOf' | 'checking' | 'pay' | 'cancel' | 'wantCash'>;
   delay: <T>(value: T) => Promise<T>;
 }
 
 /** Фасад киоска в памяти браузера: те же визиты и карточки, что видит персонал. */
-export function createKioskMock({ db, shifts, blocks, doctors, markArrived, nextId, delay, audit }: Deps): KioskApi {
+export function createKioskMock({ db, shifts, blocks, doctors, markArrived, pay, nextId, delay, audit }: Deps): KioskApi {
   let offered: string[] = [];
   let current: Appointment | null = null;
   let booker: { phone: string; birthDate: string; patient?: Patient } | null = null;
+  let payer: string | null = null;
   let failures = 0;
   let lastMiss = '';
   let lockedUntil = 0;
@@ -53,12 +56,13 @@ export function createKioskMock({ db, shifts, blocks, doctors, markArrived, next
     lastMiss = '';
   };
   const byPhone = (phone: string, birthDate: string) => db.patients.filter((p) => phoneDigits(p.phone) === phoneDigits(phone) && p.birthDate === birthDate);
-  const booking = createSelfBooking({ via: VIA_KIOSK, db, shifts, blocks, doctors, nextId, audit });
+  const booking = createSelfBooking({ via: VIA_KIOSK, leadMin: KIOSK_LEAD_MIN, kiosk: true, db, shifts, blocks, doctors, nextId, audit });
   const bookingFor = () => booker ?? fail('SESSION', 'Время вышло. Начните сначала.');
   const needConsent = (p: Patient | undefined, given: boolean) => {
     if (p && isSigned(p, 'pd_consent')) return;
     if (!given) fail('CONSENT_REQUIRED', 'Без согласия на обработку данных записать вас нельзя.');
   };
+  const payerId = () => payer ?? fail('SESSION', 'Время вышло. Начните сначала.');
   const intake = createIntake({ db, nextId, audit });
 
   return {
@@ -155,7 +159,31 @@ export function createKioskMock({ db, shifts, blocks, doctors, markArrived, next
       return delay({ start: a.start });
     },
 
+    async payIdentify(phone, birthDate) {
+      checkLock();
+      const found = byPhone(phone, birthDate);
+      if (found.length > 0) succeeded();
+      else missed(phone, birthDate);
+      // У близнецов с одним телефоном счета разные: берём того, кому есть что платить.
+      const p = found.find((x) => pay.checking(x.id)) ?? found.find((x) => pay.billOf(x.id));
+      payer = p?.id ?? null;
+      if (!p) return delay({ state: 'none' });
+      if (pay.checking(p.id)) return delay({ state: 'checking' });
+      return delay({ state: 'bill', bill: pay.billOf(p.id)! });
+    },
+    async pay(input) {
+      return pay.pay(payerId(), input);
+    },
+    async payCancel() {
+      pay.cancel();
+    },
+    async payCash() {
+      pay.wantCash(payerId());
+      return delay(undefined);
+    },
+
     async finish() {
+      payer = null;
       current = null;
       booker = null;
       offered = [];

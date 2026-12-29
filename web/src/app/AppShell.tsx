@@ -4,7 +4,7 @@ import { NavLink, Outlet } from 'react-router';
 import { DATA_SOURCE } from '../data/api';
 import { useConnection } from '../data/connection';
 import { setDemoOffline } from '../data/mock/demoNetwork';
-import { useCancelRequests, useClinicStatus, useDiscountRequests, useFiscalProblems, useRecalls, useWaitlist } from '../data/queries';
+import { useCancelRequests, useClinicStatus, useDiscountRequests, useFiscalProblems, useKioskCashbox, useToPay, useRecalls, useWaitlist } from '../data/queries';
 import { ROLE_LABEL } from '../domain/permissions';
 import { hhmm } from '../domain/time';
 import type { Permission, RoleCode } from '../domain/types';
@@ -89,12 +89,16 @@ export function AppShell() {
   const { user, can, switchRole, signOut, roleLabel } = useSession();
   const [changing, setChanging] = useState(false);
   const status = useClinicStatus();
+  const register = status.data?.registers?.find((r) => r.current)?.name;
   const recalls = useRecalls(can('appointment.manage'));
   // Просьба отменить визит срочнее повторного: без неё в счётчике её не заметят до открытия раздела.
   const toCall = (recalls.data?.length ?? 0) + (useCancelRequests(can('appointment.manage')).data?.length ?? 0);
   const waitlist = useWaitlist(can('appointment.create'));
   // Непробитые чеки видит кассир, запросы скидок — только управляющая.
   const problems = useFiscalProblems(can('payment.create')).data?.filter((p) => !p.inProgress).length ?? 0;
+  // Пациент ждёт в холле с наличными: ассистент узнаёт об этом из любого раздела.
+  const withCash = useToPay(can('payment.create')).data?.filter((q) => q.kiosk === 'cash').length ?? 0;
+  const doubts = useKioskCashbox(can('payment.create')).data?.doubts.length ?? 0;
   const requests = useDiscountRequests(can('discount.approve')).data?.length ?? 0;
   const allowed = NAV.filter((i) => can(i.permission) && !(i.hideIf && can(i.hideIf)) && !(i.demoOnly && DATA_SOURCE === 'api'));
   const grouped = allowed.length >= GROUP_FROM;
@@ -120,9 +124,9 @@ export function AppShell() {
                     {toCall}
                   </span>
                 )}
-                {i.badge === 'cashbox' && problems + requests > 0 && (
-                  <span className={s.navBadge} aria-label={`, требуют внимания: ${problems + requests}`}>
-                    {problems + requests}
+                {i.badge === 'cashbox' && problems + requests + withCash + doubts > 0 && (
+                  <span className={s.navBadge} aria-label={`, требуют внимания: ${problems + requests + withCash + doubts}`}>
+                    {problems + requests + withCash + doubts}
                   </span>
                 )}
                 {i.badge === 'waitlist' && (waitlist.data?.length ?? 0) > 0 && (
@@ -146,7 +150,7 @@ export function AppShell() {
           </div>
           {can('payment.create') && status.data && (
             <div>
-              Касса: {status.data.cashShift?.open ? `смена № ${status.data.cashShift.number} открыта` : 'смена закрыта'}
+              Касса{register && `, ${register.toLowerCase()}`}: {status.data.cashShift?.open ? `смена № ${status.data.cashShift.number} открыта` : 'смена закрыта'}
             </div>
           )}
           {status.data && (
