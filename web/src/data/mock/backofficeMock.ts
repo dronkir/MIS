@@ -108,8 +108,9 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
   /** Пробуем новый набор операций: ни один счёт не должен уйти в минус ни в один день. */
   const assertNoNegative = (next: FinOperation[], accountIds: string[]) => {
     const all = [...next, ...patientOps()];
+    const before = allOps();
     for (const id of new Set(accountIds)) {
-      const day = firstNegativeDay(all, id);
+      const day = firstNegativeDay(all, id, before);
       if (day) throw new ApiError('INSUFFICIENT_FUNDS', `Не хватает денег на счёте «${accountName(id)}»: на ${formatDate(day)} остаток стал бы отрицательным.`);
     }
   };
@@ -151,6 +152,11 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
     const x = list.find((i) => i.id === id);
     if (!x) throw new ApiError('NOT_FOUND', `${what}: запись не найдена.`);
     return x;
+  };
+  /** Поставщик без учёта регистра: «дентаснаб» и «ДентаСнаб» — один и тот же. */
+  const supplierName = (name: string) => db.suppliers.find((s) => s.toLowerCase() === name.trim().toLowerCase()) ?? name.trim();
+  const rememberSupplier = (name: string) => {
+    if (!db.suppliers.includes(name)) db.suppliers.push(name);
   };
   const material = (id: string) => find(db.materials, id, 'Материал');
   const assertNoRepeats = (lines: { materialId: string }[]) => {
@@ -250,10 +256,12 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
         } else if (input.kind === 'expense' && input.category === MATERIALS_CATEGORY && !op.counterparty) {
           throw invalid('Укажите, какому поставщику предоплата: иначе её нельзя будет зачесть.');
         }
+        if (input.category === MATERIALS_CATEGORY) op.counterparty = supplierName(op.counterparty!);
       }
       const next = [...db.ops, ...added];
       assertNoNegative(next, [op.accountId]);
       db.ops = next;
+      if (op.category === MATERIALS_CATEGORY) rememberSupplier(op.counterparty!);
       usedKeys.add(input.idempotencyKey);
       audit('finance.created', `${op.number}, ${op.kind}, ${formatKop(op.amountKop)}`);
       return delay(undefined);
@@ -364,8 +372,9 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
       return delay(undefined);
     },
 
-    async createOrder({ supplier, comment, lines }) {
+    async createOrder({ supplier, comment, lines, idempotencyKey }) {
       require('materials.manage');
+      if (usedKeys.has(idempotencyKey)) return delay(undefined);
       if (!supplier.trim()) throw invalid('Укажите поставщика.');
       assertNoRepeats(lines);
       if (lines.some((l) => !isCount(l.packs))) throw invalid('Количество упаковок: целое число больше нуля.');
@@ -374,7 +383,7 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
       const order: MaterialOrder = {
         id: nextId('mo'),
         number: docNo('З', db.orders),
-        supplier: supplier.trim(),
+        supplier: supplierName(supplier),
         status: own ? 'approved' : 'review',
         lines: lines.map((l) => ({ materialId: l.materialId, packs: l.packs, receivedPacks: 0, packPriceKop: material(l.materialId).packPriceKop ?? 0 })),
         comment: comment?.trim() || undefined,
@@ -383,7 +392,8 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
         ...(own && { decidedAt: DEMO_NOW, decidedBy: who() }),
       };
       db.orders.push(order);
-      if (!db.suppliers.includes(order.supplier)) db.suppliers.push(order.supplier);
+      usedKeys.add(idempotencyKey);
+      rememberSupplier(order.supplier);
       audit('order.created', order.number);
       return delay(undefined);
     },
@@ -423,11 +433,12 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
       if (order && order.status !== 'approved' && order.status !== 'partial') throw new ApiError('INVALID_STATUS', 'По этому заказу принимать нельзя: он не согласован или уже закрыт.');
       assertDate(input.date);
       find(db.warehouses, input.warehouseId, 'Склад');
-      const supplier = order?.supplier ?? input.supplier.trim();
+      const supplier = order?.supplier ?? supplierName(input.supplier);
       const invoiceNo = input.invoiceNo.trim();
       if (!supplier) throw invalid('Укажите поставщика.');
       if (!invoiceNo) throw invalid('Укажите номер накладной.');
-      if (db.supplies.some((s) => !s.cancelled && s.supplier === supplier && s.invoiceNo === invoiceNo)) throw new ApiError('DUPLICATE', `Накладная № ${invoiceNo} этого поставщика уже принята.`);
+      // Поставщики начинают нумерацию накладных заново каждый год.
+      if (db.supplies.some((s) => !s.cancelled && s.supplier === supplier && s.invoiceNo.toLowerCase() === invoiceNo.toLowerCase() && s.date.slice(0, 4) === input.date.slice(0, 4))) throw new ApiError('DUPLICATE', `Накладная № ${invoiceNo} этого поставщика уже принята.`);
       if (input.lines.length === 0) throw invalid('Укажите, что получено.');
       const got = new Map<string, number>();
       for (const l of input.lines) {
@@ -459,7 +470,7 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
           packs: l.packs,
           lot: l.lot.trim(),
           expiry: l.expiry || undefined,
-          packPriceKop: order?.lines.find((x) => x.materialId === l.materialId)?.packPriceKop ?? material(l.materialId).packPriceKop ?? 0,
+          packPriceKop: order?.lines.find((x) => x.materialId === l.materialId)?.packPriceKop || (material(l.materialId).packPriceKop ?? 0),
         })),
         createdBy: who(),
         createdAt: DEMO_NOW,
@@ -473,7 +484,7 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
       }
       db.supplies.push(supply);
       journal.push(supply.id);
-      if (!db.suppliers.includes(supplier)) db.suppliers.push(supplier);
+      rememberSupplier(supplier);
       audit('supply.created', `${supply.number}, накладная ${invoiceNo}`);
       return delay(undefined);
     },
@@ -494,7 +505,9 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
       s.pricesCheckedAt = DEMO_NOW;
       for (const l of next) {
         for (const b of db.batches) if (b.supplyLineId === l.id) b.packPriceKop = l.packPriceKop;
-        material(l.materialId).packPriceKop = l.packPriceKop;
+        // В справочнике остаётся цена последней поставки, даже если сверяют более раннюю.
+        const newer = db.supplies.some((x) => x.id !== id && !x.cancelled && x.pricesCheckedAt && (x.date > s.date || (x.date === s.date && journal.indexOf(x.id) > journal.indexOf(id))) && x.lines.some((y) => y.materialId === l.materialId));
+        if (!newer) material(l.materialId).packPriceKop = l.packPriceKop;
       }
       audit('supply.prices_checked', s.number);
       return delay(undefined);
@@ -519,14 +532,16 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
       if (order) {
         for (const l of s.lines) order.lines.find((x) => x.materialId === l.materialId)!.receivedPacks -= l.packs;
         order.status = order.lines.some((l) => l.receivedPacks > 0) ? 'partial' : 'approved';
+        order.reason = undefined;
       }
       s.cancelled = { at: DEMO_NOW, by: who(), reason: reason.trim() };
       audit('supply.cancelled', `${s.number}: ${s.cancelled.reason}`);
       return delay(undefined);
     },
 
-    async createStockMove({ kind, fromId, toId, reason, lines }) {
+    async createStockMove({ kind, fromId, toId, reason, lines, idempotencyKey }) {
       require('materials.manage');
+      if (usedKeys.has(idempotencyKey)) return delay(undefined);
       const from = find(db.warehouses, fromId, 'Склад');
       if (kind === 'transfer') {
         if (!toId) throw invalid('Укажите, на какой склад перемещаете.');
@@ -560,6 +575,7 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
       }
       const move: StockMove = { id: nextId('mv'), number: docNo('М', db.moves), kind, date: DEMO_TODAY, fromId, toId: kind === 'transfer' ? toId : undefined, reason: kind === 'writeoff' ? reason : undefined, lines: moved, createdBy: who(), createdAt: DEMO_NOW };
       db.moves.push(move);
+      usedKeys.add(idempotencyKey);
       journal.push(move.id);
       audit(`stock.${kind}`, move.number);
       return delay(undefined);

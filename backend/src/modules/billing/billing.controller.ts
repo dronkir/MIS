@@ -1,8 +1,6 @@
-import { applyDecorators, Body, Controller, createParamDecorator, type ExecutionContext, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
-import { ApiCreatedResponse, ApiHeader, ApiNoContentResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
-import { isUUID } from 'class-validator';
-import type { FastifyRequest } from 'fastify';
-import { invalid } from '../../common/errors';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import { ApiCreatedResponse, ApiNoContentResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { Idempotent, IdempotencyKey } from '../../common/idempotency';
 import { RequirePermission, SignedIn } from '../auth/access';
 import { type Actor, CurrentActor } from '../auth/actor';
 import { FiscalService } from '../fiscal/fiscal.service';
@@ -32,14 +30,6 @@ import { DiscountsService } from './discounts.service';
 import { PaymentsService } from './payments.service';
 
 const Id = (name = 'id') => Param(name, new ParseUUIDPipe());
-
-/** Один ключ на одно нажатие. Без него денежная операция не выполняется. */
-const IdempotencyKey = createParamDecorator((_: unknown, ctx: ExecutionContext): string => {
-  const key = ctx.switchToHttp().getRequest<FastifyRequest>().headers['idempotency-key'];
-  if (!isUUID(key)) throw invalid('Нет ключа операции. Обновите экран.');
-  return (key as string).toLowerCase();
-});
-const Idempotent = () => applyDecorators(ApiHeader({ name: 'Idempotency-Key', required: true, description: 'UUID операции. Повтор с тем же ключом вернёт прежний результат' }));
 
 @ApiTags('payments')
 @Controller()

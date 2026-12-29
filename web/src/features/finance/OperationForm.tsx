@@ -3,7 +3,7 @@ import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import type { FinanceView } from '../../data/contract';
 import { useOperationalMutation } from '../../data/queries';
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, MATERIALS_CATEGORY, type FinKind } from '../../domain/finance';
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, MATERIALS_CATEGORY, type AccountKind, type FinKind } from '../../domain/finance';
 import { formatKop, kopToInput, parseRub } from '../../domain/money';
 import { addDays, formatDate } from '../../domain/time';
 import { Button, Callout, Card, SelectField, TextField, useToast } from '../../ui';
@@ -16,8 +16,9 @@ export function OperationForm({ kind, view, supplyId: initialSupply, onDone }: {
   const toast = useToast();
   const payable = view.payables.find((p) => p.supplyId === initialSupply);
   const [date, setDate] = useState(today);
-  const [accountId, setAccountId] = useState(kind === 'transfer' ? 'acc-transit' : 'acc-bank');
-  const [toAccountId, setToAccountId] = useState('acc-bank');
+  const accountOf = (k: AccountKind) => (view.accounts.find((a) => a.kind === k) ?? view.accounts[0]).id;
+  const [accountId, setAccountId] = useState(accountOf(kind === 'transfer' ? 'transit' : 'bank'));
+  const [toAccountId, setToAccountId] = useState(accountOf('bank'));
   const [amount, setAmount] = useState(payable ? kopToInput(payable.dueKop) : '');
   const [fee, setFee] = useState('');
   const [category, setCategory] = useState(payable ? MATERIALS_CATEGORY : '');
@@ -125,7 +126,7 @@ export function OperationForm({ kind, view, supplyId: initialSupply, onDone }: {
         )}
         <TextField label={category === 'Прочее' ? 'Комментарий *' : 'Комментарий'} value={comment} onChange={(e) => setComment(e.target.value)} />
       </div>
-      {(accountId === 'acc-till' || (kind === 'transfer' && toAccountId === 'acc-till')) && (
+      {(accountId === accountOf('till') || (kind === 'transfer' && toAccountId === accountOf('till'))) && (
         <Callout tone="warn">Внесение и выдачу наличных из кассы ресепшена проведите и на ККТ, иначе Z-отчёт не сойдётся с остатком.</Callout>
       )}
       <div className={s.formActions}>
