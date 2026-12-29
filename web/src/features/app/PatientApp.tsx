@@ -1,29 +1,31 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import { type AppApi, type AppDevice, LOCK_AFTER_MIN, type VisitPrep } from '../../domain/app';
 import type { CabinetVisit } from '../../domain/cabinet';
 import { clinicParts } from '../../domain/time';
 import { Button, Loading } from '../../ui';
 import logo from '../../ui/clinic-logo.jpg';
-import { BookVisit } from '../cabinet/BookVisit';
 import { CabinetHome } from '../cabinet/CabinetHome';
 import { CabinetClientContext } from '../cabinet/client';
 import { MoveVisit } from '../cabinet/MoveVisit';
 import { PersonForm, SignIn } from '../cabinet/SignIn';
 import { Problem } from '../cabinet/shared';
 import site from '../cabinet/cabinet.module.css';
+import { Book } from './Book';
 import { APP_SCOPE, AppContext, useApp } from './client';
 import { Clinic } from './Clinic';
 import { Home } from './Home';
+import { MyData } from './MyData';
 import { PinLock, PinSetup } from './Pin';
-import { Prep, type PrepPart } from './Prep';
+import { Health } from './Prep';
 import { Profile } from './Profile';
 import s from './app.module.css';
 
 type Tab = 'home' | 'visits' | 'clinic' | 'profile';
 /** Экраны поверх вкладок: пока они открыты, нижнего меню нет. */
-type Over = { name: 'book' } | { name: 'move'; visit: CabinetVisit } | { name: 'person' } | { name: 'prep'; part: PrepPart; prep: VisitPrep };
+type Over = { name: 'book' } | { name: 'data' } | { name: 'move'; visit: CabinetVisit } | { name: 'person' } | { name: 'health'; prep: VisitPrep };
 
+const PLUS = 'M12 5v14M5 12h14';
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'home', label: 'Главная', icon: 'M3 11 12 4l9 7M5 10v10h14V10' },
   { id: 'visits', label: 'Визиты', icon: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4' },
@@ -186,6 +188,11 @@ function Main({ locked, info, session, offline, onSignOut, onDeleted }: {
   if (!opened) return null;
   const close = () => setOver(null);
   const book = () => setOver({ name: 'book' });
+  const health = (prep: VisitPrep) => setOver({ name: 'health', prep });
+  const showData = (id: string) => {
+    setPersonId(id);
+    setOver({ name: 'data' });
+  };
   const move = (visit: CabinetVisit) => setOver({ name: 'move', visit });
   const lost = offline || Boolean(visits.error && visits.data);
   return (
@@ -199,9 +206,22 @@ function Main({ locked, info, session, offline, onSignOut, onDeleted }: {
       <main ref={scroll} className={s.scroll}>
         {over ? (
           <>
-            {over.name === 'book' && <BookVisit info={info} person={person} onBack={close} onDone={finish} />}
+            {over.name === 'book' && (
+              <Book
+                info={info}
+                people={session.people}
+                person={tab === 'home' || tab === 'visits' ? person : undefined}
+                onBack={close}
+                onMove={move}
+                onDone={(p, text) => {
+                  setPersonId(p.id);
+                  return finish(text);
+                }}
+              />
+            )}
+            {over.name === 'data' && <MyData person={person} onBack={close} onHealth={health} />}
             {over.name === 'move' && <MoveVisit info={info} visit={over.visit} onBack={close} onDone={finish} />}
-            {over.name === 'prep' && <Prep part={over.part} person={person} prep={over.prep} onBack={close} onDone={finish} />}
+            {over.name === 'health' && <Health person={person} prep={over.prep} onBack={close} onDone={finish} />}
             {over.name === 'person' && (
               <PersonForm
                 today={clinicParts(info.now).date}
@@ -236,22 +256,45 @@ function Main({ locked, info, session, offline, onSignOut, onDeleted }: {
                 ))}
               </div>
             )}
-            {tab === 'home' && <Home key={person.id} info={info} person={person} done={done} onBook={book} onMove={move} onPrep={(part, prep) => setOver({ name: 'prep', part, prep })} onVisits={() => go('visits')} />}
+            {tab === 'home' && (
+              <Home
+                key={person.id}
+                info={info}
+                person={person}
+                done={done}
+                onBook={book}
+                onHealth={health}
+                onVisits={() => go('visits')}
+                onData={() => showData(person.id)}
+                onFamily={() => go('profile')}
+                onClinic={() => go('clinic')}
+              />
+            )}
             {tab === 'visits' && <CabinetHome key={person.id} info={info} person={person} onBook={book} onMove={move} />}
             {tab === 'clinic' && <Clinic info={info} />}
-            {tab === 'profile' && <Profile phone={session.phone} people={session.people} onAdd={() => setOver({ name: 'person' })} onSignOut={onSignOut} onDeleted={onDeleted} />}
+            {tab === 'profile' && <Profile phone={session.phone} people={session.people} onData={(p) => showData(p.id)} onAdd={() => setOver({ name: 'person' })} onSignOut={onSignOut} onDeleted={onDeleted} />}
           </>
         )}
       </main>
       {!over && (
         <nav className={s.tabs} aria-label="Разделы">
-          {TABS.map((t) => (
-            <button key={t.id} type="button" aria-current={t.id === tab ? 'page' : undefined} onClick={() => go(t.id)}>
-              <svg viewBox="0 0 24 24" aria-hidden>
-                <path d={t.icon} />
-              </svg>
-              {t.label}
-            </button>
+          {TABS.map((t, i) => (
+            <Fragment key={t.id}>
+              {i === 2 && (
+                <button type="button" className={s.tabBook} onClick={book}>
+                  <svg viewBox="0 0 24 24" aria-hidden>
+                    <path d={PLUS} />
+                  </svg>
+                  Записаться
+                </button>
+              )}
+              <button type="button" aria-current={t.id === tab ? 'page' : undefined} onClick={() => go(t.id)}>
+                <svg viewBox="0 0 24 24" aria-hidden>
+                  <path d={t.icon} />
+                </svg>
+                {t.label}
+              </button>
+            </Fragment>
           ))}
         </nav>
       )}

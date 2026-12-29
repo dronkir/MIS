@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { useSession } from '../../app/session';
 import { fatal } from '../../data/connection';
 import { api } from '../../data/api';
@@ -8,7 +8,7 @@ import { useDirectory, useOperationalMutation, usePatientSummary, usePlansOf, us
 import { docLabel } from '../../domain/consents';
 import { formatKop } from '../../domain/money';
 import { ageOn, formatDate, formatDayMonth, hhmm } from '../../domain/time';
-import type { DocumentKind, MarkerCode, Receipt, TimelineEvent } from '../../domain/types';
+import type { DocumentKind, MarkerCode, Receipt, SubmissionField, TimelineEvent } from '../../domain/types';
 import {
   Badge,
   Button,
@@ -31,6 +31,7 @@ import {
 } from '../../ui';
 import { AdvanceForm } from '../payment/AdvanceForm';
 import { RefundForm } from '../payment/RefundForm';
+import { SubmissionReview } from '../arrival/SubmissionReview';
 import { StatusBadge } from '../shared/AppointmentBadges';
 import s from './patient.module.css';
 import { HealthBanner } from '../shared/HealthBanner';
@@ -46,7 +47,7 @@ export function PatientCardPage() {
   const { patientId = '' } = useParams();
   const summary = usePatientSummary(patientId);
   const { can, today } = useSession();
-  const [tab, setTab] = useState<Tab>('history');
+  const [tab, setTab] = useState<Tab>(useSearchParams()[0].get('tab') === 'data' ? 'data' : 'history');
   const markerDefs = useDirectory().data?.markers ?? [];
 
   if (summary.isLoading) return <Loading />;
@@ -112,6 +113,13 @@ export function PatientCardPage() {
         </div>
       </header>
 
+      {fullCard && summary.data.submission && tab !== 'data' && (
+        <Callout tone="info" title="Пациент прислал новые данные">
+          <span>
+            Сверьте их с паспортом. <Button onClick={() => setTab('data')}>Проверить</Button>
+          </span>
+        </Callout>
+      )}
       {fullCard && (
         <Tabs
           label="Разделы карточки"
@@ -233,6 +241,10 @@ function History({ patientId }: { patientId: string }) {
 
 function PatientData({ summary }: { summary: PatientSummary }) {
   const p = summary.patient;
+  const { can } = useSession();
+  const toast = useToast();
+  const review = useOperationalMutation((a: { id: string; accept: SubmissionField[]; note?: string }) => api.reviewSubmission(p.id, a.id, a.accept, a.note));
+  const sent = summary.submission;
   const rows: [string, string | undefined][] = [
     ['Паспорт', p.passport],
     ['Кем и когда выдан', p.passportIssued],
@@ -242,16 +254,32 @@ function PatientData({ summary }: { summary: PatientSummary }) {
     ['Законный представитель', p.representative ? `${p.representative.fullName}, ${p.representative.document}` : undefined],
   ];
   return (
-    <Card>
-      <dl className={s.dl}>
-        {rows.map(([k, v]) => (
-          <div key={k}>
-            <dt>{k}</dt>
-            <dd>{v || '—'}</dd>
-          </div>
-        ))}
-      </dl>
-    </Card>
+    <div className={s.stack}>
+      {sent && can('patient.edit') && (
+        <SubmissionReview
+          key={sent.id}
+          patient={p}
+          submission={sent}
+          busy={review.isPending}
+          onReview={(accept, note) =>
+            review.mutate(
+              { id: sent.id, accept, note },
+              { onSuccess: () => toast.notify(accept.length > 0 ? 'Данные пациента перенесены в карточку.' : 'Данные пациента отклонены.'), onError: toast.fail },
+            )
+          }
+        />
+      )}
+      <Card>
+        <dl className={s.dl}>
+          {rows.map(([k, v]) => (
+            <div key={k}>
+              <dt>{k}</dt>
+              <dd>{v || '—'}</dd>
+            </div>
+          ))}
+        </dl>
+      </Card>
+    </div>
   );
 }
 

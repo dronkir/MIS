@@ -56,7 +56,7 @@ it('данные из дома: только с согласием, в карт�
 
 it('чужая карточка закрыта для всех методов приложения', async () => {
   await nikitina();
-  for (const call of [app.prep('p-smirnova'), app.reminders('p-smirnova'), app.setReminders('p-smirnova', false), app.submitHealth('p-smirnova', healthy, true)]) {
+  for (const call of [app.prep('p-smirnova'), app.profile('p-smirnova'), app.changeData('p-smirnova', DATA, true), app.reminders('p-smirnova'), app.setReminders('p-smirnova', false), app.submitHealth('p-smirnova', healthy, true)]) {
     await expect(call).rejects.toMatchObject({ code: 'NOT_FOUND' });
   }
 });
@@ -75,4 +75,20 @@ it('отказ от напоминаний отзывает согласие, у
   await enter('+7 900 000-00-01');
   await app.identify('1992-05-14');
   expect(await app.visits('p-smirnova')).toHaveLength(before);
+});
+
+it('мои данные: номера закрыты, правка доступна без визита и ждёт сверки администратора', async () => {
+  await nikitina();
+  await expect(app.changeData('p-nikitina', { address: 'Москва' }, false)).rejects.toMatchObject({ code: 'CONSENT_REQUIRED' });
+  await app.changeData('p-nikitina', DATA, true);
+  expect(await app.profile('p-nikitina')).toMatchObject({ fields: { passport: '45 •• ••••03', address: 'Москва' }, pending: expect.arrayContaining(['passport', 'address']) });
+  const { submission } = await api.patientSummary('p-nikitina');
+  await api.reviewSubmission('p-nikitina', submission!.id, ['sex', 'passport', 'passportIssued', 'address']);
+  expect(await app.profile('p-nikitina')).toMatchObject({ pending: [], fields: { address: 'Москва' } });
+
+  await app.changeData('p-nikitina', { address: 'Тверь' }, true);
+  expect((await api.patientSummary('p-nikitina')).patient.address).toBe('Москва');
+  await expect(app.changeData('p-nikitina', { passport: '46 00 000009' }, true)).rejects.toMatchObject({ code: 'VALIDATION', details: { passportIssued: expect.any(String) } });
+  await app.changeData('p-nikitina', { passport: '46 00 000009', passportIssued: 'ГУВД Москвы' }, true);
+  expect(await app.profile('p-nikitina')).toMatchObject({ fields: { passport: '46 •• ••••09', address: 'Тверь' } });
 });

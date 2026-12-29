@@ -82,6 +82,14 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
       {fullCard && (
         <HealthBanner patientId={appt.patientId} hasAlert={appt.hasMedicalAlert} alerts={summary.data?.patient.medicalAlerts ?? []} note={can('patient.medical.view') ? undefined : 'подробности видит врач'} />
       )}
+      {/* Повторный пациент приходит без оформления, и присланное им никто бы не сверил. */}
+      {summary.data?.submission && can('patient.edit') && !arrivalNeedsForm && (
+        <Callout tone="info" title="Пациент обновил свои данные">
+          <span>
+            Сверьте их с паспортом: <Link to={`/patients/${appt.patientId}?tab=data`}>открыть карточку</Link>
+          </span>
+        </Callout>
+      )}
       <MarkerChips codes={appt.markers.filter((m) => !['medical', 'debt', 'first'].includes(m))} defs={markerDefs} />
       {appt.activeComplaint && (
         <Callout tone="warn" title="Жалоба">

@@ -41,6 +41,14 @@ export function createAppMock(deps: Deps): AppApi {
       intake.submitData(next, p, data, consent, 'app');
     },
 
+    async profile(personId) {
+      return intake.profile((await own(personId)).p);
+    },
+
+    async changeData(personId, data, consent) {
+      intake.changeData((await own(personId)).p, data, consent);
+    },
+
     async submitHealth(personId, answers, consent) {
       const { p } = await ownVisit(personId);
       intake.submitHealth(p, answers, consent, 'app');

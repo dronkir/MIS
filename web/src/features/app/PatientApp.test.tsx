@@ -67,27 +67,38 @@ it('без связи подобрать код нельзя: экран ост�
   expect(screen.queryByText('Придумайте код для входа')).toBeNull();
 });
 
-it('впервые: данные из дома отправлены, «Назад» телефона возвращает по шагам', async () => {
+it('анкета из дома: «Назад» телефона возвращает по шагам', async () => {
   show();
   await signIn('9000000003', '17061994');
-  await click('Заполнить: данные для договора');
-  await click('Согласен, заполнить');
-  await click('Отправить в клинику');
-  expect(screen.getAllByText('Заполните поле').length).toBeGreaterThan(1);
-  await userEvent.click(screen.getByLabelText('Женский'));
-  await userEvent.type(screen.getByLabelText(/Серия и номер паспорта/), '4500000003');
-  await userEvent.type(screen.getByLabelText(/Кем и когда выдан/), 'ГУВД Москвы');
-  await userEvent.type(screen.getByLabelText(/Адрес регистрации/), 'Москва');
-  await click('Отправить в клинику');
-  expect(await screen.findByText('Отправлены, администратор сверит их с паспортом')).toBeInTheDocument();
-
-  await click('Заполнить: анкета здоровья');
+  await click(/^Анкета здоровья/);
   await click('Согласен, заполнить');
   await click('Нет');
   expect(await screen.findByText(/Вопрос 2 из/)).toBeInTheDocument();
   device.pressBack();
   expect(await screen.findByText(/Вопрос 1 из/)).toBeInTheDocument();
   device.pressBack();
-  expect(await screen.findByText('Ближайший визит')).toBeInTheDocument();
+  expect(await screen.findByText('Здравствуйте!')).toBeInTheDocument();
   expect(device.pressBack()).toBe(false);
+});
+
+it('меню: свои данные можно посмотреть и исправить, запись открывается с любой вкладки', async () => {
+  show();
+  await signIn('9000000003', '17061994');
+  await click(/^Мои данные/);
+  expect(await screen.findAllByText('Не заполнено')).not.toHaveLength(0);
+  await click('Заполнить данные');
+  await click('Согласен, заполнить');
+  await click('Отправить в клинику');
+  expect(await screen.findByText('Вы ничего не изменили')).toBeInTheDocument();
+  await userEvent.type(screen.getByLabelText(/Серия и номер паспорта/), '4500000003');
+  await click('Отправить в клинику');
+  expect(await screen.findByText('Укажите для нового документа')).toBeInTheDocument();
+  await userEvent.type(screen.getByLabelText(/Кем и когда выдан/), 'ГУВД Москвы');
+  await click('Отправить в клинику');
+  expect(await screen.findByText(/45 •• ••••03/)).toBeInTheDocument();
+  expect(screen.getAllByText('На проверке')).toHaveLength(2);
+  await click('‹ Назад');
+  await click('Клиника');
+  await click('Записаться');
+  expect(await screen.findByText(/^Запись: /)).toBeInTheDocument();
 });

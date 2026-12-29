@@ -50,7 +50,7 @@
 .tabs {
   flex: none;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   padding-bottom: env(safe-area-inset-bottom);
   border-top: 1px solid var(--c-border);
   background: var(--c-surface);
@@ -83,6 +83,79 @@
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+/* «Записаться» — действие, а не раздел: выделено и видно на каждой вкладке. */
+.tabs .tabBook {
+  color: var(--c-primary);
+  font-weight: 700;
+}
+.tabBook svg {
+  box-sizing: border-box;
+  width: 40px;
+  height: 32px;
+  padding: 5px 9px;
+  border-radius: 16px;
+  background: var(--c-primary);
+  color: #fff;
+  stroke-width: 2.6;
+}
+.bookBig {
+  min-height: 64px;
+  border: 0;
+  border-radius: var(--radius-l);
+  background: var(--c-primary);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 116px;
+  padding: var(--space-4);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-l);
+  background: var(--c-surface);
+  color: inherit;
+  font-size: 16px;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.tile svg {
+  width: 28px;
+  height: 28px;
+  margin-bottom: var(--space-1);
+  fill: none;
+  stroke: var(--c-primary);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tile small {
+  color: var(--c-muted);
+  font-size: 14px;
+}
+.strip b {
+  display: block;
+  font-size: 18px;
+}
+.app .need {
+  color: var(--c-danger);
+  font-weight: 600;
+}
+.facts .none {
+  color: var(--c-muted);
+  font-weight: 400;
 }
 
 /* Окно открывается поверх всей страницы, поэтому на стенде держим его в ширине телефона. */

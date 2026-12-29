@@ -60,7 +60,7 @@ export function BookVisit({ info, person, onBack, onDone }: { info: CabinetInfo;
               </button>
             ))}
           </div>
-          <p className={s.muted}>Продолжаете лечение по плану? Срок следующего визита назначает врач, поэтому запишет вас администратор: {info.clinicPhone}</p>
+          <p className={s.muted}>Продолжаете лечение по плану? Срок следующего визита назначает врач, поэтому запишитесь по телефону: {info.clinicPhone}</p>
         </>
       )}
       {step === 1 && offer && (
@@ -117,7 +117,7 @@ export function BookVisit({ info, person, onBack, onDone }: { info: CabinetInfo;
           </dl>
           <TextArea
             label={offer.urgent ? 'Что беспокоит' : 'Что беспокоит, если есть жалобы'}
-            hint="Увидят врач и администратор"
+            hint="Увидят только врач и сотрудники клиники"
             rows={3}
             maxLength={COMPLAINT_MAX}
             value={complaint}

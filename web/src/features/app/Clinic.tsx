@@ -8,7 +8,7 @@ export function Clinic({ info }: { info: CabinetInfo }) {
     <>
       <h1>Клиника</h1>
       <Callout tone="warn" title="Сильная боль, отёк или температура">
-        <span>Не ждите записи, позвоните: администратор найдёт ближайшее время.</span>
+        <span>Не ждите записи, позвоните: мы найдём ближайшее время.</span>
       </Callout>
       <Card>
         <dl className={s.facts}>

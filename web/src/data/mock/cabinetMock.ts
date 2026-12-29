@@ -78,7 +78,7 @@ export function createCabinetMock({ via, db, shifts, blocks, doctors, nextId, de
 
     async identify(birthDate) {
       const digits = phoneDigits(needPhone());
-      if (identifyAttempts >= MAX_ATTEMPTS) fail('TOO_MANY', 'Слишком много попыток. Позвоните в клинику, администратор вас запишет.');
+      if (identifyAttempts >= MAX_ATTEMPTS) fail('TOO_MANY', 'Слишком много попыток. Позвоните в клинику, и мы вас запишем.');
       identifyAttempts += 1;
       const found = db.patients.filter((p) => phoneDigits(p.phone) === digits && p.birthDate === birthDate && !people.includes(p.id));
       // Близнецы с одним телефоном: по дате рождения их не различить.

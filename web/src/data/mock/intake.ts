@@ -1,7 +1,8 @@
 import { contractErrors, type ContractField, contractForm, type ContractForm, isMinor, needsArrivalForm } from '../../domain/arrival';
+import { changeErrors, hideNumber, type PersonProfile, SECRET_FIELDS } from '../../domain/app';
 import { adminDocsReady, isSigned } from '../../domain/consents';
 import { type HealthAnswers, healthFormStatus, questionsFor, syncHealthForm, validateAnswers } from '../../domain/healthForm';
-import type { Appointment, Patient, PatientSubmission } from '../../domain/types';
+import type { Appointment, Patient, PatientSubmission, SubmissionData } from '../../domain/types';
 import { ApiError } from '../contract';
 import * as fx from './fixtures';
 
@@ -26,7 +27,48 @@ export function createIntake({ db, nextId, audit }: Deps) {
     audit(`${channel}.consent`, `пациент ${p.id}: согласие на обработку введённых данных`);
   };
 
+  const store = (p: Patient, given: Partial<ContractForm>, form: ContractForm, channel: Channel) => {
+    const { repName, repDoc, ...fields } = given;
+    db.submissions[p.id] = {
+      id: nextId('sub'),
+      channel,
+      createdAt: fx.DEMO_NOW,
+      data: { ...db.submissions[p.id]?.data, ...(fields as SubmissionData), ...((repName || repDoc) && { representative: { fullName: form.repName, document: form.repDoc } }) },
+    };
+    audit('submission.created', `пациент ${p.id}: полей ${Object.keys(given).length}`);
+  };
+
   return {
+    profile(p: Patient): PersonProfile {
+      const now = contractForm(p);
+      const fields = contractForm(p, db.submissions[p.id]?.data);
+      const pending = (Object.keys(fields) as ContractField[]).filter((k) => fields[k] !== now[k]);
+      for (const k of SECRET_FIELDS) fields[k] = hideNumber(fields[k]);
+      const status = healthFormStatus(p.healthForm, fx.DEMO_TODAY);
+      return {
+        fullName: [p.lastName, p.firstName, p.middleName].filter(Boolean).join(' '),
+        birthDate: p.birthDate,
+        phone: p.phone,
+        minor: minorOf(p),
+        fields,
+        pending,
+        consent: !isSigned(p, 'pd_consent'),
+        health: { status: status === 'unconfirmed' ? 'ok' : status, filledAt: p.healthForm?.filledAt },
+      };
+    },
+
+    /** Правка из «Моих данных»: можно менять и заполненное, но в карточку оно попадёт только после сверки. */
+    changeData(p: Patient, data: Partial<ContractForm>, consent: boolean) {
+      needConsent(p, consent, 'app');
+      const was = contractForm(p, db.submissions[p.id]?.data);
+      const given = Object.fromEntries(Object.entries(data).filter(([k, v]) => v?.trim() && v !== was[k as ContractField] && !(k === 'sex' && was.sex))) as Partial<ContractForm>;
+      const form = { ...was, ...given };
+      const minor = minorOf(p);
+      const errors = { ...Object.fromEntries(Object.entries(contractErrors(form, minor)).filter(([k]) => k in given || (k === 'repDoc' && given.repName) || (k === 'repName' && given.repDoc))), ...changeErrors(data) };
+      if (Object.keys(errors).length > 0) throw new ApiError('VALIDATION', 'Проверьте поля.', errors);
+      if (Object.keys(given).length > 0) store(p, given, form, 'app');
+    },
+
     needs: (a: Appointment, p: Patient) => ({
       data: missing(a, p),
       minor: minorOf(p),
@@ -47,14 +89,7 @@ export function createIntake({ db, nextId, audit }: Deps) {
       const errors = Object.fromEntries(Object.entries(contractErrors(form, minorOf(p))).filter(([k]) => k in given || asked.includes(k as ContractField)));
       if (Object.keys(errors).length > 0) throw new ApiError('VALIDATION', 'Проверьте поля.', errors);
       if (Object.keys(given).length === 0) return;
-      const { repName, repDoc, ...fields } = given;
-      db.submissions[p.id] = {
-        id: nextId('sub'),
-        channel,
-        createdAt: fx.DEMO_NOW,
-        data: { ...was, ...fields, ...((repName || repDoc) && { representative: { fullName: form.repName, document: form.repDoc } }) },
-      };
-      audit('submission.created', `пациент ${p.id}: полей ${Object.keys(given).length}`);
+      store(p, given, form, channel);
     },
 
     submitHealth(p: Patient, answers: HealthAnswers, consent: boolean, channel: Channel) {

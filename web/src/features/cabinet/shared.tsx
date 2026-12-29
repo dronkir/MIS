@@ -52,7 +52,7 @@ export function SlotPicker({ days, info, value, onChange }: { days: CabinetDay[]
   if (!day) {
     return (
       <Callout tone="warn" title="Свободного времени на ближайший месяц нет">
-        <span>Позвоните в клинику, администратор внесёт вас в лист ожидания: {info.clinicPhone}.</span>
+        <span>Позвоните в клинику, мы внесём вас в лист ожидания: {info.clinicPhone}.</span>
       </Callout>
     );
   }
