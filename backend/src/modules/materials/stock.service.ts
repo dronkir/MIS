@@ -5,8 +5,8 @@ import { type Db, InjectDb, type Trx } from '../../db/database';
 import { AuditService } from '../audit/audit.service';
 import type { Actor } from '../auth/actor';
 import { BooksService, denied } from '../books/books.service';
-import { CatalogService, inventoryNo, moveNo, seesCost } from './catalog.service';
-import { type DecisionDto, type NewInventoryDto, type NewStockMoveDto, WRITEOFF_EXPIRED, WRITEOFF_REASONS, WRITEOFF_USED } from './materials.dto';
+import { CatalogService, moveNo, seesCost } from './catalog.service';
+import { type NewStockMoveDto, WRITEOFF_EXPIRED, WRITEOFF_REASONS, WRITEOFF_USED } from './materials.dto';
 
 const now = sql<Date>`now()`;
 
@@ -19,7 +19,7 @@ interface Lot {
   qty: number;
 }
 
-/** Перемещения, списания и инвентаризация (МАТ-04…07). Документ проводится целиком или никак. */
+/** Перемещения и списания (МАТ-04…06). Документ проводится целиком или никак. */
 @Injectable()
 export class StockService {
   constructor(
@@ -98,55 +98,7 @@ export class StockService {
     });
   }
 
-  /** МАТ-07. Подсчёт ассистента ждёт проверки управляющей, её собственный проводится сразу. */
-  async count(actor: Actor, input: NewInventoryDto): Promise<void> {
-    await this.db.transaction().execute(async (trx) => {
-      const { today } = await this.books.lock(trx, actor);
-      const w = await this.catalog.warehouse(trx, actor, input.warehouseId);
-      const pending = await trx.selectFrom('inventory').select('id').where('warehouse_id', '=', w.id).where('status', '=', 'review').executeTakeFirst();
-      if (pending) throw new ApiException('INVALID_STATUS', `Склад «${w.name}» уже пересчитан и ждёт проверки.`);
-      const stock = await this.lots(trx, w.id);
-      if (stock.length === 0) throw invalid('На складе нет остатков: пересчитывать нечего.');
-      const counted = new Map(input.counts.map((c) => [c.batchId, c.countedQty]));
-      const missed = stock.find((lot) => !counted.has(lot.id));
-      if (missed) throw invalid(`${missed.name}: укажите, сколько на складе. Если нет, поставьте 0.`);
-
-      const seq = await this.books.nextSeq(trx, actor, 'inventory');
-      const { id } = await trx.insertInto('inventory').values({ clinic_id: actor.clinicId, seq, date: today, warehouse_id: w.id, status: 'review', created_by: actor.userId }).returning('id').executeTakeFirstOrThrow();
-      await trx.insertInto('inventory_line').values(stock.map((lot, position) => ({ inventory_id: id, batch_id: lot.id, position, expected_qty: lot.qty, counted_qty: counted.get(lot.id)! }))).execute();
-      const own = seesCost(actor);
-      if (own) await this.apply(trx, actor, id, w.id);
-      await this.log(trx, actor, 'create', 'inventory', id, `инвентаризация ${inventoryNo(seq)}, склад «${w.name}»${own ? ', проведена' : ', ждёт проверки'}`);
-    });
-  }
-
-  async decideCount(actor: Actor, id: string, { approve, reason }: DecisionDto): Promise<void> {
-    await this.db.transaction().execute(async (trx) => {
-      await this.books.lock(trx, actor);
-      const i = await trx.selectFrom('inventory').select(['seq', 'status', 'warehouse_id']).where('id', '=', id).where('clinic_id', '=', actor.clinicId).executeTakeFirst();
-      if (!i) throw notFound('Инвентаризация не найдена.');
-      if (i.status !== 'review') throw new ApiException('INVALID_STATUS', 'Инвентаризация уже рассмотрена.');
-      if (approve) await this.apply(trx, actor, id, i.warehouse_id);
-      else {
-        if (!reason) throw invalid('Укажите причину.');
-        await trx.updateTable('inventory').set({ status: 'rejected', reason, decided_by: actor.userId, decided_at: now }).where('id', '=', id).execute();
-      }
-      await this.log(trx, actor, 'update', 'inventory', id, `инвентаризация ${inventoryNo(i.seq)} ${approve ? 'проведена' : `отклонена: ${reason}`}`);
-    });
-  }
-
   // ------------------------------------------------------------- внутреннее
-
-  /** Между подсчётом и проверкой товар могли взять: тогда подсчёт уже неверен. */
-  private async apply(trx: Trx, actor: Actor, id: string, warehouseId: string): Promise<void> {
-    const lines = await trx.selectFrom('inventory_line').select(['batch_id', 'expected_qty', 'counted_qty']).where('inventory_id', '=', id).execute();
-    const stock = new Map((await this.lots(trx, warehouseId)).map((lot) => [lot.id, lot.qty]));
-    if (stock.size !== lines.length || lines.some((l) => stock.get(l.batch_id) !== l.expected_qty)) {
-      throw new ApiException('STOCK_CHANGED', 'После подсчёта остатки склада изменились. Отклоните инвентаризацию и пересчитайте склад.');
-    }
-    for (const l of lines) if (l.counted_qty !== l.expected_qty) await this.change(trx, l.batch_id, l.counted_qty - l.expected_qty);
-    await trx.updateTable('inventory').set({ status: 'applied', posting: sql`nextval('stock_posting_seq')`, decided_by: actor.userId, decided_at: now }).where('id', '=', id).execute();
-  }
 
   /** Партии склада с остатком. Первой идёт та, что раньше истекает; без срока — последними. */
   private async lots(trx: Trx, warehouseId: string): Promise<Lot[]> {

@@ -5560,8 +5560,18 @@
     },
     "/api/v1/inventories": {
       "post": {
-        "operationId": "MaterialsController_count",
-        "parameters": [],
+        "operationId": "MaterialsController_createInventory",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "UUID операции. Повтор с тем же ключом вернёт прежний результат",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -5573,8 +5583,15 @@
           }
         },
         "responses": {
-          "204": {
-            "description": "Остатки меняются сразу только у управляющей"
+          "201": {
+            "description": "Черновик с номером. По складу открыт только один",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedInventoryDto"
+                }
+              }
+            }
           },
           "401": {
             "description": ""
@@ -5593,9 +5610,9 @@
         ]
       }
     },
-    "/api/v1/inventories/{id}/decision": {
-      "post": {
-        "operationId": "MaterialsController_decideCount",
+    "/api/v1/inventories/{id}/counts": {
+      "patch": {
+        "operationId": "MaterialsController_saveCounts",
         "parameters": [
           {
             "name": "id",
@@ -5611,14 +5628,92 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DecisionDto"
+                "$ref": "#/components/schemas/InventoryCountsDto"
               }
             }
           }
         },
         "responses": {
           "204": {
+            "description": "Остатки не меняются"
+          },
+          "401": {
             "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/v1/inventories/{id}/apply": {
+      "post": {
+        "operationId": "MaterialsController_applyInventory",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Остатки склада становятся равны подсчёту. Отменить нельзя"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/v1/inventories/{id}/cancel": {
+      "post": {
+        "operationId": "MaterialsController_cancelInventory",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Только черновик"
           },
           "401": {
             "description": ""
@@ -12005,9 +12100,9 @@
       "InventoryStatus": {
         "type": "string",
         "enum": [
-          "review",
+          "draft",
           "applied",
-          "rejected"
+          "cancelled"
         ]
       },
       "CountLineDto": {
@@ -12027,10 +12122,16 @@
             "format": "date"
           },
           "expectedQty": {
-            "type": "number"
+            "type": "number",
+            "description": "Учётный остаток. В черновике появляется, когда посчитаны все партии"
           },
           "countedQty": {
-            "type": "number"
+            "type": "number",
+            "description": "Нет — партию ещё не посчитали"
+          },
+          "recount": {
+            "type": "boolean",
+            "description": "После подсчёта партию двигали: посчитать заново"
           },
           "packPriceKop": {
             "type": "number",
@@ -12040,9 +12141,23 @@
         "required": [
           "batchId",
           "materialId",
-          "lot",
-          "expectedQty",
-          "countedQty"
+          "lot"
+        ]
+      },
+      "DoneDto": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "by"
         ]
       },
       "InventoryDto": {
@@ -12068,6 +12183,13 @@
               }
             ]
           },
+          "responsible": {
+            "type": "string",
+            "description": "Подписывает ведомость"
+          },
+          "comment": {
+            "type": "string"
+          },
           "lines": {
             "type": "array",
             "items": {
@@ -12081,11 +12203,11 @@
             "type": "string",
             "format": "date-time"
           },
-          "decidedBy": {
-            "type": "string"
+          "applied": {
+            "$ref": "#/components/schemas/DoneDto"
           },
-          "reason": {
-            "type": "string"
+          "cancelled": {
+            "$ref": "#/components/schemas/CancelledDto"
           }
         },
         "required": [
@@ -12094,9 +12216,25 @@
           "date",
           "warehouseId",
           "status",
+          "responsible",
           "lines",
           "createdBy",
           "createdAt"
+        ]
+      },
+      "ResponsibleDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
         ]
       },
       "MaterialsDto": {
@@ -12151,6 +12289,13 @@
             "items": {
               "$ref": "#/components/schemas/InventoryDto"
             }
+          },
+          "responsibles": {
+            "description": "Кого можно назначить ответственным за инвентаризацию",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResponsibleDto"
+            }
           }
         },
         "required": [
@@ -12161,7 +12306,8 @@
           "orders",
           "supplies",
           "moves",
-          "inventories"
+          "inventories",
+          "responsibles"
         ]
       },
       "NewMaterialDto": {
@@ -12446,6 +12592,36 @@
           "lines"
         ]
       },
+      "NewInventoryDto": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string"
+          },
+          "responsibleId": {
+            "type": "string"
+          },
+          "comment": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "warehouseId",
+          "responsibleId"
+        ]
+      },
+      "CreatedInventoryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
       "BatchCountDto": {
         "type": "object",
         "properties": {
@@ -12453,7 +12629,9 @@
             "type": "string"
           },
           "countedQty": {
-            "type": "number"
+            "type": "integer",
+            "nullable": true,
+            "description": "Нет товара — 0; null стирает цифру"
           }
         },
         "required": [
@@ -12461,14 +12639,11 @@
           "countedQty"
         ]
       },
-      "NewInventoryDto": {
+      "InventoryCountsDto": {
         "type": "object",
         "properties": {
-          "warehouseId": {
-            "type": "string"
-          },
           "counts": {
-            "description": "Каждая партия склада. Нет товара — 0",
+            "description": "Только изменённые партии",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/BatchCountDto"
@@ -12476,7 +12651,6 @@
           }
         },
         "required": [
-          "warehouseId",
           "counts"
         ]
       },

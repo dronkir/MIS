@@ -15,7 +15,7 @@ export interface Books {
 }
 
 type Numbered = 'fin_operation' | 'material_order' | 'supply' | 'stock_move' | 'inventory';
-type Keyed = 'fin_operation' | 'material_order' | 'stock_move';
+type Keyed = 'fin_operation' | 'material_order' | 'stock_move' | 'inventory';
 
 /** Номер документа, как на экране: «П-0012». */
 export const docNo = (prefix: string, seq: number) => `${prefix}-${String(seq).padStart(4, '0')}`;

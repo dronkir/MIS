@@ -484,14 +484,18 @@ export interface Icd10 {
 
 export interface Inventory {
   clinic_id: string;
+  comment: string | null;
   created_at: Generated<Timestamp>;
   created_by: string;
   date: string;
   decided_at: Timestamp | null;
   decided_by: string | null;
+  fingerprint: Json | null;
   id: Generated<string>;
+  idempotency_key: string | null;
   posting: number | null;
   reason: string | null;
+  responsible_id: string;
   seq: number;
   status: string;
   warehouse_id: string;
@@ -502,7 +506,7 @@ export interface InventoryLine {
   counted_qty: number;
   expected_qty: number;
   inventory_id: string;
-  position: number;
+  position: number | null;
 }
 
 export interface LeadSource {
