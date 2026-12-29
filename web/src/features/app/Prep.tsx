@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, type ReactNode, useState } from 'react';
 import type { VisitPrep } from '../../domain/app';
 import { ASK, ASK_ORDER, type AskedField, askedFieldError, isPassportField, maskPassport } from '../../domain/arrival';
 import type { CabinetPerson } from '../../domain/cabinet';
@@ -19,27 +19,34 @@ interface StepProps {
 
 /** Данные и анкета из дома. Вопросы и проверки те же, что в киоске. */
 export function Prep({ part, ...props }: StepProps & { part: PrepPart }) {
-  const [agreed, setAgreed] = useState(!props.prep.consent);
-  if (!agreed) {
-    return (
-      <>
-        <BackButton onClick={props.onBack}>Назад</BackButton>
-        <h1>Перед заполнением</h1>
-        <Card>
-          <p>
-            Нажимая «Согласен», вы разрешаете клинике обрабатывать введённые данные, в том числе сведения о здоровье, для оформления документов и лечения. Письменное согласие вы подпишете в клинике.
-          </p>
-          <Button variant="primary" size="lg" block onClick={() => setAgreed(true)}>
-            Согласен, заполнить
-          </Button>
-          <Button size="lg" block onClick={props.onBack}>
-            Заполню в клинике
-          </Button>
-        </Card>
-      </>
-    );
-  }
-  return part === 'data' ? <DataForm {...props} /> : <HealthForm {...props} />;
+  return (
+    <ConsentGate needed={props.prep.consent} onBack={props.onBack}>
+      {part === 'data' ? <DataForm {...props} /> : <HealthForm {...props} />}
+    </ConsentGate>
+  );
+}
+
+/** Письменного согласия ещё нет: берём его до ввода данных. */
+export function ConsentGate({ needed, onBack, children }: { needed: boolean; onBack: () => void; children: ReactNode }) {
+  const [agreed, setAgreed] = useState(!needed);
+  if (agreed) return children;
+  return (
+    <>
+      <BackButton onClick={onBack}>Назад</BackButton>
+      <h1>Перед заполнением</h1>
+      <Card>
+        <p>
+          Нажимая «Согласен», вы разрешаете клинике обрабатывать введённые данные, в том числе сведения о здоровье, для оформления документов и лечения. Письменное согласие вы подпишете в клинике.
+        </p>
+        <Button variant="primary" size="lg" block onClick={() => setAgreed(true)}>
+          Согласен, заполнить
+        </Button>
+        <Button size="lg" block onClick={onBack}>
+          Заполню в клинике
+        </Button>
+      </Card>
+    </>
+  );
 }
 
 function DataForm({ person, prep, onBack, onDone }: StepProps) {

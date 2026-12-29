@@ -7,7 +7,7 @@ import { APP_SCOPE, useApp } from './client';
 import { PinSetup } from './Pin';
 import s from './app.module.css';
 
-export function Profile({ phone, people, onAdd, onSignOut, onDeleted }: { phone: string; people: CabinetPerson[]; onAdd: () => void; onSignOut: () => Promise<void>; onDeleted: () => Promise<void> }) {
+export function Profile({ phone, people, onData, onAdd, onSignOut, onDeleted }: { phone: string; people: CabinetPerson[]; onData: (p: CabinetPerson) => void; onAdd: () => void; onSignOut: () => Promise<void>; onDeleted: () => Promise<void> }) {
   const { api, device } = useApp();
   const [face, setFace] = useState<'none' | 'off' | 'on'>('none');
   const [changing, setChanging] = useState(false);
@@ -27,6 +27,15 @@ export function Profile({ phone, people, onAdd, onSignOut, onDeleted }: { phone:
     <>
       <h1>Профиль</h1>
       <p className={s.muted}>Вход по номеру {phone}</p>
+      <Card aria-labelledby="data">
+        <h2 id="data">Личные данные</h2>
+        {people.map((p) => (
+          <button key={p.id} type="button" className={s.row} onClick={() => onData(p)}>
+            <b>{p.name}</b>
+            <small>Паспорт, адрес, почта, анкета здоровья</small>
+          </button>
+        ))}
+      </Card>
       <Card aria-labelledby="people">
         <h2 id="people">Кого вы записываете</h2>
         <p className={s.muted}>Напоминаем о визите уведомлением на телефон, а если оно не дойдёт, по SMS.</p>

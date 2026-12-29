@@ -33,12 +33,41 @@ export interface VisitPrep {
   health: boolean;
 }
 
+/** «Мои данные»: что записано в карточке. Правит карточку клиника, пациент присылает новое на сверку. */
+export interface PersonProfile {
+  fullName: string;
+  birthDate: string;
+  phone: string;
+  minor: boolean;
+  /** Номера документов сервер отдаёт закрытыми: целиком они пациенту не нужны, а телефон могут украсть. */
+  fields: ContractForm;
+  /** Поля, которые пациент прислал, а администратор ещё не сверил. В fields уже новое значение. */
+  pending: ContractField[];
+  consent: boolean;
+  health: { status: 'missing' | 'expired' | 'ok'; filledAt?: Iso };
+}
+
+/** Номера документов: закрываем всё, кроме двух первых и двух последних знаков. */
+export const SECRET_FIELDS: ContractField[] = ['passport', 'repDoc', 'inn'];
+export const hideNumber = (v: string) => [...v].map((c, i) => (i < 2 || i >= v.length - 2 || c === ' ' ? c : '•')).join('');
+
+/** Новый паспорт — новое и «кем выдан», другой представитель — и другой его паспорт: старая запись к ним не подходит. */
+export const changeErrors = (data: Partial<ContractForm>): Partial<Record<ContractField, string>> =>
+  ({
+    ...(data.passport?.trim() && !data.passportIssued?.trim() && { passportIssued: 'Укажите для нового документа' }),
+    ...(data.repName?.trim() && !data.repDoc?.trim() && { repDoc: 'Укажите паспорт этого представителя' }),
+  });
+
 /** Методы публичного фасада, которых нет у кабинета на сайте. */
 export interface AppApi extends CabinetApi {
   /** GET /me/people/{id}/prep. null: предстоящих визитов нет, данных без повода не собираем. */
   prep(personId: string): Promise<VisitPrep | null>;
   /** POST /me/people/{id}/submissions. В карточку попадёт после сверки администратором. */
   submitData(personId: string, data: Partial<ContractForm>, consent: boolean): Promise<void>;
+  /** GET /me/people/{id}/profile */
+  profile(personId: string): Promise<PersonProfile>;
+  /** POST /me/people/{id}/profile-changes. Визит не нужен: пациент сам решил обновить карточку. */
+  changeData(personId: string, data: Partial<ContractForm>, consent: boolean): Promise<void>;
   /** POST /me/people/{id}/health-form. Ответы на приёме подтверждает врач. */
   submitHealth(personId: string, answers: HealthAnswers, consent: boolean): Promise<void>;
   /** GET /me/people/{id}/reminders */
