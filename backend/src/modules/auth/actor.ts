@@ -19,23 +19,27 @@ export interface Actor {
   ip: string;
 }
 
-/** Пациент в кабинете на сайте (ЛК). Не сотрудник: прав и учётной записи у него нет. */
+/** Откуда пришёл пациент. Те же значения, что в appointment_history.channel. */
+export type PatientChannel = 'site' | 'mobile';
+/** Пациент в кабинете на сайте или в приложении (ЛК). Не сотрудник: прав и учётной записи у него нет. */
 export interface Visitor {
+  channel: PatientChannel;
   clinicId: string;
   sessionId: string;
   ip: string;
   userId?: undefined;
 }
 /** Экран в холле. sessionId — id устройства: по нему его действия находятся в журнале. */
-export interface Device extends Visitor {
+export interface Device extends Omit<Visitor, 'channel'> {
   kind: DeviceKind;
   name: string;
 }
 /** Кто изменил данные: сотрудник или сам пациент. */
 export type Author = Actor | Visitor;
 export type ClinicScope = Pick<Actor, 'clinicId'>;
-/** Подпись вместо имени сотрудника. */
-export const BY_PATIENT = 'пациент через сайт';
+const BY_PATIENT: Record<PatientChannel, string> = { site: 'пациент через сайт', mobile: 'пациент через приложение' };
+/** Подпись вместо имени сотрудника. Пусто, если действие выполнил не пациент. */
+export const byPatient = (channel: string | null | undefined): string | undefined => BY_PATIENT[channel as PatientChannel];
 
 export type AuthedRequest = FastifyRequest & { actor?: Actor; device?: Device };
 

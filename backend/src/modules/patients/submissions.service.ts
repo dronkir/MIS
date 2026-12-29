@@ -16,7 +16,7 @@ import { PatientsService } from './patients.service';
 export class SubmissionsService {
   constructor(private readonly patients: PatientsService) {}
 
-  /** Для будущего фасада киоска и приложения: он опознаёт пациента и проверяет PatientDataDto. */
+  /** Для фасада приложения и киоска: он опознаёт пациента и проверяет PatientDataDto. */
   async submit(trx: Trx, patientId: string, channel: SubmissionDto['channel'], data: PatientDataDto): Promise<void> {
     const payload = Object.fromEntries(SUBMISSION_FIELDS.filter((k) => data[k] !== undefined).map((k) => [k, data[k]]));
     if (data.phone !== undefined) {

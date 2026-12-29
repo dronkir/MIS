@@ -1,0 +1,38 @@
+/* Экран приложения, а не страница: ничего не прокручивается целиком и не выделяется долгим нажатием на кнопку. */
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+button {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.phone {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.phone > :last-child {
+  flex: 1;
+  min-height: 0;
+}
+.warning {
+  padding: calc(6px + env(safe-area-inset-top)) 16px 6px;
+  background: var(--c-attention-bg);
+  color: var(--c-attention-fg);
+  font-size: 13px;
+}
+/* Место под вырез экрана уже занято полосой. */
+.warned > :last-child {
+  padding-top: 0;
+}
+.update {
+  display: grid;
+  gap: 12px;
+  padding: calc(48px + env(safe-area-inset-top)) 24px 24px;
+  font-size: 16px;
+}

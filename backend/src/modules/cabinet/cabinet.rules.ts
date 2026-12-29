@@ -1,3 +1,4 @@
+import type { PatientChannel } from '../auth/actor';
 import type { PatientVisit } from '../schedule/visits.reader';
 import type { FreeDayDto } from '../schedule/schedule.dto';
 
@@ -24,8 +25,14 @@ export const CODES_PER_CLINIC_DAY = 300;
 export const IDENTIFY_PER_SESSION = 5;
 export const IDENTIFY_PER_PHONE_DAY = 10;
 export const NEW_PEOPLE_PER_PHONE_DAY = 5;
-export const SESSION_IDLE_MIN = 30;
-export const SESSION_MAX_HOURS = 12;
+/**
+ * На сайте сеанс короткий: компьютер может быть общим. Приложение стоит на личном телефоне и закрыто ПИН-кодом,
+ * а к стоматологу ходят раз в несколько месяцев: с коротким сеансом каждый вход стоил бы клинике SMS.
+ */
+export const SESSION: Record<PatientChannel, { idleMin: number; maxHours: number }> = {
+  site: { idleMin: 30, maxHours: 12 },
+  mobile: { idleMin: 90 * 24 * 60, maxHours: 365 * 24 },
+};
 
 export interface OfferRule {
   code: string;

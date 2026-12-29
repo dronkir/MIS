@@ -5,8 +5,13 @@ import { addMinutes } from '../../domain/time';
 import { call } from './client';
 
 const TOKEN = 'minimis-cabinet';
+/** Где лежит токен сеанса. У приложения это защищённое хранилище телефона (mobile/src/vault.ts). */
+export interface TokenStore {
+  get(): string | null;
+  set(token: string | null): void;
+}
 /** Токен живёт до закрытия вкладки: на общем компьютере следующий человек чужих записей не увидит. */
-const store = {
+const tabStore: TokenStore = {
   get: () => {
     try {
       return sessionStorage.getItem(TOKEN);
@@ -14,7 +19,7 @@ const store = {
       return memory;
     }
   },
-  set: (v: string | null) => {
+  set: (v) => {
     memory = v;
     try {
       if (v) sessionStorage.setItem(TOKEN, v);
@@ -28,9 +33,16 @@ let memory: string | null = null;
 
 /** Сервер отдаёт время в UTC, экраны ждут время клиники. */
 const local = <T extends { start: string }>(x: T): T => ({ ...x, start: addMinutes(x.start, 0) });
-const byId = (id: string) => ({ params: { path: { id } } });
+export const byId = (id: string) => ({ params: { path: { id } } });
 
-export function httpCabinetApi(baseUrl: string, onSignedOut: () => void): CabinetApi {
+/** Кто подключается: от этого зависят срок сеанса и пометка «сайт» или «приложение» у персонала. */
+export interface CabinetClient {
+  client: 'site' | 'mobile';
+  store: TokenStore;
+}
+
+/** Клиент публичного фасада от имени вошедшего пациента. */
+export function patientHttp(baseUrl: string, onSignedOut: () => void, store: TokenStore) {
   // Сеанс в заголовке: cookie не нужны, и сервер их с чужого сайта не принимает.
   const http = createApiClient(baseUrl, 'omit');
   http.use({
@@ -45,6 +57,11 @@ export function httpCabinetApi(baseUrl: string, onSignedOut: () => void): Cabine
       onSignedOut();
     },
   });
+  return http;
+}
+
+export function httpCabinetApi(baseUrl: string, onSignedOut: () => void, { client, store }: CabinetClient = { client: 'site', store: tabStore }): CabinetApi {
+  const http = patientHttp(baseUrl, onSignedOut, store);
   const visit = <T extends { start: string; end: string }>(a: T): T => ({ ...local(a), end: addMinutes(a.end, 0) });
 
   return {
@@ -64,7 +81,7 @@ export function httpCabinetApi(baseUrl: string, onSignedOut: () => void): Cabine
     },
     sendCode: (phone, consent) => call(http.POST('/api/public/v1/auth/otp', { body: { phone, consent } })),
     async verifyCode(phone, code) {
-      store.set((await call(http.POST('/api/public/v1/auth/otp/verify', { body: { phone, code } }))).token);
+      store.set((await call(http.POST('/api/public/v1/auth/otp/verify', { body: { phone, code, client } }))).token);
     },
     identify: (birthDate) => call(http.POST('/api/public/v1/me/identify', { body: { birthDate } })),
     addPerson: (input) => call(http.POST('/api/public/v1/me/people', { body: input })),

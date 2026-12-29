@@ -14,7 +14,7 @@ export function allowSiteOrigins(app: NestFastifyApplication, origins = process.
     const ok = origin !== undefined && allowed.has(origin);
     if (ok) reply.header('access-control-allow-origin', origin);
     if (req.method !== 'OPTIONS') return done();
-    if (ok) reply.header('access-control-allow-methods', 'GET, POST, PATCH').header('access-control-allow-headers', 'authorization, content-type').header('access-control-max-age', '600');
+    if (ok) reply.header('access-control-allow-methods', 'GET, POST, PATCH, PUT, DELETE').header('access-control-allow-headers', 'authorization, content-type').header('access-control-max-age', '600');
     void reply.status(204).send();
   });
 }

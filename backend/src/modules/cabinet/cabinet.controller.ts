@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiCreatedResponse, ApiNoContentResponse, ApiOkResponse, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import type { FastifyRequest } from 'fastify';
 import { Public } from '../auth/access';
@@ -14,14 +14,19 @@ import {
   IdentifyDto,
   MoveDto,
   NewPersonDto,
+  PrepDto,
+  RemindersDto,
   SendCodeDto,
   SessionTokenDto,
   SlotsQueryDto,
+  SubmitDataDto,
+  SubmitHealthDto,
   VerifyCodeDto,
   VersionDto,
 } from './cabinet.dto';
 import { CabinetAuthService, CabinetGuard, CurrentPatient, type PatientSession } from './cabinet-auth.service';
 import { CabinetService } from './cabinet.service';
+import { PrepService } from './prep.service';
 
 /** Публичный фасад (architecture.md, 4.3). Только эти адреса видны из интернета. */
 export const PUBLIC_PREFIX = 'api/public/v1';
@@ -54,7 +59,7 @@ export class CabinetController {
   @HttpCode(200)
   @ApiOkResponse({ type: SessionTokenDto })
   async verify(@Body() dto: VerifyCodeDto, @Req() req: FastifyRequest): Promise<SessionTokenDto> {
-    return { token: await this.auth.verify(dto.phone, dto.code, req.ip) };
+    return { token: await this.auth.verify(dto.phone, dto.code, req.ip, dto.client) };
   }
 }
 
@@ -69,7 +74,48 @@ export class MyCabinetController {
   constructor(
     private readonly auth: CabinetAuthService,
     private readonly cabinet: CabinetService,
+    private readonly prep: PrepService,
   ) {}
+
+  @Delete('me')
+  @HttpCode(204)
+  @ApiNoContentResponse({ description: 'Удалить доступ: закрыть все сеансы номера. Карточка остаётся в клинике' })
+  deleteAccess(@CurrentPatient() s: PatientSession): Promise<void> {
+    return this.auth.deleteAccess(s);
+  }
+
+  @Get('me/people/:id/prep')
+  @ApiOkResponse({ type: PrepDto, description: 'Что пациенту осталось сделать до ближайшего визита' })
+  visitPrep(@CurrentPatient() s: PatientSession, @Id() id: string): Promise<PrepDto> {
+    return this.prep.prep(s, id);
+  }
+
+  @Post('me/people/:id/submissions')
+  @HttpCode(204)
+  @ApiNoContentResponse({ description: 'Данные для договора. В карточку попадут после сверки администратором' })
+  submitData(@CurrentPatient() s: PatientSession, @Id() id: string, @Body() dto: SubmitDataDto): Promise<void> {
+    return this.prep.submitData(s, id, dto);
+  }
+
+  @Post('me/people/:id/health-form')
+  @HttpCode(204)
+  @ApiNoContentResponse({ description: 'Анкета здоровья. Ответы на приёме подтверждает врач' })
+  submitHealth(@CurrentPatient() s: PatientSession, @Id() id: string, @Body() dto: SubmitHealthDto): Promise<void> {
+    return this.prep.submitHealth(s, id, dto);
+  }
+
+  @Get('me/people/:id/reminders')
+  @ApiOkResponse({ type: RemindersDto })
+  reminders(@CurrentPatient() s: PatientSession, @Id() id: string): Promise<RemindersDto> {
+    return this.prep.reminders(s, id);
+  }
+
+  @Put('me/people/:id/reminders')
+  @HttpCode(204)
+  @ApiNoContentResponse({ description: 'Выключить: отозвать согласие на напоминания' })
+  setReminders(@CurrentPatient() s: PatientSession, @Id() id: string, @Body() dto: RemindersDto): Promise<void> {
+    return this.prep.setReminders(s, id, dto.on);
+  }
 
   @Post('auth/logout')
   @HttpCode(204)
