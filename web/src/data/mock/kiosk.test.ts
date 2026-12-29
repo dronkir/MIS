@@ -22,10 +22,10 @@ beforeEach(async () => {
   m.setMockViewer({ name: 'admin', permissions: ROLE_PERMISSIONS.admin });
 });
 
-it('с документами отмечается сразу, администратор не нужен', async () => {
+it('с документами отмечается сразу, документы оформлять не нужно', async () => {
   const needs = await enter('+7 900 000-00-22', '1984-12-24');
   expect(needs).toMatchObject({ already: false, data: [], consent: false, health: false });
-  expect((await kiosk.result()).desk).toBe(false);
+  expect((await kiosk.result()).papers).toBe(false);
   expect(await visit('p-krylova')).toMatchObject({ status: 'arrived', arrivedVia: 'kiosk', adminDocsReady: true });
   // На табло визит теперь ждёт приглашения.
   expect((await api.board()).rooms.flatMap((r) => r.next).find((v) => v.start.includes('T13:15'))?.arrived).toBe(true);
@@ -46,7 +46,7 @@ it('впервые: «Пришёл» ставится сразу, данные �
   await expect(kiosk.submitData({ ...DATA, address: '' }, true)).rejects.toMatchObject({ code: 'VALIDATION' });
   await kiosk.submitData(DATA, true);
   await kiosk.submitHealth({ ...healthy, diabetes: { value: 'yes', detail: '2 типа' } }, true);
-  expect((await kiosk.result()).desk).toBe(true);
+  expect((await kiosk.result()).papers).toBe(true);
 
   const before = await api.patientSummary('p-nikitina');
   expect(before.patient.passport).toBeUndefined();
@@ -55,9 +55,9 @@ it('впервые: «Пришёл» ставится сразу, данные �
   expect((await api.patientSummary('p-nikitina')).patient).toMatchObject(DATA);
 });
 
-it('присланное заранее второй раз не спрашивает, но отправляет к администратору', async () => {
+it('присланное заранее второй раз не спрашивает, но напоминает о паспорте', async () => {
   expect((await enter('+7 900 000-00-02', '1992-09-21')).data).toEqual([]);
-  expect((await kiosk.result()).desk).toBe(true);
+  expect((await kiosk.result()).papers).toBe(true);
 });
 
 it('поля, которые уже есть в карточке, с киоска не меняются', async () => {

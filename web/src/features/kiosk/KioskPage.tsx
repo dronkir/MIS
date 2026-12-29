@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useSession } from '../../app/session';
+import { kioskClinicPhone } from '../../data/kiosk';
 import { LinkButton } from '../../ui';
 import { Kiosk } from './Kiosk';
 import s from './kiosk.module.css';
@@ -33,7 +34,7 @@ export function KioskPage() {
         <LinkButton to="/board">К табло</LinkButton>
       </div>
       <div className={portrait ? `${s.frame} ${s.portrait}` : s.frame}>
-        <Kiosk now={now} today={today} />
+        <Kiosk now={now} today={today} clinicPhone={kioskClinicPhone} />
       </div>
     </div>
   );

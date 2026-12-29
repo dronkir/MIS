@@ -419,7 +419,7 @@
   color: var(--c-text);
   font-variant-numeric: tabular-nums;
 }
-.desk {
+.papers {
   display: flex;
   flex-direction: column;
   gap: calc(var(--u) * 0.6);
@@ -429,7 +429,7 @@
   background: var(--c-attention-bg);
   color: var(--c-attention-fg);
 }
-.desk b {
+.papers b {
   font-size: calc(var(--u) * 2.6);
 }
 
