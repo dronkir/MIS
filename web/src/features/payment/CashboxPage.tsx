@@ -9,6 +9,7 @@ import { formatDate, hhmm } from '../../domain/time';
 import type { ClinicStatus } from '../../domain/types';
 import { Badge, Button, Callout, Card, ErrorState, Loading, Modal, numClass, PageHeader, Table, useToast } from '../../ui';
 import { ToPayQueue } from '../shared/ToPayQueue';
+import { KioskCashbox } from './KioskCashbox';
 import s from './payment.module.css';
 
 export function CashboxPage() {
@@ -20,6 +21,7 @@ export function CashboxPage() {
       <PageHeader title="Касса" meta={status.data && (shift ? <span>Смена № {shift.number} открыта {formatDate(shift.openedAt)} в {hhmm(shift.openedAt)}</span> : <span>Смена закрыта</span>)} />
       {can('discount.approve') && <DiscountRequests />}
       <ToPayQueue />
+      {DATA_SOURCE === 'demo' && <KioskCashbox />}
       <Problems />
       {status.isLoading && <Loading />}
       {status.error && !status.data && <ErrorState error={status.error} />}

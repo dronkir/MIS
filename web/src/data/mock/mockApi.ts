@@ -350,7 +350,8 @@ const { stockUsage, ...backoffice } = createBackofficeMock({
       .map((e) => ({ id: e.id, name: shortNameOf(e) })),
 });
 
-const billing = createBillingMock({ require, audit, delay, nextId, who: () => viewer.name, db, cashShifts, patientById, apptById, view, employeeName, roomName, initials, debtOf });
+const kioskAudit = (action: string, details: string) => void db.audit.push({ at: fx.DEMO_NOW, who: 'пациент в киоске', action, details });
+const billing = createBillingMock({ require, audit, kioskAudit, delay, nextId, who: () => viewer.name, db, cashShifts, patientById, apptById, view, employeeName, roomName, initials, debtOf });
 
 const patientAudit = (action: string, details: string) => void db.audit.push({ at: fx.DEMO_NOW, who: 'пациент', action, details });
 const patientSide = { db, shifts, blocks, doctors: staff.doctors, nextId, delay, audit: patientAudit };
@@ -361,7 +362,22 @@ export const mockCabinetApi = createCabinetMock({ ...patientSide, via: VIA_SITE 
 export const mockAppApi = createAppMock({ ...patientSide, db, via: VIA_APP });
 
 /** Киоск в холле: приход отмечает сам пациент, по правилам администратора. */
-export const mockKioskApi = createKioskMock({ ...patientSide, db, markArrived, audit: (action, details) => db.audit.push({ at: fx.DEMO_NOW, who: 'пациент в киоске', action, details }) });
+export const mockKioskApi = createKioskMock({ ...patientSide, db, markArrived, pay: billing.kioskPay, audit: kioskAudit });
+
+/** Касса киоска: что она приняла и какие оплаты надо проверить в банке. */
+export const mockKioskCashbox = {
+  async state() {
+    require('payment.create');
+    return delay(billing.kioskPay.cashbox());
+  },
+  async resolve({ id, paid }: { id: string; paid: boolean }) {
+    require('payment.create');
+    billing.kioskPay.resolve(id, paid);
+    return delay(undefined);
+  },
+};
+/** Демо: как ответит банк или касса киоска. */
+export const setKioskDemo = billing.kioskPay.setDemo;
 
 /** Демо: выдернуть кассу из сети, чтобы проверить КСС-07. */
 export const setMockFiscalOnline = (online: boolean) => {

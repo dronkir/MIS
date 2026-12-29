@@ -86,7 +86,7 @@ function VisitPayment({ ctx }: { ctx: PaymentContext }) {
   const dir = useDirectory();
   const { shift, ready: shiftOpen, fiscalOnline, notice: shiftNotice } = useShift();
   const [discountId, setDiscountId] = useState('');
-  const [method, setMethod] = useState<Method>('card');
+  const [method, setMethod] = useState<Method>(ctx.cashWanted ? 'cash' : 'card');
   const [useAdvance, setUseAdvance] = useState(ctx.advanceKop > 0);
   const [single, setSingle] = useState('');
   const [cardIn, setCardIn] = useState('');

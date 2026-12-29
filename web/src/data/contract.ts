@@ -232,6 +232,8 @@ export interface ToPayItem {
   closedAt: Iso;
   visitDueKop: Kop;
   debtKop: Kop;
+  /** Пациент выбрал в киоске наличные, или киоск сейчас проводит оплату. */
+  kiosk?: 'cash' | 'paying';
 }
 
 export interface PaymentLine {
@@ -249,6 +251,8 @@ export interface PaymentContext {
   lines: PaymentLine[];
   advanceKop: Kop;
   patientEmail?: string;
+  /** Пациент выбрал наличные в киоске. */
+  cashWanted?: boolean;
   /** Последний запрос разовой скидки на этот визит. */
   discountRequest?: { id: string; percent: number; status: 'pending' | 'approved' | 'declined'; decidedBy?: string };
 }

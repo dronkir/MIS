@@ -244,7 +244,7 @@ describeApi('Касса (КСС)', (clinic) => {
   });
 
   describe('права', () => {
-    it.each(['operator', 'doctor', 'assistant'] as const)('%s к деньгам не допущен', async (role) => {
+    it.each(['operator', 'doctor'] as const)('%s к деньгам не допущен', async (role) => {
       const c = await clinic.as(role);
       const { id, patientId } = await visit();
       const replies = [
@@ -263,6 +263,14 @@ describeApi('Касса (КСС)', (clinic) => {
       expect(replies.map((r) => r.status)).toEqual(replies.map(() => 403));
       expect((await c.get('/cash-shifts/current')).body.cashShift.cashier).toBe('');
       expect((await c.get(`/patients/${patientId}/receipts`)).status).toBe(role === 'operator' ? 403 : 200);
+    });
+
+    it('ассистент принимает наличные, но не возвращает деньги и не согласует скидки', async () => {
+      const c = await clinic.as('assistant');
+      const { id, patientId } = await visit();
+      expect((await desk.pay(id, [{ kind: 'cash', amountKop: ALL }], { client: c })).status).toBe(201);
+      expect((await c.get(`/patients/${patientId}/refundable`)).status).toBe(403);
+      expect((await c.get('/discount-requests')).status).toBe(403);
     });
 
     it('администратор не возвращает деньги, не заводит и не согласует скидки', async () => {
