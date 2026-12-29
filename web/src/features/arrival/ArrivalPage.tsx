@@ -8,13 +8,13 @@ import { docLabel, findDoc, idsKindsFor, IDS_LABEL } from '../../domain/consents
 import { ageOn, formatDate, hhmm } from '../../domain/time';
 import { maskPhone, phoneError } from '../../domain/masks';
 import type { DocumentKind, Patient, SubmissionField } from '../../domain/types';
-import { Badge, Button, Callout, Card, ErrorState, Loading, PageHeader, PhoneField, SelectField, Steps, TextField, useToast } from '../../ui';
+import { Badge, Button, Callout, Card, ErrorState, LinkButton, Loading, PageHeader, PhoneField, SelectField, Steps, TextField, useToast } from '../../ui';
 import s from './arrival.module.css';
 import { SubmissionReview } from './SubmissionReview';
 
 type Form = ContractForm & { phone: string; sex: Patient['sex'] };
 
-const ADMIN_DOCS: { kind: DocumentKind; why: string; required: boolean }[] = [
+const ARRIVAL_DOCS: { kind: DocumentKind; why: string; required: boolean }[] = [
   { kind: 'contract', why: 'Обязателен до оказания платных услуг (Правила, утв. ПП РФ № 659 от 30.05.2026)', required: true },
   { kind: 'pd_consent', why: '152-ФЗ, включая данные о здоровье', required: true },
   { kind: 'reminders_consent', why: 'Факт обращения в клинику — врачебная тайна, без согласия напоминания не отправляются', required: false },
@@ -22,7 +22,9 @@ const ADMIN_DOCS: { kind: DocumentKind; why: string; required: boolean }[] = [
 
 export function ArrivalPage() {
   const { appointmentId = '' } = useParams();
-  const { today } = useSession();
+  const { today, can } = useSession();
+  // Врач и ассистент приходят сюда из своего списка приёмов и возвращаются в него.
+  const back = can('doctor.day') ? { to: '/my-day', label: 'Мои приёмы' } : { to: '/schedule', label: 'Расписание' };
   const navigate = useNavigate();
   const toast = useToast();
   const appt = useAppointment(appointmentId);
@@ -118,8 +120,8 @@ export function ArrivalPage() {
   const doArrive = (withoutDocs: boolean) =>
     arrive.mutate(undefined, {
       onSuccess: () => {
-        toast.notify(withoutDocs ? 'Отмечено «Пришёл». Приём заблокирован, пока нет договора и согласия на ПДн.' : 'Пациент передан врачу.');
-        navigate('/schedule');
+        toast.notify(withoutDocs ? 'Отмечено «Пришёл». Приём заблокирован, пока нет договора и согласия на ПДн.' : 'Приход оформлен, можно начинать приём.');
+        navigate(back.to);
       },
       onError: toast.fail,
     });
@@ -129,7 +131,7 @@ export function ArrivalPage() {
   return (
     <>
       <PageHeader
-        back={{ to: '/schedule', label: 'Расписание' }}
+        back={back}
         title={`Оформление прихода: ${patient.lastName} ${patient.firstName} ${patient.middleName}`}
         meta={
           <>
@@ -140,7 +142,7 @@ export function ArrivalPage() {
           </>
         }
       />
-      <Steps label="Шаги оформления" steps={['1. Данные для договора', '2. Документы и подписи', '3. Пришёл, передать врачу']} current={step} />
+      <Steps label="Шаги оформления" steps={['1. Данные для договора', '2. Документы и подписи', '3. Можно начинать приём']} current={step} />
 
       <div className={s.layout}>
         <div className={s.main}>
@@ -203,7 +205,7 @@ export function ArrivalPage() {
             </div>
             {!dataOk && <span className={s.muted}>Сначала сохраните данные: они подставляются в договор.</span>}
             <ul className={s.docs}>
-              {ADMIN_DOCS.map((d) => {
+              {ARRIVAL_DOCS.map((d) => {
                 const found = findDoc(patient, d.kind);
                 // Согласие отозвано: чтобы напоминания вернулись, пациент подписывает его заново.
                 const doc = d.kind === 'reminders_consent' && !patient.reminderChannel ? undefined : found;
@@ -249,7 +251,7 @@ export function ArrivalPage() {
                 <span className={s.docName}>
                   <b>Анкета здоровья</b>
                   <span className={s.muted}>
-                    Пациент заполняет онлайн по ссылке до визита или врач вместе с пациентом на приёме. Ответы администратору не видны.
+                    Пациент заполняет сам в киоске, приложении или по ссылке либо врач вместе с пациентом на приёме.
                   </span>
                 </span>
                 <Badge>До осмотра</Badge>
@@ -273,14 +275,14 @@ export function ArrivalPage() {
               </li>
             </ul>
             <span className={s.muted}>
-              Напоминания уходят по SMS и только с подписанным согласием. Пациент может отказаться в любой момент: ответить «СТОП» или сказать на ресепшене.
+              Напоминания уходят по SMS и только с подписанным согласием. Пациент может отказаться в любой момент: ответить «СТОП» или сказать сотруднику клиники.
             </span>
           </Card>
         </div>
 
         <aside className={s.aside}>
           <Card accent aria-labelledby="gate-title">
-            <h2 id="gate-title">3. Можно ли передать врачу</h2>
+            <h2 id="gate-title">3. Можно ли начинать приём</h2>
             <ul className={s.gate}>
               <li>
                 <span>Данные для договора</span>
@@ -302,12 +304,21 @@ export function ArrivalPage() {
               ))}
             </ul>
             {alreadyArrived ? (
-              <Callout tone="ok">Пациент уже отмечен как пришедший.</Callout>
+              <>
+                {docsOk && dataOk ? (
+                  <Callout tone="ok">Пациент отмечен, документы оформлены.</Callout>
+                ) : (
+                  <Callout tone="danger">Пациент отмечен. Без договора и согласия на ПДн врач не сможет начать приём.</Callout>
+                )}
+                <LinkButton to={back.to} variant="primary" size="lg" block>
+                  {docsOk && dataOk ? 'Готово' : 'Вернуться без документов'}
+                </LinkButton>
+              </>
             ) : (
               <>
                 {!docsOk && <Callout tone="danger">Без договора и согласия на ПДн врач не сможет начать приём.</Callout>}
                 <Button variant="primary" size="lg" block disabled={!docsOk || !dataOk || arrive.isPending} onClick={() => doArrive(false)}>
-                  Пришёл, передать врачу
+                  Пришёл, документы оформлены
                 </Button>
                 {!docsOk && (
                   <Button block disabled={arrive.isPending} onClick={() => doArrive(true)}>
@@ -321,7 +332,7 @@ export function ArrivalPage() {
           <Card>
             <b>Повторный визит</b>
             <span className={s.muted}>
-              Если у пациента есть все документы, этот экран не открывается: «Пришёл» ставится одной кнопкой в расписании. Если план переходит к новому виду лечения, врач возьмёт новое ИДС у себя.
+              Если у пациента есть все документы, этот экран не открывается: «Пришёл» ставится одной кнопкой в расписании. Если план переходит к новому виду лечения, врач возьмёт новое ИДС.
             </span>
             <b>Сканы</b>
             <span className={s.muted}>Подпись отмечается сразу, скан можно приложить до конца дня. Документы без скана попадут в список на закрытии смены.</span>

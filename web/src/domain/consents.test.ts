@@ -14,7 +14,7 @@ describe('startGate (К-3: «Начать приём» без документо
     const gate = startGate(base, [{ idsKind: 'endo' }]);
     expect(gate.every((g) => !g.ok)).toBe(true);
     expect(gate.find((g) => g.key === 'ids_endo')?.owner).toBe('doctor');
-    expect(gate.find((g) => g.key === 'contract')?.owner).toBe('admin');
+    expect(gate.find((g) => g.key === 'contract')?.owner).toBe('arrival');
   });
   it('ИДС нужен на каждый вид вмешательства визита', () => {
     const p = { ...base, documents: [

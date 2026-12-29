@@ -363,9 +363,6 @@ export class AppointmentsService {
       const { today } = await this.roster.clock(trx, actor.clinicId);
       const [day] = await clinicDays(trx, actor.clinicId, today, today);
       if (a.start < day!.start || a.start >= day!.end) throw new ApiException('INVALID_STATUS', 'Пригласить можно только в день визита.');
-      if (!(await this.patients.briefs(actor, [a.patientId], trx)).get(a.patientId)?.adminDocsReady) {
-        throw new ApiException('DOCS_NOT_READY', 'Сначала администратор оформляет договор и согласие на ПДн.');
-      }
       const busy = await trx
         .selectFrom('appointment')
         .select('id')

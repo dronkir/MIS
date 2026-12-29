@@ -46,11 +46,11 @@ export function ActionList({ appointments, roomName }: { appointments: Appointme
   const ofDay = appointments.filter((a) => a.cancelRequestedAt && ['booked', 'confirmed'].includes(a.status));
   const cancelRequests = [...ofDay, ...requested.filter((a) => !ofDay.some((x) => x.id === a.id))];
   const when = (at: string) => (clinicParts(at).date === today ? hhmm(at) : `${formatDayMonth(at)}, ${hhmm(at)}`);
-  // Приход оформляет администратор. Оператору КЦ первичный пациент важен, только если не подтвердил визит.
+  // Приход оформляют в клинике. Оператору КЦ первичный пациент важен, только если не подтвердил визит.
   const canArrive = can('appointment.arrive');
   const firstVisits = appointments.filter((a) => canArrive && a.firstVisit && ['booked', 'confirmed'].includes(a.status));
   const unconfirmed = appointments.filter((a) => a.status === 'booked' && !a.cancelRequestedAt && !(canArrive && a.firstVisit) && new Date(a.start) > new Date(now)).sort((a, b) => a.start.localeCompare(b.start));
-  // Пациент пришёл, а приём не начать: врач стоит, пока администратор не оформит документы.
+  // Пациент пришёл, а приём не начать: врач ждёт, пока не оформлены документы.
   const doctorWaits = appointments.filter((a) => canArrive && a.status === 'arrived' && !a.adminDocsReady && clinicParts(a.start).date === today);
   const [showAll, setShowAll] = useState(false);
   const shown = showAll ? unconfirmed : unconfirmed.slice(0, UNCONFIRMED_SHOWN);

@@ -20,9 +20,11 @@ export const ROLE_PERMISSIONS: Record<RoleCode, Permission[]> = {
   // Решение 24.12: оператор КЦ записывает, создаёт пациента, смотрит его данные, отменяет и переносит визиты.
   // Приход, оплату и документы ведёт администратор на месте; медицинские сведения оператору не отдаются.
   operator: ['schedule.view', 'appointment.create', 'appointment.manage', 'patient.view'],
+  // Решение 29.12: администраторов в клинике не будет. Приход и документы пациента оформляет врач или ассистент.
   doctor: [
     'schedule.view',
     'doctor.day',
+    'appointment.arrive',
     'appointment.start',
     'patient.view',
     'patient.card.view',
@@ -36,12 +38,11 @@ export const ROLE_PERMISSIONS: Record<RoleCode, Permission[]> = {
     'report.view',
     'report.own.view',
   ],
-  // Решение владельца 22.12: в расписании, приёме и карточке ассистент ничего не меняет — только смотрит. Начать приём, план, формулу,
+  // Решение владельца 22.12: приём и медицинскую карту ассистент только смотрит. С 29.12 он оформляет приход и документы. Начать приём, план, формулу,
   // ИДС, анкету и дневник ведёт врач.
   // Решение 23.12: в разделе «Материалы» ассистент работает (заказы, приёмка, перемещения), но без закупочных цен.
   // Решение 23.12: ассистент составляет черновик графика. Утверждает и меняет табель управляющая.
-  // Решение 29.12: администраторов в клинике не будет, документы пациента оформляет врач или ассистент.
-  assistant: ['schedule.view', 'doctor.day', 'patient.view', 'patient.card.view', 'patient.edit', 'patient.medical.view', 'plan.view', 'materials.manage', 'report.view', 'roster.edit'],
+  assistant: ['schedule.view', 'doctor.day', 'appointment.arrive', 'patient.view', 'patient.card.view', 'patient.edit', 'patient.medical.view', 'plan.view', 'materials.manage', 'report.view', 'roster.edit'],
   manager: [
     'schedule.view',
     'appointment.create',

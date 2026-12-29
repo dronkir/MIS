@@ -51,27 +51,25 @@ it('снятая отметка «Пришёл» убирает и пригла�
   expect((await visit('p-sokolov')).called).toBeUndefined();
 });
 
-it('приглашает администратор или лечащий врач, остальные нет', async () => {
+it('приглашает тот, кто отмечает приход: врач, ассистент, но не оператор', async () => {
   const a = await visit('p-sokolov');
-  as('doctor', 'd-zhukova');
-  await expect(api.invite(a.id, a.version)).rejects.toMatchObject({ code: 'NOT_TREATING_DOCTOR' });
-  for (const role of ['operator', 'assistant'] as RoleCode[]) {
-    as(role, 'd-orlova');
-    await expect(api.invite(a.id, a.version)).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
-    await expect(api.board()).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
-  }
-  as('doctor', 'd-orlova');
+  as('operator');
+  await expect(api.invite(a.id, a.version)).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+  await expect(api.board()).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+  as('assistant', 'd-orlova');
   await api.invite(a.id, a.version);
+  as('doctor', 'd-orlova');
+  await api.invite(a.id, (await visit('p-sokolov')).version);
 });
 
-it('в занятый кабинет, без отметки «Пришёл» и без документов пригласить нельзя', async () => {
+it('в занятый кабинет и без отметки «Пришёл» пригласить нельзя, а без документов можно: их оформят в кабинете', async () => {
   const notArrived = await visit('p-krylova');
   await expect(api.invite(notArrived.id, notArrived.version)).rejects.toMatchObject({ code: 'INVALID_STATUS' });
   await api.setStatus(notArrived.id, 'arrived', notArrived.version);
   const busy = await visit('p-krylova');
   await expect(api.invite(busy.id, busy.version)).rejects.toMatchObject({ code: 'ROOM_BUSY' });
 
-  const first = await visit('p-lebedev');
+  const first = await visit('p-nikitina');
   await api.setStatus(first.id, 'arrived', first.version);
-  await expect(api.invite(first.id, first.version + 1)).rejects.toMatchObject({ code: 'DOCS_NOT_READY' });
+  await expect(api.invite(first.id, first.version + 1)).rejects.toMatchObject({ code: 'ROOM_BUSY' });
 });

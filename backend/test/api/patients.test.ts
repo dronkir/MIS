@@ -149,9 +149,10 @@ describeApi('Пациенты (ПАЦ)', (clinic) => {
     const mark = (c: Client, kind: string, action = 'sign') => c.post(`/patients/${id}/documents`, { kind, action });
     expect((await mark(admin, 'contract', 'scan')).body.code).toBe('INVALID_STATUS');
     expect((await mark(admin, 'ids_therapy')).body.code).toBe('PERMISSION_DENIED');
-    expect((await mark(doctor, 'contract')).body.code).toBe('PERMISSION_DENIED');
+    expect((await mark(operator, 'contract')).body.code).toBe('PERMISSION_DENIED');
+    expect((await mark(assistant, 'ids_therapy')).body.code).toBe('PERMISSION_DENIED');
     expect((await mark(admin, 'health_form')).status).toBe(422);
-    for (const [c, kind, action] of [[admin, 'contract'], [admin, 'contract'], [admin, 'contract', 'scan'], [admin, 'pd_consent'], [admin, 'reminders_consent'], [doctor, 'ids_therapy']] as [Client, string, string?][]) {
+    for (const [c, kind, action] of [[admin, 'contract'], [admin, 'contract'], [admin, 'contract', 'scan'], [assistant, 'pd_consent'], [admin, 'reminders_consent'], [doctor, 'ids_therapy']] as [Client, string, string?][]) {
       expect((await mark(c, kind, action)).status).toBe(204);
     }
     const s = await card(admin, id);
@@ -218,7 +219,7 @@ describeApi('Пациенты (ПАЦ)', (clinic) => {
     expect(s.patient.phone).toBe(before);
     expect(s.submission).toMatchObject({ channel: 'kiosk', data: { phone: '+79119990002', address: 'Тверь' } });
     expect(s.submission.data).not.toHaveProperty('lastName');
-    expect(await card(doctor, id)).not.toHaveProperty('submission');
+    expect(await card(assistant, id)).toHaveProperty('submission');
     expect(await card(operator, id)).not.toHaveProperty('submission');
 
     const url = `/patients/${id}/submissions/${s.submission.id}/review`;
@@ -288,9 +289,9 @@ describeApi('Пациенты (ПАЦ)', (clinic) => {
     expect(await denied(admin)).toEqual(['ids', ...medical]);
     expect(await denied(await clinic.as('manager'))).toEqual(['ids', ...medical]);
     expect(await denied(operator)).toEqual(['update', 'timeline', 'markers', 'resolve', 'contract', 'ids', ...medical, 'review']);
-    expect(await denied(doctor)).toEqual(['create', 'update', 'markers', 'contract', 'review']);
-    // Ассистент только смотрит (решение 22.12).
-    expect(await denied(assistant)).toEqual(Object.keys(calls).filter((k) => k !== 'timeline'));
+    expect(await denied(doctor)).toEqual(['create', 'markers']);
+    // Медицинские сведения ассистент только смотрит (22.12), а документы и данные для договора оформляет (29.12).
+    expect(await denied(assistant)).toEqual(['create', 'markers', 'complaint', 'resolve', 'ids', ...medical]);
     expect((await clinic.anonymous().get('/patients')).status).toBe(401);
   });
 });
