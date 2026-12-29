@@ -219,7 +219,7 @@ export function BookingPage() {
   };
 
   const finish = () => {
-    toast.notify(rescheduleId ? 'Запись перенесена.' : 'Пациент записан. SMS-подтверждение уйдёт, если есть согласие на напоминания.');
+    toast.notify(rescheduleId ? 'Запись перенесена.' : 'Пациент записан.');
     navigate(`/schedule?date=${date}`);
   };
 
@@ -448,7 +448,7 @@ export function BookingPage() {
               {!summary.data
                 ? 'Выберите пациента, услугу и время.'
                 : summary.data.patient.reminderChannel
-                ? 'Пациенту уйдёт подтверждение записи. Напоминания — по согласию из карточки.'
+                ? 'Перед визитом пациенту уйдёт напоминание.'
                 : 'Согласия на напоминания нет: SMS не уйдёт. Сообщите пациенту время сами.'}
             </span>
             {submitted && problems.length > 0 && (

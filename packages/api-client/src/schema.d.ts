@@ -452,6 +452,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/patients/{id}/reminders/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PatientsController_stopReminders"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/patients/{id}/health-form": {
         parameters: {
             query?: never;
@@ -942,6 +958,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["AppointmentsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/appointments/cancel-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AppointmentsController_cancelRequests"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1924,6 +1956,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/recalls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RecallsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recalls/{id}/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RecallsController_attempt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["NotificationsController_log"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["NotificationsController_view"];
+        put: operations["NotificationsController_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/v1/info": {
         parameters: {
             query?: never;
@@ -2404,7 +2500,7 @@ export interface components {
             /** @description Последняя анкета. Только с patient.medical.view */
             healthForm?: components["schemas"]["HealthFormDto"];
             /** @enum {string|null} */
-            reminderChannel: "telegram" | "sms" | null;
+            reminderChannel: "max" | "sms" | null;
             documents: components["schemas"]["PatientDocumentDto"][];
             /** @description Ручные маркеры */
             markers: components["schemas"]["MarkerCode"][];
@@ -3876,6 +3972,94 @@ export interface components {
             /** @description Каждая партия склада. Нет товара — 0 */
             counts: components["schemas"]["BatchCountDto"][];
         };
+        RecallAttemptDto: {
+            /** Format: date-time */
+            at: string;
+            by: string;
+            /** @enum {string} */
+            outcome: "no_answer" | "call_later" | "declined";
+            note?: string;
+        };
+        RecallTaskDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            patientId: string;
+            patientName: string;
+            patientPhone: string;
+            reason: string;
+            /**
+             * Format: date
+             * @description Срок врача или день, когда пациент просил перезвонить
+             */
+            dueDate: string;
+            /** @description Маркер «Только сообщения, не звонить» */
+            noCalls?: boolean;
+            attempts: components["schemas"]["RecallAttemptDto"][];
+        };
+        RecallAttemptInputDto: {
+            /** @enum {string} */
+            outcome: "no_answer" | "call_later" | "declined";
+            /**
+             * Format: date
+             * @description Обязательна для call_later
+             */
+            nextDate?: string;
+            /** @description Обязателен для declined */
+            note?: string;
+        };
+        NotificationLogEntryDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            at: string;
+            patientName: string;
+            kind: string;
+            /** @enum {string|null} */
+            channel: "max" | "sms" | null;
+            /**
+             * @description sent — шлюз принял, отчёта о доставке ещё нет
+             * @enum {string}
+             */
+            status: "queued" | "sent" | "delivered" | "confirmed" | "cancel_request" | "failed" | "opted_out";
+            /** @description Почему не ушло */
+            error?: string;
+        };
+        ReminderRuleDto: {
+            /** @enum {string} */
+            code: "visit_24h" | "visit_2h" | "recall";
+            name: string;
+            hint: string;
+            unit: string;
+            value: number;
+            enabled: boolean;
+            /** @description Подстановки: {имя}, {дата}, {время}, {врач}, {адрес} */
+            template: string;
+        };
+        ReminderSettingsDto: {
+            rules: components["schemas"]["ReminderRuleDto"][];
+            /** @example 22:00 */
+            quietFrom: string;
+            /** @example 09:00 */
+            quietTo: string;
+            /** @description null — шлюз не подключён, напоминания не уходят */
+            smsProvider: string | null;
+        };
+        ReminderRuleInputDto: {
+            /** @enum {string} */
+            code: "visit_24h" | "visit_2h" | "recall";
+            value: number;
+            enabled: boolean;
+            /** @description Подстановки: {имя}, {дата}, {время}, {врач}, {адрес} */
+            template: string;
+        };
+        ReminderSettingsInputDto: {
+            /** @example 22:00 */
+            quietFrom: string;
+            /** @example 09:00 */
+            quietTo: string;
+            rules: components["schemas"]["ReminderRuleInputDto"][];
+        };
         CabinetDoctorDto: {
             id: string;
             fullName: string;
@@ -5115,6 +5299,38 @@ export interface operations {
             };
         };
     };
+    PatientsController_stopReminders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Пациент отказался от напоминаний. Возвращает их новая подпись согласия */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     PatientsController_saveHealthForm: {
         parameters: {
             query?: never;
@@ -6322,6 +6538,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AppointmentViewDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AppointmentsController_cancelRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Пациенты просят отменить визит, сотрудник ещё не ответил. По времени визита */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppointmentViewDto"][];
                 };
             };
             401: {
@@ -8642,6 +8890,170 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DecisionDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RecallsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Кому звонить сегодня: срок наступил, а пациент не записан */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecallTaskDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RecallsController_attempt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecallAttemptInputDto"];
+            };
+        };
+        responses: {
+            /** @description Итог звонка. call_later убирает из списка до nextDate, declined — насовсем */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    NotificationsController_log: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Журнал отправки: последние 200, свежие сверху */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationLogEntryDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    NotificationsController_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReminderSettingsDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    NotificationsController_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReminderSettingsInputDto"];
             };
         };
         responses: {

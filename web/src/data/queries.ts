@@ -29,6 +29,7 @@ export const qk = {
   fiscalProblems: ['fiscal-problems'] as const,
   discountRequests: ['discount-requests'] as const,
   recalls: ['recalls'] as const,
+  cancelRequests: ['cancel-requests'] as const,
   reminderSettings: ['reminder-settings'] as const,
   notificationLog: ['notification-log'] as const,
   range: (from: string, to: string) => ['range', from, to] as const,
@@ -68,6 +69,7 @@ const OPERATIONAL_KEYS = [
   'fiscal-problems',
   'discount-requests',
   'recalls',
+  'cancel-requests',
   'range',
   'load',
   'free-days',
@@ -116,9 +118,12 @@ export const useFiscalProblems = (enabled = true) => useQuery({ queryKey: qk.fis
 export const useDiscountRequests = (enabled: boolean) => useQuery({ queryKey: qk.discountRequests, queryFn: api.discountRequests, enabled, refetchInterval: 15_000 });
 export const useReceiptsOf = (patientId: string, enabled = true) =>
   useQuery({ queryKey: qk.receiptsOf(patientId), queryFn: () => api.receiptsOf(patientId), enabled });
-export const useRecalls = () => useQuery({ queryKey: qk.recalls, queryFn: api.recalls });
+export const useRecalls = (enabled = true) => useQuery({ queryKey: qk.recalls, queryFn: api.recalls, enabled });
+/** Просят отменить визит: ответ на напоминание или просьба из кабинета на сайте. */
+export const useCancelRequests = (enabled = true) =>
+  useQuery({ queryKey: qk.cancelRequests, queryFn: api.cancelRequests, enabled, refetchInterval: 30_000 });
 export const useReminderSettings = () => useQuery({ queryKey: qk.reminderSettings, queryFn: api.reminderSettings });
-export const useNotificationLog = () => useQuery({ queryKey: qk.notificationLog, queryFn: api.notificationLog });
+export const useNotificationLog = () => useQuery({ queryKey: qk.notificationLog, queryFn: api.notificationLog, refetchInterval: 30_000 });
 
 /** Отказы, которые значат, что на экране устаревшие данные. */
 const STALE_CODES = [
