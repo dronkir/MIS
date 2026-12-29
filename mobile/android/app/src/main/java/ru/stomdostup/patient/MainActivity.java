@@ -1,4 +1,4 @@
-package ru.minimis.patient;
+package ru.stomdostup.patient;
 
 import com.getcapacitor.BridgeActivity;
 

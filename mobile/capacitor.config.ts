@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   // Не менять: в магазинах это имя постоянное.
-  appId: 'ru.minimis.patient',
+  appId: 'ru.stomdostup.patient',
   appName: 'Доступная стоматология',
   webDir: 'www',
   backgroundColor: '#ffffff',

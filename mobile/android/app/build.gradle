@@ -5,10 +5,10 @@ def appVersion = new groovy.json.JsonSlurper().parse(file('../../package.json'))
 def keystore = System.getenv('ANDROID_KEYSTORE')
 
 android {
-    namespace = "ru.minimis.patient"
+    namespace = "ru.stomdostup.patient"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "ru.minimis.patient"
+        applicationId "ru.stomdostup.patient"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode ((System.getenv('APP_BUILD') ?: '1') as int)

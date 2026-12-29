@@ -85,9 +85,12 @@ jobs:
           device=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
           xcrun simctl bootstatus "$device" -b
           xcrun simctl install "$device" mobile/ios/App/build/Build/Products/Debug-iphonesimulator/App.app
-          xcrun simctl launch "$device" ru.minimis.patient
+          xcrun simctl launch "$device" ru.stomdostup.patient
           sleep 20
           xcrun simctl io "$device" screenshot ios.png
+          # Уменьшенный снимок прямо в журнал: белый экран видно без скачивания.
+          sips -Z 480 -s format jpeg -s formatOptions 50 ios.png --out ios.jpg >/dev/null
+          base64 -i ios.jpg
       - uses: actions/upload-artifact@v4
         with:
           name: ios-screenshot
