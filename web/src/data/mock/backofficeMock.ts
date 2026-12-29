@@ -82,7 +82,7 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
 
   /** Оплаты пациентов вносит касса; здесь они собраны по дням и счетам, чтобы сверять с Z-отчётом. */
   const patientOps = (): FinOperation[] => {
-    const groups = new Map<string, { date: string; accountId: string; amountKop: number; count: number }>();
+    const groups = new Map<string, { date: string; accountId: string; amountKop: number; advanceKop: number; count: number }>();
     for (const r of receipts()) {
       const { date } = clinicParts(r.createdAt);
       if (date < bx.FINANCE_START) continue;
@@ -93,8 +93,9 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
       }
       for (const [accountId, amountKop] of byAccount) {
         const key = `${date}-${accountId}`;
-        const g = groups.get(key) ?? { date, accountId, amountKop: 0, count: 0 };
+        const g = groups.get(key) ?? { date, accountId, amountKop: 0, advanceKop: 0, count: 0 };
         g.amountKop += amountKop;
+        if (r.lines.some((l) => l.attribute === 'Аванс')) g.advanceKop += amountKop;
         g.count += 1;
         groups.set(key, g);
       }
@@ -106,6 +107,7 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
       date: g.date,
       accountId: g.accountId,
       amountKop: g.amountKop,
+      advanceKop: g.advanceKop,
       category: PATIENT_CATEGORY,
       comment: `Чеков: ${g.count}`,
       auto: true,
@@ -216,7 +218,7 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
     },
 
     /** Внутренний источник для финансового отчёта: права проверяет отчёт. */
-    financeData: () => ({ startDate: bx.FINANCE_START, accounts: bx.accounts, operations: allOps(), suppliersDueKop: payables().reduce((n, p) => n + Math.max(0, p.dueKop), 0) }),
+    financeData: () => ({ startDate: bx.FINANCE_START, accounts: bx.accounts, operations: allOps() }),
 
     async finance() {
       require('finance.manage');

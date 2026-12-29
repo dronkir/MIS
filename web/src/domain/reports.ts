@@ -24,6 +24,8 @@ export interface ReportSection {
   title: string;
   columns: ReportColumn[];
   rows: Cell[][];
+  /** Строки-группы: выделены, под ними расшифровка. По порядку rows. */
+  strong?: boolean[];
   total?: Cell[];
   empty?: string;
 }
