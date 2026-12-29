@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  // До первой публикации заменить на имя от домена клиники: в магазинах его потом не изменить (README, «До публикации»).
+  // Не менять: в магазинах это имя постоянное.
   appId: 'ru.minimis.patient',
   appName: 'Доступная стоматология',
   webDir: 'www',

@@ -30,7 +30,7 @@ pnpm --filter @minimis/mobile run sync      # перенести экраны в
 
 ## До публикации
 
-- **Имя приложения для магазинов** `ru.minimis.patient` временное, после первой публикации его не изменить. Заменить на имя от домена клиники в `capacitor.config.ts`, `android/app/build.gradle`, `android/app/src/main` (папка пакета и `strings.xml`), `ios/App/App.xcodeproj` и `mobile.yml`.
+- **Имя приложения для магазинов** `ru.minimis.patient` постоянное: после первой загрузки в Google Play его не изменить.
 - **Сборка для теста в Google Play**, на демо-данных: `APP_BUILD=2 pnpm --filter @minimis/mobile android:test` с теми же переменными ключа. Загружать `android/app/build/outputs/bundle/release/app-release.aab`. `APP_BUILD` каждый раз больше прошлого. Только для внутреннего тестирования, не для пациентов.
 - **Сборка для магазина**: `MINIMIS_SERVER=https://… APP_BUILD=2 pnpm --filter @minimis/mobile android:release`. Без адреса сервера она не пройдёт. Ключ подписи задают `ANDROID_KEYSTORE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Ключ хранить в двух местах: потерянный лишает возможности обновлять приложение.
 - **Версия** меняется в `package.json` и в проекте iOS (`MARKETING_VERSION`), совпадение проверяет тест.
