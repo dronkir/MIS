@@ -38,11 +38,11 @@ export const ROLE_PERMISSIONS: Record<RoleCode, Permission[]> = {
     'report.view',
     'report.own.view',
   ],
-  // Решение владельца 22.12: приём и медицинскую карту ассистент только смотрит. С 29.12 он оформляет приход и документы. Начать приём, план, формулу,
+  // Решение владельца 22.12: приём и медицинскую карту ассистент только смотрит. С 29.12 он оформляет приход и документы, принимает наличные и ведёт смену. Возврат и скидки у управляющей. Начать приём, план, формулу,
   // ИДС, анкету и дневник ведёт врач.
   // Решение 23.12: в разделе «Материалы» ассистент работает (заказы, приёмка, перемещения), но без закупочных цен.
   // Решение 23.12: ассистент составляет черновик графика. Утверждает и меняет табель управляющая.
-  assistant: ['schedule.view', 'doctor.day', 'appointment.arrive', 'patient.view', 'patient.card.view', 'patient.edit', 'patient.medical.view', 'plan.view', 'materials.manage', 'report.view', 'roster.edit'],
+  assistant: ['schedule.view', 'doctor.day', 'appointment.arrive', 'patient.view', 'patient.card.view', 'patient.edit', 'patient.medical.view', 'plan.view', 'payment.create', 'materials.manage', 'report.view', 'roster.edit'],
   manager: [
     'schedule.view',
     'appointment.create',

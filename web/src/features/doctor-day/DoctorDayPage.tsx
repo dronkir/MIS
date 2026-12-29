@@ -17,6 +17,7 @@ import { defaultPick, toVisitTreatment, TreatmentChoice, type NewTreatmentDraft,
 import { collectIdsInterventions, useIdsPrint } from '../shared/IdsPrint';
 import s from './doctorDay.module.css';
 import { HealthBanner } from '../shared/HealthBanner';
+import { ToPayQueue } from '../shared/ToPayQueue';
 
 export function DoctorDayPage() {
   const { user, today, can } = useSession();
@@ -43,6 +44,7 @@ export function DoctorDayPage() {
           )
         }
       />
+      {can('payment.create') && <ToPayQueue cashOnly />}
       <div className={s.layout}>
         <section aria-label="Список приёмов" className={s.list}>
           {visits.length === 0 && <Empty>Сегодня приёмов нет.</Empty>}
