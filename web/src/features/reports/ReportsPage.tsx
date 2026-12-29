@@ -5,6 +5,7 @@ import { fatal } from '../../data/connection';
 import { api } from '../../data/api';
 import type { ReportQuery } from '../../data/contract';
 import { useCashShifts, useDirectory, useReport } from '../../data/queries';
+import { KPI_LABEL, type KpiMetric } from '../../domain/doctorKpi';
 import { reportsFor, type ReportBreakdown, type ReportName } from '../../domain/reports';
 import { addDays, formatDate, formatMonth, monthEnd, monthStart, weekStart } from '../../domain/time';
 import { Button, Callout, ErrorState, Kpi, Loading, PageHeader, Segmented, SelectField, TabPanel, Tabs, TextField, useToast } from '../../ui';
@@ -22,7 +23,8 @@ const BREAKDOWNS: { value: ReportBreakdown; label: string }[] = [
   { value: 'day', label: 'Дни' },
 ];
 /** Отчёты, которые строятся за произвольный период. */
-const WITH_PERIOD: ReportName[] = ['revenue', 'load', 'visits', 'my-output', 'materials'];
+const WITH_PERIOD: ReportName[] = ['revenue', 'load', 'visits', 'my-output', 'materials', 'doctor-kpi'];
+const METRICS: { value: KpiMetric | 'all'; label: string }[] = [{ value: 'all', label: 'Все' }, ...(Object.keys(KPI_LABEL) as KpiMetric[]).map((value) => ({ value, label: KPI_LABEL[value] }))];
 
 /** ОТЧ-01…06. Список вкладок зависит от прав: правила в domain/reports.ts, их же проверяет сервер. */
 export function ReportsPage() {
@@ -35,6 +37,7 @@ export function ReportsPage() {
   const [to, setTo] = useState(today);
   const [by, setBy] = useState<ReportBreakdown>('doctor');
   const [doctorId, setDoctorId] = useState('');
+  const [metric, setMetric] = useState<KpiMetric | 'all'>('all');
   const [shift, setShift] = useState<number>();
   const [month, setMonth] = useState(today.slice(0, 7));
 
@@ -46,6 +49,7 @@ export function ReportsPage() {
     to: name === 'plan' ? `${month}-01` : to,
     ...(name === 'revenue' && { by, doctorId: by === 'method' || by === 'doctor' ? undefined : doctorId || undefined }),
     ...(name === 'shift' && { shift }),
+    ...(name === 'doctor-kpi' && metric !== 'all' && { metric }),
   };
 
   return (
@@ -71,6 +75,7 @@ export function ReportsPage() {
             <ReportActions query={query} month={month} />
           </div>
           {name === 'revenue' && <Segmented legend="Разрез" options={BREAKDOWNS} value={by} onChange={setBy} />}
+          {name === 'doctor-kpi' && <Segmented legend="Показатель" options={METRICS} value={metric} onChange={setMetric} />}
           <ReportBody query={query} />
         </div>
       </TabPanel>

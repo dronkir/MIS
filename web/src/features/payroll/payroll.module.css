@@ -59,3 +59,10 @@
   border-color: var(--c-primary);
   background: var(--c-primary-bg);
 }
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  align-items: end;
+  gap: 12px;
+  margin: 4px 0 12px;
+}

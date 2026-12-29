@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../../data/api';
 import type { PaySchemesView } from '../../data/contract';
 import { useOperationalMutation, usePayPreview } from '../../data/queries';
+import { isMoneyMetric, KPI_HINT, KPI_LABEL, type KpiMetric } from '../../domain/doctorKpi';
 import { formatKop, kopToInput, parseRub } from '../../domain/money';
 import {
   monthName,
   monthStartText,
+  newKpiItem,
   newRule,
-  positionTarget,
+  type PayKpi,
   type PayRule,
   type PayRuleKind,
   type PayScheme,
@@ -44,19 +46,20 @@ export function SchemeForm({ view, target, onDone }: { view: PaySchemesView; tar
   const position: Position = row?.position ?? employee?.position ?? 'other';
   const own = versionFor(row?.versions ?? [], view.month)?.scheme;
   // Личные условия начинаются с копии схемы должности: обычно меняют одну цифру.
-  const base = employee && view.positions.find((r) => r.target === positionTarget({ position: employee.position, jobTitle: employee.positionText }));
+  const base = employee && view.positions.find((r) => r.target === employee.base);
   const initial = own ?? versionFor(base?.versions ?? [], view.month)?.scheme;
 
   const seq = useRef(0);
   const keyed = (rule: PayRule): Keyed => ({ key: ++seq.current, rule });
   const [rules, setRules] = useState<Keyed[]>(() => (initial?.rules ?? []).map(keyed));
   const [guaranteeKop, setGuarantee] = useState(initial?.guaranteeKop ?? 0);
+  const [firstMonth, setFirstMonth] = useState(initial?.guaranteeFirstMonth ?? false);
   const [normHours, setNorm] = useState(initial?.normHours);
   const [unpaid, setUnpaid] = useState(initial?.unpaid ?? false);
   const [from, setFrom] = useState(view.firstOpenMonth);
   const save = useOperationalMutation(api.setPayScheme);
 
-  const scheme: PayScheme = unpaid ? { rules: [], unpaid: true } : { rules: rules.map((r) => r.rule), ...(guaranteeKop > 0 && { guaranteeKop }), ...(normHours !== undefined && { normHours }) };
+  const scheme: PayScheme = unpaid ? { rules: [], unpaid: true } : { rules: rules.map((r) => r.rule), ...(guaranteeKop > 0 && { guaranteeKop, ...(firstMonth && { guaranteeFirstMonth: true as const }) }), ...(normHours !== undefined && { normHours }) };
   const usesNorm = guaranteeKop > 0 || rules.some((r) => r.rule.kind === 'salary');
   const problem = schemeProblem(scheme, position);
   const warnings = schemeWarnings(scheme);
@@ -114,6 +117,12 @@ export function SchemeForm({ view, target, onDone }: { view: PaySchemesView; tar
                 ))}
               </SelectField>
               <KopField label="Гарантированный минимум, ₽" kop={guaranteeKop} onKop={setGuarantee} hint="Вышло меньше: система доплатит. За неполный месяц уменьшается по часам." />
+              {guaranteeKop > 0 && (
+                <SelectField label="Когда действует минимум" value={firstMonth ? 'first' : 'always'} onChange={(e) => setFirstMonth(e.target.value === 'first')}>
+                  <option value="always">каждый месяц</option>
+                  <option value="first">только в первый месяц работы</option>
+                </SelectField>
+              )}
               {(usesNorm || normHours !== undefined) && <NumberField label="Норма часов в месяц" value={normHours} onValue={setNorm} hint="Нужна для оклада и минимума. Пусто: часы по утверждённому графику." />}
             </>
           )}
@@ -196,7 +205,7 @@ function NumberField({ label, value, onValue, hint, placeholder }: { label: stri
 function RuleFields({ rule, position, onChange }: { rule: PayRule; position: Position; onChange: (r: PayRule) => void }) {
   const scopes = scopesFor(position, rule.kind);
   const scope = 'scope' in rule && (
-    <SelectField label={rule.kind === 'visit' ? 'Чьи визиты' : 'Чья выручка'} value={rule.scope} onChange={(e) => onChange({ ...rule, scope: e.target.value } as PayRule)}>
+    <SelectField label={rule.kind === 'visit' ? 'Чьи визиты' : 'Чья выручка'} value={rule.scope} onChange={(e) => onChange({ ...rule, scope: e.target.value, ...(rule.kind === 'percent' && e.target.value !== 'own' && { kpi: undefined }) } as PayRule)}>
       {scopes.map((x) => (
         <option key={x} value={x}>
           {SCOPE_LABEL[x]}
@@ -236,13 +245,15 @@ function RuleFields({ rule, position, onChange }: { rule: PayRule; position: Pos
       return (
         <>
           <div className={shared.grid}>
-            <NumberField label="Процент *" value={rule.percent} onValue={(n) => onChange({ ...rule, percent: n ?? 0 })} />
+            <NumberField label={rule.steps?.length ? 'Процент до первой ступени *' : 'Процент *'} value={rule.percent} onValue={(n) => onChange({ ...rule, percent: n ?? 0 })} />
             {scope}
             <SelectField label="С каких денег" value={rule.money} onChange={(e) => onChange({ ...rule, money: e.target.value as 'paid' | 'rendered' })} hint="Скидки и возвраты уже вычтены.">
               <option value="paid">с оплаченных услуг</option>
               <option value="rendered">с оказанных услуг, даже в долг</option>
             </SelectField>
           </div>
+          <Steps steps={rule.steps ?? []} onChange={(steps) => onChange({ ...rule, steps: steps.length > 0 ? steps : undefined })} />
+          {rule.scope === 'own' && <Kpi kpi={rule.kpi} onChange={(kpi) => onChange({ ...rule, kpi })} />}
           <details open={Boolean(rule.byDirection)} className={s.more}>
             <summary>Свой процент по направлениям</summary>
             <div className={s.directions}>
@@ -291,6 +302,82 @@ function RuleFields({ rule, position, onChange }: { rule: PayRule; position: Pos
   }
 }
 
+type Step = { fromKop: Kop; percent: number };
+/** Ступени процента. Ключ — номер строки: строки добавляются и убираются только с конца. */
+function Steps({ steps, onChange }: { steps: Step[]; onChange: (x: Step[]) => void }) {
+  const patch = (i: number, x: Partial<Step>) => onChange(steps.map((y, n) => (n === i ? { ...y, ...x } : y)));
+  return (
+    <details open={steps.length > 0} className={s.more}>
+      <summary>Ступени по выручке</summary>
+      <p className={shared.muted}>Достигнутая ступень действует на всю выручку месяца, а не только на сумму сверх порога.</p>
+      {steps.map((x, i) => (
+        <div key={i} className={s.fields}>
+          <KopField label={`Ступень ${i + 1}: выручка от, ₽`} kop={x.fromKop} onKop={(fromKop) => patch(i, { fromKop })} />
+          <NumberField label="Процент" value={x.percent} onValue={(n) => patch(i, { percent: n ?? Number.NaN })} />
+        </div>
+      ))}
+      <div className={shared.formActions}>
+        <Button onClick={() => onChange([...steps, { fromKop: 0, percent: 0 }])}>Добавить ступень</Button>
+        {steps.length > 0 && (
+          <Button variant="ghost" onClick={() => onChange(steps.slice(0, -1))}>
+            Убрать последнюю
+          </Button>
+        )}
+      </div>
+    </details>
+  );
+}
+
+/** Доля хранится числом до 1, на экране — проценты. */
+const fromPercent = (n: number | undefined) => (n === undefined ? 0 : Math.round(n * 100) / 10_000);
+const toPercent = (n: number) => Math.round(n * 10_000) / 100;
+
+/** Коэффициент показателей: каждый показатель попадает в красную, жёлтую или зелёную зону. */
+function Kpi({ kpi, onChange }: { kpi?: PayKpi; onChange: (k: PayKpi | undefined) => void }) {
+  const value = kpi ?? { red: 0.7, yellow: 0.85, items: [] };
+  const metrics = Object.keys(KPI_LABEL) as KpiMetric[];
+  const setItems = (items: PayKpi['items']) => onChange(items.length > 0 ? { ...value, items } : undefined);
+  return (
+    <details open={Boolean(kpi)} className={s.more}>
+      <summary>Показатели врача</summary>
+      <p className={shared.muted}>Процент умножается на средний коэффициент показателей. В зелёной зоне коэффициент 100 %.</p>
+      {metrics.map((metric) => {
+        const item = value.items.find((x) => x.metric === metric);
+        const patch = (x: Partial<PayKpi['items'][number]>) => setItems(value.items.map((y) => (y.metric === metric ? { ...y, ...x } : y)));
+        const unit = isMoneyMetric(metric) ? '₽' : '%';
+        const field = (label: string, key: 'redBelow' | 'greenFrom') =>
+          item &&
+          (isMoneyMetric(metric) ? (
+            <KopField label={`${label}, ${unit}`} kop={item[key]} onKop={(n) => patch({ [key]: n })} />
+          ) : (
+            <NumberField label={`${label}, ${unit}`} value={toPercent(item[key])} onValue={(n) => patch({ [key]: fromPercent(n) })} />
+          ));
+        return (
+          <div key={metric}>
+            <label className={shared.checkRow}>
+              <input type="checkbox" checked={Boolean(item)} onChange={(e) => setItems(e.target.checked ? metrics.flatMap((m) => value.items.find((x) => x.metric === m) ?? (m === metric ? [newKpiItem(m)] : [])) : value.items.filter((x) => x.metric !== metric))} />
+              {KPI_LABEL[metric]}: {KPI_HINT[metric]}
+            </label>
+            {item && (
+              <div className={s.fields}>
+                <NumberField label="Вес" value={item.weight} onValue={(n) => patch({ weight: n ?? 0 })} />
+                {field('Красная зона ниже', 'redBelow')}
+                {field('Зелёная зона от', 'greenFrom')}
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {kpi && (
+        <div className={s.fields}>
+          <NumberField label="Коэффициент красной зоны, %" value={toPercent(kpi.red)} onValue={(n) => onChange({ ...kpi, red: fromPercent(n) })} />
+          <NumberField label="Коэффициент жёлтой зоны, %" value={toPercent(kpi.yellow)} onValue={(n) => onChange({ ...kpi, yellow: fromPercent(n) })} />
+        </div>
+      )}
+    </details>
+  );
+}
+
 function Preview({ view, target, scheme }: { view: PaySchemesView; target: PayTarget; scheme: PayScheme }) {
   const settled = useDebounced(scheme, 300);
   // Полный месяц показательнее начатого, поэтому берём прошлый, если он ещё открыт.
@@ -320,6 +407,11 @@ function Preview({ view, target, scheme }: { view: PaySchemesView; target: PayTa
                 {r.lines.map((l, i) => (
                   <div key={i}>
                     {l.label}: {l.detail}
+                    {l.notes?.map((n) => (
+                      <span key={n} className={shared.muted}>
+                        {n}
+                      </span>
+                    ))}
                   </div>
                 ))}
                 {r.issues.map((i) => (
