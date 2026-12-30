@@ -5,10 +5,10 @@ import { fatal } from '../../data/connection';
 import { api } from '../../data/api';
 import type { PatientSummary } from '../../data/contract';
 import { useDirectory, useOperationalMutation, usePatientSummary, usePlansOf, useReceiptsOf, useTimeline } from '../../data/queries';
-import { docLabel } from '../../domain/consents';
+import { ALL_CONSENTS, coveringDoc, docLabel } from '../../domain/consents';
 import { formatKop } from '../../domain/money';
 import { ageOn, formatDate, formatDayMonth, hhmm } from '../../domain/time';
-import type { DocumentKind, MarkerCode, Receipt, SubmissionField, TimelineEvent } from '../../domain/types';
+import type { ConsentKind, DocumentKind, MarkerCode, Receipt, SubmissionField, TimelineEvent } from '../../domain/types';
 import {
   Badge,
   Button,
@@ -37,8 +37,11 @@ import { StatusBadge } from '../shared/AppointmentBadges';
 import s from './patient.module.css';
 import { HealthBanner } from '../shared/HealthBanner';
 import { PatientVisits } from './PatientVisits';
+import { PlanExpander } from '../plan/PlanItems';
+import { collectIdsInterventions, useIdsPrint } from '../shared/IdsPrint';
 
 type Tab = 'history' | 'data' | 'docs' | 'plans' | 'payments';
+const TABS: Tab[] = ['history', 'data', 'docs', 'plans', 'payments'];
 type Filter = 'all' | TimelineEvent['type'];
 
 const TYPE_LABEL: Record<TimelineEvent['type'], string> = { visit: 'Визит', payment: 'Оплата', plan: 'План', document: 'Документ' };
@@ -49,12 +52,13 @@ export function PatientCardPage() {
   const summary = usePatientSummary(patientId);
   const { can, today } = useSession();
   const asked = useSearchParams()[0].get('tab');
-  const [tab, setTab] = useState<Tab>(asked === 'data' || asked === 'payments' ? asked : 'history');
+  const [tab, setTab] = useState<Tab>(TABS.find((t) => t === asked) ?? 'history');
   const markerDefs = useDirectory().data?.markers ?? [];
 
   if (summary.isLoading) return <Loading />;
   if (fatal(summary.error) || !summary.data) return <ErrorState error={summary.error} />;
   const { patient, debtKop, advanceKop } = summary.data;
+  const seesContacts = can('patient.contacts.view');
   const fullCard = can('patient.card.view');
 
   return (
@@ -80,7 +84,7 @@ export function PatientCardPage() {
             {patient.lastName} {patient.firstName} {patient.middleName}
           </h1>
           <div className={s.muted}>
-            {patient.sex || 'пол не указан'} · {formatDate(patient.birthDate)} ({ageOn(patient.birthDate, today)} лет) · {patient.phone} · Карта № {patient.cardNo}
+            {patient.sex || 'пол не указан'} · {formatDate(patient.birthDate)} ({ageOn(patient.birthDate, today)} лет) · {seesContacts && `${patient.phone} · `}Карта № {patient.cardNo}
           </div>
           <div className={s.muted}>
             Источник: {patient.source || '—'} · Пациент с {formatDate(patient.createdAt)} · Напоминания:{' '}
@@ -194,7 +198,9 @@ function History({ patientId }: { patientId: string }) {
   const tl = useTimeline(patientId);
   if (tl.isLoading) return <Loading />;
   if (tl.error && !tl.data) return <ErrorState error={tl.error} />;
-  const rows = (tl.data ?? []).filter((e) => filter === 'all' || e.type === filter);
+  // ИДС подписывают почти на каждом визите, и они забивали историю. Все они на вкладке «Документы».
+  const events = (tl.data ?? []).filter((e) => !(e.type === 'document' && e.text.startsWith('ИДС')));
+  const rows = events.filter((e) => filter === 'all' || e.type === filter);
   return (
     <div className={s.stack}>
       <Segmented
@@ -250,8 +256,12 @@ function PatientData({ summary }: { summary: PatientSummary }) {
   const rows: [string, string | undefined][] = [
     ['Паспорт', p.passport],
     ['Кем и когда выдан', p.passportIssued],
-    ['Адрес регистрации', p.address],
-    ['E-mail', p.email],
+    ...(can('patient.contacts.view')
+      ? ([
+          ['Адрес регистрации', p.address],
+          ['E-mail', p.email],
+        ] as [string, string | undefined][])
+      : []),
     ['ИНН', p.inn],
     ['Законный представитель', p.representative ? `${p.representative.fullName}, ${p.representative.document}` : undefined],
   ];
@@ -286,33 +296,62 @@ function PatientData({ summary }: { summary: PatientSummary }) {
 }
 
 function Documents({ summary }: { summary: PatientSummary }) {
-  const { can } = useSession();
+  const { can, user, today } = useSession();
+  const idsPrint = useIdsPrint();
+  const dir = useDirectory().data;
+  const plans = usePlansOf(summary.patient.id, can('plan.view')).data ?? [];
   const toast = useToast();
   const p = summary.patient;
   const kinds: DocumentKind[] = ['contract', 'pd_consent', 'reminders_consent', 'health_form'];
-  const all = [...kinds, ...p.documents.map((d) => d.kind).filter((k) => !kinds.includes(k))];
+  // Показываем все виды ИДС, а не только подписанные: видно, чего не хватает.
+  const all: DocumentKind[] = [...kinds, ...ALL_CONSENTS.map((k) => `ids_${k}` as const)];
+  const doctor = dir?.employees.find((e) => e.id === user.doctorId);
+  const printIds = (kind: ConsentKind) =>
+    idsPrint.print({
+      kind,
+      patient: p,
+      doctorName: doctor?.fullName ?? user.name,
+      date: today,
+      clinicAddress: dir?.clinicAddress ?? '',
+      interventions: collectIdsInterventions(kind, plans.filter((x) => x.doctorId === user.doctorId).flatMap((x) => x.items.filter((i) => i.state !== 'done')), dir?.services ?? []),
+    });
   const mark = useOperationalMutation((a: { kind: DocumentKind; action?: 'sign' }) => api.markDocument(p.id, a.kind, a.action ?? 'scan'));
   const stop = useOperationalMutation(() => api.stopReminders(p.id));
   return (
+    <>
+    {idsPrint.portal}
     <Table caption="Согласия и документы">
       <thead>
         <tr>
           <th>Документ</th>
           <th>Статус</th>
-          <th>Скан</th>
+          <th>Скан и действия</th>
         </tr>
       </thead>
       <tbody>
         {all.map((k) => {
-          const d = p.documents.find((x) => x.kind === k);
+          const d = coveringDoc(p, k);
+          const consent = k.startsWith('ids_') ? (k.slice(4) as ConsentKind) : undefined;
+          const covered = d && d.kind !== k;
           const reminders = k === 'reminders_consent' && Boolean(d?.signedAt);
           // НПМ-06: подпись остаётся в истории, но сообщения больше не уходят.
           const revoked = reminders && !p.reminderChannel;
           return (
             <tr key={k}>
               <td>{docLabel(k)}</td>
-              <td>{revoked ? <Badge tone="warn">Отозвано пациентом</Badge> : d?.signedAt ? <Badge tone="ok">Подписан {formatDate(d.signedAt)}{d.signedBy ? ` · ${d.signedBy}` : ''}</Badge> : <Badge tone="danger">Нет</Badge>}</td>
+              <td>{revoked ? <Badge tone="warn">Отозвано пациентом</Badge> : d?.signedAt ? <Badge tone="ok">Подписан {formatDate(d.signedAt)}{d.signedBy ? ` · ${d.signedBy}` : ''}</Badge> : <Badge tone={consent ? 'neutral' : 'danger'}>{consent ? 'Не подписано' : 'Нет'}</Badge>}
+                {covered && <span className={s.muted}>по прежнему бланку: терапия с осмотром</span>}</td>
               <td>
+                {consent && can('consent.ids.sign') && (
+                  <>
+                    <Button onClick={() => printIds(consent)}>Печать</Button>{' '}
+                    {!d?.signedAt && (
+                      <Button disabled={mark.isPending} onClick={() => mark.mutate({ kind: k, action: 'sign' }, { onSuccess: () => toast.notify('ИДС отмечено как подписанное после разъяснения.'), onError: toast.fail })}>
+                        Разъяснил, подписано
+                      </Button>
+                    )}
+                  </>
+                )}
                 {reminders && can('patient.edit') && (
                   <Button
                     variant="ghost"
@@ -327,13 +366,13 @@ function Documents({ summary }: { summary: PatientSummary }) {
                   </Button>
                 )}
                 {k !== 'health_form' && d?.signedAt && !d.scanAttached && can('patient.edit') ? (
-                  <Button variant="ghost" onClick={() => mark.mutate({ kind: k }, { onError: toast.fail })}>
+                  <Button variant="ghost" onClick={() => mark.mutate({ kind: d.kind }, { onError: toast.fail })}>
                     Приложить скан
                   </Button>
                 ) : d?.scanAttached ? (
-                  'Есть'
+                  consent ? 'Скан есть' : 'Есть'
                 ) : (
-                  '—'
+                  !consent && '—'
                 )}
               </td>
             </tr>
@@ -341,6 +380,7 @@ function Documents({ summary }: { summary: PatientSummary }) {
         })}
       </tbody>
     </Table>
+    </>
   );
 }
 
@@ -365,6 +405,7 @@ function Plans({ patientId }: { patientId: string }) {
               <Link to={`/plans/${p.id}`}>
                 № {p.number} · {p.title}
               </Link>
+              <PlanExpander planId={p.id} number={p.number} />
             </td>
             <td>{formatDate(p.createdAt)}</td>
             <td>{{ draft: 'Черновик', agreed: 'Согласован', in_progress: 'В работе', completed: 'Завершён', cancelled: 'Отменён' }[p.status]}</td>

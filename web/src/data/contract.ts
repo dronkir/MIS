@@ -32,6 +32,7 @@ import type {
   DiscountPreset,
   DocumentKind,
   Employee,
+  DiaryTemplate,
   Encounter,
   Iso,
   Kop,
@@ -54,6 +55,7 @@ import type {
   Service,
   Shift,
   SignedEstimate,
+  PlanTemplate,
   TimelineEvent,
   ToothStatus,
   TreatmentPlan,
@@ -145,6 +147,8 @@ export interface PatientSummary {
   hasMedicalAlert: boolean;
   debtKop: Kop;
   advanceKop: Kop;
+  /** Есть ли в карточке почта и какая, без раскрытия: «s•••@mail.ru». Для тех, кому контакты не видны. */
+  emailHint?: string;
   /** Незавершённые лечения: черновик, согласован, в работе. У пациента их может быть несколько (ПЛН-01 в ред. 21.12). */
   activePlans: PlanBrief[];
   upcoming: AppointmentView[];
@@ -267,7 +271,8 @@ export interface PayInput extends MoneyOperation {
   /** Сумма к оплате на экране, до скидки. */
   expectedDueKop: Kop;
   /** БА-5: электронный чек — только на адрес, который дал пациент. */
-  eReceiptTo?: string;
+  /** На контакт из карточки: врач оплату принимает, но телефона и почты не видит. */
+  eReceiptTo?: 'sms' | 'email';
 }
 
 /**
@@ -388,9 +393,8 @@ export interface EncounterView {
  * Выбор лечения при «Начать приём» (ПЛН-05, решение владельца 21.12.2026).
  * plan — продолжаем лечение по существующему плану;
  * new  — новое лечение: создаётся план-черновик, и первый шаг приёма — его формирование.
- *        urgent: острая боль, помощь сразу, план собирается из оказанного при закрытии приёма.
  */
-export type VisitTreatment = { kind: 'plan'; planId: string } | { kind: 'new'; title: string; urgent?: boolean };
+export type VisitTreatment = { kind: 'plan'; planId: string } | { kind: 'new'; title: string };
 
 export interface StartVisitResult {
   planId: string;
@@ -841,6 +845,23 @@ export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi,
   /** «Оплатить» в приёме: услуги записываются как счёт. Пока он не оплачен, врач может их менять. */
   billEncounter(input: Pick<CloseEncounterInput, 'appointmentId' | 'services'>): Promise<void>; // POST /encounters/{appointmentId}/bill
   closeEncounter(input: CloseEncounterInput): Promise<void>; // POST /encounters/{id}/close
+
+  /** Отложить начатый приём и вернуться к нему. Дневник к этому моменту уже сохранён через saveDraft. */
+  postponeVisit(appointmentId: string): Promise<void>; // POST /encounters/{id}/postpone
+  resumeVisit(appointmentId: string): Promise<void>; // POST /encounters/{id}/resume
+  /** Шаблоны врача: каждый видит только свои. */
+  diaryTemplates(): Promise<DiaryTemplate[]>; // GET /diary-templates
+  saveDiaryTemplate(title: string, texts: DiaryTemplate['texts']): Promise<void>; // POST /diary-templates
+  deleteDiaryTemplate(id: string): Promise<void>; // DELETE /diary-templates/{id}
+  planTemplates(): Promise<PlanTemplate[]>; // GET /plan-templates
+  savePlanTemplate(title: string, planId: string): Promise<void>; // POST /plan-templates
+  deletePlanTemplate(id: string): Promise<void>; // DELETE /plan-templates/{id}
+  /** Добавить услуги шаблона в план. Услуги «на зуб» повторяются для каждого зуба из teeth. */
+  applyPlanTemplate(planId: string, templateId: string, teeth: number[], appointmentId?: string): Promise<{ added: number; skipped: string[] }>; // POST /plans/{id}/apply-template
+  /** Убрать из плана позицию, которую пациент ещё не подписал. */
+  removePlanItem(planId: string, itemId: string): Promise<void>; // DELETE /plans/{id}/items/{itemId}
+  /** Смета на почту. email — только если в карточке почты нет: она сохранится в карточку. */
+  sendPlan(planId: string, version: number, email?: string): Promise<void>; // POST /plans/{id}/send
 
   plan(id: string): Promise<TreatmentPlan>; // GET /plans/{id}
   plansOf(patientId: string): Promise<TreatmentPlan[]>; // GET /plans?patientId=

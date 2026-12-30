@@ -64,6 +64,8 @@ export class PatientReader {
     const needle = q.trim().toLowerCase().replaceAll('ё', 'е');
     const digits = needle.replace(/\D/g, '');
     const isPhone = digits.length >= 2 && !/\p{L}/u.test(needle);
+    // Без права на контакты поиск по цифрам выдал бы номер подбором.
+    if (isPhone && !can(actor, 'patient.contacts.view')) return [];
     const words = isPhone ? [] : needle.split(/\s+/).filter(Boolean);
     const rows = await this.db
       .selectFrom('patient as p')
@@ -134,7 +136,7 @@ export class PatientReader {
             id: p.id,
             fullName: fullNameOf(p),
             shortName: shortNameOf(p),
-            phone: p.phone,
+            phone: can(actor, 'patient.contacts.view') ? p.phone : '',
             birthDate: p.birth_date,
             cardNo: cardNoOf(p),
             debtKop: p.debt,
@@ -155,6 +157,7 @@ export class PatientReader {
   async card(actor: Actor, p: PatientRow, brief: PatientBrief): Promise<PatientDto> {
     const full = can(actor, 'patient.card.view');
     const medical = can(actor, 'patient.medical.view');
+    const contacts = can(actor, 'patient.contacts.view');
     const [source, guardian, manual, complaints, documents, health] = await Promise.all([
       p.source_id ? this.db.selectFrom('lead_source').select('name').where('id', '=', p.source_id).executeTakeFirst() : undefined,
       this.db.selectFrom('patient_guardian').select(['full_name', 'document']).where('patient_id', '=', p.id).where('deleted_at', 'is', null).executeTakeFirst(),
@@ -172,11 +175,11 @@ export class PatientReader {
       middleName: p.middle_name ?? '',
       birthDate: p.birth_date as unknown as string,
       sex: sexOf(p),
-      phone: p.phone,
+      phone: contacts ? p.phone : '',
       cardNo: brief.cardNo,
       source: source?.name ?? '',
       createdAt: (p.created_at as Date).toISOString(),
-      email: p.email ?? undefined,
+      email: (contacts && p.email) || undefined,
       reminderChannel: p.notify_channel === 'none' ? null : (p.notify_channel as 'sms' | 'max'),
       markers: brief.markers.filter((m) => manualCodes.has(m)),
       complaints,

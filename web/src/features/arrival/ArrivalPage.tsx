@@ -30,6 +30,7 @@ export function ArrivalPage() {
   const appt = useAppointment(appointmentId);
   const summary = usePatientSummary(appt.data?.patientId);
   const dir = useDirectory();
+  const seesContacts = can('patient.contacts.view');
   const [form, setForm] = useState<Form | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [savedOnce, setSavedOnce] = useState(false);
@@ -70,7 +71,7 @@ export function ArrivalPage() {
   const doctor = dir.data.employees.find((e) => e.id === a.doctorId);
   const room = dir.data.rooms.find((r) => r.id === a.roomId);
   const visitServices = dir.data.services.filter((x) => a.serviceIds.includes(x.id));
-  const idsKinds = idsKindsFor(visitServices);
+  const idsKinds = idsKindsFor(visitServices, a.firstVisit);
   const signed = (k: DocumentKind) => Boolean(findDoc(patient, k)?.signedAt);
   const dataOk = savedOnce;
   const docsOk = signed('contract') && signed('pd_consent');
@@ -80,17 +81,17 @@ export function ArrivalPage() {
 
   const validateAndSave = () => {
     const errs: Record<string, string> = contractErrors(form, minor);
-    const pe = phoneError(form.phone);
+    const pe = seesContacts ? phoneError(form.phone) : undefined;
     if (pe) errs.phone = pe;
     setErrors(errs);
     if (Object.keys(errs).length > 0) return;
     save.mutate(
       {
-        phone: form.phone,
+        // Контакты врачу не видны, поэтому и не отправляем: пустое поле стёрло бы их в карточке.
+        ...(seesContacts && { phone: form.phone, email: form.email }),
         passport: form.passport,
         passportIssued: form.passportIssued,
         address: form.address,
-        email: form.email,
         inn: form.inn,
         sex: form.sex,
         representative: minor ? { fullName: form.repName, document: form.repDoc } : undefined,
@@ -166,11 +167,11 @@ export function ArrivalPage() {
                   {formatDate(patient.birthDate)} ({age} лет)
                 </span>
               </div>
-              <PhoneField label="Телефон *" value={form.phone} onValue={(v) => setForm((f) => f && { ...f, phone: v })} error={errors.phone} />
+              {seesContacts && <PhoneField label="Телефон *" value={form.phone} onValue={(v) => setForm((f) => f && { ...f, phone: v })} error={errors.phone} />}
               <TextField label="Паспорт: серия и номер *" value={form.passport} onChange={set('passport')} error={errors.passport} autoComplete="off" />
               <TextField label="Кем и когда выдан *" value={form.passportIssued} onChange={set('passportIssued')} error={errors.passportIssued} autoComplete="off" />
               <TextField label="Адрес регистрации *" value={form.address} onChange={set('address')} error={errors.address} autoComplete="off" />
-              <TextField label="E-mail (для электронного чека)" type="email" value={form.email} onChange={set('email')} error={errors.email} />
+              {seesContacts && <TextField label="E-mail (для электронного чека)" type="email" value={form.email} onChange={set('email')} error={errors.email} />}
               <TextField label="ИНН (для справки в налоговую)" inputMode="numeric" value={form.inn} onChange={set('inn')} error={errors.inn} />
               <SelectField label="Пол *" value={form.sex} onChange={set('sex')} error={errors.sex}>
                 <option value="">Не указан</option>
@@ -189,6 +190,7 @@ export function ArrivalPage() {
             ) : (
               <span className={s.muted}>Пациенту {age} лет.</span>
             )}
+            {!seesContacts && <span className={s.muted}>Телефон и почта врачу не показываются. Исправить их может управляющая.</span>}
             <div>
               <Button onClick={validateAndSave} disabled={save.isPending}>
                 Сохранить данные

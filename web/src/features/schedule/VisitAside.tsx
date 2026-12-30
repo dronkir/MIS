@@ -77,7 +77,8 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
         {appt.patientFullName}
       </Link>
       <div>
-        {appt.patientPhone} · {ageOn(appt.patientBirthDate, today)} лет
+        {can('patient.contacts.view') && `${appt.patientPhone} · `}
+        {ageOn(appt.patientBirthDate, today)} лет
       </div>
       {/* Без права на карточку полосу не показываем совсем: «предупреждений нет» было бы неправдой. */}
       {fullCard && (
@@ -99,6 +100,7 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
       )}
       <div className={s.badges}>
         <StatusBadge status={appt.status} />
+        {appt.postponedAt && <Badge tone="warn">Приём отложен</Badge>}
         <PaymentBadge status={appt.status} payment={appt.payment} />
         {appt.firstVisit && <Badge tone="teal">Первый визит</Badge>}
         {debt > 0 && <Badge tone="warn">Долг {formatKop(debt)}</Badge>}

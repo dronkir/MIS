@@ -310,7 +310,7 @@ function VisitPayment({ ctx, discountId, setDiscountId }: { ctx: PaymentContext;
                 discountId: discount?.id,
                 expectedDueKop: ctx.lines.reduce((n, l) => n + l.dueKop, 0),
                 tenders,
-                eReceiptTo: eReceipt === 'sms' ? visit.patientPhone : eReceipt === 'email' ? ctx.patientEmail : undefined,
+                eReceiptTo: eReceipt === 'none' ? undefined : eReceipt,
               })
             }
           >

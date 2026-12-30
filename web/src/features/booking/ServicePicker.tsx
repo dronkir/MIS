@@ -6,11 +6,15 @@ export interface ServiceOption {
   key: string;
   group: string;
   label: string;
+  /** По чему ещё искать, кроме раздела и названия: код услуги. */
+  search?: string;
   /** Длительность и цена, второй строкой. */
   note: string;
 }
 
 const SHOWN = 40;
+/** «Лечение зубов» находится и по «лечение», и по «ЛЕЧЕНИЕ», а «ё» и «е» не различаются. */
+const norm = (v: string) => v.toLowerCase().replaceAll('ё', 'е');
 
 /** Услуга с поиском по названию: в прейскуранте их сотни, листать список с пациентом на линии некогда. */
 export function ServicePicker({
@@ -20,6 +24,8 @@ export function ServicePicker({
   onChange,
   disabled,
   error,
+  name = 'booking-service',
+  limit = SHOWN,
 }: {
   label: string;
   options: ServiceOption[];
@@ -27,15 +33,18 @@ export function ServicePicker({
   onChange: (key: string) => void;
   disabled?: boolean;
   error?: string;
+  name?: string;
+  /** Сколько строк показать сразу. В плане врач листает весь прейскурант. */
+  limit?: number;
 }) {
   const id = useId();
   const [q, setQ] = useState<string | null>(null);
   const [active, setActive] = useState(0);
   const selected = options.find((o) => o.key === value);
   const open = q !== null;
-  const words = (q ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const found = options.filter((o) => words.every((w) => `${o.group} ${o.label}`.toLowerCase().includes(w)));
-  const list = found.slice(0, SHOWN);
+  const words = norm(q ?? '').trim().split(/\s+/).filter(Boolean);
+  const found = options.filter((o) => words.every((w) => norm(`${o.group} ${o.label} ${o.search ?? ''}`).includes(w)));
+  const list = found.slice(0, limit);
 
   const pick = (key: string) => {
     onChange(key);
@@ -69,7 +78,7 @@ export function ServicePicker({
       </label>
       <input
         id={id}
-        name="booking-service"
+        name={name}
         role="combobox"
         autoComplete="off"
         className={controlClass}
@@ -95,7 +104,7 @@ export function ServicePicker({
         <ul id={`${id}-list`} role="listbox" aria-label={label} className={s.options}>
           {list.map((o, i) => (
             <li key={o.key}>
-              {o.group !== list[i - 1]?.group && <div className={s.optionGroup}>{o.group}</div>}
+              {o.group && o.group !== list[i - 1]?.group && <div className={s.optionGroup}>{o.group}</div>}
               <div
                 id={`${id}-${i}`}
                 role="option"
@@ -113,7 +122,7 @@ export function ServicePicker({
             </li>
           ))}
           {list.length === 0 && <li className={s.optionGroup}>Такой услуги нет. Проверьте название.</li>}
-          {found.length > SHOWN && <li className={s.optionGroup}>Ещё {found.length - SHOWN}: уточните название.</li>}
+          {found.length > limit && <li className={s.optionGroup}>Ещё {found.length - limit}: уточните название.</li>}
         </ul>
       )}
     </div>

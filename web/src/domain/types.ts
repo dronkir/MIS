@@ -39,6 +39,8 @@ export type Permission =
   | 'patient.view'
   /** Полная карточка: паспорт, документы, история лечения, чеки. У оператора КЦ этого права нет. */
   | 'patient.card.view'
+  /** Телефон, почта и адрес пациента. У врача этого права нет (решение 30.12). */
+  | 'patient.contacts.view'
   | 'patient.edit'
   | 'patient.medical.view'
   | 'consent.ids.sign'
@@ -177,6 +179,9 @@ export interface RoomBlock {
 /** Вид вмешательства, на который нужно отдельное ИДС (ст. 20 323-ФЗ). */
 export type IdsKind = 'therapy' | 'endo' | 'ortho' | 'surgery' | 'hygiene';
 
+/** Документ ИДС. «Первичный осмотр» подписывают до консультации, это не вид лечения из прейскуранта. */
+export type ConsentKind = IdsKind | 'exam';
+
 export interface Service {
   id: string;
   code: string;
@@ -208,7 +213,7 @@ export type DocumentKind =
   | 'pd_consent'
   | 'reminders_consent'
   | 'health_form'
-  | `ids_${IdsKind}`;
+  | `ids_${ConsentKind}`;
 
 export interface PatientDocument {
   kind: DocumentKind;
@@ -306,6 +311,8 @@ export interface Appointment {
   emergencyReason?: string;
   /** ПЛН-07: врач отметил «Продолжить без лечения» — в приёме доступна только консультация. */
   treatmentDeclinedAt?: Iso;
+  /** Врач отложил начатый приём: дневник сохранён, закончит позже. Статус остаётся «В кресле». */
+  postponedAt?: Iso;
   /** Услуги оплачены до закрытия приёма: состав больше не меняется. */
   servicesPaidAt?: Iso;
   /** Лечение (план), в рамках которого идёт визит. Выбирается при «Начать приём»; при записи — заранее, если известно. */
@@ -466,6 +473,22 @@ export interface Encounter {
   recallWeeks: number | null;
   draftSavedAt?: Iso;
   versions: number;
+}
+
+/** Тексты дневника, которые врач сохранил, чтобы не набирать заново. Диагнозов и данных пациента в шаблоне нет. */
+export type DiaryField = 'complaints' | 'anamnesis' | 'objective' | 'treatment' | 'recommendations';
+export interface DiaryTemplate {
+  id: string;
+  title: string;
+  texts: Partial<Record<DiaryField, string>>;
+}
+
+/** Набор услуг врача для плана лечения. Цены не хранит: они берутся из прейскуранта при добавлении. */
+export interface PlanTemplate {
+  id: string;
+  title: string;
+  /** perTooth: услуга относится к зубу, номер выбирают при добавлении в план. */
+  items: { stage: string; serviceId: string; name: string; perTooth: boolean }[];
 }
 
 export interface TimelineEvent {
