@@ -372,6 +372,10 @@ const { stockUsage, financeData, ...backoffice } = createBackofficeMock({
   delay,
   who: () => viewer.name,
   receipts: () => db.receipts,
+  registerRoom: (r: MockReceipt) => {
+    const name = cashShifts.find((x) => x.number === r.shift)?.roomName;
+    return (fx.rooms.find((x) => x.name === name) ?? fx.rooms[0]!).id;
+  },
   responsibles: () =>
     staff
       .members()

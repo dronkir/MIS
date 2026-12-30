@@ -5689,6 +5689,145 @@
         ]
       }
     },
+    "/api/v1/inventories/{id}/found": {
+      "post": {
+        "operationId": "MaterialsController_addFound",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "UUID операции. Повтор с тем же ключом вернёт прежний результат",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewFoundBatchDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Партия, которой нет в учёте склада. На остатки не влияет до проведения"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/v1/inventories/{id}/found/{foundId}": {
+      "delete": {
+        "operationId": "MaterialsController_removeFound",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "foundId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Только в черновике"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/v1/stock-receipts/{id}/check-prices": {
+      "post": {
+        "operationId": "MaterialsController_checkReceiptPrices",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckPricesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Цены новых партий. Цена в справочнике не меняется"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "materials"
+        ]
+      }
+    },
     "/api/v1/inventories/{id}/apply": {
       "post": {
         "operationId": "MaterialsController_applyInventory",
@@ -5702,9 +5841,19 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyInventoryDto"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
-            "description": "Остатки склада становятся равны подсчёту. Отменить нельзя"
+            "description": "Создаёт списание недостачи и оприходование излишков и найденного. Отменить нельзя"
           },
           "401": {
             "description": ""
@@ -11730,7 +11879,7 @@
           "transit",
           "bank"
         ],
-        "description": "till — касса ресепшена, transit — карты и СБП до зачисления банком"
+        "description": "till — касса кабинета, у каждой свой счёт; transit — карты и СБП до зачисления банком"
       },
       "FinAccountDto": {
         "type": "object",
@@ -11742,7 +11891,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "till — касса ресепшена, transit — карты и СБП до зачисления банком",
+            "description": "till — касса кабинета, у каждой свой счёт; transit — карты и СБП до зачисления банком",
             "allOf": [
               {
                 "$ref": "#/components/schemas/FinAccountKind"
@@ -12124,6 +12273,10 @@
           "supplyLineId": {
             "type": "string"
           },
+          "receiptLineId": {
+            "type": "string",
+            "description": "Партия поставлена на учёт оприходованием"
+          },
           "packPriceKop": {
             "type": "number",
             "description": "Закупочная цена упаковки. Только с правом materials.cost.view"
@@ -12134,8 +12287,7 @@
           "materialId",
           "warehouseId",
           "lot",
-          "qty",
-          "supplyLineId"
+          "qty"
         ]
       },
       "MaterialOrderStatus": {
@@ -12404,6 +12556,14 @@
           "reason": {
             "type": "string"
           },
+          "inventoryId": {
+            "type": "string",
+            "description": "Списание создано инвентаризацией"
+          },
+          "cause": {
+            "type": "string",
+            "description": "Чем объясняется недостача"
+          },
           "lines": {
             "type": "array",
             "items": {
@@ -12479,6 +12639,38 @@
           "lot"
         ]
       },
+      "FoundLineDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "materialId": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "number",
+            "description": "В единицах расхода"
+          },
+          "lot": {
+            "type": "string"
+          },
+          "expiry": {
+            "type": "string",
+            "format": "date"
+          },
+          "packPriceKop": {
+            "type": "number",
+            "description": "Закупочная цена упаковки. Только с правом materials.cost.view"
+          }
+        },
+        "required": [
+          "id",
+          "materialId",
+          "qty",
+          "lot"
+        ]
+      },
       "DoneDto": {
         "type": "object",
         "properties": {
@@ -12531,6 +12723,21 @@
               "$ref": "#/components/schemas/CountLineDto"
             }
           },
+          "found": {
+            "description": "Партии, которых не было в учёте склада",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FoundLineDto"
+            }
+          },
+          "receiptId": {
+            "type": "string",
+            "description": "Оприходование излишков и найденного"
+          },
+          "writeoffId": {
+            "type": "string",
+            "description": "Списание недостачи"
+          },
           "createdBy": {
             "type": "string"
           },
@@ -12552,6 +12759,91 @@
           "warehouseId",
           "status",
           "responsible",
+          "lines",
+          "found",
+          "createdBy",
+          "createdAt"
+        ]
+      },
+      "StockReceiptLineDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "materialId": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "number",
+            "description": "В единицах расхода"
+          },
+          "lot": {
+            "type": "string"
+          },
+          "expiry": {
+            "type": "string",
+            "format": "date"
+          },
+          "packPriceKop": {
+            "type": "number",
+            "description": "Закупочная цена упаковки. Только с правом materials.cost.view"
+          },
+          "batchId": {
+            "type": "string",
+            "description": "Излишек в известной партии. Нет — партия новая, её цену проверяет управляющая"
+          }
+        },
+        "required": [
+          "id",
+          "materialId",
+          "qty",
+          "lot"
+        ]
+      },
+      "StockReceiptDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "warehouseId": {
+            "type": "string"
+          },
+          "inventoryId": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockReceiptLineDto"
+            }
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pricesCheckedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "date",
+          "warehouseId",
+          "inventoryId",
           "lines",
           "createdBy",
           "createdAt"
@@ -12625,6 +12917,12 @@
               "$ref": "#/components/schemas/InventoryDto"
             }
           },
+          "receipts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockReceiptDto"
+            }
+          },
           "responsibles": {
             "description": "Кого можно назначить ответственным за инвентаризацию",
             "type": "array",
@@ -12642,6 +12940,7 @@
           "supplies",
           "moves",
           "inventories",
+          "receipts",
           "responsibles"
         ]
       },
@@ -12988,6 +13287,42 @@
         "required": [
           "counts"
         ]
+      },
+      "NewFoundBatchDto": {
+        "type": "object",
+        "properties": {
+          "materialId": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "number",
+            "description": "В единицах расхода"
+          },
+          "lot": {
+            "type": "string",
+            "description": "Серия. Пусто — не указана; для лекарства обязательна",
+            "maxLength": 100
+          },
+          "expiry": {
+            "type": "string",
+            "format": "date",
+            "description": "Можно и истёкший: партию ставят на учёт, чтобы списать"
+          }
+        },
+        "required": [
+          "materialId",
+          "qty",
+          "lot"
+        ]
+      },
+      "ApplyInventoryDto": {
+        "type": "object",
+        "properties": {
+          "shortageCause": {
+            "type": "string",
+            "description": "Обязательно, если есть недостача: Расход не записали, Брак или бой не оформили, Причина не установлена"
+          }
+        }
       },
       "RecallAttemptDto": {
         "type": "object",

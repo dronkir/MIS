@@ -2,6 +2,7 @@
 import { FEE_CATEGORY, MATERIALS_CATEGORY, type FinAccount, type FinOperation } from '../../domain/finance';
 import type { Batch, Inventory, Material, MaterialOrder, StockMove, Supply, SupplyLine, Warehouse } from '../../domain/materials';
 import { clinicIso } from '../../domain/time';
+import { rooms } from './fixtures';
 import { allReceipts } from './history';
 
 const rub = (n: number) => n * 100;
@@ -11,8 +12,10 @@ const ASSISTANT = 'Ассистент (с Орловой Т. А.)';
 
 export const FINANCE_START = '2027-02-01';
 
+/** Наличные сверяют с Z-отчётом, поэтому у кассы каждого кабинета свой счёт. Первая — та, что стояла до разделения. */
+export const tillOf = (roomId: string) => (roomId === rooms[0]!.id ? 'acc-till' : `acc-till-${roomId}`);
 export const accounts: FinAccount[] = [
-  { id: 'acc-till', name: 'Касса ресепшена', kind: 'till' },
+  ...rooms.map((r): FinAccount => ({ id: tillOf(r.id), name: `Касса: ${r.name}`, kind: 'till' })),
   { id: 'acc-safe', name: 'Сейф', kind: 'cash' },
   { id: 'acc-transit', name: 'Карты и СБП в пути', kind: 'transit' },
   { id: 'acc-bank', name: 'Расчётный счёт', kind: 'bank' },
@@ -219,6 +222,7 @@ export const inventories: (Inventory & { counts: { batchId: string; countedQty: 
     responsible: 'Сорокин А. П.',
     comment: 'Проверка кабинета после первой раскладки',
     ...counted('w-r2', ['b-3', 'b-6']),
+    found: [],
     createdBy: ASSISTANT,
     createdAt: at('2027-02-05', 21, 10),
     applied: { at: at('2027-02-05', 21, 40), by: ASSISTANT },
@@ -232,6 +236,7 @@ export const inventories: (Inventory & { counts: { batchId: string; countedQty: 
     responsible: 'Белкина Ю. О.',
     comment: 'Плановая, раз в месяц',
     ...counted('w-main', batches.map((b) => b.id), { 'b-11': 192, 'b-4': 203, 'b-9': 17 }),
+    found: [{ id: 'fd-1', materialId: 'm-bond', qty: 1, lot: 'B1204', expiry: '2027-09-30' }],
     createdBy: ASSISTANT,
     createdAt: at('2027-02-08', 8, 30),
   },

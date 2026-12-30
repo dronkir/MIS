@@ -291,7 +291,10 @@ const backoffice: BackofficeApi = {
   cancelStockMove: (id, reason) => call(http.POST('/api/v1/stock-moves/{id}/cancel', { ...byId(id), body: { reason } })),
   createInventory: ({ idempotencyKey, ...body }) => call(http.POST('/api/v1/inventories', { ...keyed(idempotencyKey), body })),
   saveInventoryCounts: (id, counts) => call(http.PATCH('/api/v1/inventories/{id}/counts', { ...byId(id), body: { counts } })),
-  applyInventory: (id) => call(http.POST('/api/v1/inventories/{id}/apply', byId(id))),
+  addFoundBatch: (id, { idempotencyKey, ...body }) => call(http.POST('/api/v1/inventories/{id}/found', { params: { path: { id }, header: { 'Idempotency-Key': idempotencyKey } }, body })),
+  removeFoundBatch: (id, foundId) => call(http.DELETE('/api/v1/inventories/{id}/found/{foundId}', { params: { path: { id, foundId } } })),
+  checkReceiptPrices: (id, prices) => call(http.POST('/api/v1/stock-receipts/{id}/check-prices', { ...byId(id), body: { prices } })),
+  applyInventory: (id, shortageCause) => call(http.POST('/api/v1/inventories/{id}/apply', { ...byId(id), body: { shortageCause } })),
   cancelInventory: (id, reason) => call(http.POST('/api/v1/inventories/{id}/cancel', { ...byId(id), body: { reason } })),
 };
 

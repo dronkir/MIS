@@ -422,4 +422,59 @@ BEGIN
   EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 19d: applied inventory lines are immutable'; END;
 END $$;
 
+-- 20. Документы инвентаризации: списание не отменяется, у партии одно происхождение, излишек цену не меняет
+DO $$
+DECLARE c uuid; e uuid; u uuid; w uuid; i uuid; m uuid; r uuid; l uuid; b uuid;
+BEGIN
+  SELECT id INTO c FROM clinic LIMIT 1;
+  SELECT a.id, a.employee_id INTO u, e FROM app_user a LIMIT 1;
+  INSERT INTO warehouse (clinic_id, name) VALUES (c, 'inv20') RETURNING id INTO w;
+  INSERT INTO material (clinic_id, name, category, unit, pack_unit, pack_size) VALUES (c, 'mat20', 'g', 'u', 'p', 1) RETURNING id INTO m;
+  INSERT INTO inventory (clinic_id, seq, date, warehouse_id, status, responsible_id, created_by) VALUES (c, 9021, current_date, w, 'draft', e, u) RETURNING id INTO i;
+  INSERT INTO inventory_found (inventory_id, material_id, qty, idempotency_key, fingerprint) VALUES (i, m, 5, gen_random_uuid(), '{}');
+  UPDATE inventory SET status = 'applied', posting = nextval('stock_posting_seq'), decided_at = now(), decided_by = u WHERE id = i;
+  BEGIN
+    DELETE FROM inventory_found WHERE inventory_id = i;
+    RAISE EXCEPTION 'FAIL: found batch removed from applied inventory';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 20a: found batches of applied inventory are immutable'; END;
+  BEGIN
+    INSERT INTO stock_move (clinic_id, seq, kind, date, from_id, reason, inventory_id, created_by) VALUES (c, 9021, 'writeoff', current_date, w, 'x', i, u);
+    RAISE EXCEPTION 'FAIL: shortage without cause';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 20b: shortage needs a cause'; END;
+  INSERT INTO stock_move (clinic_id, seq, kind, date, from_id, reason, inventory_id, cause, created_by) VALUES (c, 9021, 'writeoff', current_date, w, 'x', i, 'y', u);
+  BEGIN
+    UPDATE stock_move SET cancelled_at = now(), cancelled_by = u, cancel_reason = 'x' WHERE inventory_id = i;
+    RAISE EXCEPTION 'FAIL: inventory write-off cancelled';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 20c: inventory write-off cannot be cancelled'; END;
+  INSERT INTO stock_receipt (clinic_id, seq, date, warehouse_id, inventory_id, created_by) VALUES (c, 9021, current_date, w, i, u) RETURNING id INTO r;
+  INSERT INTO stock_receipt_line (receipt_id, position, material_id, qty, pack_price_kop) VALUES (r, 0, m, 5, 100) RETURNING id INTO l;
+  BEGIN
+    INSERT INTO stock_batch (warehouse_id, qty) VALUES (w, 5);
+    RAISE EXCEPTION 'FAIL: batch without origin';
+  EXCEPTION WHEN check_violation OR not_null_violation THEN RAISE NOTICE 'OK 20d: batch has an origin'; END;
+  INSERT INTO stock_batch (receipt_line_id, warehouse_id, qty) VALUES (l, w, 5) RETURNING id INTO b;
+  UPDATE stock_receipt_line SET pack_price_kop = 200 WHERE id = l;
+  BEGIN
+    UPDATE stock_receipt_line SET qty = 6 WHERE id = l;
+    RAISE EXCEPTION 'FAIL: receipt line changed';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 20e: only the price of a found batch can change'; END;
+  INSERT INTO stock_receipt_line (receipt_id, position, batch_id, material_id, qty, pack_price_kop) VALUES (r, 1, b, m, 1, 200) RETURNING id INTO l;
+  BEGIN
+    UPDATE stock_receipt_line SET pack_price_kop = 300 WHERE id = l;
+    RAISE EXCEPTION 'FAIL: surplus price changed';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 20f: surplus keeps the price of its batch'; END;
+END $$;
+
+-- 21. У каждой кассы свой счёт в «Финансах».
+DO $$
+DECLARE c uuid := pg_temp.id('c1');
+BEGIN
+  IF (SELECT count(*) FROM fin_account WHERE register_id IN (pg_temp.id('ca1'), pg_temp.id('ca2')) AND kind = 'till') <> 2 THEN RAISE EXCEPTION 'FAIL: register without account'; END IF;
+  RAISE NOTICE 'OK 21a: every register gets its own account';
+  BEGIN
+    INSERT INTO fin_account (clinic_id, name, kind, sort_order) VALUES (c, 'x', 'till', 9);
+    RAISE EXCEPTION 'FAIL: till without register';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 21b: till account belongs to a register'; END;
+END $$;
+
 ROLLBACK;

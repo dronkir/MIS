@@ -111,7 +111,7 @@ export class CancelledDto {
 export class FinAccountDto {
   @ApiProperty() id!: string;
   @ApiProperty() name!: string;
-  @ApiProperty({ enum: ACCOUNT_KINDS, enumName: 'FinAccountKind', description: 'till — касса ресепшена, transit — карты и СБП до зачисления банком' }) kind!: AccountKind;
+  @ApiProperty({ enum: ACCOUNT_KINDS, enumName: 'FinAccountKind', description: 'till — касса кабинета, у каждой свой счёт; transit — карты и СБП до зачисления банком' }) kind!: AccountKind;
   @ApiProperty() balanceKop!: number;
 }
 

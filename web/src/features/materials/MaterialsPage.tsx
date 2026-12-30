@@ -8,8 +8,10 @@ import { InventoryDoc } from './InventoryDoc';
 import { InventoryTab } from './InventoryTab';
 import { MovesTab } from './MovesTab';
 import { OrdersTab } from './OrdersTab';
+import { ReceiptDoc } from './ReceiptDoc';
 import { StockTab } from './StockTab';
 import { SuppliesTab } from './SuppliesTab';
+import { WriteoffDoc } from './WriteoffDoc';
 
 const TABS = { stock: 'Склады', orders: 'Заказы', supplies: 'Поступления', moves: 'Перемещения', inventory: 'Инвентаризация' };
 type Tab = keyof typeof TABS;
@@ -42,6 +44,8 @@ export function MaterialsPage() {
     if (t === 'inventory' && counts > 0) return `${TABS[t]} (${counts} в работе)`;
     return TABS[t];
   };
+  if (tab === 'supplies' && params.docId) return <ReceiptDoc key={params.docId} view={view} id={params.docId} />;
+  if (tab === 'moves' && params.docId) return <WriteoffDoc view={view} id={params.docId} />;
   if (tab === 'inventory' && params.docId) return <InventoryDoc key={params.docId} view={view} id={params.docId} />;
 
   return (

@@ -35,6 +35,8 @@ export interface Batch {
   qty: number;
   packPriceKop?: Kop;
   supplyLineId?: string;
+  /** Партия поставлена на учёт оприходованием, а не поставкой. */
+  receiptLineId?: string;
 }
 
 export type OrderStatus = 'review' | 'approved' | 'partial' | 'received' | 'rejected' | 'cancelled';
@@ -101,6 +103,11 @@ export type StockMoveKind = 'transfer' | 'writeoff';
 export const WRITEOFF_EXPIRED = 'Истёк срок годности';
 export const WRITEOFF_REASONS = ['Расход на приёмах', WRITEOFF_EXPIRED, 'Брак или бой', 'Недостача'];
 
+/** Причина списания, которую ставит инвентаризация. */
+export const WRITEOFF_SHORTAGE = 'Недостача';
+/** Чем объясняется недостача: выбирают при проведении, иначе разбирать её через месяц уже не с чем. */
+export const SHORTAGE_CAUSES = ['Расход не записали', 'Брак или бой не оформили', 'Причина не установлена'];
+
 export interface MoveLine {
   materialId: string;
   qty: number;
@@ -116,6 +123,10 @@ export interface StockMove {
   fromId: string;
   toId?: string;
   reason?: string;
+  /** Списание создано инвентаризацией: отдельно его не отменяют. */
+  inventoryId?: string;
+  /** Чем объясняется недостача. */
+  cause?: string;
   lines: MoveLine[];
   createdBy: string;
   createdAt: Iso;
@@ -137,6 +148,35 @@ export interface CountLine {
   packPriceKop?: Kop;
 }
 
+/** Партия, которую нашли на полке, а в учёте этого склада её нет. */
+export interface FoundLine {
+  id: string;
+  materialId: string;
+  /** В единицах расхода, как и остальной подсчёт. */
+  qty: number;
+  lot: string;
+  expiry?: string;
+  packPriceKop?: Kop;
+}
+
+/** batchId есть у излишка в известной партии: его цена уже задана поставкой. У новой партии его нет. */
+export type ReceiptLine = FoundLine & { batchId?: string };
+
+/** Оприходование: ставит на учёт излишки и партии, найденные при инвентаризации. Поставщика и оплаты нет. */
+export interface StockReceipt {
+  id: string;
+  number: string;
+  date: string;
+  warehouseId: string;
+  /** Основание. */
+  inventoryId: string;
+  lines: ReceiptLine[];
+  createdBy: string;
+  createdAt: Iso;
+  /** Управляющая подтвердила цены. До этого стоит цена последней поставки. */
+  pricesCheckedAt?: Iso;
+}
+
 export type InventoryStatus = 'draft' | 'applied' | 'cancelled';
 
 export const INVENTORY_STATUS: Record<InventoryStatus, { label: string; tone: 'neutral' | 'ok' | 'info' }> = {
@@ -155,6 +195,10 @@ export interface Inventory {
   responsible: string;
   comment?: string;
   lines: CountLine[];
+  found: FoundLine[];
+  /** Документы, которые меняют остатки. Появляются при проведении: излишки и найденное, недостача. */
+  receiptId?: string;
+  writeoffId?: string;
   createdBy: string;
   createdAt: Iso;
   applied?: { at: Iso; by: string };
@@ -187,6 +231,31 @@ export function lineDiffKop(l: CountLine, materials: Material[]): Kop | undefine
   const m = materials.find((x) => x.id === l.materialId);
   if (diff === undefined || !m || l.packPriceKop === undefined) return undefined;
   return Math.round((diff * l.packPriceKop) / m.packSize);
+}
+
+/** Стоимость строк в единицах расхода. undefined, если цены скрыты правами. */
+export function unitsValue(lines: { materialId: string; qty: number; packPriceKop?: Kop }[], materials: Material[]): Kop | undefined {
+  let sum = 0;
+  for (const l of lines) {
+    const m = materials.find((x) => x.id === l.materialId);
+    if (!m || l.packPriceKop === undefined) return undefined;
+    sum += Math.round((l.qty * l.packPriceKop) / m.packSize);
+  }
+  return sum;
+}
+
+type LotKey = { materialId: string; lot: string; expiry?: string };
+const lotText = (lot: string) => lot.trim().toLowerCase();
+/** Одна и та же партия. Серия без учёта регистра; если серии нет, различает срок. */
+export const sameLot = (a: LotKey, b: LotKey) => a.materialId === b.materialId && lotText(a.lot) === lotText(b.lot) && (lotText(a.lot) !== '' || (a.expiry ?? '') === (b.expiry ?? ''));
+
+/** Откуда находка могла взяться на самом деле: тогда нужен другой документ, а не оприходование. */
+export function foundHints(line: LotKey, warehouseId: string, batches: Batch[], orders: MaterialOrder[]): { otherWarehouseIds: string[]; orders: string[] } {
+  if (!line.materialId) return { otherWarehouseIds: [], orders: [] };
+  return {
+    otherWarehouseIds: line.lot.trim() ? [...new Set(batches.filter((b) => b.warehouseId !== warehouseId && b.qty > 0 && sameLot(b, line)).map((b) => b.warehouseId))] : [],
+    orders: orders.filter((o) => (o.status === 'approved' || o.status === 'partial') && o.lines.some((l) => l.materialId === line.materialId && l.packs > l.receivedPacks)).map((o) => o.number),
+  };
 }
 
 /** Срок годности действует до конца указанного дня. */

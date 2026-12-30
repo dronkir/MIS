@@ -1972,6 +1972,54 @@ export interface paths {
         patch: operations["MaterialsController_saveCounts"];
         trace?: never;
     };
+    "/api/v1/inventories/{id}/found": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MaterialsController_addFound"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventories/{id}/found/{foundId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["MaterialsController_removeFound"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-receipts/{id}/check-prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MaterialsController_checkReceiptPrices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventories/{id}/apply": {
         parameters: {
             query?: never;
@@ -3757,14 +3805,14 @@ export interface components {
             approve: boolean;
         };
         /**
-         * @description till — касса ресепшена, transit — карты и СБП до зачисления банком
+         * @description till — касса кабинета, у каждой свой счёт; transit — карты и СБП до зачисления банком
          * @enum {string}
          */
         FinAccountKind: "till" | "cash" | "transit" | "bank";
         FinAccountDto: {
             id: string;
             name: string;
-            /** @description till — касса ресепшена, transit — карты и СБП до зачисления банком */
+            /** @description till — касса кабинета, у каждой свой счёт; transit — карты и СБП до зачисления банком */
             kind: components["schemas"]["FinAccountKind"];
             balanceKop: number;
         };
@@ -3888,7 +3936,9 @@ export interface components {
             /** Format: date */
             expiry?: string;
             qty: number;
-            supplyLineId: string;
+            supplyLineId?: string;
+            /** @description Партия поставлена на учёт оприходованием */
+            receiptLineId?: string;
             /** @description Закупочная цена упаковки. Только с правом materials.cost.view */
             packPriceKop?: number;
         };
@@ -3972,6 +4022,10 @@ export interface components {
             fromId: string;
             toId?: string;
             reason?: string;
+            /** @description Списание создано инвентаризацией */
+            inventoryId?: string;
+            /** @description Чем объясняется недостача */
+            cause?: string;
             lines: components["schemas"]["MoveLineDto"][];
             createdBy: string;
             /** Format: date-time */
@@ -3995,6 +4049,17 @@ export interface components {
             /** @description Закупочная цена упаковки. Только с правом materials.cost.view */
             packPriceKop?: number;
         };
+        FoundLineDto: {
+            id: string;
+            materialId: string;
+            /** @description В единицах расхода */
+            qty: number;
+            lot: string;
+            /** Format: date */
+            expiry?: string;
+            /** @description Закупочная цена упаковки. Только с правом materials.cost.view */
+            packPriceKop?: number;
+        };
         DoneDto: {
             /** Format: date-time */
             at: string;
@@ -4011,11 +4076,44 @@ export interface components {
             responsible: string;
             comment?: string;
             lines: components["schemas"]["CountLineDto"][];
+            /** @description Партии, которых не было в учёте склада */
+            found: components["schemas"]["FoundLineDto"][];
+            /** @description Оприходование излишков и найденного */
+            receiptId?: string;
+            /** @description Списание недостачи */
+            writeoffId?: string;
             createdBy: string;
             /** Format: date-time */
             createdAt: string;
             applied?: components["schemas"]["DoneDto"];
             cancelled?: components["schemas"]["CancelledDto"];
+        };
+        StockReceiptLineDto: {
+            id: string;
+            materialId: string;
+            /** @description В единицах расхода */
+            qty: number;
+            lot: string;
+            /** Format: date */
+            expiry?: string;
+            /** @description Закупочная цена упаковки. Только с правом materials.cost.view */
+            packPriceKop?: number;
+            /** @description Излишек в известной партии. Нет — партия новая, её цену проверяет управляющая */
+            batchId?: string;
+        };
+        StockReceiptDto: {
+            id: string;
+            number: string;
+            /** Format: date */
+            date: string;
+            warehouseId: string;
+            inventoryId: string;
+            lines: components["schemas"]["StockReceiptLineDto"][];
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            pricesCheckedAt?: string;
         };
         ResponsibleDto: {
             id: string;
@@ -4032,6 +4130,7 @@ export interface components {
             supplies: components["schemas"]["SupplyDto"][];
             moves: components["schemas"]["StockMoveDto"][];
             inventories: components["schemas"]["InventoryDto"][];
+            receipts: components["schemas"]["StockReceiptDto"][];
             /** @description Кого можно назначить ответственным за инвентаризацию */
             responsibles: components["schemas"]["ResponsibleDto"][];
         };
@@ -4136,6 +4235,22 @@ export interface components {
         InventoryCountsDto: {
             /** @description Только изменённые партии */
             counts: components["schemas"]["BatchCountDto"][];
+        };
+        NewFoundBatchDto: {
+            materialId: string;
+            /** @description В единицах расхода */
+            qty: number;
+            /** @description Серия. Пусто — не указана; для лекарства обязательна */
+            lot: string;
+            /**
+             * Format: date
+             * @description Можно и истёкший: партию ставят на учёт, чтобы списать
+             */
+            expiry?: string;
+        };
+        ApplyInventoryDto: {
+            /** @description Обязательно, если есть недостача: Расход не записали, Брак или бой не оформили, Причина не установлена */
+            shortageCause?: string;
         };
         RecallAttemptDto: {
             /** Format: date-time */
@@ -9210,6 +9325,114 @@ export interface operations {
             };
         };
     };
+    MaterialsController_addFound: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID операции. Повтор с тем же ключом вернёт прежний результат */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewFoundBatchDto"];
+            };
+        };
+        responses: {
+            /** @description Партия, которой нет в учёте склада. На остатки не влияет до проведения */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MaterialsController_removeFound: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                foundId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Только в черновике */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MaterialsController_checkReceiptPrices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckPricesDto"];
+            };
+        };
+        responses: {
+            /** @description Цены новых партий. Цена в справочнике не меняется */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     MaterialsController_applyInventory: {
         parameters: {
             query?: never;
@@ -9219,9 +9442,13 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyInventoryDto"];
+            };
+        };
         responses: {
-            /** @description Остатки склада становятся равны подсчёту. Отменить нельзя */
+            /** @description Создаёт списание недостачи и оприходование излишков и найденного. Отменить нельзя */
             204: {
                 headers: {
                     [name: string]: unknown;

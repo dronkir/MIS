@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import type { MaterialsView } from '../../data/contract';
 import { useFinance, useOperationalMutation } from '../../data/queries';
-import { linesTotal, type Supply } from '../../domain/materials';
+import { linesTotal, type Supply, unitsValue } from '../../domain/materials';
 import { formatKop, kopToInput, parseRub } from '../../domain/money';
 import { formatDate } from '../../domain/time';
-import { Badge, Button, Callout, Card, Empty, Modal, numClass, SelectField, Table, TextField, useToast } from '../../ui';
+import { Badge, Button, Callout, Card, Empty, Modal, numClass, Segmented, SelectField, Table, TextField, useToast } from '../../ui';
 import s from '../shared/backoffice.module.css';
 import { ReasonModal } from '../shared/ReasonModal';
 
@@ -15,10 +15,32 @@ export function SuppliesTab({ view, orderId }: { view: MaterialsView; orderId?: 
   const { can } = useSession();
   const manager = can('materials.cost.view');
   const [adding, setAdding] = useState(Boolean(orderId));
+  const [kind, setKind] = useState<'supply' | 'receipt'>('supply');
   const openOrders = view.orders.filter((o) => o.status === 'approved' || o.status === 'partial');
+  const unchecked = manager ? view.receipts.filter((r) => !r.pricesCheckedAt).length : 0;
+  const switcher = (
+    <Segmented
+      legend="Показать"
+      value={kind}
+      onChange={setKind}
+      options={[
+        { value: 'supply', label: 'От поставщиков' },
+        { value: 'receipt', label: unchecked > 0 ? `Оприходования (${unchecked} проверить цены)` : 'Оприходования' },
+      ]}
+    />
+  );
+  if (kind === 'receipt') {
+    return (
+      <>
+        <div className={s.toolbar}>{switcher}</div>
+        <ReceiptTable view={view} manager={manager} />
+      </>
+    );
+  }
   return (
     <>
       <div className={s.toolbar}>
+        {switcher}
         <span className={s.muted}>
           {manager ? 'Сверьте цены с накладной: после этого поставку можно оплатить в «Финансах».' : openOrders.length ? 'Товар принимается по согласованному заказу.' : 'Принимать пока нечего: нет согласованных заказов.'}
         </span>
@@ -31,6 +53,62 @@ export function SuppliesTab({ view, orderId }: { view: MaterialsView; orderId?: 
       {adding && <SupplyForm view={view} orderId={orderId} onDone={() => setAdding(false)} />}
       {view.supplies.length === 0 ? <Empty>Поступлений пока нет.</Empty> : <SupplyTable view={view} manager={manager} />}
     </>
+  );
+}
+
+/** Оприходования вручную не создают: их заводит проведённая инвентаризация. */
+function ReceiptTable({ view, manager }: { view: MaterialsView; manager: boolean }) {
+  if (view.receipts.length === 0) return <Empty>Оприходований пока нет. Документ появится сам, когда проведут инвентаризацию с излишками или найденными партиями.</Empty>;
+  return (
+    <Table caption="Оприходования по инвентаризациям">
+      <thead>
+        <tr>
+          <th>Документ</th>
+          <th>Основание</th>
+          <th>Склад</th>
+          <th>Материалы</th>
+          {manager && <th className={numClass}>Сумма</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {view.receipts.map((r) => (
+          <tr key={r.id}>
+            <td>
+              <Link to={`/materials/supplies/${r.id}`} className={s.strong}>
+                {r.number}
+              </Link>
+              <span className={s.muted}>
+                {formatDate(r.date)}, {r.createdBy}
+              </span>
+            </td>
+            <td>
+              <Link to={`/materials/inventory/${r.inventoryId}`}>Инвентаризация {view.inventories.find((i) => i.id === r.inventoryId)?.number}</Link>
+            </td>
+            <td>{view.warehouses.find((w) => w.id === r.warehouseId)?.name}</td>
+            <td>
+              <ul className={s.list}>
+                {r.lines.map((l) => {
+                  const m = view.materials.find((x) => x.id === l.materialId);
+                  return (
+                    <li key={l.id}>
+                      {m?.name}: {l.qty} {m?.unit}
+                    </li>
+                  );
+                })}
+              </ul>
+            </td>
+            {manager && (
+              <td className={numClass}>
+                {formatKop(unitsValue(r.lines, view.materials) ?? 0)}
+                <div>
+                  <Badge tone={r.pricesCheckedAt ? 'ok' : 'warn'}>{r.pricesCheckedAt ? 'Цены проверены' : 'Цены не проверены'}</Badge>
+                </div>
+              </td>
+            )}
+          </tr>
+        ))}
+      </tbody>
+    </Table>
   );
 }
 
