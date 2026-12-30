@@ -590,16 +590,6 @@
   text-decoration: line-through;
   opacity: 0.6;
 }
-.qr {
-  display: grid;
-  place-items: center;
-  width: calc(var(--u) * 26);
-  height: calc(var(--u) * 26);
-  padding: calc(var(--u) * 2);
-  border: calc(var(--u) * 0.3) dashed var(--c-border-strong);
-  border-radius: calc(var(--u) * 1.2);
-  color: var(--c-muted);
-}
 .pair {
   display: flex;
   flex-direction: column;

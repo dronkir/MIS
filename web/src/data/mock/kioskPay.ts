@@ -17,13 +17,12 @@ export interface KioskDoubt {
   id: string;
   patientName: string;
   amountKop: Kop;
-  method: 'card' | 'sbp';
 }
 export interface KioskCashbox {
   online: boolean;
   receipts: number;
+  /** Терминал: карты и СБП вместе. */
   card: Kop;
-  sbp: Kop;
   /** Банк не ответил: деньги могли списаться. */
   doubts: KioskDoubt[];
 }
@@ -43,10 +42,10 @@ interface Deps {
 
 const sum = <T>(xs: T[], f: (x: T) => number) => xs.reduce((n, x) => n + f(x), 0);
 
-/** Оплата в киоске: свой терминал и своя касса, отдельная от кассы ассистента. */
+/** Оплата в киоске: свой терминал и своя касса, отдельная от касс в кабинетах. */
 export function createKioskPay({ itemsOf, charge, held, cashWanted, patientById, initials, nextId, audit }: Deps) {
   const demo = { bank: 'ok' as KioskBank, waitMs: 3000 };
-  const taken = { card: 0, sbp: 0, receipts: 0 };
+  const taken = { card: 0, receipts: 0 };
   const doubts: (KioskDoubt & { patientId: string; input: KioskPayInput; ids: string[] })[] = [];
   let cancel: (() => void) | undefined;
 
@@ -80,7 +79,7 @@ export function createKioskPay({ itemsOf, charge, held, cashWanted, patientById,
       charge(item, tenders);
       cashWanted.delete(item.appointmentId);
       taken.receipts += 1;
-      if (method !== 'advance') taken[method] += money;
+      taken.card += money;
     }
   };
 
@@ -105,15 +104,15 @@ export function createKioskPay({ itemsOf, charge, held, cashWanted, patientById,
       const bill = billOf(patientId);
       const amountKop = bill ? kioskTotal(bill, input.withDebt) : 0;
       if (!bill || amountKop !== input.expectedKop) throw new ApiError('DUE_CHANGED', 'Сумма к оплате изменилась. Деньги не списаны. Начните сначала.');
-      if (!bill.online) throw new ApiError('KKT_OFFLINE', 'Киоск сейчас не может пробить чек. Деньги не списаны. Оплату примет ассистент.');
+      if (!bill.online) throw new ApiError('KKT_OFFLINE', 'Киоск сейчас не может пробить чек. Деньги не списаны. Оплату примет сотрудник клиники.');
       if (amountKop > 0 === (input.method === 'advance')) throw new ApiError('VALIDATION', 'Выберите способ оплаты.');
       const ids = itemsOf(patientId).map((i) => i.appointmentId);
       if (ids.some((id) => held.has(id))) throw new ApiError('INVALID_STATUS', 'Оплата этого приёма уже проводится. Подождите минуту.');
-      // До ответа банка визит закреплён за киоском: иначе ассистент примет наличные за то же самое.
+      // До ответа банка визит закреплён за киоском: иначе врач примет наличные за то же самое.
       for (const id of ids) held.add(id);
       const result = input.method === 'advance' ? 'paid' : await bank();
       if (result === 'unknown' && input.method !== 'advance') {
-        doubts.push({ id: nextId('kd'), patientId, patientName: initials(patientById(patientId)), amountKop, method: input.method, input, ids });
+        doubts.push({ id: nextId('kd'), patientId, patientName: initials(patientById(patientId)), amountKop, input, ids });
         audit('kiosk.payment_unknown', `банк не ответил, сумма под проверкой, визиты ${ids.join(', ')}`);
         return { result };
       }

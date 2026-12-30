@@ -23,13 +23,14 @@ const total = (r: Report, section = 0, column = 1) => r.sections[section].total!
 
 describe('Доступ к отчётам по ролям (ТЗ, раздел 2)', () => {
   const EXPECTED: Record<RoleCode, ReportName[]> = {
-    admin: ['shift', 'debtors'],
+    admin: ['shift'],
     operator: [],
     accountant: [],
     owner: [],
-    doctor: ['my-output'],
-    // Решение 29.12: ассистент принимает наличные, поэтому видит кассу за смену и должников.
-    assistant: ['shift', 'debtors', 'materials'],
+    // Решение 30.12: оплату принимает врач. Список должников клиники он не видит.
+    doctor: ['my-output', 'shift'],
+    // Решение 29.12: ассистент принимает наличные, поэтому видит кассу за смену.
+    assistant: ['shift', 'materials'],
     manager: ['finance', 'revenue', 'plan', 'doctor-kpi', 'load', 'visits', 'shift', 'debtors', 'discounts', 'rating', 'services', 'patients', 'materials'],
   };
 
