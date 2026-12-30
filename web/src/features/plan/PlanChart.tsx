@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from '../../data/api';
 import { useChartsOf, useOperationalMutation } from '../../data/queries';
-import { plannedTeeth } from '../../domain/plan';
+import { plannedTeeth, toggleTooth } from '../../domain/plan';
 import { formatDate } from '../../domain/time';
 import type { ToothStatus, TreatmentPlan } from '../../domain/types';
 import { Button, Card, Loading, useToast } from '../../ui';
@@ -10,20 +10,20 @@ import s from './plan.module.css';
 
 /**
  * ЗФ-05 (решение владельца 21.12.2026): зубная формула заполняется на этапе плана лечения.
- * Выбранный зуб подставляется в «Добавить услугу в план». В приёме формула только для просмотра.
+ * Выбранные зубы подставляются в «Добавить услугу в план». В приёме формула только для просмотра.
  */
 export function PlanChart({
   plan,
   visitId,
   editable,
-  tooth,
-  onTooth,
+  picked,
+  onPicked,
 }: {
   plan: TreatmentPlan;
   visitId?: string;
   editable: boolean;
-  tooth?: number;
-  onTooth: (n: number) => void;
+  picked: number[];
+  onPicked: (teeth: number[]) => void;
 }) {
   const toast = useToast();
   const charts = useChartsOf(plan.patientId);
@@ -43,13 +43,14 @@ export function PlanChart({
       </div>
       <DentalChart
         teeth={shown}
-        selected={tooth}
-        onSelect={onTooth}
+        selected={picked}
+        onToggle={(n) => onPicked(toggleTooth(picked, n))}
+        onClear={() => onPicked([])}
         marked={plannedTeeth(plan)}
-        onSetStatus={editable ? (st) => setTeeth({ ...shown, [tooth!]: st }) : undefined}
+        onSetStatus={editable ? (st) => setTeeth({ ...shown, ...Object.fromEntries(picked.map((n) => [n, st])) }) : undefined}
       />
       <span className={s.muted}>
-        Выберите зуб — он подставится в «Добавить услугу в план». Зелёная полоса — зубы с невыполненными позициями плана.
+        Можно выбрать несколько зубов: они подставятся в «Добавить услуги в план». Зелёная полоса — зубы с невыполненными позициями плана.
         {visitId ? ' Сохранённая формула попадёт в запись этого приёма.' : ''}
       </span>
       {editable && (

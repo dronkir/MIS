@@ -7,15 +7,16 @@ import type { CloseEncounterInput, EncounterView } from '../../data/contract';
 import { useDirectory, useEncounter, useOperationalMutation, usePatientSummary } from '../../data/queries';
 import { openVisitDraft, useVisitDraft, type DraftStatus } from '../../data/visitDraft';
 import { LOWER_JAW, UPPER_JAW } from '../../domain/dental';
-import { findDoc, IDS_LABEL, isSigned } from '../../domain/consents';
+import { consentOf, coveringDoc, IDS_LABEL, idsKindsFor, isSigned } from '../../domain/consents';
 import { formatKop } from '../../domain/money';
-import { isItemAgreed, plannedTeeth } from '../../domain/plan';
+import { hasUnsigned, isItemAgreed, plannedTeeth, teethText, toggleTooth } from '../../domain/plan';
 import { ageOn, clinicParts, formatDate, hhmm } from '../../domain/time';
-import type { Diagnosis, Employee, Encounter, IdsKind, Patient, PlanItem, Service } from '../../domain/types';
+import type { ConsentKind, Diagnosis, Employee, Encounter, IdsKind, Patient, PlanItem, Service } from '../../domain/types';
 import { Badge, Button, Callout, Card, controlClass, ErrorState, LinkButton, Loading, PageHeader, SelectField, TextArea, useToast } from '../../ui';
 import { StatusBadge } from '../shared/AppointmentBadges';
 import { DentalChart } from './DentalChart';
-import { QuickPlanChange } from './QuickPlanChange';
+import { PlanExpander } from '../plan/PlanItems';
+import { DiaryTemplates } from './DiaryTemplates';
 import { IncludesList, IncludesToggle } from '../shared/ServiceIncludes';
 import { collectIdsInterventions, useIdsPrint } from '../shared/IdsPrint';
 import s from './visit.module.css';
@@ -50,6 +51,12 @@ const FIELDS: { key: keyof Pick<Encounter, 'complaints' | 'anamnesis' | 'objecti
 ];
 
 const NO_TOOTH = 'none';
+
+/** Диагноз ставится каждому выбранному зубу отдельной записью; уже поставленный не повторяется. */
+export function addDiagnosis(list: Diagnosis[], d: Diagnosis, teeth: number[]): Diagnosis[] {
+  const wanted = teeth.length > 0 ? [...teeth].sort((x, y) => x - y).map(String) : [undefined];
+  return [...list, ...wanted.filter((tooth) => !list.some((x) => x.code === d.code && x.tooth === tooth)).map((tooth) => ({ ...d, tooth }))];
+}
 
 const RECALL = [
   { v: '', label: 'Не назначать' },
@@ -105,7 +112,7 @@ function VisitEditor({
   const a = view.appointment;
   // TL-1: вести приём может только лечащий врач.
   const ownVisit = user.doctorId === a.doctorId;
-  const editable = a.status === 'in_chair' && can('encounter.edit') && ownVisit;
+  const editable = a.status === 'in_chair' && !a.postponedAt && can('encounter.edit') && ownVisit;
 
   // ЗФ-05: в приёме формула только для информации — правится она в плане лечения.
   const ownChart = view.charts.find((c) => c.appointmentId === a.id);
@@ -113,9 +120,14 @@ function VisitEditor({
   const previous = view.charts.filter((c) => c.id !== current?.id);
   const teeth = current?.teeth ?? {};
   const marked = plannedTeeth(view.plan);
-  /** '' значит «ещё не выбран»: зуб в диагноз и план попадает только по явному выбору врача. */
-  const [tooth, setTooth] = useState(() => (marked.length === 1 ? String(marked[0]) : ''));
-  const selectedTooth = Number(tooth) || undefined;
+  /** Пусто значит «ещё не выбраны»: зуб в диагноз попадает только по явному выбору врача. */
+  const [teethPicked, setTeethPicked] = useState<number[]>(() => (marked.length === 1 ? marked : []));
+  const [noTooth, setNoTooth] = useState(false);
+  const pickTeeth = (list: number[]) => {
+    setTeethPicked(list);
+    setNoTooth(false);
+  };
+  const toothChosen = noTooth || teethPicked.length > 0;
   const [compareId, setCompareId] = useState('');
   const compare = previous.find((c) => c.id === compareId);
 
@@ -135,7 +147,7 @@ function VisitEditor({
       return n;
     });
 
-  const hasIds = (x: { idsKind: IdsKind }) => isSigned(patient, `ids_${x.idsKind}`) || Boolean(a.emergencyReason);
+  const hasIds = (x: { idsKind: IdsKind; consultation?: boolean }) => isSigned(patient, `ids_${consentOf(x)}`) || Boolean(a.emergencyReason);
   // ПЛН-07: «Продолжить без лечения» — доступна только консультация, подпись плана для неё не нужна.
   const declined = Boolean(a.treatmentDeclinedAt);
   // ПЛН-06: оказать можно только то, что пациент подписал в плане (экстренный приём — исключение).
@@ -158,6 +170,12 @@ function VisitEditor({
   const extraConsults = declined
     ? services.filter((x) => x.consultation && !x.archived && !planItems.some((i) => i.serviceId === x.id) && !draft.some((d) => d.serviceId === x.id))
     : [];
+  const resume = useOperationalMutation(() => api.resumeVisit(a.id));
+  // Сначала дневник, потом отметка: если сохранить не удалось, приём остаётся открытым.
+  const postpone = useOperationalMutation(async () => {
+    await store.flush();
+    await api.postponeVisit(a.id);
+  });
   const decline = useOperationalMutation(() => api.declineTreatment(a.id));
 
   const addService = (key: string) => {
@@ -194,21 +212,20 @@ function VisitEditor({
   };
 
   const setField = (k: keyof Encounter, v: string) => setEncounter((e) => ({ ...e, [k]: v }));
-  const unblockedKinds = [...new Set(services.filter((x) => !hasIds(x)).map((x) => x.idsKind))];
 
   // Печать ИДС из приёма: врач печатает бланк, разъясняет, пациент подписывает,
   // врач отмечает подписание — и услуги этого вида сразу можно добавить в оказанные.
   const idsPrint = useIdsPrint();
-  const signIds = useOperationalMutation((kind: IdsKind) => api.markDocument(patient.id, `ids_${kind}`, 'sign'));
+  const signIds = useOperationalMutation((kind: ConsentKind) => api.markDocument(patient.id, `ids_${kind}`, 'sign'));
   const idsSources = [
     ...shownServices,
     ...(view.plan?.items ?? []).filter((i) => i.state !== 'done'),
     ...a.serviceIds.map((id) => ({ serviceId: id, name: services.find((x) => x.id === id)?.name ?? '', tooth: undefined })),
   ];
-  const neededKinds = new Set(idsSources.map((x) => ('idsKind' in x ? x.idsKind : services.find((v) => v.id === x.serviceId)?.idsKind)).filter(Boolean) as IdsKind[]);
-  const allKinds = Object.keys(IDS_LABEL) as IdsKind[];
-  const idsRows = [...allKinds.filter((k) => neededKinds.has(k)), ...allKinds.filter((k) => !neededKinds.has(k))];
-  const printIds = (kind: IdsKind) =>
+  // В приёме только те согласия, что нужны сейчас. Все остальные лежат в документах пациента.
+  const idsRows = idsKindsFor(idsSources.flatMap((x) => ('idsKind' in x ? x : (services.find((v) => v.id === x.serviceId) ?? []))), a.firstVisit);
+  const missingKinds = idsRows.filter((k) => !isSigned(patient, `ids_${k}`));
+  const printIds = (kind: ConsentKind) =>
     idsPrint.print({
       kind,
       patient,
@@ -222,8 +239,8 @@ function VisitEditor({
     <div className={s.page}>
       {idsPrint.portal}
       <HealthBanner patientId={a.patientId} hasAlert={view.medicalAlerts.length > 0} alerts={view.medicalAlerts} sticky />
-      {editable && unblockedKinds.length > 0 && (
-        <span className={s.muted}>Нет ИДС на: {unblockedKinds.map((k) => IDS_LABEL[k]).join(', ')}. Такие услуги нельзя добавить в оказанные.</span>
+      {editable && missingKinds.length > 0 && !a.emergencyReason && (
+        <span className={s.muted}>Нет ИДС на: {missingKinds.map((k) => IDS_LABEL[k]).join(', ')}. Такие услуги нельзя добавить в оказанные.</span>
       )}
       {a.emergencyReason && (
         <Callout tone="danger" title="Экстренный приём без согласия">
@@ -249,9 +266,12 @@ function VisitEditor({
         }
       />
       {view.plan ? (
-        <span className={s.muted}>
-          Лечение: план № {view.plan.number} «{view.plan.title}»
-        </span>
+        <div>
+          <span className={s.muted}>
+            Лечение: план № {view.plan.number} «{view.plan.title}»
+          </span>
+          <PlanExpander planId={view.plan.id} number={view.plan.number} />
+        </div>
       ) : (
         a.status !== 'booked' && a.status !== 'confirmed' && a.status !== 'arrived' && <span className={s.muted}>Приём без плана лечения (до правила «сначала план»).</span>
       )}
@@ -260,14 +280,27 @@ function VisitEditor({
           Приём продолжается без лечения: оказать можно только консультацию. Отмечено в {hhmm(a.treatmentDeclinedAt!)}.
         </Callout>
       )}
-      {editable && view.plan && !view.plan.agreedAt && !a.emergencyReason && !declined && (
-        <Callout tone="warn" title={`План № ${view.plan.number} не подписан пациентом`}>
-          {view.plan.items.length === 0
-            ? 'Острая боль: добавьте в план нужные услуги (блок «Изменить план» ниже), пациент подписывает — и сразу оказывайте помощь.'
-            : 'Услуги станут доступны после подписи пациента. Распечатайте план и отметьте подпись в блоке «Изменить план» или на экране плана.'}
+      {editable && view.plan && hasUnsigned(view.plan) && !declined && (!a.emergencyReason || view.plan.items.length === 0) && (
+        <Callout tone="warn" title={view.plan.items.length === 0 ? `В плане № ${view.plan.number} нет услуг` : `План № ${view.plan.number} ждёт подписи пациента`}>
+          <span>
+            {view.plan.items.length === 0 ? 'Внесите услуги в план, и их можно будет оказать.' : 'Неподписанные услуги оказать нельзя.'}{' '}
+            <Link to={`/plans/${view.plan.id}?visit=${a.id}`}>Открыть план</Link>
+          </span>
         </Callout>
       )}
-      {!editable && (
+      {a.postponedAt && a.status === 'in_chair' && (
+        <Callout tone="warn" title={`Приём отложен в ${hhmm(a.postponedAt)}`}>
+          <span>Дневник и выбранные услуги сохранены. Чтобы дописать и закрыть приём, продолжите его.</span>
+          {ownVisit && can('encounter.edit') && (
+            <div>
+              <Button variant="primary" disabled={resume.isPending} onClick={() => resume.mutate(undefined, { onError: toast.fail })}>
+                Продолжить приём
+              </Button>
+            </div>
+          )}
+        </Callout>
+      )}
+      {!editable && !a.postponedAt && (
         <Callout tone="info">
           {a.status === 'completed'
             ? `Приём закрыт${a.closedAt ? ` в ${hhmm(a.closedAt)}` : ''}. Исправления сохраняются новой версией, прежняя остаётся.`
@@ -282,11 +315,6 @@ function VisitEditor({
           <Card aria-labelledby="chart-title">
             <div className={s.head}>
               <h2 id="chart-title">Зубная формула (FDI)</h2>
-              {view.plan && editable && can('plan.edit') && (
-                <LinkButton to={`/plans/${view.plan.id}?visit=${a.id}`} variant="ghost">
-                  Изменить в плане
-                </LinkButton>
-              )}
               <label className={s.inlineLabel}>
                 Сравнить со снимком
                 <select className={controlClass} value={compareId} onChange={(e) => setCompareId(e.target.value)}>
@@ -302,12 +330,13 @@ function VisitEditor({
             <DentalChart
               teeth={teeth}
               compareWith={compare?.teeth}
-              selected={selectedTooth}
-              onSelect={(n) => setTooth(String(n))}
+              selected={teethPicked}
+              onToggle={(n) => pickTeeth(toggleTooth(teethPicked, n))}
+              onClear={() => pickTeeth([])}
               marked={marked}
             />
             <span className={s.muted}>
-              {current ? `Формула от ${formatDate(current.takenAt)}. ` : 'Формула ещё не заполнена. '}Только просмотр: формула заполняется и меняется в плане лечения. Зелёная полоса внизу — зубы с невыполненными позициями плана.
+              {current ? `Формула от ${formatDate(current.takenAt)}. ` : 'Формула ещё не заполнена. '}Выберите один или несколько зубов, чтобы поставить им диагноз. Статусы зубов меняются в плане лечения. Зелёная полоса внизу — зубы с невыполненными позициями плана.
             </span>
             {compare && <span className={s.muted}>Изменившиеся с {formatDate(compare.takenAt)} зубы обведены пунктиром.</span>}
           </Card>
@@ -329,7 +358,7 @@ function VisitEditor({
                             <option key={i.id} value={`plan:${i.id}`} disabled={!hasIds(i) || !agreed(i)}>
                               {i.tooth ? `${i.tooth} · ` : ''}
                               {i.name} · {formatKop(i.priceKop)}
-                              {!agreed(i) ? (declined ? ' — пациент отказался от лечения' : ' — ждёт подписи пациента') : !hasIds(i) ? ` — нет ИДС: ${IDS_LABEL[i.idsKind]}` : ''}
+                              {!agreed(i) ? (declined ? ' — пациент отказался от лечения' : ' — ждёт подписи пациента') : !hasIds(i) ? ` — нет ИДС: ${IDS_LABEL[consentOf(i)]}` : ''}
                             </option>
                           );
                         })}
@@ -348,8 +377,7 @@ function VisitEditor({
                 </label>
               </div>
             )}
-            {editable && !declined && <span className={s.muted}>Оказывать можно только услуги, согласованные с пациентом в плане лечения. Нужно что-то ещё — измените план ниже и получите подпись пациента.</span>}
-            {editable && view.plan && can('plan.edit') && !declined && <QuickPlanChange plan={view.plan} appointmentId={a.id} services={services} tooth={selectedTooth} />}
+            {editable && !declined && <span className={s.muted}>Оказывать можно только услуги, согласованные с пациентом в плане лечения.</span>}
             {editable && view.plan && !declined && (
               <details className={s.quickPlan}>
                 <summary>Продолжить без лечения</summary>
@@ -429,7 +457,7 @@ function VisitEditor({
               .filter((i, idx, arr) => arr.findIndex((x) => x.serviceId === i.serviceId) === idx)
               .map((i) => (
                 <Callout key={i.id} tone="danger">
-                  {i.name} (план): нельзя добавить — нет ИДС на {IDS_LABEL[i.idsKind]}. Распечатайте его в блоке «Согласия (ИДС)».
+                  {i.name} (план): нельзя добавить — нет ИДС на {IDS_LABEL[consentOf(i)]}. Распечатайте его в блоке «Согласия (ИДС)».
                 </Callout>
               ))}
             <div className={s.total}>
@@ -441,21 +469,20 @@ function VisitEditor({
           <Card aria-labelledby="ids-title" className="no-print">
             <div className={s.head}>
               <h2 id="ids-title">Согласия (ИДС)</h2>
+              <Link to={`/patients/${a.patientId}?tab=docs`}>Все ИДС в документах пациента</Link>
             </div>
             <span className={s.muted}>
-              Бланк заполняется данными пациента и услугами этого вида из приёма и плана. Сначала разъяснение и подпись, затем отметка.
+              Здесь только те, что нужны для этого приёма и плана. Сначала разъяснение и подпись, затем отметка.
             </span>
             <ul className={s.idsList}>
               {idsRows.map((k) => {
-                const doc = findDoc(patient, `ids_${k}`);
-                const needed = neededKinds.has(k);
+                const doc = coveringDoc(patient, `ids_${k}`);
                 return (
                   <li key={k} className={s.idsRow}>
                     <span className={s.grow}>
                       <b>ИДС: {IDS_LABEL[k]}</b>
-                      {needed && !doc?.signedAt && <span className={s.muted}>Нужно для услуг приёма или плана</span>}
                     </span>
-                    <Badge tone={doc?.signedAt ? 'ok' : needed ? 'danger' : 'neutral'}>
+                    <Badge tone={doc?.signedAt ? 'ok' : 'danger'}>
                       {doc?.signedAt ? `Подписано ${formatDate(doc.signedAt)}` : 'Не подписано'}
                     </Badge>
                     <Button onClick={() => printIds(k)}>Печать ИДС</Button>
@@ -486,21 +513,7 @@ function VisitEditor({
             <div className={s.head}>
               <h2 id="diary-title">Дневник приёма</h2>
               {editable && (
-                <details className={s.snippets}>
-                  <summary>Мои шаблоны ▾</summary>
-                  <ul>
-                    {snippets.map((sn) => (
-                      <li key={sn.title}>
-                        <button
-                          type="button"
-                          onClick={() => setEncounter((e) => ({ ...e, [sn.field]: `${(e[sn.field as keyof Encounter] as string) ?? ''}${(e[sn.field as keyof Encounter] as string) ? '\n' : ''}${sn.text}` }))}
-                        >
-                          {sn.title}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </details>
+                <DiaryTemplates snippets={snippets} encounter={encounter} onEdit={setEncounter} />
               )}
             </div>
             <div className={s.dx}>
@@ -528,32 +541,42 @@ function VisitEditor({
               {editable && (
                 <>
                   <div className={s.dxRow}>
-                    <select className={controlClass} aria-label="Зуб для диагноза" value={tooth} onChange={(e) => setTooth(e.target.value)}>
-                      <option value="">Зуб…</option>
+                    <select
+                      className={controlClass}
+                      aria-label="Зубы для диагноза"
+                      value=""
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        if (v !== NO_TOOTH) return pickTeeth(toggleTooth(teethPicked, Number(v)));
+                        setTeethPicked([]);
+                        setNoTooth(true);
+                      }}
+                    >
+                      <option value="">{noTooth ? 'Без зуба' : teethPicked.length > 0 ? teethText(teethPicked) : 'Зубы…'}</option>
                       <option value={NO_TOOTH}>Без зуба</option>
                       {[...UPPER_JAW, ...LOWER_JAW].map((n) => (
                         <option key={n} value={n}>
-                          {n}
+                          {teethPicked.includes(n) ? `✓ ${n}, убрать` : n}
                         </option>
                       ))}
                     </select>
                     <input className={controlClass} name="visit-dx" aria-label="Поиск диагноза: код или название" placeholder="Код или название, например K02 или кариес" value={dxQuery} onChange={(e) => setDxQuery(e.target.value)} />
                   </div>
-                  {dxMatches.length > 0 && !tooth && <span className={s.needTooth}>Выберите зуб слева или на формуле. Если диагноз не про один зуб, выберите «Без зуба».</span>}
+                  {dxMatches.length > 0 && !toothChosen && <span className={s.needTooth}>Выберите зубы слева или на формуле. Если диагноз не про зубы, выберите «Без зуба».</span>}
                   {dxMatches.length > 0 && (
                     <ul className={s.dxList}>
                       {dxMatches.map((d) => (
                         <li key={d.code}>
                           <button
                             type="button"
-                            disabled={!tooth}
+                            disabled={!toothChosen}
                             onClick={() => {
-                              setEncounter((e) => ({ ...e, diagnoses: [...e.diagnoses, { ...d, tooth: selectedTooth ? tooth : undefined }] }));
+                              setEncounter((e) => ({ ...e, diagnoses: addDiagnosis(e.diagnoses, d, noTooth ? [] : teethPicked) }));
                               setDxQuery('');
                             }}
                           >
                             <b>{d.code}</b> {d.name}
-                            {selectedTooth ? ` · зуб ${selectedTooth}` : tooth ? ' · без зуба' : ''}
+                            {teethPicked.length > 0 ? ` · ${teethPicked.length === 1 ? 'зуб' : 'зубы'} ${teethText(teethPicked)}` : noTooth ? ' · без зуба' : ''}
                           </button>
                         </li>
                       ))}
@@ -602,6 +625,22 @@ function VisitEditor({
               Услуг: {draft.length} на <b>{formatKop(total)}</b>
             </span>
             <SaveStatus status={draftState.status} savedAt={draftState.savedAt} />
+            <Button
+              size="lg"
+              disabled={postpone.isPending || close.isPending || !online}
+              title="Сохранить всё и закончить этот приём позже"
+              onClick={() =>
+                postpone.mutate(undefined, {
+                  onSuccess: () => {
+                    toast.notify('Приём отложен. Он ждёт в «Моих приёмах».');
+                    navigate('/my-day');
+                  },
+                  onError: toast.fail,
+                })
+              }
+            >
+              Отложить
+            </Button>
             <Button variant="primary" size="lg" disabled={close.isPending || !online} onClick={onClose}>
               {online ? 'Закрыть приём' : 'Нет связи, закрыть нельзя'}
             </Button>
