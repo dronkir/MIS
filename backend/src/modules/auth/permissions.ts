@@ -6,6 +6,7 @@ export const PERMISSIONS = [
   'appointment.arrive',
   'appointment.start',
   'patient.view',
+  'patient.contacts.view',
   'patient.card.view',
   'patient.edit',
   'patient.medical.view',

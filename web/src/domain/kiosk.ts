@@ -68,8 +68,8 @@ export interface KioskBill {
 export type KioskBillAnswer = { state: 'none' | 'checking' } | { state: 'bill'; bill: KioskBill };
 export type KioskReceipt = { by: 'print' } | { by: 'sms' } | { by: 'email'; email: string };
 export interface KioskPayInput {
-  /** advance: аванса хватило на весь приём, банк не нужен. */
-  method: 'card' | 'sbp' | 'advance';
+  /** card: терминал, карту или СБП пациент выбирает на нём. advance: аванса хватило на весь приём, банк не нужен. */
+  method: 'card' | 'advance';
   withDebt: boolean;
   /** Сумма на экране. Если счёт успел измениться, деньги не списываем. */
   expectedKop: Kop;

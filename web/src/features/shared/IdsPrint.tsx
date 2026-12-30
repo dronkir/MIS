@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
-import { IDS_LABEL } from '../../domain/consents';
+import { consentOf, IDS_LABEL } from '../../domain/consents';
 import { ageOn, formatDate } from '../../domain/time';
-import type { IdsKind, Patient, Service } from '../../domain/types';
+import type { ConsentKind, IdsKind, Patient, Service } from '../../domain/types';
 import s from './IdsPrint.module.css';
 import { usePrintSheet } from './printSheet';
 
@@ -12,7 +12,7 @@ export interface IdsIntervention {
 }
 
 export interface IdsSheetData {
-  kind: IdsKind;
+  kind: ConsentKind;
   patient: Patient;
   doctorName: string;
   /** Дата визита, YYYY-MM-DD: на неё считается возраст и ставится дата в бланке. */
@@ -26,13 +26,14 @@ export interface IdsSheetData {
  * затем услуги, с которыми пациент записан. Повторы (та же услуга на тот же зуб) убираются.
  */
 export function collectIdsInterventions(
-  kind: IdsKind,
-  sources: { serviceId: string; name: string; tooth?: string; idsKind?: IdsKind }[],
-  services: Pick<Service, 'id' | 'idsKind'>[],
+  kind: ConsentKind,
+  sources: { serviceId: string; name: string; tooth?: string; idsKind?: IdsKind; consultation?: boolean }[],
+  services: Pick<Service, 'id' | 'idsKind' | 'consultation'>[],
 ): IdsIntervention[] {
   const out: IdsIntervention[] = [];
   for (const x of sources) {
-    if ((x.idsKind ?? services.find((v) => v.id === x.serviceId)?.idsKind) !== kind) continue;
+    const known = x.idsKind ? { idsKind: x.idsKind, consultation: x.consultation } : services.find((v) => v.id === x.serviceId);
+    if (!known || consentOf(known) !== kind) continue;
     // Услуга из записи (без зуба) не дублирует ту же услугу, уже указанную с зубом.
     if (out.some((o) => o.name === x.name && (o.tooth === x.tooth || !x.tooth))) continue;
     out.push({ name: x.name, tooth: x.tooth });

@@ -66,6 +66,16 @@ describeApi('Чеки АТОЛ (КСС-04, КСС-05, КСС-07)', (clinic) => {
     expect(last()).toMatchObject({ type: 'sellReturn', total: 1000, payments: [{ type: 'prepaid', sum: 1000 }] });
   });
 
+  it('врач отправляет электронный чек на телефон пациента, не видя его', async () => {
+    const id = await visit();
+    const doctor = await clinic.as('doctor');
+    const ctx = (await doctor.get(`/appointments/${id}/payment`)).body;
+    expect(ctx.appointment.patientPhone).toBe('');
+    expect(await desk.pay(id, [{ kind: 'card', amountKop: ALL }], { client: doctor, body: { eReceiptTo: 'email' } })).toMatchObject({ status: 422 });
+    expect((await desk.pay(id, [{ kind: 'card', amountKop: ALL }], { client: doctor, body: { eReceiptTo: 'sms' } })).status).toBe(201);
+    expect(last()).toMatchObject({ electronically: true, clientInfo: { emailOrPhone: expect.stringMatching(/^\+7\d{10}$/) } });
+  });
+
   it('ответ кассы потерялся: чек вышел один раз, система узнаёт о нём сама', async () => {
     const id = await visit();
     const before = atol.tape.length;

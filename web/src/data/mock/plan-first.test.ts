@@ -122,15 +122,15 @@ describe('ПЛН-03: подписанная смета', () => {
   });
 });
 
-describe('ПЛН-05: острая боль', () => {
-  it('острая боль: пустой план, услуга — через быстрое изменение и подпись пациента', async () => {
+describe('Экстренный приём', () => {
+  it('план пустой, услуга добавляется в план и оказывается без подписи: согласия получить нельзя', async () => {
     as('admin');
     const a = await api.appointment('a7'); // Волкова, 12:30
     await api.markDocument(a.patientId, 'contract', 'sign');
     await api.markDocument(a.patientId, 'pd_consent', 'sign');
     await api.setStatus('a7', 'arrived', a.version);
     as('doctor', 'Орлова Т. А.');
-    const r = await api.startVisit('a7', { kind: 'new', title: 'Острая боль 11', urgent: true });
+    const r = await api.startVisit('a7', { kind: 'new', title: 'Экстренная помощь' }, 'Угроза жизни, пациент без сознания');
     expect(r.next).toBe('visit');
     expect((await api.plan(r.planId)).items).toHaveLength(0);
 
@@ -140,8 +140,6 @@ describe('ПЛН-05: острая боль', () => {
     const item = (await api.plan(r.planId)).items[0];
     expect(item.stage).toBe('Неотложная помощь');
     const svc = { serviceId: 'k-04', name: item.name, qty: 1, priceKop: item.priceKop, source: 'plan' as const, sourceNote: '', planItemId: item.id };
-    await expect(api.closeEncounter({ appointmentId: 'a7', encounter, services: [svc] })).rejects.toMatchObject({ code: 'PLAN_NOT_AGREED' });
-    await agree(r.planId);
     await api.closeEncounter({ appointmentId: 'a7', encounter, services: [svc] });
     expect((await api.plan(r.planId)).items[0].state).toBe('done');
   });
@@ -172,9 +170,10 @@ describe('ПЛН-05: какой вариант предложить по умо�
   it('один свой план — он', () => {
     expect(defaultPick([brief('p1')], undefined, 'd-orlova')).toEqual({ kind: 'plan', planId: 'p1' });
   });
-  it('несколько планов или чужой — явный выбор врача', () => {
+  it('несколько своих планов — явный выбор врача, чужие не предлагаются', () => {
     expect(defaultPick([brief('p1'), brief('p2')], undefined, 'd-orlova')).toBeUndefined();
-    expect(defaultPick([brief('p1', 'd-belov')], undefined, 'd-orlova')).toBeUndefined();
+    expect(defaultPick([brief('p1', 'd-belov')], 'p1', 'd-orlova')).toEqual({ kind: 'new' });
+    expect(defaultPick([brief('p1'), brief('p2', 'd-belov')], undefined, 'd-orlova')).toEqual({ kind: 'plan', planId: 'p1' });
   });
 });
 

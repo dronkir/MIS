@@ -171,3 +171,11 @@
   flex-wrap: wrap;
   justify-content: flex-end;
 }
+
+.others {
+  display: grid;
+  gap: 6px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--c-border-strong);
+  font-size: 13px;
+}

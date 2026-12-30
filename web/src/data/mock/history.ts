@@ -166,7 +166,7 @@ function build() {
           createdAt: at,
           patientId: patient.id,
           lines: [{ name: service.name, amountKop, paidKop, attribute: debt ? 'Частичный расчёт и кредит' : 'Полный расчёт' }],
-          tenders: [{ method: weighted([['card', 6], ['cash', 3], ['sbp', 2]] as [PaymentMethod, number][]), amountKop: paidKop }],
+          tenders: [{ method: weighted([['card', 8], ['cash', 3]] as [PaymentMethod, number][]), amountKop: paidKop }],
           status: 'done',
         });
       }

@@ -7,7 +7,11 @@ import { ApiError, type AppointmentView, type AuthApi, type BackofficeApi, type 
 import { call, http } from './client';
 
 type MeDto = paths['/api/v1/auth/me']['get']['responses']['200']['content']['application/json'];
-const toMe = ({ doctorId, ...me }: MeDto): Me => ({ ...me, doctorId: doctorId ?? undefined });
+/** Права на контакты пациента на сервере пока нет, поэтому решает роль: врач без других ролей их не видит. */
+const toMe = ({ doctorId, ...me }: MeDto): Me => ({
+  ...me,
+  doctorId: doctorId ?? undefined,
+});
 const loadMe = async () => toMe(await call(http.GET('/api/v1/auth/me')));
 
 const auth: AuthApi = {
@@ -130,7 +134,8 @@ const patients = {
   resolveComplaint: (id, complaintId, reason) => call(http.POST('/api/v1/patients/{id}/complaints/{complaintId}/resolve', { params: { path: { id, complaintId } }, body: { reason } })),
   async markDocument(id, kind, action) {
     if (kind === 'health_form') throw new ApiError('VALIDATION', 'Этот документ так не отмечается.');
-    await call(http.POST('/api/v1/patients/{id}/documents', { ...byId(id), body: { kind, action } }));
+    // Отдельного ИДС на осмотр на сервере пока нет: там осмотр закрывает бланк терапии.
+    await call(http.POST('/api/v1/patients/{id}/documents', { ...byId(id), body: { kind: kind === 'ids_exam' ? 'ids_therapy' : kind, action } }));
   },
   saveHealthForm: (id, answers) => call(http.PUT('/api/v1/patients/{id}/health-form', { ...byId(id), body: { answers } })),
   confirmHealthForm: (id, version) => call(http.POST('/api/v1/patients/{id}/health-form/confirm', { ...byId(id), body: { version } })),
@@ -194,7 +199,7 @@ const treatment = {
     call(
       http.POST('/api/v1/appointments/{id}/start', {
         ...byId(id),
-        body: { ...(choice.kind === 'plan' ? { planId: choice.planId } : { newPlan: { title: choice.title, urgent: choice.urgent } }), emergencyReason },
+        body: { ...(choice.kind === 'plan' ? { planId: choice.planId } : { newPlan: { title: choice.title } }), emergencyReason },
       }),
     ),
   async encounter(id) {
@@ -235,6 +240,7 @@ const billing: BillingApi = {
     return { ...c, appointment: toVisit(c.appointment) };
   },
   pay: async ({ idempotencyKey, ...body }) => toReceipts(await call(http.POST('/api/v1/payments', { ...keyed(idempotencyKey), body }))),
+  payDebt: () => Promise.reject(new ApiError('NOT_CONNECTED', 'Погашение долга ещё не подключено к серверу.')),
   creditVisit: async (appointmentId) => toReceipts([await call(http.POST('/api/v1/payments/credit', { body: { appointmentId } }))])[0],
   payAdvance: async ({ idempotencyKey, ...body }) => toReceipts(await call(http.POST('/api/v1/payments/advance', { ...keyed(idempotencyKey), body }))),
   refundable: async (id) => (await call(http.GET('/api/v1/patients/{id}/refundable', byId(id)))).map((p) => ({ ...p, at: clinicTime(p.at) })),

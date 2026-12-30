@@ -29,6 +29,7 @@ import type {
   RoomBlock,
   Service,
   Shift,
+  PlanTemplate,
   TreatmentPlan,
 } from '../../domain/types';
 import { complexServices } from './catalog';
@@ -677,6 +678,16 @@ export const diarySnippets: { title: string; field: keyof Pick<Encounter, 'compl
   { title: 'Кариес: объективно', field: 'objective', text: 'Кариозная полость в пределах дентина, зондирование болезненно по эмалево-дентинной границе, перкуссия безболезненна.' },
   { title: 'Пломба: лечение', field: 'treatment', text: 'Анестезия. Препарирование, медикаментозная обработка, адгезивная система, пломба из светоотверждаемого композита. Шлифовка, полировка.' },
   { title: 'После удаления', field: 'recommendations', text: 'Не есть 2 часа, не полоскать 24 часа, не греть, при кровотечении прижать тампон на 20 минут.' },
+];
+
+/** Шаблоны плана: демо-набор терапевта Орловой. */
+export const planTemplates: (PlanTemplate & { ownerId: string })[] = [
+  {
+    id: 'pt-1',
+    ownerId: 'd-orlova',
+    title: 'Пульпит моляра и коронка',
+    items: ['k-10', 'k-20'].map((id, i) => ({ stage: i === 0 ? 'Этап 1. Терапия' : 'Этап 2. Ортопедия', serviceId: id, name: services.find((x) => x.id === id)!.name, perTooth: true })),
+  },
 ];
 
 export const discountPresets: DiscountPreset[] = [

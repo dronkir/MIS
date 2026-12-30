@@ -16,6 +16,7 @@ export function PatientsPage() {
   const q = params.get('q') ?? '';
   const onlyComplaints = params.get('complaints') === '1';
   const { can } = useSession();
+  const seesContacts = can('patient.contacts.view');
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const list = usePatients(useDebounced(q));
@@ -52,7 +53,7 @@ export function PatientsPage() {
         {creating && <NewPatientForm onDone={(id) => navigate(`/patients/${id}`)} />}
       </Modal>
       <div role="search" className={s.searchRow}>
-        <TextField label="Поиск по части ФИО или телефона" type="search" value={q} onChange={(e) => set({ q: e.target.value })} autoFocus />
+        <TextField label={seesContacts ? 'Поиск по части ФИО или телефона' : 'Поиск по части ФИО'} type="search" value={q} onChange={(e) => set({ q: e.target.value })} autoFocus />
         <label className={s.check}>
           <input type="checkbox" checked={onlyComplaints} onChange={(e) => set({ complaints: e.target.checked ? '1' : '' })} />
           Только с активной жалобой ({withComplaints})
@@ -67,7 +68,7 @@ export function PatientsPage() {
       ) : (
         <>
         {list.data!.length >= PAGE && (
-          <Callout tone="info">Показаны первые {PAGE} пациентов. Нужного может не быть в списке: уточните фамилию или телефон.</Callout>
+          <Callout tone="info">Показаны первые {PAGE} пациентов. Нужного может не быть в списке: {seesContacts ? 'уточните фамилию или телефон.' : 'уточните фамилию.'}</Callout>
         )}
         <Table caption="Результаты поиска пациентов.">
           <thead>
@@ -75,7 +76,7 @@ export function PatientsPage() {
               <th>ФИО</th>
               <th>Жалоба</th>
               <th>Маркеры</th>
-              <th>Телефон</th>
+              {seesContacts && <th>Телефон</th>}
               <th>Дата рождения</th>
               <th>Карта</th>
               <th>Баланс</th>
@@ -102,7 +103,7 @@ export function PatientsPage() {
                 <td>
                   <MarkerChips codes={p.markers.filter((m) => !['complaint', 'debt'].includes(m))} defs={markerDefs} max={3} compact />
                 </td>
-                <td className={s.nowrap}>{p.phone}</td>
+                {seesContacts && <td className={s.nowrap}>{p.phone}</td>}
                 <td>{formatDate(p.birthDate)}</td>
                 <td className={s.nowrap}>№ {p.cardNo}</td>
                 <td>

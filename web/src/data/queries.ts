@@ -63,6 +63,8 @@ const OPERATIONAL_KEYS = [
   'encounter',
   'plan',
   'plans-of',
+  'plan-templates',
+  'diary-templates',
   'charts-of',
   'to-pay',
   'payment',
@@ -109,6 +111,9 @@ export const useDoctorDay = (doctorId: string, date: string) =>
   useQuery({ queryKey: qk.doctorDay(doctorId, date), queryFn: () => api.doctorDay(doctorId, date), refetchInterval: 15_000 });
 export const useEncounter = (id: string) => useQuery({ queryKey: qk.encounter(id), queryFn: () => api.encounter(id) });
 export const useSignedEstimate = (planId: string, revision: number) => useQuery({ queryKey: qk.signedEstimate(planId, revision), queryFn: () => api.signedEstimate(planId, revision) });
+/** Шаблоны врача. Не загрузились — экран работает без них. */
+export const useDiaryTemplates = (enabled: boolean) => useQuery({ queryKey: ['diary-templates'], queryFn: api.diaryTemplates, enabled });
+export const usePlanTemplates = (enabled: boolean) => useQuery({ queryKey: ['plan-templates'], queryFn: api.planTemplates, enabled });
 export const usePlan = (id: string) => useQuery({ queryKey: qk.plan(id), queryFn: () => api.plan(id) });
 export const useChartsOf = (patientId: string | undefined) =>
   useQuery({ queryKey: qk.chartsOf(patientId ?? ''), queryFn: () => api.chartsOf(patientId!), enabled: Boolean(patientId) });

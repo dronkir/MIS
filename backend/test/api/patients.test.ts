@@ -262,12 +262,30 @@ describeApi('Пациенты (ПАЦ)', (clinic) => {
     expect((await card(assistant, id)).patient.medicalAlerts).toEqual(['Сахарный диабет: 2 типа']);
   });
 
+  it('врач не видит телефон и почту и не узнаёт их поиском, проверкой данных и правкой (30.12)', async () => {
+    const id = await create({ lastName: 'Скрытова', phone: '+7 933 111-22-33' });
+    await admin.patch(`/patients/${id}`, { email: 'hidden@example.test' });
+    await submit(id, { phone: '8 933 111-22-44', email: 'new@example.test', address: 'Тула' });
+
+    const s = await card(doctor, id);
+    expect(s.patient).toMatchObject({ lastName: 'Скрытова', phone: '', birthDate: '1990-05-05' });
+    expect(s.patient).not.toHaveProperty('email');
+    expect(s.submission.data).toEqual({ phone: '•••', email: '•••', address: 'Тула' });
+    expect((await doctor.get('/patients?q=' + encodeURIComponent('Скрытова'))).body).toMatchObject([{ id, phone: '' }]);
+    expect((await doctor.get('/patients?q=9331112233')).body).toEqual([]);
+    for (const body of [{ phone: '+7 933 111-22-55' }, { email: 'x@example.test' }]) expect((await doctor.patch(`/patients/${id}`, body)).body.code).toBe('PERMISSION_DENIED');
+    expect((await doctor.patch(`/patients/${id}`, { address: 'Тверь' })).status).toBe(204);
+
+    expect((await assistant.get('/patients?q=9331112233')).body).toMatchObject([{ id, phone: '+79331112233' }]);
+    expect(await card(assistant, id)).toMatchObject({ patient: { phone: '+79331112233', email: 'hidden@example.test' }, submission: { data: { phone: '+79331112244' } } });
+  });
+
   it('каждая роль получает отказ там, где права нет', async () => {
     const id = await create();
     const x = '00000000-0000-0000-0000-000000000000';
     const calls: Record<string, (c: Client) => Promise<{ body: { code?: string } }>> = {
       create: (c) => c.post('/patients', input()),
-      update: (c) => c.patch(`/patients/${id}`, { email: 'b@example.test' }),
+      update: (c) => c.patch(`/patients/${id}`, { address: 'Тула' }),
       timeline: (c) => c.get(`/patients/${id}/timeline`),
       markers: (c) => c.put(`/patients/${id}/markers`, { markers: [] }),
       complaint: (c) => c.post(`/patients/${id}/complaints`, { text: 'Болит' }),

@@ -103,7 +103,7 @@ it('оплата картой: сумма без услуг, выбор чека
   expect(screen.getByText('Долг за прошлые приёмы')).toBeInTheDocument();
   expect(document.body.textContent).not.toMatch(/Смирнова|кариес/i);
   await click('Оплатить только сегодняшний приём');
-  await click('Картой');
+  await click('Картой или по СБП');
   await click('На почту');
   await userEvent.type(screen.getByRole('textbox'), 'elena@mail.ru');
   await click('Далее');
@@ -118,24 +118,24 @@ it('оплата картой: сумма без услуг, выбор чека
 it('отказ банка возвращает к сумме, а без ответа банка второй раз платить нельзя', async () => {
   setKioskDemo({ bank: 'declined' });
   await openBill();
-  await click('Картой');
+  await click('Картой или по СБП');
   await click('Напечатать');
   await click('Попробовать ещё раз');
   setKioskDemo({ bank: 'lost' });
-  await click(/СБП/);
+  await click('Картой или по СБП');
   await click('Напечатать');
   await click('Понятно');
   await click('Оплатить приём');
   await press('9000000001');
   await press('14051992');
   expect(await screen.findByText('Не платите второй раз')).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Картой' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Картой или по СБП' })).toBeNull();
 });
 
 it('пока банк думает, экран не сбрасывается, но оплату можно отменить', async () => {
   setKioskDemo({ waitMs: 60_000 });
   await openBill();
-  await click('Картой');
+  await click('Картой или по СБП');
   await click('Напечатать');
   expect(screen.queryByRole('button', { name: 'Закончить' })).toBeNull();
   await click('Отменить оплату');
