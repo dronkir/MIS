@@ -466,7 +466,7 @@ function servicesPaid(a: Appointment) {
   a.version += 1;
 }
 
-const billing = createBillingMock({ require, audit, kioskAudit, delay, nextId, who: () => viewer.name, db, cashShifts, discounts: history.discounts, patientById, apptById, view, employeeName, roomName, initials, debtOf, servicesPaid });
+const billing = createBillingMock({ can, require, audit, kioskAudit, delay, nextId, who: () => viewer.name, db, cashShifts, discounts: history.discounts, patientById, apptById, view, employeeName, roomName, initials, debtOf, servicesPaid });
 
 const patientAudit = (action: string, details: string) => void db.audit.push({ at: fx.DEMO_NOW, who: 'пациент', action, details });
 const patientSide = { db, shifts, blocks, doctors: staff.doctors, nextId, delay, audit: patientAudit };

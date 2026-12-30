@@ -11,7 +11,6 @@ type MeDto = paths['/api/v1/auth/me']['get']['responses']['200']['content']['app
 const toMe = ({ doctorId, ...me }: MeDto): Me => ({
   ...me,
   doctorId: doctorId ?? undefined,
-  permissions: me.permissions.includes('patient.view') && me.roles.some((r) => r !== 'doctor') ? [...me.permissions, 'patient.contacts.view'] : me.permissions,
 });
 const loadMe = async () => toMe(await call(http.GET('/api/v1/auth/me')));
 

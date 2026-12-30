@@ -112,7 +112,7 @@ export class PaymentsService implements OnModuleInit {
       doctorName: shortNameOf(doctor),
       lines: lines.map(({ plainName: _, ...l }) => l),
       advanceKop: brief.get(patientId)!.advanceKop,
-      patientEmail: patient.email ?? undefined,
+      patientEmail: patient.email ? (can(actor, 'patient.contacts.view') ? patient.email : hideEmail(patient.email)) : undefined,
       discountRequest,
     };
   }
@@ -463,9 +463,17 @@ const contentLine = ({ id, name, amountKop, paidKop, attribute }: ReceiptContent
 /** Возврат за оплаченную часть услуги: признак тот же, но кредита в чеке возврата нет. */
 const refundAttribute = (was: FiscalAttribute | undefined): FiscalAttribute => (!was || was.includes('кредит') && was !== 'Оплата кредита' ? 'Полный расчёт' : was);
 
-/** БА-5: электронный чек уходит только на адрес, который дал сам пациент. */
+/** «s•••@mail.ru»: видно, что почта есть, но не какая. */
+const hideEmail = (email: string) => email.replace(/^(.?)[^@]*/, '$1•••');
+
+/** БА-5: электронный чек уходит только на адрес, который дал сам пациент. Врач контактов не видит и называет способ, а не адрес. */
 function eReceiptAddress(p: PatientRow, to: string | undefined): string | undefined {
   if (!to) return undefined;
+  if (to === 'sms' || to === 'email') {
+    const address = (to === 'sms' ? p.phone : p.email) as string | null;
+    if (!address) throw invalid('В карточке пациента нет адреса для электронного чека.');
+    return address;
+  }
   if (p.email && to.trim().toLowerCase() === (p.email as string).toLowerCase()) return p.email as string;
   if (normalizePhone(to) === p.phone) return p.phone as string;
   throw invalid('Электронный чек отправляется только на телефон или e-mail из карточки пациента.');

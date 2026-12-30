@@ -1,5 +1,6 @@
 import { discountOf, planPayment, takeFrom, type Tender } from '../../domain/fiscal';
 import { amountOf } from '../../domain/appointment';
+import { hideEmail } from '../../domain/masks';
 import { formatKop } from '../../domain/money';
 import { clinicParts, formatDate } from '../../domain/time';
 import type { Appointment, CashShift, ClinicStatus, DiscountPreset, FiscalAttribute, Patient, PaymentMethod, Permission, Receipt, RenderedService } from '../../domain/types';
@@ -11,6 +12,7 @@ import { createKioskPay, type KioskBillItem } from './kioskPay';
 export type MockReceipt = Receipt & { shift?: number; register?: 'kiosk' };
 
 interface Ctx {
+  can: (p: Permission) => boolean;
   require: (p: Permission) => void;
   audit: (action: string, details: string) => void;
   kioskAudit: (action: string, details: string) => void;
@@ -276,7 +278,7 @@ export function createBillingMock(ctx: Ctx) {
         doctorName: ctx.employeeName(a.doctorId),
         lines: visitLines(a).map(({ plainName: _, ...l }) => l),
         advanceKop: p.advanceKop,
-        patientEmail: p.email,
+        patientEmail: p.email && (ctx.can('patient.contacts.view') ? p.email : hideEmail(p.email)),
         cashWanted: cashWanted.has(a.id),
         discountRequest: d && { id: d.id, percent: d.percent, status: d.status, decidedBy: d.decidedBy },
       };

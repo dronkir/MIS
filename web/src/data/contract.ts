@@ -271,7 +271,8 @@ export interface PayInput extends MoneyOperation {
   /** Сумма к оплате на экране, до скидки. */
   expectedDueKop: Kop;
   /** БА-5: электронный чек — только на адрес, который дал пациент. */
-  eReceiptTo?: string;
+  /** На контакт из карточки: врач оплату принимает, но телефона и почты не видит. */
+  eReceiptTo?: 'sms' | 'email';
 }
 
 /**

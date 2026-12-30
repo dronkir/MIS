@@ -69,7 +69,7 @@ export class PayDto {
   @IsSeenAmount()
   expectedDueKop!: number;
 
-  @ApiPropertyOptional({ description: 'Телефон или e-mail из карточки пациента' })
+  @ApiPropertyOptional({ description: '«sms» или «email» — на контакт из карточки пациента; либо сам телефон или e-mail из карточки' })
   @IsOptional()
   @IsString()
   @MaxLength(200)
@@ -237,7 +237,7 @@ export class PaymentContextDto {
   @ApiProperty() doctorName!: string;
   @ApiProperty({ type: [PaymentLineDto] }) lines!: PaymentLineDto[];
   @ApiProperty() advanceKop!: number;
-  @ApiPropertyOptional() patientEmail?: string;
+  @ApiPropertyOptional({ description: 'Без права patient.contacts.view — скрытая: «s•••@mail.ru»' }) patientEmail?: string;
   @ApiPropertyOptional({ type: VisitDiscountDto, description: 'Последний запрос разовой скидки на этот визит' }) discountRequest?: VisitDiscountDto;
 }
 
