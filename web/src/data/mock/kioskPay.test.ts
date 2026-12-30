@@ -21,14 +21,14 @@ beforeEach(async () => {
   api = m.mockApi;
   kiosk = m.mockKioskApi;
   m.setKioskDemo({ waitMs: 0 });
-  as('assistant');
+  as('admin');
 });
 
 it('в счёте только суммы, без имени и услуг', async () => {
   expect(await kiosk.payIdentify(...BOTH)).toEqual({ state: 'bill', bill: { visitKop: 550_000, discountKop: 0, discountPending: false, advanceKop: 0, debtKop: 1_400_000, online: true } });
 });
 
-it('оплата картой закрывает приём и долг, а в смену ассистента не попадает', async () => {
+it('оплата картой закрывает приём и долг, а в смену сотрудника не попадает', async () => {
   const before = await api.cashShiftTotals();
   await kiosk.payIdentify(...BOTH);
   expect(await kiosk.pay(input())).toEqual({ result: 'paid', receipt: 'done' });
@@ -94,7 +94,7 @@ it('деньги пришли, чек не пробит: оплата учтен
   expect((await api.fiscalProblems()).map((p) => p.amountKop)).toContain(120_000);
 });
 
-it('наличные: ассистент видит пометку и принимает оплату, возврат ему закрыт', async () => {
+it('наличные: сотрудник с кассой видит пометку и принимает оплату, возврат ему закрыт', async () => {
   for (const who of [BOTH, DEBT] as const) {
     await kiosk.payIdentify(who[0], who[1]);
     await kiosk.payCash();

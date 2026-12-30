@@ -4,17 +4,18 @@ import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import type { MaterialsView } from '../../data/contract';
 import { useOperationalMutation } from '../../data/queries';
-import { isExpired, unitsValue, type StockReceipt } from '../../domain/materials';
+import { unitsValue, type StockReceipt } from '../../domain/materials';
 import { formatKop, kopToInput, parseRub } from '../../domain/money';
 import { formatDate } from '../../domain/time';
 import { Badge, Button, Callout, Empty, Modal, numClass, PageHeader, Table, TextField, useToast } from '../../ui';
 import s from '../shared/backoffice.module.css';
 import d from './InventoryDoc.module.css';
 
-/** Оприходование излишков и найденного. Создаёт его проведённая инвентаризация; управляющая проверяет только цены новых партий. */
+/** Оприходование излишков и найденного. Создаёт его проведённая инвентаризация; управляющая проверяет только цены найденного. */
 export function ReceiptDoc({ view, id }: { view: MaterialsView; id: string }) {
-  const { can, today } = useSession();
-  const manager = can('materials.cost.view');
+  const { can } = useSession();
+  const cost = can('materials.cost.view');
+  const manager = can('finance.manage');
   const [pricing, setPricing] = useState(false);
   const back = { to: '/materials/supplies', label: 'Поступления' };
   const doc = view.receipts.find((r) => r.id === id);
@@ -53,16 +54,16 @@ export function ReceiptDoc({ view, id }: { view: MaterialsView; id: string }) {
             <dd>{doc.createdBy}</dd>
           </div>
         </dl>
-        {manager && !doc.pricesCheckedAt && <Callout tone="warn">Цены новых партий подставлены по последней поставке. Проверьте их: по ним считается стоимость остатка и расхода.</Callout>}
-        <Table caption={`Партии ${doc.number}`}>
+        {manager && !doc.pricesCheckedAt && <Callout tone="warn">Цены найденного подставлены по последней поставке. Проверьте их: по ним считается стоимость остатка и расхода.</Callout>}
+        <Table caption={`Материалы ${doc.number}`}>
           <thead>
             <tr>
-              <th>Материал и партия</th>
+              <th>Материал</th>
               <th>Что нашли</th>
               <th>Единица</th>
               <th className={numClass}>Количество</th>
-              {manager && <th className={numClass}>Цена упаковки</th>}
-              {manager && <th className={numClass}>На сумму</th>}
+              {cost && <th className={numClass}>Цена упаковки</th>}
+              {cost && <th className={numClass}>На сумму</th>}
             </tr>
           </thead>
           <tbody>
@@ -71,16 +72,13 @@ export function ReceiptDoc({ view, id }: { view: MaterialsView; id: string }) {
               return (
                 <tr key={l.id}>
                   <td>
-                    <span className={s.strong}>{m?.name}</span> {isExpired(l, today) && <Badge tone="danger">Срок истёк, спишите</Badge>}
-                    <span className={s.muted}>
-                      серия {l.lot || 'не указана'}
-                      {l.expiry ? `, до ${formatDate(l.expiry)}` : ', без срока'}
-                    </span>
+                    <span className={s.strong}>{m?.name}</span>
+                    {m?.specs && <span className={s.muted}>{m.specs}</span>}
                   </td>
-                  <td>{l.batchId ? 'Излишек в известной партии' : 'Новая партия'}</td>
+                  <td>{l.batchId ? 'Больше, чем по учёту' : 'Не числилось на складе'}</td>
                   <td>{m?.unit}</td>
                   <td className={numClass}>{l.qty}</td>
-                  {manager && (
+                  {cost && (
                     <td className={numClass}>
                       {l.packPriceKop ? formatKop(l.packPriceKop) : 'цены нет'}
                       {m && m.packSize > 1 && (
@@ -90,13 +88,13 @@ export function ReceiptDoc({ view, id }: { view: MaterialsView; id: string }) {
                       )}
                     </td>
                   )}
-                  {manager && <td className={numClass}>{formatKop(unitsValue([l], view.materials) ?? 0)}</td>}
+                  {cost && <td className={numClass}>{formatKop(unitsValue([l], view.materials) ?? 0)}</td>}
                 </tr>
               );
             })}
           </tbody>
         </Table>
-        {manager && (
+        {cost && (
           <p>
             Итого: <b>{formatKop(unitsValue(doc.lines, view.materials) ?? 0)}</b>. Поставщика нет, поэтому в «Финансы» документ не попадает.
           </p>
@@ -129,7 +127,7 @@ function PricesModal({ doc, view, onClose }: { doc: StockReceipt; view: Material
         {lines.map((l) => (
           <TextField
             key={l.id}
-            label={`${view.materials.find((m) => m.id === l.materialId)?.name}, серия ${l.lot || 'не указана'}: цена упаковки, ₽`}
+            label={`${view.materials.find((m) => m.id === l.materialId)?.name}: цена упаковки, ₽`}
             inputMode="decimal"
             value={prices[l.id]}
             onChange={(e) => setPrices((x) => ({ ...x, [l.id]: e.target.value }))}

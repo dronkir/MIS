@@ -102,7 +102,7 @@ describe('Касса в демо (КСС)', () => {
   });
 
   it('кассы в кабинетах: свои смены, деньги и очередь перед закрытием', async () => {
-    as('assistant');
+    as('admin');
     const before = await api.cashShiftTotals();
     const q = (await api.toPay()).find((x) => x.roomId === 'r2')!;
     const input = { appointmentId: q.appointmentId, tenders: cash(q.visitDueKop), expectedDueKop: q.visitDueKop + q.debtKop, idempotencyKey: next() };

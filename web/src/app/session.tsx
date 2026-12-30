@@ -5,7 +5,7 @@ import type { Me } from '../data/contract';
 import { onSessionLost } from '../data/http/client';
 import { DEMO_NOW, DEMO_TODAY } from '../data/mock/fixtures';
 import { setMockViewer } from '../data/mock/mockApi';
-import { ASSISTED_DOCTOR_ID, MANAGER_USER_ID } from '../data/mock/staffFixtures';
+import { MANAGER_USER_ID } from '../data/mock/staffFixtures';
 import { ROLE_LABEL, ROLE_PERMISSIONS } from '../domain/permissions';
 import { flushDrafts, hasUnsavedDrafts } from '../data/visitDraft';
 import { clinicIso, clinicParts } from '../domain/time';
@@ -24,7 +24,7 @@ const DEMO_USERS: Record<RoleCode, Pick<Me, 'userId' | 'name' | 'doctorId'>> = {
   admin: { userId: 'u-ivanova', name: 'Администратор' },
   operator: { userId: 'u-melnikova', name: 'Мельникова Д. И.' },
   doctor: { userId: 'u-orlova', name: 'Орлова Т. А.', doctorId: 'd-orlova' },
-  assistant: { userId: 'u-belkina', name: 'Ассистент (с Орловой Т. А.)', doctorId: ASSISTED_DOCTOR_ID },
+  assistant: { userId: 'u-belkina', name: 'Белкина Ю. О.' },
   manager: { userId: MANAGER_USER_ID, name: 'Управляющий' },
   accountant: { userId: 'u-sokolova', name: 'Соколова М. П.' },
   owner: { userId: 'u-voronov', name: 'Воронов И. Л.' },

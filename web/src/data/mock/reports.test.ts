@@ -28,8 +28,8 @@ describe('Доступ к отчётам по ролям (ТЗ, раздел 2)'
     accountant: [],
     owner: [],
     doctor: ['my-output'],
-    // Решение 29.12: ассистент принимает наличные, поэтому видит кассу за смену и должников.
-    assistant: ['shift', 'debtors', 'materials'],
+    // Решение 30.12: касса у ассистента закрыта, остаются материалы.
+    assistant: ['materials'],
     manager: ['finance', 'revenue', 'plan', 'doctor-kpi', 'load', 'visits', 'shift', 'debtors', 'discounts', 'rating', 'services', 'patients', 'materials'],
   };
 
@@ -62,11 +62,11 @@ describe('Доступ к отчётам по ролям (ТЗ, раздел 2)'
     }
   });
 
-  it('ассистент получает расход материалов без единой денежной цифры', async () => {
+  it('ассистент видит расход материалов со стоимостью (решение 30.12)', async () => {
     as('assistant');
     const r = await get('materials');
     expect(r.sections[0].rows.length).toBeGreaterThan(0);
-    expect(r.kpis.some((k) => k.kind === 'money') || r.sections.some((s) => s.columns.some((c) => c.kind === 'money'))).toBe(false);
+    expect(r.kpis.some((k) => k.kind === 'money') || r.sections.some((s) => s.columns.some((c) => c.kind === 'money'))).toBe(true);
   });
 
   it('врач видит свою выработку, и она равна его строке в отчёте управляющей', async () => {

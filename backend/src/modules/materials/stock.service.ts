@@ -3,10 +3,10 @@ import { sql } from 'kysely';
 import { ApiException, invalid, notFound } from '../../common/errors';
 import { type Db, InjectDb, type Trx } from '../../db/database';
 import { AuditService } from '../audit/audit.service';
-import type { Actor } from '../auth/actor';
+import { type Actor, can } from '../auth/actor';
 import { BooksService, denied } from '../books/books.service';
-import { CatalogService, moveNo, seesCost } from './catalog.service';
-import { type NewStockMoveDto, WRITEOFF_EXPIRED, WRITEOFF_REASONS, WRITEOFF_USED } from './materials.dto';
+import { CatalogService, moveNo } from './catalog.service';
+import { type NewStockMoveDto, WRITEOFF_REASONS } from './materials.dto';
 
 const now = sql<Date>`now()`;
 
@@ -44,7 +44,7 @@ export class StockService {
       } else if (!reason || !WRITEOFF_REASONS.includes(reason)) throw invalid('Укажите причину списания.');
 
       const materials = await this.catalog.rows(trx, actor, input.lines.map((l) => l.materialId));
-      const stock = (await this.lots(trx, from.id)).filter((lot) => fits(lot, input, today));
+      const stock = await this.lots(trx, from.id);
       const picked = input.lines.flatMap((l) => {
         let left = l.qty;
         const parts: { lot: Lot; qty: number }[] = [];
@@ -81,7 +81,7 @@ export class StockService {
       if (m.inventory_id) throw new ApiException('ALREADY_COUNTED', 'Списание создано инвентаризацией, отдельно его не отменяют. Ошибку исправляет новая инвентаризация.');
       if (m.cancelled_at) throw new ApiException('INVALID_STATUS', 'Документ уже отменён.');
       // Ассистент исправляет свою свежую ошибку, остальное — управляющая: иначе недостачу можно спрятать задним числом.
-      if (!seesCost(actor) && (m.created_by !== actor.userId || m.date !== today)) throw denied('Ассистент отменяет только свои документы за сегодня. Остальные отменяет управляющая.');
+      if (!can(actor, 'finance.manage') && (m.created_by !== actor.userId || m.date !== today)) throw denied('Ассистент отменяет только свои документы за сегодня. Остальные отменяет управляющая.');
       await this.catalog.assertNotCounted(trx, m.posting, [m.from_id, m.to_id]);
       const lots = await trx
         .selectFrom('stock_move_lot as x')
@@ -136,12 +136,4 @@ export class StockService {
   private log(trx: Trx, actor: Actor, action: string, entity: string, id: string, summary: string): Promise<void> {
     return this.audit.write(trx, actor, { action, entity, entityId: id, summary });
   }
-}
-
-/** Просроченное можно только списать; «Истёк срок годности» — только просроченное. */
-function fits(lot: Lot, { kind, reason }: NewStockMoveDto, today: string): boolean {
-  const expired = lot.expiry !== null && lot.expiry < today;
-  if (kind === 'writeoff' && reason === WRITEOFF_EXPIRED) return expired;
-  if (kind === 'transfer' || reason === WRITEOFF_USED) return !expired;
-  return true;
 }

@@ -455,7 +455,7 @@ export function createReportsMock(ctx: Ctx): ReportsApi {
       sections: [
         {
           title: 'По материалам',
-          columns: [col('Материал', 'text'), col('Группа', 'text'), col('Единица', 'text'), col('На приёмы', 'int'), col('Просрочка, брак, недостача', 'int'), col('Недостача по инвентаризации', 'int'), ...(cost ? [col('Стоимость', 'money', true)] : [])],
+          columns: [col('Материал', 'text'), col('Группа', 'text'), col('Единица', 'text'), col('На приёмы', 'int'), col('Брак, бой, недостача', 'int'), col('Недостача по инвентаризации', 'int'), ...(cost ? [col('Стоимость', 'money', true)] : [])],
           rows,
           total: cost ? ['Итого', '', '', '', '', '', costOf(usage)] : undefined,
           empty: 'За этот период списаний не было.',

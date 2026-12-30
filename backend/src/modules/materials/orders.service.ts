@@ -4,8 +4,8 @@ import { ApiException, invalid, notFound } from '../../common/errors';
 import { type Db, InjectDb, type Trx } from '../../db/database';
 import { AuditService } from '../audit/audit.service';
 import type { Actor } from '../auth/actor';
-import { BooksService, denied } from '../books/books.service';
-import { CatalogService, orderNo, seesCost } from './catalog.service';
+import { BooksService } from '../books/books.service';
+import { CatalogService, orderNo } from './catalog.service';
 import type { DecisionDto, NewOrderDto, OrderStatus } from './materials.dto';
 
 const now = sql<Date>`now()`;
@@ -27,28 +27,29 @@ export class OrdersService {
       const materials = await this.catalog.rows(trx, actor, input.lines.map((l) => l.materialId));
       const supplier = await this.books.supplier(trx, actor, input.supplier);
       const seq = await this.books.nextSeq(trx, actor, 'material_order');
-      // Заказ управляющей согласования не ждёт: согласует его она же.
-      const own = seesCost(actor);
       const { id } = await trx
         .insertInto('material_order')
         .values({
           clinic_id: actor.clinicId,
           seq,
           supplier_id: supplier.id,
-          status: own ? 'approved' : 'review',
+          // Согласования нет (решение 30.12): заказ сразу ждёт поставку.
+          status: 'approved',
           comment: input.comment,
           idempotency_key: key,
           fingerprint: JSON.stringify(input),
           created_by: actor.userId,
-          ...(own && { decided_by: actor.userId, decided_at: now }),
+          decided_by: actor.userId,
+          decided_at: now,
         })
         .returning('id')
         .executeTakeFirstOrThrow();
       await trx.insertInto('material_order_line').values(input.lines.map((l, position) => ({ order_id: id, material_id: l.materialId, position, packs: l.packs, pack_price_kop: materials.get(l.materialId)!.packPriceKop }))).execute();
-      await this.log(trx, actor, 'create', id, `заказ ${orderNo(seq)}, ${supplier.name}${own ? ', согласован' : ', ждёт согласования'}`);
+      await this.log(trx, actor, 'create', id, `заказ ${orderNo(seq)}, ${supplier.name}`);
     });
   }
 
+  /** Только для старых заказов: новые согласования не ждут. */
   async decide(actor: Actor, id: string, { approve, reason }: DecisionDto): Promise<void> {
     await this.db.transaction().execute(async (trx) => {
       const o = await this.locked(trx, actor, id);
@@ -67,8 +68,6 @@ export class OrdersService {
   async cancel(actor: Actor, id: string, reason: string): Promise<void> {
     await this.db.transaction().execute(async (trx) => {
       const o = await this.locked(trx, actor, id);
-      // После согласования заказ уже мог уйти поставщику.
-      if (o.status !== 'review' && !seesCost(actor)) throw denied('Согласованный заказ отменяет управляющая.');
       if (!['review', 'approved', 'partial'].includes(o.status)) throw new ApiException('INVALID_STATUS', 'Этот заказ уже закрыт.');
       await trx.updateTable('material_order').set({ status: o.status === 'partial' ? 'received' : 'cancelled', reason }).where('id', '=', id).execute();
       await this.log(trx, actor, 'cancel', id, `заказ ${orderNo(o.seq)} ${o.status === 'partial' ? 'закрыт с недопоставкой' : 'отменён'}: ${reason}`);

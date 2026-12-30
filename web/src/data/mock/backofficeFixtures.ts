@@ -8,7 +8,7 @@ import { allReceipts } from './history';
 const rub = (n: number) => n * 100;
 const at = (date: string, h: number, m = 0) => clinicIso(date, h * 60 + m);
 const MANAGER = 'Управляющий';
-const ASSISTANT = 'Ассистент (с Орловой Т. А.)';
+const ASSISTANT = 'Белкина Ю. О.';
 
 export const FINANCE_START = '2027-02-01';
 
@@ -60,9 +60,11 @@ export const warehouses: Warehouse[] = [
   { id: 'w-r2', name: 'Кабинет 2' },
 ];
 
-export const suppliers = ['ДентаСнаб (демо)', 'МедРасходник (демо)'];
+export const suppliers = ['ДентаСнаб (демо)', 'МедРасходник (демо)', 'ИмплантТрейд (демо)'];
+/** Домен example не существует: письма из демо никуда не уходят. */
+export const supplierEmails: Record<string, string> = { 'ДентаСнаб (демо)': 'zakaz@dentasnab.example', 'МедРасходник (демо)': 'opt@medrashodnik.example', 'ИмплантТрейд (демо)': 'order@implanttrade.example' };
 
-const mat = (id: string, name: string, category: string, unit: string, packUnit: string, packSize: number, minQty: number, price: number, medicine?: boolean): Material => ({
+const mat = (id: string, name: string, category: string, unit: string, packUnit: string, packSize: number, minQty: number, price: number, rest: Partial<Material> = {}): Material => ({
   id,
   name,
   category,
@@ -71,28 +73,30 @@ const mat = (id: string, name: string, category: string, unit: string, packUnit:
   packSize,
   minQty,
   packPriceKop: rub(price),
-  medicine,
+  ...rest,
 });
 
 export const materials: Material[] = [
-  mat('m-artic', 'Артикаин 4 % с эпинефрином 1:100 000', 'Анестезия', 'карп.', 'упаковка', 50, 100, 3600, true),
-  mat('m-needle', 'Игла карпульная 30G', 'Анестезия', 'шт.', 'упаковка', 100, 100, 900),
-  mat('m-comp', 'Композит светоотверждаемый A2', 'Терапия', 'шпр.', 'шприц', 1, 6, 2900),
+  mat('m-artic', 'Артикаин 4 % с эпинефрином 1:100 000', 'Анестезия', 'карп.', 'упаковка', 50, 100, 3600, { medicine: true }),
+  mat('m-needle', 'Игла карпульная', 'Анестезия', 'шт.', 'упаковка', 100, 100, 900, { specs: '30G, 0,3 × 21 мм' }),
+  mat('m-comp', 'Композит светоотверждаемый', 'Терапия', 'шпр.', 'шприц', 1, 6, 2900, { specs: 'Оттенок A2, 4 г' }),
   mat('m-bond', 'Адгезив 5-го поколения', 'Терапия', 'фл.', 'флакон', 1, 2, 4200),
   mat('m-file', 'Файл ротационный 25/.06', 'Эндодонтия', 'шт.', 'блистер', 6, 24, 3300),
   mat('m-gutta', 'Штифт гуттаперчевый № 25', 'Эндодонтия', 'шт.', 'упаковка', 60, 60, 700),
-  mat('m-glove', 'Перчатки нитриловые M', 'Расходные', 'пар', 'упаковка', 50, 300, 550),
+  mat('m-glove', 'Перчатки нитриловые', 'Расходные', 'пар', 'упаковка', 50, 300, 550, { specs: 'Размер M' }),
   mat('m-mask', 'Маска медицинская', 'Расходные', 'шт.', 'упаковка', 50, 200, 250),
   mat('m-saliva', 'Слюноотсос', 'Расходные', 'шт.', 'упаковка', 100, 200, 350),
+  mat('m-impl-40', 'Имплантат Osstem TS III', 'Имплантаты', 'шт.', 'штука', 1, 2, 12500, { specs: 'Диаметр 4,0 мм, длина 10 мм', implant: true }),
+  mat('m-impl-45', 'Имплантат Osstem TS III (4,5)', 'Имплантаты', 'шт.', 'штука', 1, 2, 12500, { specs: 'Диаметр 4,5 мм, длина 10 мм', implant: true }),
+  mat('m-heal', 'Формирователь десны', 'Имплантаты', 'шт.', 'штука', 1, 2, 2400, { specs: 'Диаметр 5,0 мм, высота 4 мм', implant: true }),
 ];
 
 let ln = 0;
-const line = (materialId: string, packs: number, lot: string, expiry: string | undefined, price: number): SupplyLine => ({
+const line = (materialId: string, packs: number, price: number): SupplyLine => ({
   id: `sl-${++ln}`,
   materialId,
   packs,
-  lot,
-  expiry,
+  specs: materials.find((m) => m.id === materialId)?.specs,
   packPriceKop: rub(price),
 });
 
@@ -105,12 +109,12 @@ export const supplies: Supply[] = [
     invoiceNo: '118',
     warehouseId: 'w-main',
     lines: [
-      line('m-artic', 4, 'A2611', '2028-05-31', 3600),
-      line('m-needle', 4, 'N0310', '2030-01-31', 900),
-      line('m-comp', 8, 'C7781', '2028-11-30', 2900),
-      line('m-bond', 2, 'B1190', '2027-04-15', 4200),
-      line('m-file', 3, 'F2200', undefined, 3300),
-      line('m-gutta', 2, 'G0551', '2029-06-30', 700),
+      line('m-artic', 4, 3600),
+      line('m-needle', 4, 900),
+      line('m-comp', 8, 2900),
+      line('m-bond', 2, 4200),
+      line('m-file', 3, 3300),
+      line('m-gutta', 2, 700),
     ],
     createdBy: MANAGER,
     createdAt: at('2027-02-03', 12),
@@ -124,7 +128,7 @@ export const supplies: Supply[] = [
     invoiceNo: 'МР-77',
     orderId: 'mo-1',
     warehouseId: 'w-main',
-    lines: [line('m-glove', 6, 'GL-09', '2031-01-31', 550), line('m-mask', 10, 'MS-41', '2027-02-07', 250), line('m-saliva', 3, 'SL-12', undefined, 350)],
+    lines: [line('m-glove', 6, 550), line('m-mask', 10, 250), line('m-saliva', 3, 350)],
     createdBy: ASSISTANT,
     createdAt: at('2027-02-05', 15),
   },
@@ -132,7 +136,7 @@ export const supplies: Supply[] = [
 
 const from = (id: string, lineId: string, warehouseId: string, qty: number): Batch => {
   const l = supplies.flatMap((s) => s.lines).find((x) => x.id === lineId)!;
-  return { id, materialId: l.materialId, warehouseId, lot: l.lot, expiry: l.expiry, qty, packPriceKop: l.packPriceKop, supplyLineId: l.id };
+  return { id, materialId: l.materialId, warehouseId, qty, packPriceKop: l.packPriceKop, supplyLineId: l.id };
 };
 
 /** Приход минус перемещения и списания ниже: остатки сходятся с документами. */
@@ -167,46 +171,55 @@ export const materialOrders: MaterialOrder[] = [
     ],
     createdAt: at('2027-02-02', 10),
     createdBy: ASSISTANT,
-    decidedAt: at('2027-02-02', 14),
-    decidedBy: MANAGER,
+    revision: 1,
+    sent: { at: at('2027-02-02', 10, 5), by: ASSISTANT, to: 'opt@medrashodnik.example', revision: 1 },
   },
   {
     id: 'mo-2',
     number: 'З-0002',
     supplier: 'ДентаСнаб (демо)',
-    status: 'review',
+    status: 'approved',
+    revision: 1,
     lines: [{ materialId: 'm-file', packs: 5, receivedPacks: 0, packPriceKop: rub(3300) }],
-    comment: 'Файлов меньше минимума, на неделе 4 эндодонтии',
+    comment: 'Нужны до 12 февраля',
     createdAt: at('2027-02-08', 9, 20),
     createdBy: ASSISTANT,
   },
+  {
+    id: 'mo-3',
+    number: 'З-0003',
+    supplier: 'ИмплантТрейд (демо)',
+    status: 'approved',
+    revision: 1,
+    lines: [
+      { materialId: 'm-impl-40', packs: 4, receivedPacks: 0, packPriceKop: rub(12500) },
+      { materialId: 'm-heal', packs: 4, receivedPacks: 0, packPriceKop: rub(2400) },
+    ],
+    createdAt: at('2027-02-06', 10),
+    createdBy: ASSISTANT,
+    sent: { at: at('2027-02-06', 10, 5), by: ASSISTANT, to: 'order@implanttrade.example', revision: 1 },
+  },
 ];
 
-const allLots = (materialId: string, lineId: string, qty: number, batchId: string, toBatchId?: string) => {
-  const l = supplies.flatMap((s) => s.lines).find((x) => x.id === lineId)!;
-  return { materialId, qty, lots: [{ batchId, toBatchId, lot: l.lot, expiry: l.expiry, qty }] };
-};
+const allLots = (materialId: string, qty: number, batchId: string, toBatchId?: string) => ({ materialId, qty, lots: [{ batchId, toBatchId, qty }] });
 
 export const stockMoves: StockMove[] = [
-  { id: 'mv-1', number: 'М-0001', kind: 'transfer', date: '2027-02-04', fromId: 'w-main', toId: 'w-r1', lines: [allLots('m-artic', 'sl-1', 50, 'b-1', 'b-2'), allLots('m-needle', 'sl-2', 100, 'b-4', 'b-5')], createdBy: ASSISTANT, createdAt: at('2027-02-04', 16) },
-  { id: 'mv-2', number: 'М-0002', kind: 'transfer', date: '2027-02-04', fromId: 'w-main', toId: 'w-r2', lines: [allLots('m-artic', 'sl-1', 50, 'b-1', 'b-3'), allLots('m-needle', 'sl-2', 100, 'b-4', 'b-6')], createdBy: ASSISTANT, createdAt: at('2027-02-04', 16, 10) },
-  { id: 'mv-3', number: 'М-0003', kind: 'transfer', date: '2027-02-06', fromId: 'w-main', toId: 'w-r1', lines: [allLots('m-glove', 'sl-7', 50, 'b-11', 'b-12')], createdBy: ASSISTANT, createdAt: at('2027-02-06', 8, 40) },
-  { id: 'mv-4', number: 'М-0004', kind: 'transfer', date: '2027-02-06', fromId: 'w-main', toId: 'w-r2', lines: [allLots('m-glove', 'sl-7', 50, 'b-11', 'b-13')], createdBy: ASSISTANT, createdAt: at('2027-02-06', 8, 45) },
-  { id: 'mv-5', number: 'М-0005', kind: 'writeoff', date: '2027-02-06', fromId: 'w-r1', reason: 'Расход на приёмах', lines: [allLots('m-artic', 'sl-1', 6, 'b-2')], createdBy: ASSISTANT, createdAt: at('2027-02-06', 21, 30) },
-  { id: 'mv-6', number: 'М-0006', kind: 'writeoff', date: '2027-02-06', fromId: 'w-r2', reason: 'Расход на приёмах', lines: [allLots('m-glove', 'sl-7', 20, 'b-13')], createdBy: ASSISTANT, createdAt: at('2027-02-06', 21, 35) },
+  { id: 'mv-1', number: 'М-0001', kind: 'transfer', date: '2027-02-04', fromId: 'w-main', toId: 'w-r1', lines: [allLots('m-artic', 50, 'b-1', 'b-2'), allLots('m-needle', 100, 'b-4', 'b-5')], createdBy: ASSISTANT, createdAt: at('2027-02-04', 16) },
+  { id: 'mv-2', number: 'М-0002', kind: 'transfer', date: '2027-02-04', fromId: 'w-main', toId: 'w-r2', lines: [allLots('m-artic', 50, 'b-1', 'b-3'), allLots('m-needle', 100, 'b-4', 'b-6')], createdBy: ASSISTANT, createdAt: at('2027-02-04', 16, 10) },
+  { id: 'mv-3', number: 'М-0003', kind: 'transfer', date: '2027-02-06', fromId: 'w-main', toId: 'w-r1', lines: [allLots('m-glove', 50, 'b-11', 'b-12')], createdBy: ASSISTANT, createdAt: at('2027-02-06', 8, 40) },
+  { id: 'mv-4', number: 'М-0004', kind: 'transfer', date: '2027-02-06', fromId: 'w-main', toId: 'w-r2', lines: [allLots('m-glove', 50, 'b-11', 'b-13')], createdBy: ASSISTANT, createdAt: at('2027-02-06', 8, 45) },
+  { id: 'mv-5', number: 'М-0005', kind: 'writeoff', date: '2027-02-06', fromId: 'w-r1', reason: 'Расход на приёмах', lines: [allLots('m-artic', 6, 'b-2')], createdBy: ASSISTANT, createdAt: at('2027-02-06', 21, 30) },
+  { id: 'mv-6', number: 'М-0006', kind: 'writeoff', date: '2027-02-06', fromId: 'w-r2', reason: 'Расход на приёмах', lines: [allLots('m-glove', 20, 'b-13')], createdBy: ASSISTANT, createdAt: at('2027-02-06', 21, 35) },
 ];
 
-/** Строки по партиям склада: patch — сколько нашли, если не столько, сколько числилось. */
-const counted = (warehouseId: string, batchIds: string[], patch: Record<string, number> = {}) => {
-  const list = batches.filter((b) => b.warehouseId === warehouseId && batchIds.includes(b.id));
-  return {
-    lines: list.map((b) => ({ batchId: b.id, materialId: b.materialId, lot: b.lot, expiry: b.expiry, expectedQty: b.qty, countedQty: patch[b.id] ?? b.qty, packPriceKop: b.packPriceKop })),
-    counts: list.map((b) => ({ batchId: b.id, expectedQty: b.qty, countedQty: patch[b.id] ?? b.qty })),
-  };
+/** Строки по материалам склада: patch — сколько нашли, если не столько, сколько числилось. */
+const counted = (warehouseId: string, patch: Record<string, number> = {}) => {
+  const list = batches.filter((b) => b.warehouseId === warehouseId).map((b) => ({ materialId: b.materialId, expectedQty: b.qty, countedQty: patch[b.materialId] ?? b.qty }));
+  return { lines: list.map((l) => ({ ...l, diffKop: 0 })), counts: list };
 };
 
 /** Проведённый документ без расхождений и посчитанный черновик с недостачей и излишком. */
-export const inventories: (Inventory & { counts: { batchId: string; countedQty: number; expectedQty: number }[] })[] = [
+export const inventories: (Inventory & { counts: { materialId: string; countedQty: number; expectedQty: number }[] })[] = [
   {
     id: 'inv-1',
     number: 'И-0001',
@@ -215,7 +228,12 @@ export const inventories: (Inventory & { counts: { batchId: string; countedQty: 
     status: 'applied',
     responsible: 'Сорокин А. П.',
     comment: 'Проверка кабинета после первой раскладки',
-    ...counted('w-r2', ['b-3', 'b-6']),
+    // Перчатки приехали в кабинет на следующий день.
+    lines: [
+      { materialId: 'm-artic', expectedQty: 50, countedQty: 50, diffKop: 0 },
+      { materialId: 'm-needle', expectedQty: 100, countedQty: 100, diffKop: 0 },
+    ],
+    counts: [],
     found: [],
     createdBy: ASSISTANT,
     createdAt: at('2027-02-05', 21, 10),
@@ -229,8 +247,8 @@ export const inventories: (Inventory & { counts: { batchId: string; countedQty: 
     status: 'draft',
     responsible: 'Белкина Ю. О.',
     comment: 'Плановая, раз в месяц',
-    ...counted('w-main', batches.map((b) => b.id), { 'b-11': 192, 'b-4': 203, 'b-9': 17 }),
-    found: [{ id: 'fd-1', materialId: 'm-bond', qty: 1, lot: 'B1204', expiry: '2027-09-30' }],
+    ...counted('w-main', { 'm-glove': 192, 'm-needle': 203, 'm-file': 17 }),
+    found: [{ id: 'fd-1', materialId: 'm-heal', qty: 1 }],
     createdBy: ASSISTANT,
     createdAt: at('2027-02-08', 8, 30),
   },

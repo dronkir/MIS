@@ -266,12 +266,11 @@ describeApi('Касса (КСС)', (clinic) => {
       expect((await c.get(`/patients/${patientId}/receipts`)).status).toBe(role === 'operator' ? 403 : 200);
     });
 
-    it('ассистент принимает наличные, но не возвращает деньги и не согласует скидки', async () => {
+    it('касса ассистенту закрыта (решение 30.12)', async () => {
       const c = await clinic.as('assistant');
       const { id, patientId } = await visit();
-      expect((await desk.pay(id, [{ kind: 'cash', amountKop: ALL }], { client: c })).status).toBe(201);
-      expect((await c.get(`/patients/${patientId}/refundable`)).status).toBe(403);
-      expect((await c.get('/discount-requests')).status).toBe(403);
+      expect((await desk.pay(id, [{ kind: 'cash', amountKop: ALL }], { client: c })).status).toBe(403);
+      for (const p of ['/payments/queue', '/discount-requests', `/patients/${patientId}/refundable`]) expect((await c.get(p)).status, p).toBe(403);
     });
 
     it('администратор не возвращает деньги, не заводит и не согласует скидки', async () => {
@@ -306,7 +305,7 @@ describeApi('Касса (КСС)', (clinic) => {
       await clinic.db.updateTable('rendered_service').set({ credited_at: sql<Date>`now()` }).where('credited_at', 'is', null).execute();
       second = await desk.room('Кабинет У');
       await desk.register(second);
-      helper = await clinic.as('assistant', 'Белова');
+      helper = await clinic.as('admin', 'Белова');
     });
 
     it('касс несколько: пока своя не выбрана, деньги не принять', async () => {

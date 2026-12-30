@@ -65,7 +65,7 @@ export function PatientCardPage() {
           patientId={patient.id}
           hasAlert={summary.data.hasMedicalAlert}
           alerts={patient.medicalAlerts}
-          note={can('patient.medical.view') ? undefined : 'Текст видят врач и ассистент. Администратор видит только сам факт.'}
+          note={can('patient.medical.view') ? undefined : 'Текст видит только врач. Администратор видит только сам факт.'}
         />
       ) : (
         <Callout tone="info" title="Сначала убедитесь, что звонит сам пациент">

@@ -45,7 +45,7 @@ export function InventoryTab({ view }: { view: MaterialsView }) {
           </thead>
           <tbody>
             {rows.map((i) => {
-              const diff = inventoryDiff(i, view.materials);
+              const diff = inventoryDiff(i);
               const extra = i.status === 'cancelled' ? 0 : (diff.overKop ?? 0) + (unitsValue(i.found, view.materials) ?? 0);
               return (
                 <tr key={i.id} className={i.status === 'cancelled' ? s.cancelled : undefined}>
@@ -78,7 +78,7 @@ function resultText(i: Inventory, diff: { short: number; over: number }) {
   if (i.status === 'cancelled') return '—';
   const found = i.found.length > 0 && `найдено сверх учёта: ${i.found.length}`;
   if (diff.short + diff.over === 0) return found || 'Всё сошлось';
-  const known = [diff.short > 0 && `не хватает: ${diff.short}`, diff.over > 0 && `лишнее: ${diff.over}`].filter(Boolean).join(', ') + ` (партий из ${i.lines.length})`;
+  const known = [diff.short > 0 && `не хватает: ${diff.short}`, diff.over > 0 && `лишнее: ${diff.over}`].filter(Boolean).join(', ') + ` (позиций из ${i.lines.length})`;
   return found ? `${known}, ${found}` : known;
 }
 
