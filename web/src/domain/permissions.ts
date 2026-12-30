@@ -23,7 +23,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, Permission[]> = {
   // Приход, деньги и медицинские сведения оператору по-прежнему закрыты.
   operator: ['schedule.view', 'appointment.create', 'appointment.manage', 'patient.view', 'patient.contacts.view', 'patient.card.view', 'patient.edit', 'plan.view'],
   // Решение 30.12: телефон, почту и адрес пациента врач не видит, ФИО, возраст и анкета остаются.
-  // Решение 29.12: администраторов в клинике не будет. Приход и документы пациента оформляет врач или ассистент.
+  // Решение 29.12: администраторов в клинике не будет. Приход и документы пациента оформляет врач.
   doctor: [
     'schedule.view',
     'doctor.day',
@@ -43,11 +43,9 @@ export const ROLE_PERMISSIONS: Record<RoleCode, Permission[]> = {
     'report.view',
     'report.own.view',
   ],
-  // Решение владельца 22.12: приём и медицинскую карту ассистент только смотрит. С 29.12 он оформляет приход и документы, принимает наличные и ведёт смену. Возврат и скидки у управляющей. Начать приём, план, формулу,
-  // ИДС, анкету и дневник ведёт врач.
-  // Решение 23.12: в разделе «Материалы» ассистент работает (заказы, приёмка, перемещения), но без закупочных цен.
-  // Решение 23.12: ассистент составляет черновик графика. Утверждает и меняет табель управляющая.
-  assistant: ['schedule.view', 'doctor.day', 'appointment.arrive', 'patient.view', 'patient.contacts.view', 'patient.card.view', 'patient.edit', 'patient.medical.view', 'plan.view', 'payment.create', 'materials.manage', 'report.view', 'roster.edit'],
+  // Решение 30.12: ассистент ведёт только материалы, с закупочными ценами. Приёмы, пациенты, касса и график у него закрыты:
+  // приход, документы и наличные ведёт врач, график — управляющая. Сверка цен для оплаты остаётся у управляющей.
+  assistant: ['materials.manage', 'materials.cost.view', 'report.view'],
   manager: [
     'schedule.view',
     'appointment.create',

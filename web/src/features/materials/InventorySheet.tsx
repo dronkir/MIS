@@ -1,4 +1,4 @@
-import { allCounted, INVENTORY_STATUS, inventoryDiff, lineDiff, lineDiffKop, type Inventory, type Material, unitsValue } from '../../domain/materials';
+import { allCounted, INVENTORY_STATUS, inventoryDiff, lineDiff, type Inventory, type Material, unitsValue } from '../../domain/materials';
 import { formatKop } from '../../domain/money';
 import { formatDate } from '../../domain/time';
 import s from './InventorySheet.module.css';
@@ -9,7 +9,7 @@ import s from './InventorySheet.module.css';
  */
 export function InventorySheet({ inv, warehouse, materials }: { inv: Inventory; warehouse: string; materials: Material[] }) {
   const blank = !allCounted(inv.lines);
-  const diff = inventoryDiff(inv, materials);
+  const diff = inventoryDiff(inv);
   const priced = !blank && diff.shortKop !== undefined;
   const foundKop = unitsValue(inv.found, materials);
   return (
@@ -26,8 +26,7 @@ export function InventorySheet({ inv, warehouse, materials }: { inv: Inventory; 
           <tr>
             <th>№</th>
             <th>Материал</th>
-            <th>Серия</th>
-            <th>Годен до</th>
+            <th>Характеристики</th>
             <th>Ед.</th>
             {!blank && <th>По учёту</th>}
             <th>По факту</th>
@@ -39,18 +38,16 @@ export function InventorySheet({ inv, warehouse, materials }: { inv: Inventory; 
           {inv.lines.map((l, n) => {
             const m = materials.find((x) => x.id === l.materialId);
             const delta = lineDiff(l) ?? 0;
-            const kop = lineDiffKop(l, materials);
             return (
-              <tr key={l.batchId}>
+              <tr key={l.materialId}>
                 <td>{n + 1}</td>
                 <td>{m?.name}</td>
-                <td>{l.lot || '—'}</td>
-                <td>{l.expiry ? formatDate(l.expiry) : '—'}</td>
+                <td>{m?.specs ?? '—'}</td>
                 <td>{m?.unit}</td>
                 {!blank && <td className={s.num}>{l.expectedQty}</td>}
                 <td className={blank ? s.fill : s.num}>{blank ? '' : l.countedQty}</td>
                 {!blank && <td className={s.num}>{delta === 0 ? '—' : delta > 0 ? `+${delta}` : `−${-delta}`}</td>}
-                {priced && <td className={s.num}>{kop ? formatKop(kop) : '—'}</td>}
+                {priced && <td className={s.num}>{l.diffKop ? formatKop(l.diffKop) : '—'}</td>}
               </tr>
             );
           })}
@@ -64,8 +61,7 @@ export function InventorySheet({ inv, warehouse, materials }: { inv: Inventory; 
               <tr>
                 <th>№</th>
                 <th>Материал</th>
-                <th>Серия</th>
-                <th>Годен до</th>
+                <th>Характеристики</th>
                 <th>Ед.</th>
                 <th>Количество</th>
               </tr>
@@ -77,8 +73,7 @@ export function InventorySheet({ inv, warehouse, materials }: { inv: Inventory; 
                   <tr key={f.id}>
                     <td>{n + 1}</td>
                     <td>{m?.name}</td>
-                    <td>{f.lot || '—'}</td>
-                    <td>{f.expiry ? formatDate(f.expiry) : '—'}</td>
+                    <td>{m?.specs ?? '—'}</td>
                     <td>{m?.unit}</td>
                     <td className={s.num}>{f.qty}</td>
                   </tr>
@@ -92,7 +87,6 @@ export function InventorySheet({ inv, warehouse, materials }: { inv: Inventory; 
                     <td />
                     <td />
                     <td />
-                    <td />
                     <td className={s.fill} />
                   </tr>
                 ))}
@@ -102,10 +96,10 @@ export function InventorySheet({ inv, warehouse, materials }: { inv: Inventory; 
       )}
       {!blank && (
         <p>
-          Не хватает партий: {diff.short}
-          {priced && ` на ${formatKop(diff.shortKop!)}`}. Лишнее, партий: {diff.over}
+          Не хватает, позиций: {diff.short}
+          {priced && ` на ${formatKop(diff.shortKop!)}`}. Лишнее, позиций: {diff.over}
           {priced && ` на ${formatKop(diff.overKop!)}`}.
-          {inv.found.length > 0 && ` Найдено сверх учёта, партий: ${inv.found.length}${priced && foundKop ? ` на ${formatKop(foundKop)}` : ''}.`}
+          {inv.found.length > 0 && ` Найдено сверх учёта, позиций: ${inv.found.length}${priced && foundKop ? ` на ${formatKop(foundKop)}` : ''}.`}
         </p>
       )}
       <div className={s.signs}>

@@ -6,9 +6,7 @@ import { IsDay } from '../../common/validation';
 import { CancelledDto } from '../finance/finance.dto';
 
 /** Совпадают с web/src/domain/materials.ts, проверяет test/finance-match-web.test.ts. */
-export const WRITEOFF_USED = 'Расход на приёмах';
-export const WRITEOFF_EXPIRED = 'Истёк срок годности';
-export const WRITEOFF_REASONS = [WRITEOFF_USED, WRITEOFF_EXPIRED, 'Брак или бой', 'Недостача'];
+export const WRITEOFF_REASONS = ['Расход на приёмах', 'Брак или бой', 'Недостача'];
 
 /** Причина списания, которую ставит инвентаризация, и чем проводящий объясняет недостачу. */
 export const WRITEOFF_SHORTAGE = 'Недостача';

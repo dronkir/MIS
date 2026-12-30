@@ -4215,7 +4215,7 @@ export interface components {
             fromId: string;
             /** @description Только для перемещения */
             toId?: string;
-            /** @description Причина списания: Расход на приёмах, Истёк срок годности, Брак или бой, Недостача */
+            /** @description Причина списания: Расход на приёмах, Брак или бой, Недостача */
             reason?: string;
             lines: components["schemas"]["NewMoveLineDto"][];
         };
@@ -8980,7 +8980,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Заказ управляющей согласован сразу, заказ ассистента ждёт её решения */
+            /** @description Согласования нет: заказ сразу ждёт поставку */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -9051,7 +9051,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description После согласования отменяет только управляющая */
+            /** @description Частично полученный заказ закрывается, полученное остаётся */
             204: {
                 headers: {
                     [name: string]: unknown;

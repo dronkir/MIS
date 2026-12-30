@@ -458,6 +458,8 @@ export interface MaterialsView {
   materials: Material[];
   warehouses: Warehouse[];
   suppliers: string[];
+  /** Куда уходили заказы: адрес подставляется в следующее письмо. */
+  supplierEmails?: Record<string, string>;
   batches: Batch[];
   orders: MaterialOrder[];
   supplies: Supply[];
@@ -475,7 +477,8 @@ export interface NewSupply {
   invoiceNo: string;
   date: string;
   warehouseId: string;
-  lines: { materialId: string; packs: number; lot: string; expiry?: string }[];
+  /** Без цены берётся цена из заказа или карточки материала. */
+  lines: { materialId: string; packs: number; packPriceKop?: Kop; specs?: string }[];
 }
 
 export interface NewStockMove {
@@ -499,20 +502,19 @@ export interface NewInventory {
 export interface NewFoundBatch {
   materialId: string;
   qty: number;
-  lot: string;
-  expiry?: string;
-  /** Один на форму: повтор после обрыва связи не добавит партию второй раз. */
+  /** Один на форму: повтор после обрыва связи не добавит находку второй раз. */
   idempotencyKey: string;
 }
 
-export interface NewOrder {
+export interface OrderInput {
   supplier: string;
   comment?: string;
-  lines: { materialId: string; packs: number }[];
-  idempotencyKey: string;
+  /** Без цены берётся цена из карточки материала. */
+  lines: { materialId: string; packs: number; packPriceKop?: Kop }[];
 }
+export type NewOrder = OrderInput & { idempotencyKey: string };
 
-export type NewMaterial = Omit<Material, 'id' | 'packPriceKop'>;
+export type NewMaterial = Omit<Material, 'id'>;
 
 /** Финансы и материалы (ФИН, МАТ). Ничего не удаляется: ошибка исправляется отменой с причиной. */
 export interface ReportQuery {
@@ -555,19 +557,25 @@ export interface BackofficeApi {
 
   materials(): Promise<MaterialsView>; // GET /materials
   addMaterial(input: NewMaterial): Promise<void>; // POST /materials
-  updateMaterial(id: string, patch: Pick<Material, 'name' | 'category' | 'minQty' | 'medicine'>): Promise<void>; // PATCH /materials/{id}
+  updateMaterial(id: string, patch: Pick<Material, 'name' | 'category' | 'minQty' | 'medicine' | 'implant' | 'specs' | 'packPriceKop'>): Promise<void>; // PATCH /materials/{id}
   addWarehouse(name: string): Promise<void>; // POST /warehouses
   createOrder(input: NewOrder): Promise<void>; // POST /material-orders (Idempotency-Key)
-  decideOrder(id: string, approve: boolean, reason?: string): Promise<void>; // POST /material-orders/{id}/decision
+  /** revision — версия, которую видел сотрудник: если заказ успели изменить, правка не затрёт чужую. */
+  updateOrder(id: string, input: OrderInput, revision: number): Promise<void>; // PATCH /material-orders/{id}
+  /** Письмо поставщику. Адрес запоминается за поставщиком. */
+  sendOrder(id: string, to: string, revision: number): Promise<void>; // POST /material-orders/{id}/send
   cancelOrder(id: string, reason: string): Promise<void>; // POST /material-orders/{id}/cancel
   createSupply(input: NewSupply): Promise<void>; // POST /supplies
+  /** Исправить цены, пока управляющая их не сверила. */
+  saveSupplyPrices(id: string, prices: { lineId: string; packPriceKop: Kop }[]): Promise<void>; // PATCH /supplies/{id}/prices
+  /** Цены совпали с накладной: поставку можно оплатить. */
   checkSupplyPrices(id: string, prices: { lineId: string; packPriceKop: Kop }[]): Promise<void>; // POST /supplies/{id}/check-prices
   cancelSupply(id: string, reason: string): Promise<void>; // POST /supplies/{id}/cancel
   createStockMove(input: NewStockMove): Promise<void>; // POST /stock-moves (Idempotency-Key)
   cancelStockMove(id: string, reason: string): Promise<void>; // POST /stock-moves/{id}/cancel
   createInventory(input: NewInventory): Promise<{ id: string }>; // POST /inventories (Idempotency-Key): черновик с номером
   /** Только изменённые строки: двое считают один склад и не затирают друг друга. countedQty: null стирает цифру. */
-  saveInventoryCounts(id: string, counts: { batchId: string; countedQty: number | null }[]): Promise<void>; // PATCH /inventories/{id}/counts
+  saveInventoryCounts(id: string, counts: { materialId: string; countedQty: number | null }[]): Promise<void>; // PATCH /inventories/{id}/counts
   addFoundBatch(id: string, input: NewFoundBatch): Promise<void>; // POST /inventories/{id}/found (Idempotency-Key)
   removeFoundBatch(id: string, foundId: string): Promise<void>; // DELETE /inventories/{id}/found/{foundId}
   /**

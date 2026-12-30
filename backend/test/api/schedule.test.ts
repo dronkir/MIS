@@ -94,7 +94,7 @@ describeApi('Запись (РАС, КЦ)', (clinic) => {
   const askCancel = (id: string) => clinic.db.updateTable('appointment').set({ cancel_requested_at: sql<Date>`now()` }).where('id', '=', id).execute();
 
   describe('Права', () => {
-    it.each(['doctor', 'assistant'] as RoleCode[])('%s видит расписание и отмечает приход, но не записывает и не переносит', async (role) => {
+    it.each(['doctor'] as RoleCode[])('%s видит расписание и отмечает приход, но не записывает и не переносит', async (role) => {
       const c = await clinic.as(role);
       const a = await book();
       const w = await ok(operator.post('/waitlist', { patientId: a.patientId, specialty: 'терапевт', date: day }));
@@ -111,6 +111,13 @@ describeApi('Запись (РАС, КЦ)', (clinic) => {
       ]);
       expect(replies.map((r) => r.body.code)).toEqual(replies.map(() => 'PERMISSION_DENIED'));
       expect((await ok(c.get(`/schedule/grid?from=${day}&to=${day}`)))[0].appointments).toHaveLength(1);
+    });
+
+    it('ассистенту расписание закрыто (решение 30.12)', async () => {
+      const c = await clinic.as('assistant');
+      const a = await book();
+      expect((await c.get(`/schedule/grid?from=${day}&to=${day}`)).status).toBe(403);
+      expect((await status(a.id, 'arrived', 1, {}, c)).status).toBe(403);
     });
 
     it('оператор не отмечает приход и неявку и не видит «Мой день» врача', async () => {

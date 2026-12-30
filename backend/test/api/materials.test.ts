@@ -62,23 +62,28 @@ describeApi('Материалы (МАТ)', (clinic) => {
       expect(replies.map((r) => r.body.code)).toEqual(replies.map(() => 'PERMISSION_DENIED'));
     });
 
-    it('ассистент видит остатки и документы, но ни одной закупочной цены', async () => {
+    it('закупочные цены видны ассистенту (решение 30.12) и скрыты без права materials.cost.view', async () => {
       const m = await material();
       await supply([{ materialId: m, packs: 1 }]);
       await store.order(manager, [{ materialId: m, packs: 1 }]);
       await move({ kind: 'transfer', fromId: main, toId: room, lines: [{ materialId: m, qty: 1 }] });
       const counted = await store.count(manager, room);
       await store.addFound(manager, counted, { materialId: m, lot: 'НАЙД' });
-      const draft = JSON.stringify((await view(assistant)).inventories);
+      expect(JSON.stringify(await view(assistant))).toContain('packPriceKop');
+      const blind = await clinic.as('assistant');
+      const hide = sql`DELETE FROM role_permission p USING role r WHERE r.id = p.role_id AND r.code = 'assistant' AND p.permission = 'materials.cost.view'`;
+      await hide.execute(clinic.db);
+      const draft = JSON.stringify((await view(blind)).inventories);
       await store.apply(manager, counted);
       expect(draft).not.toContain('packPriceKop');
-      const v = await view(assistant);
+      const v = await view(blind);
+      await sql`INSERT INTO role_permission (role_id, permission) SELECT id, 'materials.cost.view' FROM role WHERE code = 'assistant'`.execute(clinic.db);
       for (const list of ['materials', 'batches', 'orders', 'supplies', 'moves', 'inventories', 'receipts'] as const) expect(v[list].length, list).toBeGreaterThan(0);
       expect(JSON.stringify(v)).not.toMatch(/price(Kop)|_kop/i);
       expect(JSON.stringify(await view(manager))).toContain('packPriceKop');
     });
 
-    it('цены, согласование и отмена поступления — только у управляющей', async () => {
+    it('сверка цен для оплаты и отмена поступления — только у управляющей', async () => {
       const id = randomUUID();
       expect(await assistant.post(`/material-orders/${id}/decision`, { approve: true })).toMatchObject({ status: 403 });
       expect(await assistant.post(`/supplies/${id}/check-prices`, { prices: [] })).toMatchObject({ status: 403 });
@@ -116,19 +121,15 @@ describeApi('Материалы (МАТ)', (clinic) => {
   });
 
   describe('заказы (МАТ-02) и приёмка (МАТ-03)', () => {
-    it('заказ ассистента: согласование управляющей, затем приёмка не больше заказанного', async () => {
+    it('заказ ассистента не ждёт согласования, приёмка не больше заказанного', async () => {
       const m = await material({ packSize: 50, medicine: true });
       const orderId = await store.order(assistant, [{ materialId: m, packs: 3 }]);
       const line = { materialId: m, packs: 2, lot: 'X1', expiry: day(400) };
       const receive = (l: object = line, p: object = {}) => store.supplyRaw(assistant, { orderId, supplier: undefined, lines: [l], ...p });
       const status = async () => (await view(assistant)).orders.find((o) => o.id === orderId)!.status;
-      expect(await status()).toBe('review');
-      expect(await receive()).toMatchObject({ body: { code: 'INVALID_STATUS' } });
-      expect(await receive(line, { orderId: undefined, supplier: 'Кто-то' })).toMatchObject({ body: { code: 'ORDER_REQUIRED' } });
-      expect(await manager.post(`/material-orders/${orderId}/decision`, { approve: false })).toMatchObject({ status: 422 });
-      expect((await manager.post(`/material-orders/${orderId}/decision`, { approve: true })).status).toBe(204);
+      expect(await status()).toBe('approved');
       expect(await manager.post(`/material-orders/${orderId}/decision`, { approve: true })).toMatchObject({ body: { code: 'INVALID_STATUS' } });
-      expect(await assistant.post(`/material-orders/${orderId}/cancel`, REASON)).toMatchObject({ body: { code: 'PERMISSION_DENIED' } });
+      expect((await store.supplyRaw(assistant, { supplier: 'Кто-то', lines: [{ materialId: await material(), packs: 1, lot: '' }] })).status).toBe(204);
 
       expect(await receive({ ...line, packs: 4 })).toMatchObject({ body: { code: 'OVER_ORDER' } });
       expect(await receive({ ...line, lot: '' })).toMatchObject({ body: { code: 'VALIDATION' } });
@@ -219,22 +220,12 @@ describeApi('Материалы (МАТ)', (clinic) => {
       expect([await qty(m, main), await qty(m, room)]).toEqual([90, 110]);
     });
 
-    it('просроченное нельзя переместить и израсходовать, можно только списать', async () => {
-      const m = await material({ packSize: 50 });
-      const id = await supply([{ materialId: m, packs: 1, lot: 'Л', expiry: day(0) }, { materialId: m, packs: 1, lot: 'Г', expiry: day(100) }]);
-      const lines = [{ materialId: m, qty: 100 }];
-      // Срок действует до конца дня: сегодня партия ещё годна.
-      expect((await store.moveRaw(assistant, { kind: 'transfer', fromId: main, toId: room, lines })).status).toBe(204);
-      // Приёмка просроченного запрещена, поэтому «проходит время»: срок сдвигаем в обход защиты БД.
-      await sql`ALTER TABLE supply_line DISABLE TRIGGER supply_line_guard`.execute(clinic.db);
-      await clinic.db.updateTable('supply_line').set({ expiry: day(-1) }).where('supply_id', '=', id).where('lot', '=', 'Л').execute();
-      await sql`ALTER TABLE supply_line ENABLE TRIGGER supply_line_guard`.execute(clinic.db);
-      expect(await store.moveRaw(assistant, { kind: 'transfer', fromId: room, toId: main, lines })).toMatchObject({ body: { code: 'INSUFFICIENT_STOCK' } });
-      expect(await store.moveRaw(assistant, { kind: 'writeoff', reason: 'Расход на приёмах', fromId: room, lines })).toMatchObject({ body: { code: 'INSUFFICIENT_STOCK' } });
-      expect(await store.moveRaw(assistant, { kind: 'writeoff', reason: 'Истёк срок годности', fromId: room, lines })).toMatchObject({ body: { code: 'INSUFFICIENT_STOCK' } });
-      expect((await store.moveRaw(assistant, { kind: 'writeoff', reason: 'Истёк срок годности', fromId: room, lines: [{ materialId: m, qty: 50 }] })).status).toBe(204);
-      expect(await qty(m, room)).toBe(50);
-      expect(await store.moveRaw(assistant, { kind: 'writeoff', reason: 'Подарили', fromId: room, lines })).toMatchObject({ status: 422 });
+    it('причину списания сервер принимает только из списка', async () => {
+      const m = await material();
+      await supply([{ materialId: m, packs: 1 }]);
+      const lines = [{ materialId: m, qty: 1 }];
+      // Срок годности не ведём (решение 30.12.2026), поэтому и причины такой нет.
+      for (const reason of ['Подарили', 'Истёк срок годности']) expect(await store.moveRaw(assistant, { kind: 'writeoff', reason, fromId: main, lines })).toMatchObject({ status: 422 });
     });
 
     it('если одной строки не хватает, документ не проводится целиком', async () => {
@@ -401,10 +392,9 @@ describeApi('Материалы (МАТ)', (clinic) => {
       expect(receipt.lines.map((l) => [l.materialId, l.qty, Boolean(l.batchId)])).toEqual([[more, 2, true], [m, 5, false]]);
       expect([await qty(m, w), await qty(more, w)]).toEqual([5, 6]);
       expect(await manager.post(`/stock-moves/${writeoff.id}/cancel`, REASON)).toMatchObject({ body: { code: 'ALREADY_COUNTED' } });
-      // Просроченную находку переместить нельзя, списать можно.
+      // Найденное сразу доступно: его можно переместить и израсходовать.
       const line = { fromId: w, lines: [{ materialId: m, qty: 5 }] };
-      expect(await store.moveRaw(assistant, { kind: 'transfer', toId: room, ...line })).toMatchObject({ body: { code: 'INSUFFICIENT_STOCK' } });
-      expect((await store.moveRaw(assistant, { kind: 'writeoff', reason: 'Истёк срок годности', ...line })).status).toBe(204);
+      expect((await store.moveRaw(assistant, { kind: 'transfer', toId: room, ...line })).status).toBe(204);
     });
 
     it('без расхождений документов нет', async () => {

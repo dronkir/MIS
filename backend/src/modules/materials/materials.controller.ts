@@ -63,13 +63,13 @@ export class MaterialsController {
   @RequirePermission('materials.manage')
   @Idempotent()
   @HttpCode(204)
-  @ApiNoContentResponse({ description: 'Заказ управляющей согласован сразу, заказ ассистента ждёт её решения' })
+  @ApiNoContentResponse({ description: 'Согласования нет: заказ сразу ждёт поставку' })
   createOrder(@CurrentActor() actor: Actor, @IdempotencyKey() key: string, @Body() dto: NewOrderDto): Promise<void> {
     return this.orders.create(actor, key, dto);
   }
 
   @Post('material-orders/:id/decision')
-  @RequirePermission('materials.cost.view')
+  @RequirePermission('finance.manage')
   @HttpCode(204)
   @ApiNoContentResponse()
   decideOrder(@CurrentActor() actor: Actor, @Id() id: string, @Body() dto: DecisionDto): Promise<void> {
@@ -79,7 +79,7 @@ export class MaterialsController {
   @Post('material-orders/:id/cancel')
   @RequirePermission('materials.manage')
   @HttpCode(204)
-  @ApiNoContentResponse({ description: 'После согласования отменяет только управляющая' })
+  @ApiNoContentResponse({ description: 'Частично полученный заказ закрывается, полученное остаётся' })
   cancelOrder(@CurrentActor() actor: Actor, @Id() id: string, @Body() dto: ReasonDto): Promise<void> {
     return this.orders.cancel(actor, id, dto.reason);
   }
@@ -93,7 +93,7 @@ export class MaterialsController {
   }
 
   @Post('supplies/:id/check-prices')
-  @RequirePermission('materials.cost.view')
+  @RequirePermission('finance.manage')
   @HttpCode(204)
   @ApiNoContentResponse({ description: 'Зачёт предоплаты снимается: сумма поставки изменилась' })
   checkPrices(@CurrentActor() actor: Actor, @Id() id: string, @Body() dto: CheckPricesDto): Promise<void> {
@@ -101,7 +101,7 @@ export class MaterialsController {
   }
 
   @Post('supplies/:id/cancel')
-  @RequirePermission('materials.cost.view')
+  @RequirePermission('finance.manage')
   @HttpCode(204)
   @ApiNoContentResponse()
   cancelSupply(@CurrentActor() actor: Actor, @Id() id: string, @Body() dto: ReasonDto): Promise<void> {
@@ -159,7 +159,7 @@ export class MaterialsController {
   }
 
   @Post('stock-receipts/:id/check-prices')
-  @RequirePermission('materials.cost.view')
+  @RequirePermission('finance.manage')
   @HttpCode(204)
   @ApiNoContentResponse({ description: 'Цены новых партий. Цена в справочнике не меняется' })
   checkReceiptPrices(@CurrentActor() actor: Actor, @Id() id: string, @Body() dto: CheckPricesDto): Promise<void> {

@@ -53,7 +53,7 @@ function Booking() {
 
 function Home() {
   const { can } = useSession();
-  return <Navigate to={can('doctor.day') ? '/my-day' : can('schedule.view') ? '/schedule' : '/payroll'} replace />;
+  return <Navigate to={can('doctor.day') ? '/my-day' : can('schedule.view') ? '/schedule' : can('materials.manage') ? '/materials' : '/payroll'} replace />;
 }
 
 const g = (permission: Permission, el: ReactNode) => <Guard permission={permission}>{el}</Guard>;
