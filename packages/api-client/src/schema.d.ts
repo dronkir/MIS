@@ -1204,6 +1204,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plans/{id}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PlansController_transfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plans/{id}/agree": {
         parameters: {
             query?: never;
@@ -2367,7 +2383,7 @@ export interface components {
         /** @enum {string} */
         RoleCode: "admin" | "operator" | "doctor" | "assistant" | "manager" | "accountant" | "owner";
         /** @enum {string} */
-        Permission: "schedule.view" | "appointment.create" | "appointment.manage" | "appointment.arrive" | "appointment.start" | "patient.view" | "patient.contacts.view" | "patient.card.view" | "patient.edit" | "patient.medical.view" | "health_form.edit" | "consent.ids.sign" | "encounter.edit" | "plan.view" | "plan.edit" | "payment.create" | "refund.create" | "discount.approve" | "settings.notifications" | "doctor.day" | "finance.manage" | "materials.manage" | "materials.cost.view" | "report.view" | "report.own.view" | "report.clinic.view" | "staff.manage" | "payroll.view" | "payroll.manage" | "payroll.check" | "payroll.approve" | "roster.edit" | "roster.manage" | "pricelist.manage";
+        Permission: "schedule.view" | "appointment.create" | "appointment.manage" | "appointment.arrive" | "appointment.start" | "patient.view" | "patient.contacts.view" | "patient.card.view" | "patient.edit" | "patient.medical.view" | "health_form.edit" | "consent.ids.sign" | "encounter.edit" | "plan.view" | "plan.edit" | "plan.transfer" | "payment.create" | "refund.create" | "discount.approve" | "settings.notifications" | "doctor.day" | "finance.manage" | "materials.manage" | "materials.cost.view" | "report.view" | "report.own.view" | "report.clinic.view" | "staff.manage" | "payroll.view" | "payroll.manage" | "payroll.check" | "payroll.approve" | "roster.edit" | "roster.manage" | "pricelist.manage";
         MeDto: {
             userId: string;
             employeeId: string;
@@ -3394,6 +3410,11 @@ export interface components {
         };
         AddPlanStageDto: {
             title: string;
+        };
+        TransferPlanDto: {
+            doctorId: string;
+            /** @description Попадает в журнал действий */
+            reason: string;
         };
         AgreePlanDto: {
             /** @description Версия плана, которую распечатали и подписали */
@@ -7414,6 +7435,42 @@ export interface operations {
             };
         };
         responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlansController_transfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferPlanDto"];
+            };
+        };
+        responses: {
+            /** @description План ведёт другой врач. Состав, цены и подписи не меняются. По плану идёт приём — 409 INVALID_STATUS */
             204: {
                 headers: {
                     [name: string]: unknown;

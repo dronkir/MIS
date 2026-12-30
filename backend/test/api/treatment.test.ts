@@ -99,6 +99,7 @@ describeApi('План лечения и приём (ПЛН, ЗФ, ДНВ)', (cli
       c.post(`/plans/${planId}/items`, { serviceId: caries }),
       c.post(`/plans/${planId}/stages`, { title: 'Этап' }),
       c.post(`/plans/${planId}/agree`, { version: 1 }),
+      ...(role === 'manager' ? [] : [c.post(`/plans/${planId}/transfer`, { doctorId: other.person.employeeId, reason: 'Врач заболел' })]),
       c.post('/dental-charts', { patientId, planId, teeth: {} }),
       c.put(`/encounters/${id}`, diary()),
       close(id, [of(item)], {}, c),
@@ -406,6 +407,28 @@ describeApi('План лечения и приём (ПЛН, ЗФ, ДНВ)', (cli
     expect((await close(id, [of(item)])).status).toBe(204);
     expect(await charts()).toMatchObject([{ appointmentId: id, teeth: { 36: 'I' } }, { teeth: { 36: 'I' } }]);
     expect((await save({ appointmentId: id })).body.code).toBe('INVALID_STATUS');
+  });
+
+  // ---------------------------------------------------------------- передача
+
+  it('управляющая передаёт план другому врачу: приём по нему начинает новый, а смета остаётся за прежним', async () => {
+    const { id, planId, patientId, item } = await running();
+    const before = await plan(planId);
+    const transfer = (p: object = {}, c: Client = manager) => c.post(`/plans/${planId}/transfer`, { doctorId: other.person.employeeId, reason: 'Врач заболел', ...p });
+    expect((await transfer({}, doctor)).body.code).toBe('PERMISSION_DENIED');
+    expect((await transfer()).body.code).toBe('INVALID_STATUS');
+    await close(id, [of(item)]);
+    expect((await transfer({ reason: ' ' })).status).toBe(422);
+    expect((await transfer({ doctorId: doctor.person.employeeId })).body.detail).toBe('План уже ведёт этот врач.');
+    expect((await transfer({ doctorId: manager.person.employeeId })).status).toBe(404);
+    expect((await transfer()).status).toBe(204);
+
+    const after = await plan(planId);
+    expect(after).toMatchObject({ doctorId: other.person.employeeId, agreedAt: before.agreedAt, signed: before.signed });
+    expect((await doctor.get(`/plans/${planId}/signed/1`)).body.doctorName).toContain('Орлова');
+    expect((await manager.get(`/patients/${patientId}/timeline`)).body.find((e: { type: string }) => e.type === 'plan').who).toContain('Орлова');
+    expect((await logs(planId)).at(-1)!.summary).toMatch(/передан: Орлова.* → Жукова.*Врач заболел/);
+    expect((await start(await visit(patientId), { planId })).body.code).toBe('NOT_TREATING_DOCTOR');
   });
 
   // ------------------------------------------------------------------ журнал

@@ -109,8 +109,10 @@ export class EncountersService {
       if (missing.length > 0 && !emergencyReason) throw new ApiException('CONSENTS_MISSING', `Нет документов: ${missing.map((k) => DOC_LABEL[k]).join(', ')}.`);
 
       const fast = Boolean(newPlan?.urgent || emergencyReason);
-      const plan = planId
-        ? await this.planReader.assertOpen(trx, actor.clinicId, a.patientId, planId)
+      const own = planId ? await this.planReader.assertOpen(trx, actor.clinicId, a.patientId, planId) : undefined;
+      if (own && own.doctorId !== a.doctorId) throw new ApiException('NOT_TREATING_DOCTOR', `План № ${own.number} ведёт другой врач. Начните новое лечение или попросите управляющую передать план.`, 403);
+      const plan = own
+        ? own
         : await this.plans.create(trx, actor, {
             patientId: a.patientId,
             doctorId: a.doctorId,

@@ -3603,6 +3603,50 @@
         ]
       }
     },
+    "/api/v1/plans/{id}/transfer": {
+      "post": {
+        "operationId": "PlansController_transfer",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferPlanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "План ведёт другой врач. Состав, цены и подписи не меняются. По плану идёт приём — 409 INVALID_STATUS"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "plans"
+        ]
+      }
+    },
     "/api/v1/plans/{id}/agree": {
       "post": {
         "operationId": "PlansController_agree",
@@ -6782,6 +6826,7 @@
           "encounter.edit",
           "plan.view",
           "plan.edit",
+          "plan.transfer",
           "payment.create",
           "refund.create",
           "discount.approve",
@@ -10377,6 +10422,22 @@
         },
         "required": [
           "title"
+        ]
+      },
+      "TransferPlanDto": {
+        "type": "object",
+        "properties": {
+          "doctorId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Попадает в журнал действий"
+          }
+        },
+        "required": [
+          "doctorId",
+          "reason"
         ]
       },
       "AgreePlanDto": {
