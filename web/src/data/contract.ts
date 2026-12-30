@@ -284,6 +284,13 @@ export interface AdvanceInput extends MoneyOperation {
   expectedAdvanceKop: Kop;
 }
 
+/** Погашение старого долга, можно частями. Аванс в долг не зачитывается. */
+export interface DebtInput extends MoneyOperation {
+  patientId: string;
+  tenders: { kind: PaymentMethod; amountKop: Kop }[];
+  expectedDebtKop: Kop;
+}
+
 /** Оплата, по которой ещё можно вернуть деньги. */
 export interface Refundable {
   paymentId: string;
@@ -341,7 +348,9 @@ export interface BillingApi {
   clinicStatus(): Promise<ClinicStatus>; // GET /cash-shifts/current
   toPay(): Promise<ToPayItem[]>; // GET /payments/queue
   paymentContext(appointmentId: string): Promise<PaymentContext>; // GET /appointments/{id}/payment
+  /** Только услуги визита и только целиком: старый долг принимает payDebt, неоплаченный визит переводит в долг creditVisit. */
   pay(input: PayInput): Promise<Receipt[]>; // POST /payments (Idempotency-Key)
+  payDebt(input: DebtInput): Promise<Receipt[]>; // POST /payments/debt (Idempotency-Key)
   creditVisit(appointmentId: string): Promise<Receipt>; // POST /payments/credit
   payAdvance(input: AdvanceInput): Promise<Receipt[]>; // POST /payments/advance (Idempotency-Key)
   refundable(patientId: string): Promise<Refundable[]>; // GET /patients/{id}/refundable
@@ -829,6 +838,8 @@ export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi,
   startVisit(appointmentId: string, treatment: VisitTreatment, emergencyReason?: string): Promise<StartVisitResult>; // POST /appointments/{id}/start {planId | newPlan}
   encounter(appointmentId: string): Promise<EncounterView>; // GET /encounters/{id}
   saveDraft(appointmentId: string, encounter: Encounter): Promise<Iso>; // PUT /encounters/{id}
+  /** «Оплатить» в приёме: услуги записываются как счёт. Пока он не оплачен, врач может их менять. */
+  billEncounter(input: Pick<CloseEncounterInput, 'appointmentId' | 'services'>): Promise<void>; // POST /encounters/{appointmentId}/bill
   closeEncounter(input: CloseEncounterInput): Promise<void>; // POST /encounters/{id}/close
 
   plan(id: string): Promise<TreatmentPlan>; // GET /plans/{id}

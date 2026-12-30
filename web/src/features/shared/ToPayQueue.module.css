@@ -49,10 +49,6 @@
   margin-left: auto;
   font-variant-numeric: tabular-nums;
 }
-.debt {
-  font-weight: 400;
-  color: var(--c-warn);
-}
 
 /* Одна строка над сеткой расписания. */
 .none {

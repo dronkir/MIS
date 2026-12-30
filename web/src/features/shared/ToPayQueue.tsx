@@ -2,11 +2,13 @@ import type { ToPayItem } from '../../data/contract';
 import { useToPay } from '../../data/queries';
 import { formatKop } from '../../domain/money';
 import { hhmm } from '../../domain/time';
-import { Badge, LinkButton } from '../../ui';
+import { Badge, Button, LinkButton, useToast } from '../../ui';
+import { debtLink } from '../payment/debtLink';
+import { useConfirmedCredit } from '../payment/useConfirmedCredit';
 import s from './ToPayQueue.module.css';
 
 /** К-4 ревью дизайна: врач закрыл приём, и пациент сразу виден в очереди на оплату. */
-export function ToPayQueue({ cashOnly, compact }: { /** Только те, кто ждёт с наличными: остальные платят в киоске без ассистента. */ cashOnly?: boolean; compact?: boolean }) {
+export function ToPayQueue({ cashOnly, compact, full }: { /** Только те, кто ждёт с наличными: остальные платят в киоске сами. */ cashOnly?: boolean; compact?: boolean; /** Раздел «Касса»: здесь же визит переводят в долг. */ full?: boolean }) {
   const { data: all = [], isLoading } = useToPay();
   const data = cashOnly ? all.filter((q) => q.kiosk === 'cash') : all;
   if (isLoading || (cashOnly && data.length === 0)) return null;
@@ -19,7 +21,7 @@ export function ToPayQueue({ cashOnly, compact }: { /** Только те, кт�
         <h2 id="to-pay-title">{cashOnly ? 'Ждут с наличными' : 'К оплате'}: {data.length}</h2>
         {!cashOnly && (
           <span className={s.note}>
-            Врач закрыл приём. Картой и по СБП пациент платит в киоске сам, наличные принимает ассистент. Смену кассы нельзя закрыть, пока здесь есть визиты её кабинета: их оплачивают или переводят в долг с чеком.
+            Приём закрыт, а оплаты в приёме не было. Пациент платит в киоске через терминал или у врача. Смену кассы нельзя закрыть, пока здесь есть визиты её кабинета: их оплачивают или переводят в долг с чеком.
           </span>
         )}
       </div>
@@ -35,13 +37,9 @@ export function ToPayQueue({ cashOnly, compact }: { /** Только те, кт�
               </span>
               <span className={s.meta}>Приём закрыт в {hhmm(q.closedAt)}</span>
               <KioskNote kiosk={q.kiosk} />
-              <span className={s.sum}>
-                {formatKop(q.visitDueKop + q.debtKop)}
-                {q.debtKop > 0 && <span className={s.debt}> (в т. ч. долг {formatKop(q.debtKop)})</span>}
-              </span>
-              <LinkButton to={`/payment/${q.appointmentId}`} variant="primary">
-                Принять оплату
-              </LinkButton>
+              <span className={s.sum}>{formatKop(dueOf(q))}</span>
+              {full && q.visitDueKop > 0 && <ToDebt item={q} />}
+              <PayLink item={q} />
             </li>
           ))}
         </ul>
@@ -55,7 +53,33 @@ function KioskNote({ kiosk }: Pick<ToPayItem, 'kiosk'>) {
   return kiosk === 'cash' ? <Badge tone="warn">Ждёт с наличными</Badge> : <Badge tone="info">Платит в киоске</Badge>;
 }
 
-const dueOf = (q: ToPayItem) => q.visitDueKop + q.debtKop;
+/** Визит и старый долг принимают порознь. Без визита в очереди стоит только тот, кто хочет отдать долг наличными. */
+const dueOf = (q: ToPayItem) => q.visitDueKop || q.debtKop;
+
+function PayLink({ item: q }: { item: ToPayItem }) {
+  return q.visitDueKop > 0 ? (
+    <LinkButton to={`/payment/${q.appointmentId}`} variant="primary">
+      Принять оплату
+    </LinkButton>
+  ) : (
+    <LinkButton to={debtLink(q.patientId)} variant="primary">
+      Принять долг
+    </LinkButton>
+  );
+}
+
+function ToDebt({ item: q }: { item: ToPayItem }) {
+  const toast = useToast();
+  const credit = useConfirmedCredit({ patientName: q.patientName, dueKop: q.visitDueKop });
+  return (
+    <>
+      <Button disabled={credit.isPending || q.kiosk === 'paying'} onClick={() => credit.mutate(q.appointmentId, { onSuccess: () => toast.notify('Визит переведён в долг.'), onError: toast.fail })}>
+        Перевести в долг
+      </Button>
+      {credit.dialog}
+    </>
+  );
+}
 
 /** Над сеткой очередь занимает одну строку, сколько бы человек в ней ни было: список раскрывается поверх. */
 function CompactQueue({ data }: { data: ToPayItem[] }) {
@@ -68,9 +92,7 @@ function CompactQueue({ data }: { data: ToPayItem[] }) {
           К оплате: <b>{only.patientName}</b>, {formatKop(dueOf(only))}
         </span>
         <KioskNote kiosk={only.kiosk} />
-        <LinkButton to={`/payment/${only.appointmentId}`} variant="primary">
-          Принять оплату
-        </LinkButton>
+        <PayLink item={only} />
       </section>
     );
   }
@@ -88,9 +110,7 @@ function CompactQueue({ data }: { data: ToPayItem[] }) {
             <span className={s.meta}>Приём закрыт в {hhmm(q.closedAt)}</span>
             <KioskNote kiosk={q.kiosk} />
             <span className={s.sum}>{formatKop(dueOf(q))}</span>
-            <LinkButton to={`/payment/${q.appointmentId}`} variant="primary">
-              Принять оплату
-            </LinkButton>
+            <PayLink item={q} />
           </li>
         ))}
       </ul>
