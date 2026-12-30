@@ -48,7 +48,7 @@ export function DoctorDayPage() {
       {can('payment.create') && <ToPayQueue cashOnly />}
       {postponed.length > 0 && (
         <Callout tone="warn" title={`Отложено приёмов: ${postponed.length}`}>
-          {postponed.map((v) => `${hhmm(v.start)} ${v.patientShortName}`).join(', ')}. Закройте их до конца дня: пока приём открыт, оплата и статистика по нему не считаются.
+          {postponed.map((v) => `${hhmm(v.start)} ${v.patientShortName}`).join(', ')} Закройте до конца дня: пока приём открыт, в отчёты он не попадает.
         </Callout>
       )}
       <div className={s.layout}>

@@ -369,7 +369,7 @@ function Documents({ summary }: { summary: PatientSummary }) {
                     Приложить скан
                   </Button>
                 ) : d?.scanAttached ? (
-                  'Есть'
+                  consent ? 'Скан есть' : 'Есть'
                 ) : (
                   !consent && '—'
                 )}

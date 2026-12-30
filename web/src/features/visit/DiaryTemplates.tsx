@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api } from '../../data/api';
 import { useDiaryTemplates, useOperationalMutation } from '../../data/queries';
 import type { DiaryField, DiaryTemplate, Encounter } from '../../domain/types';
@@ -28,16 +28,21 @@ export function DiaryTemplates({
   const own = useDiaryTemplates(true).data ?? [];
   const [saving, setSaving] = useState(false);
   const remove = useOperationalMutation((id: string) => api.deleteDiaryTemplate(id));
+  const menu = useRef<HTMLDetailsElement>(null);
+  const apply = (texts: DiaryTemplate['texts']) => {
+    onEdit((e) => applyTexts(e, texts));
+    menu.current?.removeAttribute('open');
+  };
   const filled = FIELDS.filter((k) => encounter[k].trim());
 
   return (
     <>
-      <details className={s.snippets}>
+      <details ref={menu} className={s.snippets}>
         <summary>Мои шаблоны ▾</summary>
         <ul>
           {own.map((t) => (
             <li key={t.id}>
-              <button type="button" onClick={() => onEdit((e) => applyTexts(e, t.texts))}>
+              <button type="button" onClick={() => apply(t.texts)}>
                 {t.title}
                 <span className={s.muted}>
                   {FIELDS.filter((k) => t.texts[k])
@@ -52,13 +57,16 @@ export function DiaryTemplates({
           ))}
           {snippets.map((sn) => (
             <li key={sn.title}>
-              <button type="button" onClick={() => onEdit((e) => applyTexts(e, { [sn.field]: sn.text }))}>
+              <button type="button" onClick={() => apply({ [sn.field]: sn.text })}>
                 {sn.title}
               </button>
             </li>
           ))}
           <li className={s.templateNew}>
-            <button type="button" disabled={filled.length === 0} onClick={() => setSaving(true)}>
+            <button type="button" disabled={filled.length === 0} onClick={() => {
+                menu.current?.removeAttribute('open');
+                setSaving(true);
+              }}>
               <b>+ Сохранить дневник как шаблон</b>
               {filled.length === 0 && <span className={s.muted}>Сначала заполните хотя бы одно поле</span>}
             </button>
