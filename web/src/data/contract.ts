@@ -164,6 +164,11 @@ export interface PatientListItem {
   activeComplaint?: ComplaintBrief;
 }
 
+/** Поле не передано — не меняется. representative: null — представитель больше не нужен. */
+export type PatientPatch = Partial<
+  Pick<Patient, 'lastName' | 'firstName' | 'middleName' | 'birthDate' | 'sex' | 'phone' | 'email' | 'address' | 'passport' | 'passportIssued' | 'inn'>
+> & { representative?: Patient['representative'] | null };
+
 export interface NewPatientInput {
   lastName: string;
   firstName: string;
@@ -200,14 +205,13 @@ export interface NewWaitlistInput {
   patientId: string;
   specialty: string;
   doctorId?: string;
-  periodFrom: string;
-  periodTo: string;
+  date: string;
   complaint?: string;
   note?: string;
 }
 
 /** Перенос в лист ожидания вместе с отменой: пациента и услугу сервер берёт из визита. */
-export type CancelToWaitlist = Pick<NewWaitlistInput, 'specialty' | 'doctorId' | 'periodFrom' | 'periodTo' | 'note'>;
+export type CancelToWaitlist = Pick<NewWaitlistInput, 'specialty' | 'doctorId' | 'date' | 'note'>;
 
 /** Агрегат загрузки для месяца: GET /schedule/load. */
 export interface DayLoad {
@@ -799,7 +803,7 @@ export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi,
   visitsOf(patientId: string): Promise<AppointmentView[]>; // GET /patients/{id}/appointments
   timeline(id: string): Promise<TimelineEvent[]>; // GET /patients/{id}/timeline
   createPatient(input: NewPatientInput): Promise<Patient>; // POST /patients
-  updatePatient(id: string, patch: Partial<Patient>): Promise<void>; // PATCH /patients/{id}
+  updatePatient(id: string, patch: PatientPatch): Promise<void>; // PATCH /patients/{id}
   setMarkers(patientId: string, markers: MarkerCode[]): Promise<void>; // PUT /patients/{id}/markers
   addComplaint(patientId: string, text: string): Promise<Complaint>; // POST /patients/{id}/complaints
   resolveComplaint(patientId: string, complaintId: string, reason: string): Promise<void>; // POST /patients/{id}/complaints/{cid}/resolve

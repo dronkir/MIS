@@ -11,7 +11,7 @@ export const PAYMENT_STATES = ['none', 'unpaid', 'partial', 'paid', 'credited'] 
 export type PaymentState = (typeof PAYMENT_STATES)[number];
 
 const PERIOD = { message: 'Проверьте период и длительность.' };
-const WAIT_PERIOD = { message: 'Проверьте желаемый период.' };
+const WAIT_DATE = { message: 'Укажите дату.' };
 const DURATION = { message: 'Длительность визита — от 5 минут до 8 часов.' };
 const START = { message: 'Укажите дату и время визита.' };
 const VERSION = { message: 'Обновите расписание и повторите.' };
@@ -173,12 +173,8 @@ export class WaitlistTargetDto {
   doctorId?: string;
 
   @ApiProperty({ format: 'date' })
-  @IsDay(WAIT_PERIOD)
-  periodFrom!: string;
-
-  @ApiProperty({ format: 'date' })
-  @IsDay(WAIT_PERIOD)
-  periodTo!: string;
+  @IsDay(WAIT_DATE)
+  date!: string;
 
   @ApiPropertyOptional()
   @Trim({ emptyAsUndefined: true })
@@ -368,8 +364,7 @@ export class WaitlistItemDto {
   @ApiProperty() specialty!: string;
   @ApiPropertyOptional() doctorId?: string;
   @ApiPropertyOptional() doctorName?: string;
-  @ApiProperty({ format: 'date' }) periodFrom!: string;
-  @ApiProperty({ format: 'date' }) periodTo!: string;
+  @ApiProperty({ format: 'date' }) date!: string;
   @ApiPropertyOptional() complaint?: string;
   @ApiPropertyOptional() note?: string;
   @ApiPropertyOptional({ type: CancelledVisitDto }) cancelledVisit?: CancelledVisitDto;

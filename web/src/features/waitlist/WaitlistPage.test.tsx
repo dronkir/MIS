@@ -27,7 +27,7 @@ describe('Лист ожидания: сортировка', () => {
   it('по умолчанию по дате; тема, специализация и врач — по алфавиту, внутри группы по дате', async () => {
     open();
     expect(await screen.findByLabelText('По дате', {}, { timeout: 5000 })).toBeChecked();
-    expect(surnames()).toEqual(['Орлов', 'Павлов', 'Борисов', 'Ершов', 'Егорова', 'Крылова']);
+    expect(surnames()).toEqual(['Орлов', 'Павлов', 'Борисов', 'Ершов', 'Крылова', 'Егорова']);
 
     // Егорова без темы — в конце.
     fireEvent.click(screen.getByLabelText('По теме (жалобе)'));
@@ -59,9 +59,9 @@ describe('Лист ожидания: фильтры', () => {
     await screen.findByLabelText('Врач', {}, { timeout: 5000 });
     set('Врач', 'd-novikov');
     expect(surnames()).toEqual(['Орлов', 'Павлов']);
-    set('Удобно в день', '2027-02-11');
-    expect(surnames()).toEqual(['Орлов']);
-    expect(screen.getByRole('status')).toHaveTextContent('Показано 1 из 6');
+    set('Период с', '2027-02-09');
+    expect(screen.getByRole('status')).toHaveTextContent('Показано 0 из 6');
+    set('Период с', '');
 
     // Другая специализация снимает врача, иначе список всегда пустой.
     set('Специализация', 'терапевт');
@@ -72,6 +72,19 @@ describe('Лист ожидания: фильтры', () => {
     expect(surnames()).toHaveLength(6);
     set('Врач', 'any');
     expect(surnames()).toEqual(['Павлов', 'Ершов']);
+  });
+
+  it('период отбирает по дате задачи, границы входят; одной границы достаточно', async () => {
+    open();
+    await screen.findByLabelText('Период с', {}, { timeout: 5000 });
+    set('Период с', '2027-02-09');
+    expect(surnames()).toEqual(['Борисов', 'Ершов', 'Крылова', 'Егорова']);
+    set('Период по', '2027-02-10');
+    expect(surnames()).toEqual(['Борисов', 'Ершов']);
+    set('Период с', '');
+    expect(surnames()).toEqual(['Орлов', 'Павлов', 'Борисов', 'Ершов']);
+    set('Период с', '2027-02-12');
+    expect(screen.getByText('Конец периода раньше начала')).toBeInTheDocument();
   });
 
   it('тема ищется по словам в любом порядке; сортировка сохраняется', async () => {

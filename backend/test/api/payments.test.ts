@@ -263,7 +263,7 @@ describeApi('Касса (КСС)', (clinic) => {
       ];
       expect(replies.map((r) => r.status)).toEqual(replies.map(() => 403));
       expect((await c.get('/cash-shifts/current')).body.cashShift.cashier).toBe('');
-      expect((await c.get(`/patients/${patientId}/receipts`)).status).toBe(role === 'operator' ? 403 : 200);
+      expect((await c.get(`/patients/${patientId}/receipts`)).status).toBe(200);
     });
 
     it('ассистент принимает наличные, но не возвращает деньги и не согласует скидки', async () => {

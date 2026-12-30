@@ -9781,11 +9781,7 @@
             "type": "string",
             "description": "Пусто — любой врач специализации"
           },
-          "periodFrom": {
-            "type": "string",
-            "format": "date"
-          },
-          "periodTo": {
+          "date": {
             "type": "string",
             "format": "date"
           },
@@ -9795,8 +9791,7 @@
         },
         "required": [
           "specialty",
-          "periodFrom",
-          "periodTo"
+          "date"
         ]
       },
       "SetStatusDto": {
@@ -9914,11 +9909,7 @@
           "doctorName": {
             "type": "string"
           },
-          "periodFrom": {
-            "type": "string",
-            "format": "date"
-          },
-          "periodTo": {
+          "date": {
             "type": "string",
             "format": "date"
           },
@@ -9954,8 +9945,7 @@
           "patientPhone",
           "markers",
           "specialty",
-          "periodFrom",
-          "periodTo",
+          "date",
           "status",
           "createdAt",
           "createdBy"
@@ -9971,11 +9961,7 @@
             "type": "string",
             "description": "Пусто — любой врач специализации"
           },
-          "periodFrom": {
-            "type": "string",
-            "format": "date"
-          },
-          "periodTo": {
+          "date": {
             "type": "string",
             "format": "date"
           },
@@ -9991,8 +9977,7 @@
         },
         "required": [
           "specialty",
-          "periodFrom",
-          "periodTo",
+          "date",
           "patientId"
         ]
       },

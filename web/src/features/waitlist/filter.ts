@@ -7,8 +7,9 @@ export interface WaitlistFilter {
   specialty: string;
   /** id врача; ANY_DOCTOR — только те, кому подойдёт любой. */
   doctorId: string;
-  /** День, в который пациенту должно быть удобно. */
-  day: string;
+  /** Период: дата задачи не раньше и не позже. Можно задать только одну границу. */
+  from: string;
+  to: string;
 }
 
 export const ANY_DOCTOR = 'any';
@@ -23,7 +24,7 @@ export function filterWaitlist(items: WaitlistItem[], f: WaitlistFilter, doctors
     if (f.specialty && w.specialty !== f.specialty) return false;
     if (f.doctorId === ANY_DOCTOR && w.doctorId) return false;
     if (doctor && w.doctorId !== doctor.id && (w.doctorId || w.specialty !== doctor.specialty)) return false;
-    if (f.day && (f.day < w.periodFrom || f.day > w.periodTo)) return false;
+    if ((f.from && w.date < f.from) || (f.to && w.date > f.to)) return false;
     // Порядок слов не важен: «пломба выпала» находит «Выпала пломба».
     const text = words([topicOf(w), w.note].filter(Boolean).join(' ')).join(' ');
     return needles.every((n) => text.includes(n));

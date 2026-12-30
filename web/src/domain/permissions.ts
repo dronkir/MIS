@@ -18,8 +18,9 @@ export const ROLE_PERMISSIONS: Record<RoleCode, Permission[]> = {
     'report.view',
   ],
   // Решение 24.12: оператор КЦ записывает, создаёт пациента, смотрит его данные, отменяет и переносит визиты.
-  // Приход, оплату и документы ведёт администратор на месте; медицинские сведения оператору не отдаются.
-  operator: ['schedule.view', 'appointment.create', 'appointment.manage', 'patient.view'],
+  // Решение 29.12: доступ к пациенту как у управляющей — полная карточка, правка данных, планы лечения.
+  // Приход, деньги и медицинские сведения оператору по-прежнему закрыты.
+  operator: ['schedule.view', 'appointment.create', 'appointment.manage', 'patient.view', 'patient.card.view', 'patient.edit', 'plan.view'],
   // Решение 29.12: администраторов в клинике не будет. Приход и документы пациента оформляет врач или ассистент.
   doctor: [
     'schedule.view',

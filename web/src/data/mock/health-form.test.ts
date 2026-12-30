@@ -48,9 +48,11 @@ describe('Анкета здоровья (решение 21.12)', () => {
     expect((await api.patientSummary('p-kovaleva')).patient.medicalAlerts).toEqual(['Болезнь щитовидной железы']);
   });
 
-  it('данные, которые пациент ввёл сам, принимает врач или ассистент, в карточку идут только отмеченные', async () => {
+  it('данные, которые пациент ввёл сам, принимает тот, кто правит карточку, в неё идут только отмеченные', async () => {
+    as('accountant');
+    await expect(api.patientSummary('p-lebedev')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
     as('operator');
-    expect((await api.patientSummary('p-lebedev')).submission).toBeUndefined();
+    expect((await api.patientSummary('p-lebedev')).submission).toBeDefined();
     as('assistant');
     const { submission, patient } = await api.patientSummary('p-lebedev');
     expect(patient.passport).toBeUndefined();

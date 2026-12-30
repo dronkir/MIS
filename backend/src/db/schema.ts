@@ -1118,13 +1118,19 @@ export interface WaitlistEntry {
   id: Generated<string>;
   note: string | null;
   patient_id: string;
-  period_from: string;
-  period_to: string;
+  /**
+   * Не используется с 29.12.2026: конец периода у старых записей
+   */
+  period_to: string | null;
   remove_reason: string | null;
   removed_at: Timestamp | null;
   removed_by: string | null;
   specialty_id: string;
   status: Generated<string>;
+  /**
+   * День, на который нужна запись
+   */
+  wanted_on: string;
 }
 
 export interface Warehouse {

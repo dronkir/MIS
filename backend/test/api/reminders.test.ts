@@ -85,7 +85,7 @@ describeApi('Напоминания (НПМ, ДНВ-07)', (clinic) => {
       expect((await c.get('/notifications')).status).toBe(expected(setup, 200));
       expect((await c.get('/notifications/settings')).status).toBe(expected(setup, 200));
       expect((await c.put('/notifications/settings', settings())).status).toBe(expected(setup, 204));
-      expect((await c.post(`/patients/${(await patient()).id}/reminders/stop`)).status).toBe(expected(role !== 'operator', 204));
+      expect((await c.post(`/patients/${(await patient()).id}/reminders/stop`)).status).toBe(204);
     });
 
     it('чужая клиника не видна', async () => {
