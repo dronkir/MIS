@@ -79,6 +79,8 @@ export class PatientsService {
     await this.logView(actor, id);
     const brief = (await this.reader.briefs(actor, [id])).get(id)!;
     const [patient, submission] = await Promise.all([this.reader.card(actor, row, brief), can(actor, 'patient.edit') ? this.reader.pendingSubmission(id) : undefined]);
+    // Врач видит, что пациент прислал новые контакты, но не сами контакты.
+    if (submission && !can(actor, 'patient.contacts.view')) submission.data = { ...submission.data, ...(submission.data.phone && { phone: '•••' }), ...(submission.data.email && { email: '•••' }) };
     return { patient, submission, markers: brief.markers, hasMedicalAlert: brief.hasMedicalAlert, debtKop: brief.debtKop, advanceKop: brief.advanceKop };
   }
 
@@ -200,6 +202,7 @@ export class PatientsService {
   }
 
   update(actor: Actor, id: string, input: UpdatePatientDto): Promise<void> {
+    if (input.phone !== undefined || input.email !== undefined) this.require(actor, 'patient.contacts.view');
     return this.change(actor, id, (trx, p) => this.applyData(trx, actor, p, input, 'изменено'));
   }
 

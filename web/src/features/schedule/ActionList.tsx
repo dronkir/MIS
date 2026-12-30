@@ -99,7 +99,7 @@ export function ActionList({ appointments, roomName }: { appointments: Appointme
             <span className={s.todoWho}>
               {a.patientShortName}, {hhmm(a.start)}, {roomName(a.roomId).toLowerCase()}
             </span>
-            {a.status === 'booked' && <span className={s.todoWhat}>{a.patientPhone}</span>}
+            {a.status === 'booked' && can('patient.contacts.view') && <span className={s.todoWhat}>{a.patientPhone}</span>}
             <span className={s.todoCta}>Оформить приход: данные и документы ›</span>
           </Link>
           {confirmButton(a)}
@@ -112,7 +112,7 @@ export function ActionList({ appointments, roomName }: { appointments: Appointme
           <span className={s.todoWho}>
             {a.patientShortName}, {hhmm(a.start)}
           </span>
-          <a href={telHref(a.patientPhone)}>{a.patientPhone}</a>
+          {can('patient.contacts.view') && <a href={telHref(a.patientPhone)}>{a.patientPhone}</a>}
           <span className={s.todoWhat}>
             {/* На дальние даты напоминание могло ещё не уйти. */}
             {clinicParts(a.start).date === today ? 'Ответа на напоминание нет.' : 'Визит пока не подтверждён.'} Позвоните, чтобы не держать слот впустую.

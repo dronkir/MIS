@@ -6922,6 +6922,7 @@
           "appointment.arrive",
           "appointment.start",
           "patient.view",
+          "patient.contacts.view",
           "patient.card.view",
           "patient.edit",
           "patient.medical.view",
@@ -11188,7 +11189,8 @@
             "type": "number"
           },
           "patientEmail": {
-            "type": "string"
+            "type": "string",
+            "description": "Без права patient.contacts.view — скрытая: «s•••@mail.ru»"
           },
           "discountRequest": {
             "description": "Последний запрос разовой скидки на этот визит",
@@ -11256,7 +11258,7 @@
           },
           "eReceiptTo": {
             "type": "string",
-            "description": "Телефон или e-mail из карточки пациента"
+            "description": "«sms» или «email» — на контакт из карточки пациента; либо сам телефон или e-mail из карточки"
           }
         },
         "required": [

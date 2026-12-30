@@ -21,7 +21,7 @@ const isShort = (v: Cell) => typeof v === 'string' && v.length <= 18;
 
 /** Таблица отчёта. Полоса показывает величину строки относительно самой большой в столбце. */
 export function ReportTable({ section }: { section: ReportSection }) {
-  const { title, columns, rows, total, empty } = section;
+  const { title, columns, rows, strong, total, empty } = section;
   const isNum = (kind: CellKind) => kind !== 'text' && kind !== 'date';
   // Доля от целого меряется от 100 %, остальные величины — от максимума.
   const max = columns.map((c, i) => (c.bar ? Math.max(c.kind === 'percent' ? 1 : 0, ...rows.map((x) => Number(x[i]) || 0)) : 0));
@@ -43,7 +43,7 @@ export function ReportTable({ section }: { section: ReportSection }) {
           </thead>
           <tbody>
             {rows.map((row, n) => (
-              <tr key={`${n}-${row[0]}`}>
+              <tr key={`${n}-${row[0]}`} className={strong?.[n] ? r.strong : undefined}>
                 {row.map((v, i) => (
                   <td key={columns[i].label} className={isNum(columns[i].kind) ? numClass : isShort(v) ? r.short : undefined}>
                     {formatCell(v, columns[i].kind)}

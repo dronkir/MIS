@@ -121,3 +121,76 @@ describe('Касса в демо (КСС)', () => {
     expect((await api.clinicStatus()).registers).toMatchObject([{ open: true, current: true }, { open: false, current: false }]);
   });
 });
+
+describe('Оплата в приёме (решение 30.12)', () => {
+  const card = (amountKop: number) => [{ kind: 'card' as const, amountKop }];
+  /** Соколов: план № 13 подписан, приём начат, ИДС есть. */
+  const visit = async () => {
+    const m = await import('./mockApi');
+    m.setMockViewer({ name: 'Орлова Т. А.', permissions: ROLE_PERMISSIONS.doctor, doctorId: 'd-orlova' });
+    const a = (await api.day('2027-02-08')).appointments.find((x) => x.patientId === 'p-sokolov')!;
+    await api.startVisit(a.id, { kind: 'plan', planId: 'plan-13' });
+    const { encounter, plan } = await api.encounter(a.id);
+    const summary = await api.patientSummary('p-sokolov');
+    const items = plan!.items.filter((i) => i.state === 'planned' && summary.patient.documents.some((d) => d.kind === `ids_${i.idsKind}` && d.signedAt));
+    const services = items.map((i) => ({ serviceId: i.serviceId, name: i.name, tooth: i.tooth, qty: 1, priceKop: i.priceKop, source: 'plan' as const, sourceNote: '', planItemId: i.id }));
+    return { id: a.id, services, encounter: { ...encounter, diagnoses: [{ code: 'K04.0', name: 'Пульпит' }], treatment: 'Лечение' } };
+  };
+  const billed = async (id: string) => (await api.paymentContext(id)).lines.reduce((n, l) => n + l.dueKop, 0);
+
+  it('до оплаты услуги можно менять, после оплаты они заблокированы, а приём закрывается', async () => {
+    const { id, services, encounter } = await visit();
+    expect(services.length).toBeGreaterThan(0);
+    await api.billEncounter({ appointmentId: id, services });
+    await api.billEncounter({ appointmentId: id, services: services.slice(0, 1) });
+    const due = await billed(id);
+    expect(due).toBe(services[0]!.priceKop);
+    await expect(api.creditVisit(id)).rejects.toMatchObject({ code: 'INVALID_STATUS' });
+    await api.pay({ appointmentId: id, tenders: card(due), expectedDueKop: due, idempotencyKey: next() });
+
+    const after = await api.encounter(id);
+    expect(after.appointment).toMatchObject({ status: 'in_chair', servicesPaidAt: expect.any(String) });
+    expect(after.plan!.items.find((i) => i.id === services[0]!.planItemId)!.state).toBe('done');
+    await expect(api.billEncounter({ appointmentId: id, services })).rejects.toMatchObject({ code: 'SERVICES_PAID' });
+
+    // Другой набор услуг при закрытии на оплаченное не влияет.
+    await api.closeEncounter({ appointmentId: id, encounter, services });
+    const closed = await api.encounter(id);
+    expect(closed.appointment.status).toBe('completed');
+    expect(closed.services).toHaveLength(1);
+    expect((await api.toPay()).map((q) => q.appointmentId)).not.toContain(id);
+  });
+
+  it('счёт выставлен, но не оплачен: приём закрывается без двойных услуг и встаёт в очередь', async () => {
+    const { id, services, encounter } = await visit();
+    await api.billEncounter({ appointmentId: id, services });
+    await api.closeEncounter({ appointmentId: id, encounter, services });
+    expect((await api.encounter(id)).services).toHaveLength(services.length);
+    expect((await api.toPay()).map((q) => q.appointmentId)).toContain(id);
+  });
+
+  it('визит оплачивают целиком, старый долг отдельно и частями', async () => {
+    const q = (await api.toPay()).find((x) => x.debtKop > 0)!;
+    const pay = (amountKop: number) => api.pay({ appointmentId: q.appointmentId, tenders: card(amountKop), expectedDueKop: q.visitDueKop, idempotencyKey: next() });
+    await expect(pay(q.visitDueKop - 100)).rejects.toMatchObject({ code: 'UNDERPAY' });
+    await expect(pay(q.visitDueKop + 100)).rejects.toMatchObject({ code: 'OVERPAY' });
+    await pay(q.visitDueKop);
+    expect((await money(q.patientId)).debtKop).toBe(q.debtKop);
+    const debt = (amountKop: number, expectedDebtKop: number) => api.payDebt({ patientId: q.patientId, tenders: cash(amountKop), expectedDebtKop, idempotencyKey: next() });
+    const [r] = await debt(100_000, q.debtKop);
+    expect(r!.lines[0]!.attribute).toBe('Оплата кредита');
+    expect((await money(q.patientId)).debtKop).toBe(q.debtKop - 100_000);
+    await expect(debt(100_000, q.debtKop)).rejects.toMatchObject({ code: 'DUE_CHANGED' });
+  });
+
+  it('списание с аванса: остаток доплачивают, больше аванса не списать', async () => {
+    const { id, patientId, ctx, visitDue } = await waiting();
+    await api.payAdvance({ patientId, tenders: cash(100_000), expectedAdvanceKop: ctx.advanceKop, idempotencyKey: next() });
+    const advanceKop = ctx.advanceKop + 100_000;
+    const pay = (advance: number) => api.pay({ appointmentId: id, tenders: [{ kind: 'advance', amountKop: advance }, ...card(visitDue - advance)], expectedDueKop: visitDue, idempotencyKey: next() });
+    await expect(pay(advanceKop + 100)).rejects.toMatchObject({ code: 'DUE_CHANGED' });
+    const [r] = await pay(advanceKop);
+    expect(r).toMatchObject({ advanceKop, tenders: [{ method: 'card', amountKop: visitDue - advanceKop }] });
+    expect((await money(patientId)).advanceKop).toBe(0);
+  });
+});

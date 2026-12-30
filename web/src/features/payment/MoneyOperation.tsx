@@ -9,7 +9,7 @@ import type { PaymentMethod, Receipt } from '../../domain/types';
 import { Button, Callout, LinkButton, Segmented, TextField, useToast } from '../../ui';
 import s from './payment.module.css';
 
-export const METHOD_LABEL: Record<string, string> = { cash: 'наличные', card: 'карта', sbp: 'СБП', advance: 'зачёт аванса' };
+export const METHOD_LABEL: Record<string, string> = { cash: 'наличные', card: 'карта', sbp: 'СБП', advance: 'списание с аванса' };
 
 /** Ответа нет или он пришёл не от приложения: операция могла пройти. */
 const outcomeUnknown = (e: unknown) => !(e instanceof ApiError) || isLost(e);
@@ -121,16 +121,15 @@ export function CashReceived({ dueKop, value, onChange }: { dueKop: number; valu
 }
 export const isCashShort = (dueKop: number, received: string) => received !== '' && parseRub(received) < dueKop;
 
-export function MethodPicker({ value, onChange }: { value: PaymentMethod; onChange: (m: PaymentMethod) => void }) {
+export function MethodPicker({ legend = 'Способ оплаты', value, onChange }: { legend?: string; value: PaymentMethod; onChange: (m: PaymentMethod) => void }) {
   return (
     <Segmented
-      legend="Способ оплаты"
+      legend={legend}
       value={value}
       onChange={onChange}
       options={[
         { value: 'cash', label: 'Наличные' },
         { value: 'card', label: 'Карта' },
-        { value: 'sbp', label: 'СБП (QR)' },
       ]}
     />
   );

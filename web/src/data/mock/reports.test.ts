@@ -23,11 +23,12 @@ const total = (r: Report, section = 0, column = 1) => r.sections[section].total!
 
 describe('Доступ к отчётам по ролям (ТЗ, раздел 2)', () => {
   const EXPECTED: Record<RoleCode, ReportName[]> = {
-    admin: ['shift', 'debtors'],
+    admin: ['shift'],
     operator: [],
     accountant: [],
     owner: [],
-    doctor: ['my-output'],
+    // Решение 30.12: оплату принимает врач. Список должников клиники он не видит.
+    doctor: ['my-output', 'shift'],
     // Решение 30.12: касса у ассистента закрыта, остаются материалы.
     assistant: ['materials'],
     manager: ['finance', 'revenue', 'plan', 'doctor-kpi', 'load', 'visits', 'shift', 'debtors', 'discounts', 'rating', 'services', 'patients', 'materials'],
@@ -156,36 +157,75 @@ describe('Отчёты управляющей', () => {
   };
   const full = () => get('finance', { view: 'full' });
 
-  it('финансовый: выручка, деньги и расходы равны отчёту «Выручка» и разделу «Финансы»', async () => {
-    const r = await full();
+  /** Строка финансового отчёта: в первом столбце номер, название во втором. */
+  const fin = (r: Report, title: string, row: string) => {
+    const t = r.sections.find((x) => x.title.includes(title))!;
+    return (t.rows.find((x) => x[1] === row) ?? (t.total?.[1] === row ? t.total : undefined))!;
+  };
+  const TOTAL = 'Итого по кассам и счёту';
+
+  it('финансовый краткий: деньги, услуги и расходы равны «Выручке» и разделу «Финансы»', async () => {
+    const r = await get('finance');
     const revenue = await get('revenue');
-    const fin = await api.finance();
-    const live = fin.operations.filter((o) => !o.cancelled);
-    expect(kpi(r, 'Выручка')).toBe(kpi(revenue, 'Выручка'));
-    expect(kpi(r, 'Получено денег')).toBe(kpi(revenue, 'Получено денег по чекам'));
-    expect(kpi(r, 'Расходы клиники')).toBe(live.filter((o) => o.kind === 'expense').reduce((n, o) => n + o.amountKop, 0));
-    expect(cell(r, 'Главные цифры', 'Средний чек визита', 'За период')).toBe(kpi(revenue, 'Средний чек визита'));
-    // Остатки по счетам: та же цифра, что на экране «Финансы».
-    for (const a of fin.accounts) expect(cell(r, 'Остатки на счетах', a.name, 'На конец'), a.name).toBe(a.balanceKop);
-    expect(cell(r, 'Остатки на счетах', 'Итого', 'Перемещения')).toBe(0);
+    const ops = (await api.finance()).operations.filter((o) => !o.cancelled);
+    const spent = ops.filter((o) => o.kind === 'expense').reduce((n, o) => n + o.amountKop, 0);
+    const money = Number(kpi(r, 'Выручка от медицинских услуг'));
+    expect(money).toBe(kpi(revenue, 'Получено денег по чекам'));
+    expect(kpi(r, 'Сумма оказанных услуг')).toBe(kpi(revenue, 'Выручка'));
+    expect(kpi(r, 'Расходы клиники')).toBe(spent);
+    // Строки образца и то, что в него не вошло, вместе дают все расходы: новая статья не потеряется.
+    const [listed, , other] = r.sections.slice(1).map((t) => t.rows.reduce((n, x) => n + Number(x[2]), 0));
+    expect(listed).toBe(r.sections[1].total![2]);
+    expect(listed + other).toBe(spent);
+    expect(r.sections[3].total![2]).toBe(spent);
+    expect(fin(r, 'Остаток', 'Выручки от медицинских услуг').slice(4)).toEqual([money - listed, (money - listed) / money]);
+    expect(kpi(r, 'Рентабельность со всеми расходами')).toBe((money - spent) / money);
   });
 
-  it('финансовый: разрезы полного отчёта складываются в итоги краткого', async () => {
+  it('финансовый полный: начало + доходы − расходы = конец по каждой кассе и счёту, конец равен «Финансам»', async () => {
+    for (const from of [FEB.from, '2027-02-05']) {
+      const r = await get('finance', { view: 'full', from });
+      const total = (title: string) => fin(r, title, TOTAL);
+      const [start, income, expense, end] = [total('на начало'), total('Доходы'), total('Расходы'), total('на конец')];
+      for (let i = 2; i < end.length; i++) expect(Number(start[i]) + Number(income[i]) - Number(expense[i]), `${from}, столбец ${i}`).toBe(end[i]);
+      expect(end.at(-1)).toBe((await api.finance()).accounts.reduce((n, a) => n + a.balanceKop, 0));
+      expect(r.warning).toBeUndefined();
+      // Группы складываются в итог, а строки под группой — в саму группу.
+      for (const t of [r.sections[1], r.sections[2]]) {
+        const sumWhere = (re: RegExp) => t.rows.filter((x) => re.test(String(x[0]))).reduce((n, x) => n + Number(x[5]), 0);
+        expect(sumWhere(/^\d\.\d+$/)).toBe(t.total![5]);
+        for (const g of t.rows.filter((x) => /^\d\.\d+$/.test(String(x[0])))) {
+          const items = t.rows.filter((x) => String(x[0]).startsWith(`${g[0]}.`));
+          if (items.length > 0) expect(items.reduce((n, x) => n + Number(x[5]), 0), String(g[1])).toBe(g[5]);
+        }
+      }
+    }
+  });
+
+  it('финансовый полный: сдача наличных и взнос собственника не считаются расходом и доходом клиники', async () => {
     const r = await full();
-    expect(sumOf(r, 'Выручка по направлениям', 'Выручка')).toBe(kpi(r, 'Выручка'));
-    expect(sumOf(r, 'Выручка по врачам', 'Выручка')).toBe(kpi(r, 'Выручка'));
-    expect(sumOf(r, 'Деньги пациентов: за что и как заплатили', 'Всего')).toBe(kpi(r, 'Получено денег'));
-    expect(sumOf(r, 'По дням', 'Результат')).toBe(kpi(r, 'Денежный результат'));
-    const main = (label: string) => Number(cell(r, 'Главные цифры', label, 'За период'));
-    expect(main('Оказано услуг по прейскуранту') - main('Скидки') - main('Возвраты за услуги')).toBe(main('Выручка'));
-    expect((await get('finance')).sections).toHaveLength(2);
+    expect(fin(r, 'Расходы', 'Сдача наличных в банк')[5]).toBe(60_000_00);
+    expect(fin(r, 'Доходы', 'Сдача наличных в банк')[5]).toBe(60_000_00);
+    expect(fin(r, 'Расходы', 'Из них расходы клиники')[5]).toBe(kpi(r, 'Расходы клиники'));
+    expect(fin(r, 'Доходы', 'Из них от пациентов')[5]).toBe(kpi(r, 'Выручка от медицинских услуг'));
+    expect(JSON.stringify(r)).not.toContain('Общий %');
   });
 
-  it('финансовый: до начала учёта расходов результат не выдумывается', async () => {
+  it('финансовый: аванс стоит отдельной строкой', async () => {
+    const before = await full();
+    await api.payAdvance({ patientId: 'p-andreeva', expectedAdvanceKop: 0, idempotencyKey: 'a1', tenders: [{ kind: 'cash', amountKop: 5000_00 }] } as never);
+    const after = await full();
+    expect(fin(after, 'Доходы', 'Взнос на лицевой счёт (авансы)')[5]).toBe(5000_00);
+    expect(fin(after, 'Доходы', 'Выручка от медицинских услуг')[5]).toBe(fin(before, 'Доходы', 'Выручка от медицинских услуг')[5]);
+  });
+
+  it('финансовый: период до начала учёта обрезается, а рентабельность не выдумывается', async () => {
     const r = await get('finance', { from: '2027-01-20' });
-    expect(kpi(r, 'Расходы клиники')).toBeNull();
-    expect(kpi(r, 'Денежный результат')).toBeNull();
-    expect(r.warning).toContain('01.02.2027');
+    expect(r.period).toBe('01.02.2027 – 08.02.2027');
+    expect(kpi(r, 'Рентабельность со всеми расходами')).toBe(kpi(await get('finance'), 'Рентабельность со всеми расходами'));
+    const past = await get('finance', { from: '2027-01-20', to: '2027-01-25' });
+    expect(kpi(past, 'Рентабельность со всеми расходами')).toBeNull();
+    expect(past.warning).toContain('01.02.2027');
   });
 
   it('полный месяц сравнивается с прошлым месяцем, другой период — с таким же числом дней', async () => {
@@ -204,7 +244,7 @@ describe('Отчёты управляющей', () => {
 
   it('скидка с оплаты попадает в отчёт, возврат — нет', async () => {
     const before = await get('discounts');
-    expect(kpi(before, 'Скидок на сумму')).toBe(cell(await get('finance'), 'Главные цифры', 'Скидки', 'За период'));
+    expect(kpi(before, 'Скидок на сумму')).toBe(cell(await get('services'), 'По услугам', 'Итого', 'Скидки'));
     const visit = (await api.toPay()).find((v) => v.patientId === 'p-andreeva')!;
     const due = (await api.paymentContext(visit.appointmentId)).lines.reduce((n, l) => n + l.dueKop, 0);
     const cut = due * 0.05;
@@ -215,9 +255,7 @@ describe('Отчёты управляющей', () => {
     const [paid] = await api.refundable('p-andreeva');
     await api.refund({ patientId: 'p-andreeva', paymentId: paid.paymentId, expectedLeftKop: paid.leftKop, idempotencyKey: 'd2', reason: 'тест', lines: [{ renderedServiceId: paid.lines[0].renderedServiceId, amountKop: 100_00 }] } as never);
     expect(kpi(await get('discounts'), 'Скидок на сумму')).toBe(kpi(after, 'Скидок на сумму'));
-    const fin = await full();
-    expect(cell(fin, 'Главные цифры', 'Возвраты за услуги', 'За период')).toBe(100_00);
-    expect(cell(fin, 'Деньги пациентов: за что и как заплатили', 'Возвраты пациентам', 'Всего')).toBe(-100_00);
+    expect(cell(await get('services'), 'По услугам', 'Итого', 'Возвраты')).toBe(100_00);
   });
 
   it('посетившие пациенты: новые и визиты сходятся с «Визитами и пациентами», выручка — с «Выручкой»', async () => {
@@ -248,7 +286,6 @@ describe('Отчёты управляющей', () => {
     const debt = kpi(r, 'Пациенты должны клинике');
     expect(sumOf(r, 'Возраст долга', 'Долг')).toBe(debt);
     expect(sumOf(r, 'За какие услуги', 'Долг')).toBe(debt);
-    expect(cell(await full(), 'Долги и обязательства на 08.02.2027', 'Пациенты должны клинике', 'Сумма')).toBe(debt);
   });
 });
 

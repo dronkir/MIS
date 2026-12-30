@@ -35,13 +35,13 @@ it('оплата картой закрывает приём и долг, а в �
   expect(await queued('p-smirnova')).toBeUndefined();
   expect((await api.patientSummary('p-smirnova')).debtKop).toBe(0);
   expect(await api.cashShiftTotals()).toEqual(before);
-  expect(await m.mockKioskCashbox.state()).toMatchObject({ card: 1_950_000, sbp: 0, receipts: 1 });
+  expect(await m.mockKioskCashbox.state()).toMatchObject({ card: 1_950_000, receipts: 1 });
   expect(await kiosk.payIdentify(...BOTH)).toEqual({ state: 'none' });
 });
 
 it('можно оплатить только сегодняшний приём, долг останется', async () => {
   await kiosk.payIdentify(...BOTH);
-  await kiosk.pay(input({ method: 'sbp', withDebt: false, expectedKop: 550_000 }));
+  await kiosk.pay(input({ withDebt: false, expectedKop: 550_000 }));
   expect((await api.patientSummary('p-smirnova')).debtKop).toBe(1_400_000);
   // Приём оплачен, но долг можно заплатить отдельно, как и у пациента без визита сегодня.
   expect(await kiosk.payIdentify(...BOTH)).toMatchObject({ bill: { visitKop: 0, debtKop: 1_400_000 } });
@@ -79,7 +79,7 @@ it.each([true, false])('банк не ответил: второй раз не �
   expect(await kiosk.pay(input({ withDebt: false, expectedKop: 550_000 }))).toEqual({ result: 'unknown' });
   expect(await kiosk.payIdentify(...BOTH)).toEqual({ state: 'checking' });
   const [doubt] = (await m.mockKioskCashbox.state()).doubts;
-  expect(doubt).toMatchObject({ amountKop: 550_000, method: 'card' });
+  expect(doubt).toMatchObject({ amountKop: 550_000 });
   await m.mockKioskCashbox.resolve({ id: doubt.id, paid });
   m.setKioskDemo({ bank: 'ok' });
   expect(await kiosk.payIdentify(...BOTH)).toMatchObject({ bill: { visitKop: paid ? 0 : 550_000, debtKop: 1_400_000 } });
@@ -102,7 +102,10 @@ it('наличные: сотрудник с кассой видит пометк
   expect(await queued('p-kovalev')).toMatchObject({ kiosk: 'cash', visitDueKop: 0, debtKop: 120_000 });
   const q = (await queued('p-smirnova'))!;
   expect(q.kiosk).toBe('cash');
-  await api.pay({ appointmentId: q.appointmentId, tenders: [{ kind: 'cash', amountKop: 1_950_000 }], expectedDueKop: 1_950_000, idempotencyKey: 'y' });
+  // Долг не смешивается с визитом: после оплаты визита пациент остаётся в очереди только с долгом.
+  await api.pay({ appointmentId: q.appointmentId, tenders: [{ kind: 'cash', amountKop: 550_000 }], expectedDueKop: 550_000, idempotencyKey: 'y' });
+  expect(await queued('p-smirnova')).toMatchObject({ kiosk: 'cash', visitDueKop: 0, debtKop: 1_400_000 });
+  await api.payDebt({ patientId: 'p-smirnova', tenders: [{ kind: 'cash', amountKop: 1_400_000 }], expectedDebtKop: 1_400_000, idempotencyKey: 'z' });
   expect(await queued('p-smirnova')).toBeUndefined();
   await expect(api.refundable('p-smirnova')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
 });

@@ -245,8 +245,8 @@ describeApi('Касса (КСС)', (clinic) => {
   });
 
   describe('права', () => {
-    it.each(['operator', 'doctor'] as const)('%s к деньгам не допущен', async (role) => {
-      const c = await clinic.as(role);
+    it('оператор КЦ к деньгам не допущен', async () => {
+      const c = await clinic.as('operator');
       const { id, patientId } = await visit();
       const replies = [
         await c.get('/payments/queue'),
@@ -263,7 +263,15 @@ describeApi('Касса (КСС)', (clinic) => {
       ];
       expect(replies.map((r) => r.status)).toEqual(replies.map(() => 403));
       expect((await c.get('/cash-shifts/current')).body.cashShift.cashier).toBe('');
-      expect((await c.get(`/patients/${patientId}/receipts`)).status).toBe(role === 'operator' ? 403 : 200);
+      expect((await c.get(`/patients/${patientId}/receipts`)).status).toBe(403);
+    });
+
+    it('врач принимает наличные, но не возвращает деньги и не согласует скидки', async () => {
+      const c = await clinic.as('doctor');
+      const { id, patientId } = await visit();
+      expect((await desk.pay(id, [{ kind: 'cash', amountKop: ALL }], { client: c })).status).toBe(201);
+      expect((await c.get(`/patients/${patientId}/refundable`)).status).toBe(403);
+      expect((await c.get('/discount-requests')).status).toBe(403);
     });
 
     it('касса ассистенту закрыта (решение 30.12)', async () => {
@@ -315,7 +323,7 @@ describeApi('Касса (КСС)', (clinic) => {
       expect(await desk.pay(id, cash(ALL), { client: helper })).toMatchObject({ status: 409, body: { code: 'REGISTER_NOT_CHOSEN' } });
       expect(await helper.post('/cash-shifts/open')).toMatchObject({ body: { code: 'REGISTER_NOT_CHOSEN' } });
       expect((await helper.put('/cash-shifts/register', { roomId: randomUUID() })).status).toBe(404);
-      expect((await desk.doctor.put('/cash-shifts/register', { roomId: second })).status).toBe(403);
+      expect((await (await clinic.as('operator')).put('/cash-shifts/register', { roomId: second })).status).toBe(403);
       await desk.admin.put('/cash-shifts/register', { roomId: desk.roomId });
       expect((await desk.pay(id, cash(ALL))).status).toBe(201);
     });

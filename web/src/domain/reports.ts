@@ -24,6 +24,8 @@ export interface ReportSection {
   title: string;
   columns: ReportColumn[];
   rows: Cell[][];
+  /** Строки-группы: выделены, под ними расшифровка. По порядку rows. */
+  strong?: boolean[];
   total?: Cell[];
   empty?: string;
 }
@@ -75,9 +77,9 @@ export const REPORTS: { name: ReportName; label: string; group: ReportGroup; any
   { name: 'doctor-kpi', label: 'Показатели врачей', group: 'doctors', anyOf: ['report.clinic.view'] },
   { name: 'load', label: 'Загрузка', group: 'doctors', anyOf: ['report.clinic.view'] },
   { name: 'visits', label: 'Визиты и пациенты', group: 'patients', anyOf: ['report.clinic.view'] },
-  // Деньги смены и долги видит тот, кто принимает оплату; прошлые смены — только с правом на отчёты клиники.
+  // Деньги смены видит тот, кто принимает оплату; прошлые смены и список должников — только с правом на отчёты клиники.
   { name: 'shift', label: 'Касса за смену', group: 'money', anyOf: ['payment.create'] },
-  { name: 'debtors', label: 'Долги пациентов', group: 'money', anyOf: ['payment.create'] },
+  { name: 'debtors', label: 'Долги пациентов', group: 'money', anyOf: ['report.clinic.view'] },
   { name: 'discounts', label: 'Скидки', group: 'money', anyOf: ['report.clinic.view'] },
   { name: 'rating', label: 'Рейтинг врачей', group: 'doctors', anyOf: ['report.clinic.view'] },
   { name: 'services', label: 'Оказанные услуги', group: 'patients', anyOf: ['report.clinic.view'] },

@@ -56,3 +56,11 @@ export function checkBirthDate(value: string, today: string): { iso: string } | 
 
 /** Ссылка, по которой телефон или программа телефонии сразу набирает номер. */
 export const telHref = (phone: string) => `tel:${phone.replace(/[^+\d]/g, '')}`;
+
+/** Почта для сверки без раскрытия: «s•••@mail.ru». */
+export function hideEmail(email: string): string {
+  const [name = '', host = ''] = email.split('@');
+  return `${name.slice(0, 1)}•••@${host}`;
+}
+
+export const emailError = (v: string) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()) ? undefined : 'Проверьте адрес: нужен вид name@mail.ru.');

@@ -11,6 +11,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, Permission[]> = {
     'appointment.manage',
     'appointment.arrive',
     'patient.view',
+    'patient.contacts.view',
     'patient.card.view',
     'patient.edit',
     'plan.view',
@@ -19,7 +20,8 @@ export const ROLE_PERMISSIONS: Record<RoleCode, Permission[]> = {
   ],
   // Решение 24.12: оператор КЦ записывает, создаёт пациента, смотрит его данные, отменяет и переносит визиты.
   // Приход, оплату и документы ведёт администратор на месте; медицинские сведения оператору не отдаются.
-  operator: ['schedule.view', 'appointment.create', 'appointment.manage', 'patient.view'],
+  operator: ['schedule.view', 'appointment.create', 'appointment.manage', 'patient.view', 'patient.contacts.view'],
+  // Решение 30.12: телефон, почту и адрес пациента врач не видит, ФИО, возраст и анкета остаются.
   // Решение 29.12: администраторов в клинике не будет. Приход и документы пациента оформляет врач.
   doctor: [
     'schedule.view',
@@ -35,6 +37,8 @@ export const ROLE_PERMISSIONS: Record<RoleCode, Permission[]> = {
     'plan.view',
     'plan.edit',
     'health_form.edit',
+    // Решение 30.12: врач принимает оплату прямо в приёме, в том числе наличные, и ведёт смену своей кассы.
+    'payment.create',
     'report.view',
     'report.own.view',
   ],
@@ -47,6 +51,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, Permission[]> = {
     'appointment.manage',
     'appointment.arrive',
     'patient.view',
+    'patient.contacts.view',
     'patient.card.view',
     'patient.edit',
     'plan.view',

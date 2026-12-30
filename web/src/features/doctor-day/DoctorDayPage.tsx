@@ -9,7 +9,7 @@ import { canTransition } from '../../domain/appointment';
 import { needsArrivalForm } from '../../domain/arrival';
 import { startGate } from '../../domain/consents';
 import { clinicParts, formatDay, hhmm } from '../../domain/time';
-import type { DocumentKind, IdsKind } from '../../domain/types';
+import type { ConsentKind, DocumentKind } from '../../domain/types';
 import { Badge, Button, Callout, Card, Empty, ErrorState, LinkButton, Loading, PageHeader, Rules, TextArea, useToast } from '../../ui';
 import { InviteToRoom } from '../shared/InviteToRoom';
 import { StatusBadge } from '../shared/AppointmentBadges';
@@ -30,6 +30,7 @@ export function DoctorDayPage() {
   if (fatal(day.error) || !day.data || !dir.data) return <ErrorState error={day.error ?? dir.error} />;
 
   const visits = day.data;
+  const postponed = visits.filter((v) => v.postponedAt);
   const selected = visits.find((v) => v.id === selectedId) ?? visits.find((v) => v.status === 'arrived') ?? visits.find((v) => v.status === 'in_chair');
   const doctor = dir.data.employees.find((e) => e.id === doctorId);
 
@@ -45,6 +46,11 @@ export function DoctorDayPage() {
         }
       />
       {can('payment.create') && <ToPayQueue cashOnly />}
+      {postponed.length > 0 && (
+        <Callout tone="warn" title={`Отложено приёмов: ${postponed.length}`}>
+          {postponed.map((v) => `${hhmm(v.start)} ${v.patientShortName}`).join(', ')} Закройте до конца дня: пока приём открыт, в отчёты он не попадает.
+        </Callout>
+      )}
       <div className={s.layout}>
         <section aria-label="Список приёмов" className={s.list}>
           {visits.length === 0 && <Empty>Сегодня приёмов нет.</Empty>}
@@ -66,7 +72,7 @@ export function DoctorDayPage() {
                   <span className={s.muted}>{v.title}</span>
                 </span>
                 <span className={s.badges}>
-                  <StatusBadge status={v.status} />
+                  {v.postponedAt ? <Badge tone="warn">Отложен</Badge> : <StatusBadge status={v.status} />}
                   {v.cancelRequestedAt && <Badge tone="warn">Запрос на отмену</Badge>}
                   {v.hasMedicalAlert && <Badge tone="danger">Медпредупреждение</Badge>}
                 </span>
@@ -99,12 +105,14 @@ function VisitPanel({ visit }: { visit: AppointmentView }) {
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState('');
   const [picked, setPicked] = useState<TreatmentPick | null>(null);
-  const [draft, setDraft] = useState<NewTreatmentDraft>({ title: visit.title.replace(/\s*·\s*первый визит/i, ''), urgent: false });
+  const [draft, setDraft] = useState<NewTreatmentDraft>({ title: visit.title.replace(/\s*·\s*первый визит/i, '') });
   const [titleError, setTitleError] = useState('');
 
   const sign = useOperationalMutation((kind: DocumentKind) => api.markDocument(visit.patientId, kind, 'sign'));
   const arrive = useOperationalMutation(() => api.setStatus(visit.id, 'arrived', visit.version));
   const start = useOperationalMutation(({ treatment, emergency }: { treatment: VisitTreatment; emergency?: string }) => api.startVisit(visit.id, treatment, emergency));
+
+  const resume = useOperationalMutation(() => api.resumeVisit(visit.id));
 
   if (!summary.data || !dir.data) return <Loading />;
   const plans = summary.data.activePlans;
@@ -112,11 +120,11 @@ function VisitPanel({ visit }: { visit: AppointmentView }) {
   const pick = picked === null ? defaultPick(plans, visit.planId, visit.doctorId) : picked;
   const chosen = pick?.kind === 'plan' ? plans.find((x) => x.id === pick.planId) : undefined;
   const patient = summary.data.patient;
-  const gate = startGate(patient, dir.data.services.filter((x) => visit.serviceIds.includes(x.id)));
+  const gate = startGate(patient, dir.data.services.filter((x) => visit.serviceIds.includes(x.id)), visit.firstVisit);
   const services = dir.data.services;
   const clinicAddress = dir.data.clinicAddress;
   const doctorName = dir.data.employees.find((e) => e.id === visit.doctorId)?.fullName ?? user.name;
-  const printIds = (kind: IdsKind) =>
+  const printIds = (kind: ConsentKind) =>
     idsPrint.print({
       kind,
       patient,
@@ -137,13 +145,13 @@ function VisitPanel({ visit }: { visit: AppointmentView }) {
   const go = (emergency?: string) => {
     let treatment = toVisitTreatment(pick, draft);
     // Экстренный приём без выбора — новое лечение «Экстренная помощь», план по итогам.
-    if (!treatment && emergency) treatment = { kind: 'new', title: 'Экстренная помощь', urgent: true };
+    if (!treatment && emergency) treatment = { kind: 'new', title: 'Экстренная помощь' };
     if (!treatment) {
       toast.notify('Выберите лечение: продолжить один из планов или начать новое.');
       return;
     }
     if (treatment.kind === 'new' && treatment.title.trim().length < 3) {
-      setTitleError('Назовите лечение: например, «Лечение 36» или «Острая боль 46».');
+      setTitleError('Назовите лечение: например, «Лечение 36».');
       return;
     }
     start.mutate(
@@ -158,9 +166,7 @@ function VisitPanel({ visit }: { visit: AppointmentView }) {
     ? 'Выберите лечение'
     : pick.kind === 'plan'
       ? `Начать приём по плану № ${chosen?.number ?? ''}`
-      : draft.urgent
-        ? 'Начать приём: острая боль'
-        : 'Начать: сформировать план лечения';
+      : 'Начать: сформировать план лечения';
 
   return (
     <>
@@ -172,7 +178,7 @@ function VisitPanel({ visit }: { visit: AppointmentView }) {
         </span>
         <h2>{visit.patientFullName}</h2>
         <HealthBanner patientId={patient.id} hasAlert={summary.data.hasMedicalAlert} alerts={patient.medicalAlerts} />
-        <StatusBadge status={visit.status} />
+        {visit.postponedAt ? <Badge tone="warn">Отложен в {hhmm(visit.postponedAt)}</Badge> : <StatusBadge status={visit.status} />}
 
         <InviteToRoom visit={visit} roomName={dir.data.rooms.find((r) => r.id === visit.roomId)?.name ?? ''} />
         {visit.status === 'arrived' && (
@@ -185,7 +191,7 @@ function VisitPanel({ visit }: { visit: AppointmentView }) {
                     <Badge tone="ok">Есть</Badge>
                   ) : g.owner === 'doctor' && can('consent.ids.sign') ? (
                     <span className={s.gateActions}>
-                      <Button onClick={() => printIds(g.key.slice(4) as IdsKind)}>Печать ИДС</Button>
+                      <Button onClick={() => printIds(g.key.slice(4) as ConsentKind)}>Печать ИДС</Button>
                       <Button disabled={sign.isPending} onClick={() => sign.mutate(g.key as DocumentKind, { onError: toast.fail, onSuccess: () => toast.notify('ИДС отмечено как подписанное после разъяснения.') })}>
                         Разъяснил, подписано
                       </Button>
@@ -259,9 +265,21 @@ function VisitPanel({ visit }: { visit: AppointmentView }) {
         )}
 
         {visit.status === 'in_chair' && (
-          <LinkButton to={`/visits/${visit.id}`} variant="primary" size="lg" block>
-            {can('encounter.edit') ? 'Продолжить приём' : 'Открыть приём (просмотр)'}
-          </LinkButton>
+          visit.postponedAt && can('encounter.edit') ? (
+            <Button
+              variant="primary"
+              size="lg"
+              block
+              disabled={resume.isPending}
+              onClick={() => resume.mutate(undefined, { onSuccess: () => navigate(`/visits/${visit.id}`), onError: toast.fail })}
+            >
+              Продолжить приём
+            </Button>
+          ) : (
+            <LinkButton to={`/visits/${visit.id}`} variant="primary" size="lg" block>
+              {can('encounter.edit') ? 'Продолжить приём' : 'Открыть приём (просмотр)'}
+            </LinkButton>
+          )
         )}
         {visit.status === 'completed' && (
           <LinkButton to={`/visits/${visit.id}`} size="lg" block>
@@ -294,11 +312,11 @@ function GateRules() {
       <ol className={s.rules}>
         <li>Договор на платные услуги.</li>
         <li>Согласие на обработку ПДн.</li>
-        <li>ИДС на вид вмешательства этого визита. Услуги другого вида без ИДС нельзя добавить в оказанные.</li>
+        <li>ИДС на первичный осмотр (первый визит, консультация) и на вид вмешательства этого визита. Услуги другого вида без ИДС нельзя добавить в оказанные.</li>
       </ol>
       <b>Лечение</b>
       <span className={s.muted}>
-        Приём всегда идёт в рамках плана лечения. Продолжаете начатое — выберите план. Новое лечение — сначала формируете план и смету, затем переходите к приёму. При острой боли врач добавляет услугу в план прямо в приёме, пациент подписывает. План подписывается целиком; не подписал — приём без лечения, только консультация.
+        Приём всегда идёт в рамках плана лечения. Продолжаете начатое — выберите план. Новое лечение — сначала формируете план и смету, затем переходите к приёму. Доступны только ваши планы. Нужна услуга сверх плана: откройте план из приёма, добавьте её и получите подпись пациента. План подписывается целиком; не подписал — приём без лечения, только консультация.
       </span>
       <span className={s.muted}>«Начать приём» ставит статус «В кресле». Нажать может только врач.</span>
     </Rules>

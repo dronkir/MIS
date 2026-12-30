@@ -40,3 +40,6 @@
 .short {
   white-space: nowrap;
 }
+.strong td {
+  font-weight: 600;
+}

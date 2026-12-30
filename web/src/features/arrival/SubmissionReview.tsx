@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSession } from '../../app/session';
 import { maskPhone } from '../../domain/masks';
 import { formatDate, hhmm } from '../../domain/time';
 import type { Patient, PatientSubmission, SubmissionData, SubmissionField } from '../../domain/types';
@@ -16,6 +17,8 @@ const FIELDS: [SubmissionField, string][] = [
   ['representative', 'Законный представитель'],
 ];
 const CHANNEL: Record<PatientSubmission['channel'], string> = { link: 'по ссылке', kiosk: 'в киоске', app: 'в приложении' };
+
+const CONTACTS: SubmissionField[] = ['phone', 'email'];
 
 function show(key: SubmissionField, data: SubmissionData): string {
   const v = data[key];
@@ -36,7 +39,15 @@ export function SubmissionReview({
   busy: boolean;
   onReview: (accept: SubmissionField[], note?: string) => void;
 }) {
-  const rows = FIELDS.filter(([k]) => submission.data[k] !== undefined).map(([key, label]) => ({ key, label, now: show(key, patient), next: show(key, submission.data) }));
+  const { can } = useSession();
+  const hidden = (k: SubmissionField) => CONTACTS.includes(k) && !can('patient.contacts.view');
+  const rows = FIELDS.filter(([k]) => submission.data[k] !== undefined).map(([key, label]) => ({
+    key,
+    label,
+    hidden: hidden(key),
+    now: hidden(key) ? '' : show(key, patient),
+    next: hidden(key) ? '' : show(key, submission.data),
+  }));
   const [accept, setAccept] = useState<SubmissionField[]>(() => rows.map((r) => r.key));
   const [note, setNote] = useState('');
 
@@ -70,9 +81,15 @@ export function SubmissionReview({
                 />
               </td>
               <td>{r.label}</td>
-              <td>{r.now || '—'}</td>
+              <td>{r.hidden ? 'скрыто' : r.now || '—'}</td>
               <td>
-                {r.next || 'очистить'} {r.now === r.next ? <Badge>Совпадает</Badge> : r.now ? <Badge tone="warn">Отличается</Badge> : <Badge tone="info">Новое</Badge>}
+                {r.hidden ? (
+                  'Скрыто. Спросите пациента, верно ли он его ввёл'
+                ) : (
+                  <>
+                    {r.next || 'очистить'} {r.now === r.next ? <Badge>Совпадает</Badge> : r.now ? <Badge tone="warn">Отличается</Badge> : <Badge tone="info">Новое</Badge>}
+                  </>
+                )}
               </td>
             </tr>
           ))}

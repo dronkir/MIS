@@ -2415,7 +2415,7 @@ export interface components {
         /** @enum {string} */
         RoleCode: "admin" | "operator" | "doctor" | "assistant" | "manager" | "accountant" | "owner";
         /** @enum {string} */
-        Permission: "schedule.view" | "appointment.create" | "appointment.manage" | "appointment.arrive" | "appointment.start" | "patient.view" | "patient.card.view" | "patient.edit" | "patient.medical.view" | "health_form.edit" | "consent.ids.sign" | "encounter.edit" | "plan.view" | "plan.edit" | "payment.create" | "refund.create" | "discount.approve" | "settings.notifications" | "doctor.day" | "finance.manage" | "materials.manage" | "materials.cost.view" | "report.view" | "report.own.view" | "report.clinic.view" | "staff.manage" | "payroll.view" | "payroll.manage" | "payroll.check" | "payroll.approve" | "roster.edit" | "roster.manage" | "pricelist.manage";
+        Permission: "schedule.view" | "appointment.create" | "appointment.manage" | "appointment.arrive" | "appointment.start" | "patient.view" | "patient.contacts.view" | "patient.card.view" | "patient.edit" | "patient.medical.view" | "health_form.edit" | "consent.ids.sign" | "encounter.edit" | "plan.view" | "plan.edit" | "payment.create" | "refund.create" | "discount.approve" | "settings.notifications" | "doctor.day" | "finance.manage" | "materials.manage" | "materials.cost.view" | "report.view" | "report.own.view" | "report.clinic.view" | "staff.manage" | "payroll.view" | "payroll.manage" | "payroll.check" | "payroll.approve" | "roster.edit" | "roster.manage" | "pricelist.manage";
         MeDto: {
             userId: string;
             employeeId: string;
@@ -3624,6 +3624,7 @@ export interface components {
             doctorName: string;
             lines: components["schemas"]["PaymentLineDto"][];
             advanceKop: number;
+            /** @description Без права patient.contacts.view — скрытая: «s•••@mail.ru» */
             patientEmail?: string;
             /** @description Последний запрос разовой скидки на этот визит */
             discountRequest?: components["schemas"]["VisitDiscountDto"];
@@ -3641,7 +3642,7 @@ export interface components {
             tenders: components["schemas"]["TenderDto"][];
             /** @description Сумма к оплате на экране, до скидки. Изменилась — оплата не проводится */
             expectedDueKop: number;
-            /** @description Телефон или e-mail из карточки пациента */
+            /** @description «sms» или «email» — на контакт из карточки пациента; либо сам телефон или e-mail из карточки */
             eReceiptTo?: string;
         };
         /** @enum {string} */
