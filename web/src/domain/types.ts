@@ -37,7 +37,7 @@ export type Permission =
   | 'appointment.start'
   /** Контакты, записи и всё, что нужно для записи. Без медицинских сведений. */
   | 'patient.view'
-  /** Полная карточка: паспорт, документы, история лечения, чеки. У оператора КЦ этого права нет. */
+  /** Полная карточка: паспорт, документы, история лечения, чеки. У оператора КЦ есть с 29.12. */
   | 'patient.card.view'
   /** Телефон, почта и адрес пациента. У врача этого права нет (решение 30.12). */
   | 'patient.contacts.view'
@@ -142,8 +142,8 @@ export interface WaitlistEntry {
   specialty: string;
   /** Пусто — «любой врач специализации». */
   doctorId?: string;
-  periodFrom: string;
-  periodTo: string;
+  /** День, на который нужно записать (решение 29.12: одна дата вместо периода). */
+  date: string;
   complaint?: string;
   /** Перенесён из отменённого визита: на что был записан и когда. */
   cancelledVisit?: { appointmentId: string; title: string; start: Iso };

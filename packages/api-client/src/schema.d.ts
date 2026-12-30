@@ -3221,9 +3221,7 @@ export interface components {
             /** @description Пусто — любой врач специализации */
             doctorId?: string;
             /** Format: date */
-            periodFrom: string;
-            /** Format: date */
-            periodTo: string;
+            date: string;
             note?: string;
         };
         SetStatusDto: {
@@ -3260,9 +3258,7 @@ export interface components {
             doctorId?: string;
             doctorName?: string;
             /** Format: date */
-            periodFrom: string;
-            /** Format: date */
-            periodTo: string;
+            date: string;
             complaint?: string;
             note?: string;
             cancelledVisit?: components["schemas"]["CancelledVisitDto"];
@@ -3277,9 +3273,7 @@ export interface components {
             /** @description Пусто — любой врач специализации */
             doctorId?: string;
             /** Format: date */
-            periodFrom: string;
-            /** Format: date */
-            periodTo: string;
+            date: string;
             note?: string;
             patientId: string;
             complaint?: string;

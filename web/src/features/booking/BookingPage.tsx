@@ -303,8 +303,7 @@ export function BookingPage() {
               <Callout tone="info" title="Запись из листа ожидания">
                 <span>
                   Нужен: {fromWaitlist.specialty}
-                  {fromWaitlist.doctorName ? `, врач ${fromWaitlist.doctorName}` : ', любой врач специализации'} · с {formatDate(fromWaitlist.periodFrom)} по{' '}
-                  {formatDate(fromWaitlist.periodTo)}
+                  {fromWaitlist.doctorName ? `, врач ${fromWaitlist.doctorName}` : ', любой врач специализации'} · на {formatDate(fromWaitlist.date)}
                   {fromWaitlist.cancelledVisit ? ` · ${fromWaitlist.cancelledVisit.title}` : ''}
                   {fromWaitlist.note ? ` · ${fromWaitlist.note}` : ''}
                 </span>

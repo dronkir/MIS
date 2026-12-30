@@ -5,7 +5,7 @@ import type { MiniMisApi } from '../contract';
 
 let api: MiniMisApi;
 let as: (role: RoleCode) => void;
-const wait = { specialty: 'терапевт', doctorId: 'd-orlova', periodFrom: '2027-02-08', periodTo: '2027-02-15' };
+const wait = { specialty: 'терапевт', doctorId: 'd-orlova', date: '2027-02-10' };
 const volkova = async () => (await api.day('2027-02-08')).appointments.find((a) => a.patientId === 'p-volkova' && a.cancelRequestedAt)!;
 
 beforeEach(async () => {
@@ -41,7 +41,7 @@ describe('Отмена визита с переносом в лист ожида
     as('admin');
     const a = await volkova();
     const attempt = (w: typeof wait) => api.setStatus(a.id, 'cancelled', a.version, 'Другое', w);
-    await expect(attempt({ ...wait, periodTo: '2027-02-01' })).rejects.toMatchObject({ code: 'VALIDATION' });
+    await expect(attempt({ ...wait, date: '2027-02-01' })).rejects.toMatchObject({ code: 'VALIDATION' });
     await expect(attempt({ ...wait, specialty: 'хирург' })).rejects.toMatchObject({ code: 'VALIDATION' });
     await api.addToWaitlist({ patientId: 'p-volkova', ...wait });
     await expect(attempt(wait)).rejects.toMatchObject({ code: 'ALREADY_WAITING' });
