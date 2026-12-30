@@ -69,8 +69,7 @@ const AGES: [string, number, number][] = [['До 30 дней', 0, 30], ['31–60
 
 export function createReportsMock(ctx: Ctx): ReportsApi {
   const { require, can, audit, delay } = ctx;
-  const directionOf = (serviceId: string) => DIRECTION[ctx.services().find((s) => s.id === serviceId)?.idsKind ?? 'therapy'];
-  const manager = createManagerReports({ ...ctx, directionOf });
+  const manager = createManagerReports(ctx);
   const plans = new Map<string, RevenuePlanLine[]>([
     [
       '2027-02',

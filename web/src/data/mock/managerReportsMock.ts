@@ -3,13 +3,13 @@
  * Выручка, деньги и средний чек считаются так же, как в reportsMock: одна цифра не может отличаться в двух отчётах.
  */
 import { amountOf } from '../../domain/appointment';
-import { effectOn, type FinAccount, type FinOperation } from '../../domain/finance';
+import { effectOn, EXPENSE_CATEGORIES, FEE_CATEGORY, INCOME_CATEGORIES, MATERIALS_CATEGORY, type FinAccount, type FinOperation } from '../../domain/finance';
 import type { Cell, Report, ReportColumn, ReportSection } from '../../domain/reports';
 import { addDays, clinicParts, formatDate, monthEnd, monthStart } from '../../domain/time';
-import type { Appointment, Employee, Patient, PaymentMethod, RenderedService, Service } from '../../domain/types';
+import type { Appointment, Employee, Patient, RenderedService, Service } from '../../domain/types';
 import type { ReportQuery } from '../contract';
 import type { createDoctorKpiMock } from './doctorKpiMock';
-import type { DiscountEntry, MockReceipt } from './billingMock';
+import type { DiscountEntry } from './billingMock';
 import { DEMO_NOW, DEMO_TODAY } from './fixtures';
 
 export type DoctorKpiSource = ReturnType<typeof createDoctorKpiMock>['collect'];
@@ -26,22 +26,32 @@ export interface FinanceData {
   accounts: FinAccount[];
   /** Вместе с оплатами пациентов, которые система собирает из чеков. */
   operations: FinOperation[];
-  suppliersDueKop: number;
 }
 
 interface Ctx {
   employees: () => Employee[];
   services: () => Service[];
   kpi: DoctorKpiSource;
-  data: () => { patients: Patient[]; appointments: Appointment[]; rendered: RenderedService[]; receipts: MockReceipt[] };
+  data: () => { patients: Patient[]; appointments: Appointment[]; rendered: RenderedService[] };
   debtOf: (patientId: string) => number;
   discounts: () => DiscountEntry[];
   finance: () => FinanceData;
-  directionOf: (serviceId: string) => string;
 }
 
+/** Строки краткого отчёта из образца клиники и статьи «Финансов», которые в них собраны. */
+const BRIEF_ROWS: [string, string[]][] = [
+  ['Аренда и коммунальные', ['Аренда и коммунальные']],
+  ['Выплата заработной платы', ['Зарплата']],
+  ['Материалы, инструменты', [MATERIALS_CATEGORY]],
+  ['Оборудование', ['Оборудование и ремонт']],
+  ['Реклама', ['Реклама']],
+  ['Услуги сторонних организаций', ['Связь и программы']],
+  ['Прочие', ['Прочее', FEE_CATEGORY]],
+];
+/** В образце этих строк нет. Показываем отдельно: без них рентабельность выглядит выше, чем есть. */
+const OUT_OF_BRIEF = ['Лаборатория', 'Налоги и взносы'];
+
 const OWNER_PAYOUT = 'Выплата собственнику';
-const METHODS: [PaymentMethod, string][] = [['cash', 'Наличные'], ['card', 'Карта'], ['sbp', 'СБП']];
 
 const sum = <T>(list: T[], f: (x: T) => number) => list.reduce((n, x) => n + f(x), 0);
 const share = (part: number, whole: number) => (whole > 0 ? part / whole : null);
@@ -53,7 +63,6 @@ const groupBy = <T>(list: T[], key: (x: T) => string) => {
   for (const x of list) m.set(key(x), [...(m.get(key(x)) ?? []), x]);
   return m;
 };
-const change = (now: number | null, was: number | null) => (now === null || was === null || was <= 0 ? null : (now - was) / was);
 
 /** Полный месяц сравниваем с прошлым месяцем, любой другой период — с таким же числом дней перед ним. */
 export function previousPeriod({ from, to }: Period): Period {
@@ -101,163 +110,163 @@ export function createManagerReports(ctx: Ctx) {
 
   // ---------------------------------------------------------------- финансовый отчёт
 
-  const received = (list: MockReceipt[], method?: PaymentMethod) => sum(list, (r) => (r.refund ? -1 : 1) * sum(r.tenders.filter((t) => !method || t.method === method), (t) => t.amountKop));
-  const receiptsIn = (p: Period) => ctx.data().receipts.filter((r) => inPeriod(r.createdAt, p));
-  /** Чек целиком относится к одному назначению: разные признаки расчёта касса пробивает разными чеками. */
-  const purposeOf = (r: MockReceipt) => {
-    if (r.refund) return 'Возвраты пациентам';
-    if (r.lines.some((l) => l.attribute === 'Оплата кредита')) return 'Погашение старых долгов';
-    if (r.lines.some((l) => l.attribute === 'Аванс' || l.attribute.startsWith('Предоплата'))) return 'Авансы за будущее лечение';
-    return 'Оплата оказанных услуг';
-  };
-
-  function financeTotals(p: Period) {
+  /** Форма клиники (29.12). Деньги, а не начисления: «Выручка от медицинских услуг» здесь — всё, что заплатили пациенты, вместе с авансами. */
+  function finance(query: ReportQuery): Body & { period?: string } {
     const fin = ctx.finance();
-    const list = renderedIn(p);
-    const m = moneyOf(list, discountIndex());
-    const visits = cameIn(p);
-    const ops = fin.operations.filter((o) => !o.cancelled && o.date >= p.from && o.date <= p.to);
-    const money = received(receiptsIn(p));
-    // До начала учёта расходов нет в системе: ноль вместо них показал бы несуществующую прибыль.
-    const expense = p.from < fin.startDate ? null : sum(ops.filter((o) => o.kind === 'expense' && o.category !== OWNER_PAYOUT), (o) => o.amountKop);
-    return { ...m, list, ops, money, expense, result: expense === null ? null : money - expense, average: averageVisit(list), visits: visits.length, patients: new Set(visits.map((a) => a.patientId)).size, first: new Set(visits.filter((a) => a.firstVisit).map((a) => a.patientId)).size };
-  }
-
-  function finance(q: ReportQuery): Body {
-    const fin = ctx.finance();
-    const now = financeTotals(q);
-    const prev = previousPeriod(q);
-    const was = hasData(prev) ? financeTotals(prev) : null;
-    const line = (label: string, get: (t: ReturnType<typeof financeTotals>) => number | null): Cell[] => {
-      const [a, b] = [get(now), was && get(was)];
-      return [label, a, b, change(a, b)];
-    };
-    const compare = (first: string, kind: 'money' | 'int') => [col(first, 'text'), col('За период', kind), col('Прошлый период', kind), col('Изменение', 'percent')];
-    const brief: ReportSection[] = [
-      {
-        title: 'Главные цифры',
-        columns: compare('Показатель', 'money'),
-        rows: [
-          line('Оказано услуг по прейскуранту', (t) => t.gross),
-          line('Скидки', (t) => t.discount),
-          line('Возвраты за услуги', (t) => t.refund),
-          line('Выручка', (t) => t.total),
-          line('Из неё не оплачено', (t) => t.due),
-          line('Получено денег от пациентов', (t) => t.money),
-          line('Расходы клиники', (t) => t.expense),
-          line('Денежный результат', (t) => t.result),
-          line('Средний чек визита', (t) => t.average),
-        ],
-      },
-      { title: 'Пациенты', columns: compare('Показатель', 'int'), rows: [line('Состоялось визитов', (t) => t.visits), line('Пациентов', (t) => t.patients), line('Из них новых', (t) => t.first)] },
-    ];
-    return {
-      title: 'Финансовый отчёт',
-      kpis: [
-        { label: 'Выручка', value: now.total, kind: 'money', tone: 'ok' },
-        { label: 'Получено денег', value: now.money, kind: 'money' },
-        { label: 'Расходы клиники', value: now.expense, kind: 'money' },
-        { label: 'Денежный результат', value: now.result, kind: 'money', tone: now.result === null ? undefined : now.result < 0 ? 'warn' : 'ok' },
-      ],
-      warning: q.from < fin.startDate ? `Расходы ведутся в системе с ${formatDate(fin.startDate)}. За более ранние дни их нет, поэтому расходы и результат не посчитаны.` : undefined,
-      sections: q.view === 'full' ? [...brief, ...fullSections(q, now, fin)] : brief,
-      notes: [
-        `Прошлый период: ${formatDate(prev.from)} – ${formatDate(prev.to)}. Полный месяц сравнивается с прошлым месяцем, другой период — с таким же числом дней перед ним. Прочерк — сравнить не с чем.`,
-        'Выручка — оказанные услуги после скидок и возвратов, по дате оказания. Получено денег — чеки за период минус возвраты.',
-        'Денежный результат — полученные деньги минус внесённые расходы. Это не прибыль: начисленная, но не выплаченная зарплата, неоплаченные счета поставщиков и налоги появятся в нём только после оплаты.',
-        'Взносы, займы и выплаты собственнику в результат не входят: это не заработок и не расход клиники.',
-      ],
-    };
-  }
-
-  function fullSections(q: ReportQuery, now: ReturnType<typeof financeTotals>, fin: FinanceData): ReportSection[] {
-    const discounts = discountIndex();
-    const visits = visitIndex();
-    const revenueBy = (title: string, first: string, key: (r: RenderedService) => string): ReportSection => ({
-      title,
-      columns: [col(first, 'text'), col('Визитов', 'int'), col('По прейскуранту', 'money'), col('Скидки', 'money'), col('Возвраты', 'money'), col('Выручка', 'money', true), col('Доля', 'percent'), col('Оплачено', 'money'), col('Не оплачено', 'money')],
-      rows: [...groupBy(now.list, key)]
-        .map(([k, rs]): Cell[] => {
-          const m = moneyOf(rs, discounts);
-          return [k, visitsOf(rs), m.gross, m.discount, m.refund, m.total, share(m.total, now.total), m.paid, m.due];
-        })
-        .sort(desc(5)),
-      total: ['Итого', visitsOf(now.list), now.gross, now.discount, now.refund, now.total, now.total > 0 ? 1 : null, now.paid, now.due],
-      empty: 'За этот период услуг не оказано.',
-    });
-    const receipts = receiptsIn(q).filter((r) => r.tenders.length > 0);
-    const byMethods = (list: MockReceipt[]): Cell[] => [...METHODS.map(([m]) => received(list, m)), received(list)];
-    const other = now.ops.filter((o) => !o.auto && o.kind !== 'transfer');
-    const isFinancing = (o: FinOperation) => o.kind === 'income' || o.category === OWNER_PAYOUT;
-    const byCategory = (list: FinOperation[]) => [...groupBy(list, (o) => o.category ?? 'Прочее')].map(([k, xs]): [string, FinOperation[], number] => [k, xs, sum(xs, (o) => o.amountKop)]).sort((a, b) => b[2] - a[2]);
-    const expenses = other.filter((o) => !isFinancing(o));
-    const untracked = `Расходы ведутся в системе с ${formatDate(fin.startDate)}.`;
-
+    // Раньше начала учёта в системе нет ни расходов, ни остатков. Берём только дни, за которые есть всё: иначе рентабельность была бы выдуманной.
+    const early = query.from < fin.startDate;
+    const tracked = query.to >= fin.startDate;
+    const q = { ...query, from: early && tracked ? fin.startDate : query.from };
     const live = fin.operations.filter((o) => !o.cancelled);
-    const accounts = fin.accounts.map((a): Cell[] => {
-      const effect = (list: FinOperation[]) => sum(list, (o) => effectOn(o, a.id));
-      const own = live.filter((o) => o.date >= q.from && o.date <= q.to);
-      const start = effect(live.filter((o) => o.date < q.from));
-      const income = effect(own.filter((o) => o.kind === 'income'));
-      const expense = 0 - effect(own.filter((o) => o.kind === 'expense'));
-      const moved = effect(own.filter((o) => o.kind === 'transfer'));
-      return [a.name, start, income, expense, moved, start + income - expense + moved];
-    });
+    const ops = live.filter((o) => o.date >= q.from && o.date <= q.to);
+    const money = sum(ops.filter((o) => o.auto), (o) => o.amountKop);
+    const services = sum(renderedIn(q), amountOf);
+    const costs = ops.filter((o) => o.kind === 'expense' && o.category !== OWNER_PAYOUT);
+    const expense = tracked ? sum(costs, (o) => o.amountKop) : null;
+    const margin = (base: number) => (expense === null || base <= 0 ? null : (base - expense) / base);
+    const { sections, broken } = q.view === 'full' ? fullFinance(q, fin, live, ops, money) : { sections: briefFinance(), broken: false };
 
-    const days: Cell[][] = [];
-    for (let d = q.from; d <= q.to; d = addDays(d, 1)) {
-      const day = { from: d, to: d };
-      const t = { revenue: sum(renderedIn(day), amountOf), money: received(receiptsIn(day)) };
-      const spent = d < fin.startDate ? null : sum(expenses.filter((o) => o.date === d), (o) => o.amountKop);
-      if (t.revenue || t.money || spent) days.push([d, t.revenue, t.money, spent, spent === null ? null : t.money - spent]);
+    function briefFinance(): ReportSection[] {
+      const of = (categories: string[]) => (tracked ? sum(costs.filter((o) => categories.includes(o.category ?? 'Прочее')), (o) => o.amountKop) : null);
+      const line = (no: string, name: string, n: number | null): Cell[] => [no, name, n, n === null ? null : share(n, money), n === null ? null : share(n, services)];
+      const listed = of(BRIEF_ROWS.flatMap(([, categories]) => categories));
+      const result = (no: string, name: string, base: number, spent: number | null): Cell[] => [no, name, base, spent, spent === null ? null : base - spent, spent === null || base <= 0 ? null : (base - spent) / base];
+      return [
+        { title: '1. Выручка', columns: [col('№', 'text'), col('Показатель', 'text'), col('Сумма', 'money')], rows: [['1.1', 'Выручка от медицинских услуг', money], ['1.2', 'Сумма оказанных услуг', services]] },
+        {
+          title: '2. Расходы',
+          columns: [col('№', 'text'), col('Статья', 'text'), col('Итого', 'money'), col('%', 'percent'), col('% (усл)', 'percent')],
+          rows: BRIEF_ROWS.map(([name, categories], i) => line(`2.${i + 1}`, name, of(categories))),
+          total: line('', 'Итого расходы', listed),
+        },
+        {
+          title: '3. Остаток по операционной деятельности',
+          columns: [col('№', 'text'), col('Считаем от', 'text'), col('Сумма', 'money'), col('Расходы', 'money'), col('Остаток', 'money'), col('Рентабельность', 'percent')],
+          rows: [result('3.1', 'Выручки от медицинских услуг', money, listed), result('3.2', 'Суммы оказанных услуг', services, listed)],
+        },
+        {
+          title: '4. Расходы, которых нет в краткой форме',
+          columns: [col('№', 'text'), col('Статья', 'text'), col('Итого', 'money'), col('%', 'percent'), col('% (усл)', 'percent')],
+          rows: OUT_OF_BRIEF.map((c, i) => line(`4.${i + 1}`, c, of([c]))),
+          total: line('', 'Все расходы клиники', expense),
+        },
+      ];
     }
-    const debt = sum(ctx.data().patients, (p) => ctx.debtOf(p.id));
-    return [
-      revenueBy('Выручка по направлениям', 'Направление', (r) => ctx.directionOf(r.serviceId)),
-      revenueBy('Выручка по врачам', 'Врач', (r) => doctorName(visits.get(r.appointmentId)?.doctorId)),
-      {
-        title: 'Деньги пациентов: за что и как заплатили',
-        columns: [col('Назначение', 'text'), ...METHODS.map(([, label]) => col(label, 'money')), col('Всего', 'money', true)],
-        rows: [...groupBy(receipts, purposeOf)].map(([k, rs]): Cell[] => [k, ...byMethods(rs)]).sort(desc(4)),
-        total: ['Итого', ...byMethods(receipts)],
-        empty: 'Оплат за этот период не было.',
-      },
-      {
-        title: 'Расходы клиники по статьям',
-        columns: [col('Статья', 'text'), col('Операций', 'int'), col('Сумма', 'money', true), col('Доля расходов', 'percent'), col('К выручке', 'percent')],
-        rows: byCategory(expenses).map(([k, xs, n]) => [k, xs.length, n, share(n, sum(expenses, (o) => o.amountKop)), now.expense === null ? null : share(n, now.total)]),
-        total: ['Итого', expenses.length, sum(expenses, (o) => o.amountKop), expenses.length > 0 ? 1 : null, now.expense === null ? null : share(now.expense, now.total)],
-        empty: q.to < fin.startDate ? untracked : 'Расходов за этот период не внесли.',
-      },
-      {
-        title: 'Взносы, займы и выплаты собственнику',
-        columns: [col('Статья', 'text'), col('Операций', 'int'), col('Поступило', 'money'), col('Выплачено', 'money')],
-        rows: byCategory(other.filter(isFinancing)).map(([k, xs]) => [k, xs.length, sum(xs.filter((o) => o.kind === 'income'), (o) => o.amountKop), sum(xs.filter((o) => o.kind === 'expense'), (o) => o.amountKop)]),
-        empty: 'Таких операций за этот период нет.',
-      },
-      {
-        title: 'Остатки на счетах',
-        columns: [col('Счёт', 'text'), col('На начало', 'money'), col('Поступило', 'money'), col('Списано', 'money'), col('Перемещения', 'money'), col('На конец', 'money')],
-        rows: accounts,
-        total: ['Итого', ...[1, 2, 3, 4, 5].map((i) => sum(accounts, (r) => Number(r[i])))],
-      },
-      {
-        title: 'По дням',
-        columns: [col('День', 'date'), col('Выручка', 'money', true), col('Получено денег', 'money'), col('Расходы', 'money'), col('Результат', 'money')],
-        rows: days,
-        total: ['Итого', now.total, now.money, now.expense, now.result],
-        empty: 'За этот период операций не было.',
-      },
-      {
-        title: `Долги и обязательства на ${formatDate(DEMO_TODAY)}`,
-        columns: [col('Показатель', 'text'), col('Сумма', 'money')],
-        rows: [
-          ['Пациенты должны клинике', debt],
-          ['Клиника должна пациентам: авансы', sum(ctx.data().patients, (p) => p.advanceKop)],
-          ['Клиника должна поставщикам', fin.suppliersDueKop],
-        ],
-      },
+
+    return {
+      title: q.view === 'full' ? 'Финансовый отчёт, полный' : 'Финансовый отчёт, краткий',
+      ...(tracked && { period: `${formatDate(q.from)} – ${formatDate(q.to)}` }),
+      kpis: [
+        { label: 'Выручка от медицинских услуг', value: money, kind: 'money', tone: 'ok' },
+        { label: 'Сумма оказанных услуг', value: services, kind: 'money' },
+        { label: 'Расходы клиники', value: expense, kind: 'money' },
+        { label: 'Рентабельность со всеми расходами', value: margin(money), kind: 'percent', tone: expense === null ? undefined : expense > money ? 'warn' : 'ok' },
+      ],
+      warning: broken
+        ? 'Остатки не сходятся: начало периода плюс доходы минус расходы не равно концу периода. Отчёту нельзя верить, пока причина не найдена.'
+        : !early
+          ? undefined
+          : `Учёт денег ведётся с ${formatDate(fin.startDate)}. ${tracked ? 'Отчёт построен с этого дня.' : 'За выбранный период в нём нет ни поступлений, ни расходов.'}`,
+      sections,
+      notes: [
+        'Выручка от медицинских услуг — деньги, которые заплатили пациенты за период, вместе с авансами и за вычетом возвратов.',
+        'Сумма оказанных услуг — услуги, оказанные за период, после скидок. Та же цифра, что «Выручка» в одноимённом отчёте.',
+        '% — доля от выручки от медицинских услуг, % (усл) — от суммы оказанных услуг.',
+        ...(q.view === 'full' ? [] : ['Строки расходов — как в форме клиники. Лаборатории и налогов в нём нет, поэтому они показаны отдельно, а рентабельность наверху посчитана вместе с ними.']),
+        'Расходы клиники — все внесённые расходы. Перемещения между своими счетами, займы, взносы и выплаты собственнику в них не входят: это не затраты на работу клиники.',
+        'Рентабельность считается по оплаченным расходам. Начисленная, но не выплаченная зарплата и неоплаченные счета её пока не снижают.',
+        ...(q.view === 'full' ? ['«Счёт» — расчётный счёт вместе с оплатами по картам и СБП, которые банк ещё не зачислил.', 'Начало периода плюс доходы минус расходы равно концу периода по каждой кассе и по счёту. Система проверяет это сама.'] : []),
+      ],
+    };
+  }
+
+  type Line = { name: string; group: boolean; values: number[]; percent: number | null };
+
+  function fullFinance(q: ReportQuery, fin: FinanceData, live: FinOperation[], ops: FinOperation[], money: number): { sections: ReportSection[]; broken: boolean } {
+    // Каждая касса — свой столбец, всё безналичное — один столбец «Счёт».
+    const cash = fin.accounts.filter((a) => a.kind === 'till' || a.kind === 'cash');
+    const places = [...cash.map((a) => ({ name: a.name, ids: [a.id] })), { name: 'Счёт', ids: fin.accounts.filter((a) => !cash.includes(a)).map((a) => a.id) }];
+    const placeOf = (id: string) => places.findIndex((p) => p.ids.includes(id));
+    const spread = <T>(list: T[], at: (x: T) => string, amount: (x: T) => number) => places.map((_, i) => sum(list.filter((x) => placeOf(at(x)) === i), amount));
+    const all = (xs: number[]) => sum(xs, (n) => n);
+    const kop = (o: FinOperation) => o.amountKop;
+    const isEmpty = (l: Line) => l.values.every((n) => n === 0);
+
+    /** Группа и её строки: кому или от кого. Одинокая строка без имени повторяла бы группу. */
+    const grouped = (list: FinOperation[], order: string[], percent: (n: number) => number | null): Line[] =>
+      order.flatMap((category) => {
+        const own = list.filter((o) => o.category === category);
+        if (own.length === 0) return [];
+        const line = (name: string, group: boolean, xs: FinOperation[]): Line => {
+          const values = spread(xs, (o) => o.accountId, kop);
+          return { name, group, values, percent: percent(all(values)) };
+        };
+        const names = [...groupBy(own, (o) => o.counterparty ?? 'Без уточнения')];
+        return [line(category, true, own), ...(own.some((o) => o.counterparty) ? names.map(([k, xs]) => line(k, false, xs)).sort((a, b) => all(b.values) - all(a.values)) : [])];
+      });
+
+    const isCash = (id: string | undefined) => cash.some((a) => a.id === id);
+    const moves = ops.filter((o) => o.kind === 'transfer' && placeOf(o.accountId) !== placeOf(o.toAccountId!));
+    const moveName = (o: FinOperation) => (isCash(o.accountId) ? (isCash(o.toAccountId) ? 'Между кассами' : 'Сдача наличных в банк') : 'Получение наличных в банке');
+    const moveLines = (at: (o: FinOperation) => string): Line[] =>
+      moves.length === 0 ? [] : [{ name: 'Перемещения между своими счетами', group: true, values: spread(moves, at, kop), percent: null }, ...[...groupBy(moves, moveName)].map(([name, xs]): Line => ({ name, group: false, values: spread(xs, at, kop), percent: null }))];
+
+    const patients = ops.filter((o) => o.auto);
+    const none = () => null;
+    const income: Line[] = [
+      { name: 'Выручка от медицинских услуг', group: true, values: spread(patients, (o) => o.accountId, (o) => o.amountKop - (o.advanceKop ?? 0)), percent: null },
+      { name: 'Взнос на лицевой счёт (авансы)', group: true, values: spread(patients, (o) => o.accountId, (o) => o.advanceKop ?? 0), percent: null },
+      ...grouped(ops.filter((o) => o.kind === 'income' && !o.auto), INCOME_CATEGORIES, none),
+      ...moveLines((o) => o.toAccountId!),
     ];
+    const spent = ops.filter((o) => o.kind === 'expense');
+    const costs = spent.filter((o) => o.category !== OWNER_PAYOUT);
+    const expense: Line[] = [
+      ...grouped(costs, EXPENSE_CATEGORIES, (n) => share(n, money)),
+      ...grouped(spent, [OWNER_PAYOUT], none),
+      ...moveLines((o) => o.accountId),
+    ];
+    const totals = (list: Line[]) => places.map((_, i) => sum(list.filter((l) => l.group), (l) => l.values[i]));
+    const cut = (xs: number[]): Cell[] => [...xs, all(xs)];
+    const balance = (until: (o: FinOperation) => boolean) => places.map((p) => sum(p.ids, (id) => sum(live.filter(until), (o) => effectOn(o, id))));
+    const start = balance((o) => o.date < q.from);
+    const end = balance((o) => o.date <= q.to);
+    const [incomeTotal, expenseTotal] = [totals(income), totals(expense)];
+
+    const columns = [col('№', 'text'), col('Статья', 'text'), ...places.map((p) => col(p.name, 'money')), col('Итого', 'money')];
+    const blank = places.map((): Cell => '');
+    /** «Наличные» и «Безналичные» под каждой таблицей, как в форме клиники. */
+    const kinds = (xs: number[]): Cell[][] => [
+      ['', 'Наличные', ...blank, all(xs.slice(0, -1))],
+      ['', 'Безналичные', ...blank, xs.at(-1)!],
+    ];
+    const number = (section: number, list: Line[]) => {
+      let [group, item] = [0, 0];
+      return list.map((l) => (l.group ? ((item = 0), `${section}.${++group}`) : `${section}.${group}.${++item}`));
+    };
+    const flow = (section: number, title: string, list: Line[], total: number[], extra: { rows: Cell[][]; percent?: Cell }): ReportSection => {
+      const shown = list.filter((l) => !isEmpty(l));
+      const no = number(section, shown);
+      const tail = (row: Cell[], p: Cell = ''): Cell[] => (extra.percent === undefined ? row : [...row, p]);
+      return {
+        title: `${section}. ${title}`,
+        columns: extra.percent === undefined ? columns : [...columns, col('%', 'percent')],
+        rows: [...shown.map((l, i) => tail([no[i], l.name, ...cut(l.values)], l.percent)), ...extra.rows, ...kinds(total).map((x) => tail(x))],
+        strong: [...shown.map((l) => l.group), ...extra.rows.map(() => true), false, false],
+        total: tail(['', 'Итого по кассам и счёту', ...cut(total)]),
+      };
+    };
+    const rest = (section: number, title: string, xs: number[]): ReportSection => ({ title: `${section}. ${title}`, columns, rows: kinds(xs), total: ['', 'Итого по кассам и счёту', ...cut(xs)] });
+    const costTotals = spread(costs, (o) => o.accountId, kop);
+    return {
+      broken: places.some((_, i) => start[i] + incomeTotal[i] - expenseTotal[i] !== end[i]),
+      sections: [
+        rest(1, 'Остаток на начало периода', start),
+        flow(2, 'Доходы', income, incomeTotal, { rows: [['', 'Из них от пациентов', ...cut(spread(patients, (o) => o.accountId, kop))]] }),
+        flow(3, 'Расходы', expense, expenseTotal, { rows: [['', 'Из них расходы клиники', ...cut(costTotals), share(all(costTotals), money)]], percent: '' }),
+        rest(4, 'Остаток на конец периода', end),
+      ],
+    };
   }
 
   // ---------------------------------------------------------------- оказанные услуги
@@ -360,7 +369,7 @@ export function createManagerReports(ctx: Ctx) {
           empty: 'Скидок за этот период не было.',
         },
       ],
-      notes: ['Скидка стоит в дне, когда оказана услуга, поэтому сумма равна столбцу «Скидки» в финансовом отчёте.', 'Возвраты сюда не входят: деньги за услугу вернули, но скидкой это не было.', 'Типовую скидку даёт касса по списку управляющей. Разовую просит касса, согласует управляющая.'],
+      notes: ['Скидка стоит в дне, когда оказана услуга, поэтому сумма равна столбцу «Скидки» в «Оказанных услугах».', 'Возвраты сюда не входят: деньги за услугу вернули, но скидкой это не было.', 'Типовую скидку даёт касса по списку управляющей. Разовую просит касса, согласует управляющая.'],
     };
   }
 
