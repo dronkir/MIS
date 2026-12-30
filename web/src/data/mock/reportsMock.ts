@@ -38,8 +38,9 @@ interface Ctx {
   doctorKpi: (from: string, to: string, metric?: KpiMetric) => Omit<Report, 'name' | 'period'>;
 }
 
-const METHODS: Record<PaymentMethod, string> = { cash: 'Наличные', card: 'Карта', sbp: 'СБП' };
-const METHOD_CODES = Object.keys(METHODS) as PaymentMethod[];
+/** СБП проходит через тот же терминал, что и карты, и отдельно не считается. */
+const METHODS = { cash: 'Наличные', card: 'Карта' } satisfies Partial<Record<PaymentMethod, string>>;
+const METHOD_CODES = Object.keys(METHODS) as (keyof typeof METHODS)[];
 /** Направления клиники из ТЗ. Эндодонтия входит в терапию, имплантация пока неотделима от хирургии. */
 const DIRECTION: Record<IdsKind, string> = { therapy: 'Терапия', endo: 'Терапия', surgery: 'Хирургия и имплантация', ortho: 'Ортопедия', hygiene: 'Гигиена' };
 const BY_LABEL: Record<ReportBreakdown, string> = { doctor: 'Врач', service: 'Услуга', direction: 'Направление', method: 'Способ оплаты', patient: 'Пациент', day: 'День' };

@@ -91,6 +91,7 @@ describe('Отложить приём', () => {
     await api.postponeVisit(v.id);
     expect(await visitOf('p-sokolov')).toMatchObject({ status: 'in_chair', postponedAt: expect.any(String) });
     const { encounter } = await api.encounter(v.id);
+    await expect(api.billEncounter({ appointmentId: v.id, services: [] })).rejects.toMatchObject({ message: expect.stringContaining('отложен') });
     await expect(api.closeEncounter({ appointmentId: v.id, encounter, services: [] })).rejects.toMatchObject({ message: expect.stringContaining('отложен') });
     await api.resumeVisit(v.id);
     expect((await visitOf('p-sokolov')).postponedAt).toBeUndefined();

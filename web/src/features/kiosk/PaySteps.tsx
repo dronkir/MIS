@@ -55,20 +55,15 @@ export function PaySteps({ bill, phone, clinicPhone, busy, run, onLeave, onBook 
           )}
           {bill.discountPending && <p className={s.note}>Скидку ещё согласуют. Подождите пару минут и откройте оплату снова: после оплаты скидка не применится.</p>}
           {!bill.online ? (
-            <p className={s.note}>Киоск сейчас не принимает карты: касса не на связи. Оплату примет ассистент.</p>
+            <p className={s.note}>Киоск сейчас не принимает карты: касса не на связи. Оплату примет сотрудник клиники.</p>
           ) : byAdvance ? (
             <button type="button" className={s.main} onClick={() => setStep({ name: 'receipt', method: 'advance' })}>
               Оплатить из аванса
             </button>
           ) : (
-            <div className={s.pair}>
-              <button type="button" className={s.main} onClick={() => setStep({ name: 'receipt', method: 'card' })}>
-                Картой
-              </button>
-              <button type="button" className={s.main} onClick={() => setStep({ name: 'receipt', method: 'sbp' })}>
-                По QR-коду (СБП)
-              </button>
-            </div>
+            <button type="button" className={s.main} onClick={() => setStep({ name: 'receipt', method: 'card' })}>
+              Картой или по СБП
+            </button>
           )}
           {!byAdvance && (
             <button
@@ -82,7 +77,7 @@ export function PaySteps({ bill, phone, clinicPhone, busy, run, onLeave, onBook 
                 })
               }
             >
-              {bill.online ? 'Наличными' : 'Позвать ассистента'}
+              {bill.online ? 'Наличными' : 'Позвать сотрудника'}
             </button>
           )}
           <p className={s.hint}>Услуги и цены будут в чеке. Если сумма не та, что назвал врач, не платите и спросите у него.</p>
@@ -126,10 +121,9 @@ export function PaySteps({ bill, phone, clinicPhone, busy, run, onLeave, onBook 
     case 'waiting':
       return (
         <div className={`${s.step} ${s.center}`} role="status">
-          <h1>{step.method === 'card' ? 'Приложите карту к терминалу' : step.method === 'sbp' ? 'Отсканируйте код камерой телефона' : 'Проводим оплату'}</h1>
+          <h1>{step.method === 'card' ? 'Оплатите на терминале' : 'Проводим оплату'}</h1>
           <div className={s.total}>{formatKop(total)}</div>
-          {step.method === 'sbp' && <div className={s.qr}>Здесь будет QR-код банка</div>}
-          <p className={s.lead}>{step.method === 'card' ? 'Дождитесь ответа банка, не уходите от экрана.' : step.method === 'sbp' ? 'Подтвердите оплату в приложении банка и дождитесь ответа здесь.' : ''}</p>
+          <p className={s.lead}>{step.method === 'card' && 'Приложите карту или выберите на терминале СБП. Дождитесь ответа банка, не уходите от экрана.'}</p>
           {step.method !== 'advance' && (
             <button type="button" className={s.second} onClick={() => void kioskApi.payCancel().catch(() => undefined)}>
               Отменить оплату
@@ -152,7 +146,7 @@ export function PaySteps({ bill, phone, clinicPhone, busy, run, onLeave, onBook 
       return <Checking clinicPhone={clinicPhone} onEnd={onLeave} />;
     case 'cash':
       return (
-        <Message mark="ok" title="Ассистент примет оплату" text={`Приготовьте ${formatKop(total)} и подождите в холле. Ассистент пригласит вас к кассе в кабинете.`}>
+        <Message mark="ok" title="Оплату примет сотрудник" text={`Приготовьте ${formatKop(total)} и подождите в холле. Вас пригласят к кассе в кабинете.`}>
           <Ok onEnd={onLeave} />
         </Message>
       );

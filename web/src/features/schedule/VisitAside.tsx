@@ -14,6 +14,7 @@ import { Badge, Button, Callout, Card, DoctorName, experienceText, LinkButton, M
 import { PaymentBadge, StatusBadge } from '../shared/AppointmentBadges';
 import { InviteToRoom } from '../shared/InviteToRoom';
 import { CancelVisitModal } from '../shared/CancelVisitModal';
+import { debtLink } from '../payment/debtLink';
 import s from './schedule.module.css';
 import { HealthBanner } from '../shared/HealthBanner';
 
@@ -122,16 +123,20 @@ export function VisitAside({ appt, roomName, doctor }: { appt: AppointmentView; 
         </div>
       )}
 
-      {appt.status === 'completed' && visitDue + debt > 0 && can('payment.create') && (
+      {appt.status === 'completed' && visitDue > 0 && can('payment.create') && (
         <>
           <div>
-            К оплате <b>{formatKop(visitDue + debt)}</b>
-            {debt > 0 && visitDue > 0 && ` (визит ${formatKop(visitDue)} + долг ${formatKop(debt)})`}
+            К оплате <b>{formatKop(visitDue)}</b>
           </div>
           <LinkButton to={`/payment/${appt.id}`} variant="primary" size="lg" block>
             Принять оплату
           </LinkButton>
         </>
+      )}
+      {debt > 0 && can('payment.create') && (
+        <LinkButton to={debtLink(appt.patientId)} block>
+          Принять долг {formatKop(debt)}
+        </LinkButton>
       )}
 
       {canArrive && !isPast &&

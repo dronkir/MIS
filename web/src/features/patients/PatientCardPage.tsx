@@ -30,6 +30,7 @@ import {
   type Tone,
 } from '../../ui';
 import { AdvanceForm } from '../payment/AdvanceForm';
+import { DebtForm } from '../payment/DebtForm';
 import { RefundForm } from '../payment/RefundForm';
 import { SubmissionReview } from '../arrival/SubmissionReview';
 import { StatusBadge } from '../shared/AppointmentBadges';
@@ -147,7 +148,7 @@ export function PatientCardPage() {
             {tab === 'data' && <PatientData summary={summary.data} />}
             {tab === 'docs' && <Documents summary={summary.data} />}
             {tab === 'plans' && <Plans patientId={patient.id} />}
-            {tab === 'payments' && <Payments patientId={patient.id} advanceKop={advanceKop} />}
+            {tab === 'payments' && <Payments patientId={patient.id} advanceKop={advanceKop} debtKop={debtKop} />}
           </TabPanel>
         ) : (
           <PatientVisits patientId={patient.id} />
@@ -422,11 +423,14 @@ const RECEIPT_STATUS: Record<Receipt['status'], { label: string; tone: Tone }> =
   needs_correction: { label: 'Не пробит', tone: 'danger' },
 };
 
-function Payments({ patientId, advanceKop }: { patientId: string; advanceKop: number }) {
+type MoneyForm = 'advance' | 'debt' | 'refund';
+
+function Payments({ patientId, advanceKop, debtKop }: { patientId: string; advanceKop: number; debtKop: number }) {
   const { can } = useSession();
   const receipts = useReceiptsOf(patientId);
-  const [form, setForm] = useState<'advance' | 'refund' | null>(null);
-  const toggle = (f: 'advance' | 'refund') => setForm((x) => (x === f ? null : f));
+  const wantDebt = useSearchParams()[0].get('form') === 'debt' && can('payment.create');
+  const [form, setForm] = useState<MoneyForm | null>(wantDebt ? 'debt' : null);
+  const toggle = (f: MoneyForm) => setForm((x) => (x === f ? null : f));
   if (receipts.isLoading) return <Loading />;
   if (fatal(receipts.error) || !receipts.data) return <ErrorState error={receipts.error} />;
   return (
@@ -436,6 +440,11 @@ function Payments({ patientId, advanceKop }: { patientId: string; advanceKop: nu
           <Button aria-expanded={form === 'advance'} onClick={() => toggle('advance')}>
             Принять аванс
           </Button>
+          {(debtKop > 0 || form === 'debt') && (
+            <Button aria-expanded={form === 'debt'} onClick={() => toggle('debt')}>
+              Погасить долг
+            </Button>
+          )}
           {can('refund.create') && (
             <Button aria-expanded={form === 'refund'} onClick={() => toggle('refund')}>
               Вернуть деньги
@@ -444,6 +453,7 @@ function Payments({ patientId, advanceKop }: { patientId: string; advanceKop: nu
         </div>
       )}
       {form === 'advance' && <AdvanceForm patientId={patientId} advanceKop={advanceKop} />}
+      {form === 'debt' && <DebtForm patientId={patientId} debtKop={debtKop} />}
       {form === 'refund' && <RefundForm patientId={patientId} />}
       {receipts.data.length === 0 ? (
         <Empty>Чеков нет.</Empty>

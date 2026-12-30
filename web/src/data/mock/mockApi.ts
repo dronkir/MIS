@@ -31,7 +31,7 @@ import type {
   TreatmentPlan,
   WaitlistEntry,
 } from '../../domain/types';
-import { ApiError, type AppointmentView, type ComplaintBrief, type MiniMisApi, type NewWaitlistInput, type PlanBrief, type WaitlistItem } from '../contract';
+import { ApiError, type AppointmentView, type CloseEncounterInput, type ComplaintBrief, type MiniMisApi, type NewWaitlistInput, type PlanBrief, type WaitlistItem } from '../contract';
 import { createBillingMock, type MockReceipt } from './billingMock';
 import { createBackofficeMock } from './backofficeMock';
 import { createKioskMock } from './kioskMock';
@@ -379,7 +379,94 @@ const { stockUsage, financeData, ...backoffice } = createBackofficeMock({
 });
 
 const kioskAudit = (action: string, details: string) => void db.audit.push({ at: fx.DEMO_NOW, who: 'пациент в киоске', action, details });
-const billing = createBillingMock({ require, audit, kioskAudit, delay, nextId, who: () => viewer.name, db, cashShifts, discounts: history.discounts, patientById, apptById, view, employeeName, roomName, initials, debtOf });
+const planOfVisit = (a: Appointment) => {
+  const plan = a.planId ? db.plans.find((x) => x.id === a.planId) : undefined;
+  if (!plan) throw new ApiError('NO_PLAN', 'Приём не привязан к лечению: начните его заново с выбором плана.');
+  return plan;
+};
+
+/** Проверяет услуги приёма и записывает их как счёт. Прежний неоплаченный счёт этого визита заменяется. */
+function billServices(a: Appointment, services: CloseEncounterInput['services']): TreatmentPlan {
+  if (services.length === 0) throw new ApiError('VALIDATION', 'Добавьте оказанные услуги: без них оплату принять нельзя.');
+  const p = patientById(a.patientId);
+  const missing = services
+    .map((s) => fx.services.find((x) => x.id === s.serviceId)!)
+    .filter((s) => !isSigned(p, `ids_${consentOf(s)}`) && !a.emergencyReason);
+  if (missing.length > 0) throw new ApiError('CONSENTS_MISSING', `Нет ИДС на услуги: ${missing.map((s) => s.name).join(', ')}.`);
+
+  // ПЛН-06: оказать можно только согласованную пациентом позицию плана этого приёма.
+  const plan = planOfVisit(a);
+  const declined = Boolean(a.treatmentDeclinedAt);
+  const isConsult = (serviceId: string) => Boolean(fx.services.find((x) => x.id === serviceId)?.consultation);
+  // ПЛН-07: пациент отказался от лечения — оказать можно только консультацию.
+  if (declined) {
+    const notConsult = services.filter((x) => !isConsult(x.serviceId));
+    if (notConsult.length > 0) throw new ApiError('TREATMENT_DECLINED', `Пациент отказался от лечения: можно только консультацию. Уберите: ${notConsult.map((x) => x.name).join(', ')}.`);
+  }
+  const items = services.map((s) => ({ s, item: plan.items.find((i) => i.id === s.planItemId) }));
+  const outside = items.filter((x) => !x.item && !(declined && isConsult(x.s.serviceId)));
+  if (outside.length > 0) {
+    throw new ApiError('NOT_IN_PLAN', `Услуг нет в плане № ${plan.number}: ${outside.map((x) => x.s.name).join(', ')}. Добавьте их в план и получите подпись пациента.`);
+  }
+  const unsigned = items.filter((x) => x.item && !isItemAgreed(plan, x.item) && !a.emergencyReason && !(declined && isConsult(x.item.serviceId)));
+  if (unsigned.length > 0) {
+    throw new ApiError('PLAN_NOT_AGREED', `Пациент не подписал: ${unsigned.map((x) => x.item!.name).join(', ')}. Распечатайте план и отметьте подпись.`);
+  }
+  const repeated = items.filter((x) => x.item?.state === 'done');
+  if (repeated.length > 0) throw new ApiError('VALIDATION', `Уже выполнено: ${repeated.map((x) => x.item!.name).join(', ')}.`);
+
+  db.rendered.splice(0, db.rendered.length, ...db.rendered.filter((r) => r.appointmentId !== a.id));
+  for (const { s, item } of items) {
+    // Цена и состав — с сервера, из согласованной позиции плана или прейскуранта, а не из запроса клиента.
+    const from = item ?? fx.services.find((x) => x.id === s.serviceId)!;
+    db.rendered.push({
+      ...clone(s),
+      name: from.name,
+      tooth: item?.tooth || s.tooth,
+      priceKop: from.priceKop,
+      includes: clone(from.includes),
+      source: 'plan',
+      planItemId: item?.id,
+      id: nextId('rs'),
+      appointmentId: a.id,
+      patientId: p.id,
+      paidKop: 0,
+      renderedAt: fx.DEMO_NOW,
+    });
+  }
+  return plan;
+}
+
+/** Счёт стал окончательным (оплата или закрытие приёма): позиции плана выполнены. */
+function settleServices(a: Appointment) {
+  const plan = planOfVisit(a);
+  for (const r of db.rendered.filter((x) => x.appointmentId === a.id)) {
+    let item = plan.items.find((i) => i.id === r.planItemId);
+    // Консультация при отказе от лечения записывается в план отдельной позицией, чтобы факт сходился с планом.
+    if (!item) {
+      const svc = fx.services.find((x) => x.id === r.serviceId)!;
+      if (!plan.stages.includes(CONSULT_STAGE)) plan.stages.unshift(CONSULT_STAGE);
+      item = { id: nextId('pi'), stage: CONSULT_STAGE, tooth: '', serviceId: svc.id, name: svc.name, includes: svc.includes && [...svc.includes], idsKind: svc.idsKind, consultation: Boolean(svc.consultation), priceKop: svc.priceKop, state: 'planned', paidKop: 0, addedOnVisit: { appointmentId: a.id, at: fx.DEMO_NOW } };
+      plan.items.push(item);
+      r.planItemId = item.id;
+    }
+    if (item.state === 'done') continue;
+    item.state = 'done';
+    item.doneAt = fx.DEMO_NOW;
+  }
+  if (plan.status === 'agreed' && plan.items.some((x) => x.state === 'done')) plan.status = 'in_progress';
+}
+
+/** Оплата до закрытия приёма замораживает услуги. */
+function servicesPaid(a: Appointment) {
+  if (a.status !== 'in_chair') return;
+  a.servicesPaidAt = fx.DEMO_NOW;
+  settleServices(a);
+  planOfVisit(a).version += 1;
+  a.version += 1;
+}
+
+const billing = createBillingMock({ require, audit, kioskAudit, delay, nextId, who: () => viewer.name, db, cashShifts, discounts: history.discounts, patientById, apptById, view, employeeName, roomName, initials, debtOf, servicesPaid });
 
 const patientAudit = (action: string, details: string) => void db.audit.push({ at: fx.DEMO_NOW, who: 'пациент', action, details });
 const patientSide = { db, shifts, blocks, doctors: staff.doctors, nextId, delay, audit: patientAudit };
@@ -1184,6 +1271,17 @@ export const mockApi: MiniMisApi = {
     return delay(fx.DEMO_NOW);
   },
 
+  async billEncounter({ appointmentId, services }) {
+    require('payment.create');
+    const a = apptById(appointmentId);
+    requireOwnVisit(a);
+    if (a.status !== 'in_chair') throw new ApiError('INVALID_STATUS', 'Приём уже закрыт. Обновите экран.');
+    if (a.servicesPaidAt) throw new ApiError('SERVICES_PAID', 'Услуги приёма уже оплачены, изменить их нельзя.');
+    if (a.postponedAt) throw new ApiError('INVALID_STATUS', 'Приём отложен. Продолжите его, чтобы принять оплату.');
+    billServices(a, services);
+    return delay(undefined);
+  },
+
   async closeEncounter({ appointmentId, encounter, services }) {
     require('encounter.edit');
     const a = apptById(appointmentId);
@@ -1192,70 +1290,15 @@ export const mockApi: MiniMisApi = {
     if (a.postponedAt) throw new ApiError('INVALID_STATUS', 'Приём отложен. Продолжите его, чтобы закрыть.');
     if (encounter.diagnoses.length === 0) throw new ApiError('VALIDATION', 'Укажите диагноз по МКБ-10.');
     if (!encounter.treatment.trim()) throw new ApiError('VALIDATION', 'Заполните поле «Лечение».');
-    if (services.length === 0) throw new ApiError('VALIDATION', 'Добавьте оказанные услуги: без них администратор не сможет принять оплату.');
+    const plan = a.servicesPaidAt ? planOfVisit(a) : billServices(a, services);
+    settleServices(a);
     const p = patientById(a.patientId);
-    const missing = services
-      .map((s) => fx.services.find((x) => x.id === s.serviceId)!)
-      .filter((s) => !isSigned(p, `ids_${consentOf(s)}`) && !a.emergencyReason);
-    if (missing.length > 0) throw new ApiError('CONSENTS_MISSING', `Нет ИДС на услуги: ${missing.map((s) => s.name).join(', ')}.`);
-
-    // ПЛН-06: оказать можно только согласованную пациентом позицию плана этого приёма.
-    const plan = a.planId ? db.plans.find((x) => x.id === a.planId) : undefined;
-    if (!plan) throw new ApiError('NO_PLAN', 'Приём не привязан к лечению: начните его заново с выбором плана.');
-    const declined = Boolean(a.treatmentDeclinedAt);
-    const isConsult = (serviceId: string) => Boolean(fx.services.find((x) => x.id === serviceId)?.consultation);
-    // ПЛН-07: пациент отказался от лечения — оказать можно только консультацию.
-    if (declined) {
-      const notConsult = services.filter((x) => !isConsult(x.serviceId));
-      if (notConsult.length > 0) throw new ApiError('TREATMENT_DECLINED', `Пациент отказался от лечения: можно только консультацию. Уберите: ${notConsult.map((x) => x.name).join(', ')}.`);
-    }
-    const items = services.map((s) => {
-      let item = plan.items.find((i) => i.id === s.planItemId);
-      // Консультация при отказе от лечения записывается в план отдельной позицией, чтобы факт сходился с планом.
-      if (!item && declined && isConsult(s.serviceId)) {
-        const svc = fx.services.find((x) => x.id === s.serviceId)!;
-        if (!plan.stages.includes(CONSULT_STAGE)) plan.stages.unshift(CONSULT_STAGE);
-        item = { id: nextId('pi'), stage: CONSULT_STAGE, tooth: '', serviceId: svc.id, name: svc.name, includes: svc.includes && [...svc.includes], idsKind: svc.idsKind, consultation: Boolean(svc.consultation), priceKop: svc.priceKop, state: 'planned', paidKop: 0, addedOnVisit: { appointmentId: a.id, at: fx.DEMO_NOW } };
-        plan.items.push(item);
-      }
-      return { s, item };
-    });
-    const outside = items.filter((x) => !x.item);
-    if (outside.length > 0) {
-      throw new ApiError('NOT_IN_PLAN', `Услуг нет в плане № ${plan.number}: ${outside.map((x) => x.s.name).join(', ')}. Добавьте их в план и получите подпись пациента.`);
-    }
-    const unsigned = items.filter((x) => !isItemAgreed(plan, x.item!) && !a.emergencyReason && !(declined && isConsult(x.item!.serviceId)));
-    if (unsigned.length > 0) {
-      throw new ApiError('PLAN_NOT_AGREED', `Пациент не подписал: ${unsigned.map((x) => x.item!.name).join(', ')}. Распечатайте план и отметьте подпись.`);
-    }
-    const repeated = items.filter((x) => x.item!.state === 'done');
-    if (repeated.length > 0) throw new ApiError('VALIDATION', `Уже выполнено: ${repeated.map((x) => x.item!.name).join(', ')}.`);
 
     const i = db.encounters.findIndex((e) => e.appointmentId === appointmentId);
     const saved = { ...clone(encounter), versions: encounter.versions + 1 };
     if (i >= 0) db.encounters[i] = saved;
     else db.encounters.push(saved);
 
-    for (const { s, item } of items) {
-      // Цена и состав — с сервера, из согласованной позиции плана, а не из запроса клиента.
-      db.rendered.push({
-        ...clone(s),
-        name: item!.name,
-        tooth: item!.tooth || s.tooth,
-        priceKop: item!.priceKop,
-        includes: clone(item!.includes),
-        source: 'plan',
-        planItemId: item!.id,
-        id: nextId('rs'),
-        appointmentId,
-        patientId: p.id,
-        paidKop: 0,
-        renderedAt: fx.DEMO_NOW,
-      });
-      item!.state = 'done';
-      item!.doneAt = fx.DEMO_NOW;
-    }
-    if (plan.status === 'agreed' && plan.items.some((x) => x.state === 'done')) plan.status = 'in_progress';
     plan.version += 1;
     // ЗФ-05: формула правится в плане; в приём уходит снимок текущей формулы (для медкарты 043/у).
     if (!db.charts.some((c) => c.appointmentId === appointmentId)) {
@@ -1437,6 +1480,7 @@ export const mockApi: MiniMisApi = {
     const a = apptById(appointmentId);
     requireOwnVisit(a);
     if (a.status !== 'in_chair') throw new ApiError('INVALID_STATUS', 'Отложить можно только начатый приём.');
+    if (a.servicesPaidAt) throw new ApiError('SERVICES_PAID', 'Услуги приёма уже оплачены: закройте приём, а не откладывайте.');
     a.postponedAt ??= fx.DEMO_NOW;
     audit('visit.postponed', a.id);
     return delay(undefined);
