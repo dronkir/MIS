@@ -107,16 +107,15 @@ describeApi('План лечения и приём (ПЛН, ЗФ, ДНВ)', (cli
     expect(replies.map((r) => [r.status, r.body.code])).toEqual(replies.map(() => [403, 'PERMISSION_DENIED']));
   });
 
-  it('приём и формулу видит врач; ассистент и оператор КЦ не видят и план', async () => {
+  it('приём и формулу видит врач; оператор КЦ и администратор — только план; ассистент ничего', async () => {
     const { id, planId, patientId } = await running();
     const codes = async (c: Client) => (await Promise.all([`/encounters/${id}`, `/patients/${patientId}/dental-charts`, `/plans/${planId}`, `/plans/${planId}/signed/1`, `/plans?patientId=${patientId}`].map((p) => c.get(p)))).map((r) => r.status);
     expect(await codes(await clinic.as('doctor', 'Другой'))).toEqual([200, 200, 200, 200, 200]);
     expect(await codes(await clinic.as('assistant'))).toEqual([403, 403, 403, 403, 403]);
     expect(await codes(admin)).toEqual([403, 403, 200, 200, 200]);
     const operator = await clinic.as('operator');
-    expect(await codes(operator)).toEqual([403, 403, 403, 403, 403]);
-    expect((await operator.get(`/patients/${patientId}/active-plans`)).body).toEqual([]);
-    expect((await admin.get(`/patients/${patientId}/active-plans`)).body).toMatchObject([{ id: planId, status: 'agreed', itemCount: 1, doneCount: 0, totalKop: 150_000, paidKop: 0 }]);
+    expect(await codes(operator)).toEqual([403, 403, 200, 200, 200]);
+    for (const c of [operator, admin]) expect((await c.get(`/patients/${patientId}/active-plans`)).body).toMatchObject([{ id: planId, status: 'agreed', itemCount: 1, doneCount: 0, totalKop: 150_000, paidKop: 0 }]);
   });
 
   it('другая клиника не видит план, приём и подписанную смету', async () => {

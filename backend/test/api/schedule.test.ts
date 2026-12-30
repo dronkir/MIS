@@ -97,7 +97,7 @@ describeApi('Запись (РАС, КЦ)', (clinic) => {
     it.each(['doctor'] as RoleCode[])('%s видит расписание и отмечает приход, но не записывает и не переносит', async (role) => {
       const c = await clinic.as(role);
       const a = await book();
-      const w = await ok(operator.post('/waitlist', { patientId: a.patientId, specialty: 'терапевт', periodFrom: day, periodTo: day }));
+      const w = await ok(operator.post('/waitlist', { patientId: a.patientId, specialty: 'терапевт', date: day }));
       const replies = await Promise.all([
         c.post('/appointments', input(a.patientId, 12)),
         move(a.id, 1, 12, {}, c),
@@ -106,7 +106,7 @@ describeApi('Запись (РАС, КЦ)', (clinic) => {
         c.post(`/appointments/${a.id}/script-ack`, { version: 1 }),
         c.get(`/schedule/free?from=${day}&to=${day}&durationMin=30`),
         c.get('/waitlist'),
-        c.post('/waitlist', { patientId: a.patientId, specialty: 'терапевт', periodFrom: day, periodTo: day }),
+        c.post('/waitlist', { patientId: a.patientId, specialty: 'терапевт', date: day }),
         c.post(`/waitlist/${w.id}/remove`, { reason: 'x' }),
       ]);
       expect(replies.map((r) => r.body.code)).toEqual(replies.map(() => 'PERMISSION_DENIED'));
@@ -126,11 +126,11 @@ describeApi('Запись (РАС, КЦ)', (clinic) => {
       expect(replies.map((r) => r.body.code)).toEqual(replies.map(() => 'PERMISSION_DENIED'));
     });
 
-    it('оператор не видит, что сделано на приёме, а администратор видит', async () => {
+    it('оператор видит услуги завершённого приёма, как управляющая', async () => {
       const { id, patientId } = await current(30, 'completed');
       const seen = await get(id, operator);
-      expect(seen).toMatchObject({ title: 'Приём', serviceIds: [], missingIds: [], hasMedicalAlert: false });
-      expect((await ok(operator.get(`/patients/${patientId}/appointments`)))[0]).toMatchObject({ title: 'Приём', serviceIds: [] });
+      expect(seen).toEqual(await get(id, await clinic.as('manager')));
+      expect((await ok(operator.get(`/patients/${patientId}/appointments`)))[0]).toMatchObject({ title: 'Удаление зуба', serviceIds: [service] });
       expect(await get(id)).toMatchObject({ title: 'Удаление зуба', serviceIds: [service], missingIds: ['эндодонтия'] });
     });
 
@@ -285,18 +285,17 @@ describeApi('Запись (РАС, КЦ)', (clinic) => {
       expect(JSON.stringify(summaries)).not.toContain('Болит');
     });
 
-    it('план лечения: только этого пациента, незакрытый, и не для оператора', async () => {
+    it('план лечения: только этого пациента, незакрытый', async () => {
       const patientId = await patient();
       const plan = async (owner: string, state: string) =>
         (await clinic.db.insertInto('treatment_plan').values({ clinic_id: clinic.clinicId, patient_id: owner, doctor_id: doctor.person.employeeId, title: 'Лечение 26', status: state }).returning('id').executeTakeFirstOrThrow()).id;
       const [mine, closed, foreign] = [await plan(patientId, 'agreed'), await plan(patientId, 'completed'), await plan(await patient(), 'agreed')];
       const attempt = async (planId: string, who: Client = admin) => (await who.post('/appointments', input(patientId, 9, { planId, serviceIds: [archived] }))).body;
-      expect((await attempt(mine, operator)).code).toBe('PERMISSION_DENIED');
       expect((await attempt(closed)).code).toBe('PLAN_CLOSED');
       expect((await attempt(foreign)).code).toBe('NOT_FOUND');
       const a = await attempt(mine);
       expect(a.planId).toBe(mine);
-      expect((await get(a.id, operator)).planId).toBeUndefined();
+      expect((await get(a.id, operator)).planId).toBe(mine);
     });
 
     it('обязательный текст: подтверждение озвучивания попадает в журнал с номером редакции', async () => {
@@ -428,7 +427,7 @@ describeApi('Запись (РАС, КЦ)', (clinic) => {
   });
 
   describe('Лист ожидания', () => {
-    const wait = (p: object = {}) => ({ specialty: 'терапевт', doctorId: doctor.person.employeeId, periodFrom: day, periodTo: dayAt(next + 7), ...p });
+    const wait = (p: object = {}) => ({ specialty: 'терапевт', doctorId: doctor.person.employeeId, date: day, ...p });
 
     it('внести, увидеть и снять; второй раз снять нельзя', async () => {
       const patientId = await patient();
@@ -467,7 +466,7 @@ describeApi('Запись (РАС, КЦ)', (clinic) => {
     it('если в лист внести нельзя, визит остаётся в силе', async () => {
       const a = await book(9);
       const attempt = async (p: object) => (await status(a.id, 'cancelled', 1, { reason: 'Другое', waitlist: wait(p) })).body.code;
-      expect(await attempt({ periodTo: dayAt(1) })).toBe('VALIDATION');
+      expect(await attempt({ date: dayAt(-1) })).toBe('VALIDATION');
       expect(await attempt({ specialty: 'хирург' })).toBe('VALIDATION');
       expect(await attempt({ specialty: 'волшебник', doctorId: undefined })).toBe('VALIDATION');
       await ok(operator.post('/waitlist', { patientId: a.patientId, ...wait() }));

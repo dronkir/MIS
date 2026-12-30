@@ -3,7 +3,7 @@ import type { WaitlistItem } from '../../data/contract';
 export type WaitlistSort = 'date' | 'topic' | 'specialty' | 'doctor';
 
 export const WAITLIST_SORTS: { value: WaitlistSort; label: string; caption: string }[] = [
-  { value: 'date', label: 'По дате', caption: 'по началу удобного периода' },
+  { value: 'date', label: 'По дате', caption: 'по дате' },
   { value: 'topic', label: 'По теме (жалобе)', caption: 'по теме обращения' },
   { value: 'specialty', label: 'По специализации', caption: 'по специализации' },
   { value: 'doctor', label: 'По врачу', caption: 'по врачу' },
@@ -22,7 +22,7 @@ const KEY: Record<Exclude<WaitlistSort, 'date'>, (w: WaitlistItem) => string | u
   doctor: (w) => w.doctorName,
 };
 
-const byQueue = (a: WaitlistItem, b: WaitlistItem) => a.periodFrom.localeCompare(b.periodFrom) || a.createdAt.localeCompare(b.createdAt);
+const byQueue = (a: WaitlistItem, b: WaitlistItem) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt);
 
 /** По алфавиту; пустые значения («любой врач», тема не указана) в конце. Внутри одинаковых — очередь по дате. */
 export function sortWaitlist(items: WaitlistItem[], sort: WaitlistSort): WaitlistItem[] {

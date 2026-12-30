@@ -344,7 +344,7 @@ BEGIN
     RAISE NOTICE 'OK 17c: appointment cannot be deleted';
   END;
   INSERT INTO app_user (employee_id, login, password_hash) VALUES ('00000000-0000-0000-0000-0000000000d1', 'inv17', 'x') RETURNING id INTO u;
-  INSERT INTO waitlist_entry (clinic_id, patient_id, specialty_id, period_from, period_to, created_by) VALUES (c, p1, sp, '2027-02-08', '2027-02-15', u) RETURNING id INTO w;
+  INSERT INTO waitlist_entry (clinic_id, patient_id, specialty_id, wanted_on, created_by) VALUES (c, p1, sp, '2027-02-08', u) RETURNING id INTO w;
   BEGIN
     UPDATE waitlist_entry SET status = 'removed', removed_by = u, removed_at = now() WHERE id = w;
     RAISE EXCEPTION 'FAIL: removed from the waitlist without a reason';

@@ -19,6 +19,7 @@ import {
   LinkButton,
   Loading,
   MarkerChips,
+  Modal,
   TextArea,
   TextField,
   numClass,
@@ -36,12 +37,13 @@ import { SubmissionReview } from '../arrival/SubmissionReview';
 import { StatusBadge } from '../shared/AppointmentBadges';
 import s from './patient.module.css';
 import { HealthBanner } from '../shared/HealthBanner';
+import { PatientEditForm } from './PatientEditForm';
 import { PatientVisits } from './PatientVisits';
 import { PlanExpander } from '../plan/PlanItems';
 import { collectIdsInterventions, useIdsPrint } from '../shared/IdsPrint';
 
-type Tab = 'history' | 'data' | 'docs' | 'plans' | 'payments';
-const TABS: Tab[] = ['history', 'data', 'docs', 'plans', 'payments'];
+type Tab = 'visits' | 'history' | 'data' | 'docs' | 'plans' | 'payments';
+const TABS: Tab[] = ['visits', 'history', 'data', 'docs', 'plans', 'payments'];
 type Filter = 'all' | TimelineEvent['type'];
 
 const TYPE_LABEL: Record<TimelineEvent['type'], string> = { visit: 'Визит', payment: 'Оплата', plan: 'План', document: 'Документ' };
@@ -51,8 +53,13 @@ export function PatientCardPage() {
   const { patientId = '' } = useParams();
   const summary = usePatientSummary(patientId);
   const { can, today } = useSession();
+  // Оператор КЦ говорит с пациентом по телефону: сначала сверка звонящего и записи. Остальные видят пациента в клинике.
+  const byPhone = can('appointment.manage') && !can('appointment.arrive');
+  // Врач и ассистент дополняют данные на приходе; карточку правит тот, кто ведёт запись.
+  const canEdit = can('patient.edit') && can('appointment.manage');
   const asked = useSearchParams()[0].get('tab');
-  const [tab, setTab] = useState<Tab>(TABS.find((t) => t === asked) ?? 'history');
+  const [tab, setTab] = useState<Tab>(TABS.find((t) => t === asked && (t !== 'visits' || can('appointment.manage'))) ?? (byPhone ? 'visits' : 'history'));
+  const [editing, setEditing] = useState(false);
   const markerDefs = useDirectory().data?.markers ?? [];
 
   if (summary.isLoading) return <Loading />;
@@ -66,14 +73,15 @@ export function PatientCardPage() {
       <nav aria-label="Навигация" className={s.crumbs}>
         <Link to="/patients">‹ Пациенты</Link>
       </nav>
-      {fullCard ? (
+      {fullCard && (
         <HealthBanner
           patientId={patient.id}
           hasAlert={summary.data.hasMedicalAlert}
           alerts={patient.medicalAlerts}
-          note={can('patient.medical.view') ? undefined : 'Текст видит только врач. Администратор видит только сам факт.'}
+          note={can('patient.medical.view') ? undefined : 'Текст видит только врач. Вам виден только сам факт.'}
         />
-      ) : (
+      )}
+      {byPhone && (
         <Callout tone="info" title="Сначала убедитесь, что звонит сам пациент">
           <span>Попросите назвать ФИО и дату рождения и сверьте с карточкой. Другому человеку о записях не сообщайте: сам факт обращения в клинику — врачебная тайна.</span>
         </Callout>
@@ -115,9 +123,14 @@ export function PatientCardPage() {
               Записать
             </LinkButton>
           )}
+          {canEdit && <Button onClick={() => setEditing(true)}>Изменить данные</Button>}
           {fullCard && <Button onClick={() => window.print()}>Печать</Button>}
         </div>
       </header>
+
+      <Modal open={editing} title="Данные пациента" onClose={() => setEditing(false)}>
+        <PatientEditForm patient={patient} onClose={() => setEditing(false)} />
+      </Modal>
 
       {fullCard && summary.data.submission && tab !== 'data' && (
         <Callout tone="info" title="Пациент прислал новые данные">
@@ -133,6 +146,7 @@ export function PatientCardPage() {
           value={tab}
           onChange={setTab}
           tabs={[
+            ...(can('appointment.manage') ? [{ value: 'visits' as const, label: 'Записи' }] : []),
             { value: 'history', label: 'История' },
             { value: 'data', label: 'Данные' },
             { value: 'docs', label: 'Документы' },
@@ -144,6 +158,7 @@ export function PatientCardPage() {
       <div className={s.layout}>
         {fullCard ? (
           <TabPanel idPrefix="card" value={tab}>
+            {tab === 'visits' && <PatientVisits patientId={patient.id} />}
             {tab === 'history' && <History patientId={patient.id} />}
             {tab === 'data' && <PatientData summary={summary.data} />}
             {tab === 'docs' && <Documents summary={summary.data} />}

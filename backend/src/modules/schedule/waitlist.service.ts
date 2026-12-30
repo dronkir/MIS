@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { ApiException, invalid, notFound } from '../../common/errors';
-import { shortNameOf, staffNames } from '../../common/text';
+import { clinicToday, shortNameOf, staffNames } from '../../common/text';
 import { type Db, InjectDb, type Trx } from '../../db/database';
 import { AuditService } from '../audit/audit.service';
 import type { Actor, ClinicScope } from '../auth/actor';
@@ -21,7 +21,7 @@ export class WaitlistService {
     private readonly staff: StaffService,
   ) {}
 
-  /** Кто ждёт сейчас: по дате, с которой удобно, затем по дате добавления. */
+  /** Кто ждёт сейчас: по дате, на которую нужна запись, затем по дате добавления. */
   list(actor: Actor): Promise<WaitlistItemDto[]> {
     return this.find(actor);
   }
@@ -85,7 +85,7 @@ export class WaitlistService {
       if (doctor?.dismissed) throw invalid('Этот врач больше не работает. Выберите другого.');
       if (doctor?.specialty !== t.specialty) throw invalid('Врач не относится к выбранной специализации.');
     }
-    if (t.periodTo < t.periodFrom) throw invalid('Проверьте желаемый период.');
+    if (t.date < (await clinicToday(trx, actor.clinicId))) throw invalid('Эта дата уже прошла. Укажите сегодняшнюю или будущую.');
     const { id } = await trx
       .insertInto('waitlist_entry')
       .values({
@@ -93,8 +93,7 @@ export class WaitlistService {
         patient_id: patientId,
         specialty_id: specialty.id,
         doctor_id: t.doctorId,
-        period_from: t.periodFrom,
-        period_to: t.periodTo,
+        wanted_on: t.date,
         note: t.note,
         created_by: actor.userId,
         ...extra,
@@ -121,7 +120,7 @@ export class WaitlistService {
       .where('w.clinic_id', '=', actor.clinicId)
       .$if(id === undefined, (q) => q.where('w.status', '=', 'waiting'))
       .$if(id !== undefined, (q) => q.where('w.id', '=', id!))
-      .orderBy('w.period_from')
+      .orderBy('w.wanted_on')
       .orderBy('w.created_at')
       .execute();
     const patients = await this.patients.briefs(actor, [...new Set(rows.map((w) => w.patient_id))]);
@@ -137,8 +136,7 @@ export class WaitlistService {
         specialty: w.specialty,
         doctorId: w.doctor_id ?? undefined,
         doctorName: w.last_name && w.first_name ? shortNameOf({ last_name: w.last_name, first_name: w.first_name, middle_name: w.middle_name }) : undefined,
-        periodFrom: w.period_from as unknown as string,
-        periodTo: w.period_to as unknown as string,
+        date: w.wanted_on as unknown as string,
         complaint: w.complaint ?? undefined,
         note: w.note ?? undefined,
         cancelledVisit: w.cancelled_appointment_id && w.title && w.start ? { appointmentId: w.cancelled_appointment_id, title: w.title, start: w.start.toISOString() } : undefined,

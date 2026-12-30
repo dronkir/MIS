@@ -6,19 +6,17 @@ import { SelectField, TextField } from '../../ui';
 export interface WaitlistDraft {
   specialty: string;
   doctorId: string;
-  from: string;
-  to: string;
+  date: string;
   note: string;
 }
 
-export const draftProblems = (d: WaitlistDraft) =>
-  [!d.specialty && 'Укажите специализацию.', (!d.from || !d.to || d.to < d.from) && 'Проверьте период: конец не может быть раньше начала.'].filter(Boolean) as string[];
+export const draftProblems = (d: WaitlistDraft, today: string) =>
+  [!d.specialty && 'Укажите специализацию.', !d.date && 'Укажите дату.', d.date && d.date < today && 'Эта дата уже прошла: укажите сегодняшнюю или будущую.'].filter(Boolean) as string[];
 
 export const draftToInput = (d: WaitlistDraft): CancelToWaitlist => ({
   specialty: d.specialty,
   doctorId: d.doctorId || undefined,
-  periodFrom: d.from,
-  periodTo: d.to,
+  date: d.date,
   note: d.note.trim() || undefined,
 });
 
@@ -50,8 +48,7 @@ export function WaitlistFields({ value, onChange }: { value: WaitlistDraft; onCh
             </option>
           ))}
       </SelectField>
-      <TextField label="Удобно с" type="date" value={value.from} min={today} onChange={(e) => onChange({ from: e.target.value })} />
-      <TextField label="по" type="date" value={value.to} min={value.from} onChange={(e) => onChange({ to: e.target.value })} />
+      <TextField label="Дата *" type="date" value={value.date} min={today} onChange={(e) => onChange({ date: e.target.value })} hint="На какой день нужна запись." />
       <TextField label="Комментарий" value={value.note} onChange={(e) => onChange({ note: e.target.value })} placeholder="Например: только после 18:00" />
     </>
   );

@@ -22,7 +22,7 @@ describe('Отказ от напоминаний (НПМ-06)', () => {
     expect((await card()).documents.find((d) => d.kind === 'reminders_consent')?.signedAt).toBeTruthy();
     await api.markDocument('p-smirnova', 'reminders_consent', 'sign');
     expect((await card()).reminderChannel).toBe('sms');
-    as('operator');
+    as('accountant');
     await expect(api.stopReminders('p-smirnova')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
   });
 });

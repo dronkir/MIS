@@ -161,3 +161,8 @@
   flex-direction: column;
   gap: 16px;
 }
+.editGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
