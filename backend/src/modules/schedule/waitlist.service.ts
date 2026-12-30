@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { ApiException, invalid, notFound } from '../../common/errors';
-import { clinicToday, shortNameOf, staffNames } from '../../common/text';
+import { clinicToday, dayText, shortNameOf, staffNames } from '../../common/text';
 import { type Db, InjectDb, type Trx } from '../../db/database';
 import { AuditService } from '../audit/audit.service';
 import type { Actor, ClinicScope } from '../auth/actor';
@@ -35,6 +35,18 @@ export class WaitlistService {
       return entryId;
     });
     return (await this.find(actor, id))[0]!;
+  }
+
+  async move(actor: Actor, id: string, date: string): Promise<void> {
+    await this.db.transaction().execute(async (trx) => {
+      const w = await this.lock(trx, actor, id);
+      if (w.status !== 'waiting') throw new ApiException('INVALID_STATUS', 'Пациента уже записали или сняли с листа. Обновите список.');
+      await this.assertDate(trx, actor, date);
+      const old = w.wanted_on as unknown as string;
+      if (old === date) return;
+      await trx.updateTable('waitlist_entry').set({ wanted_on: date }).where('id', '=', id).execute();
+      await this.log(trx, actor, id, w.patient_id, 'update', `дата в листе ожидания: ${dayText(old)} → ${dayText(date)}`);
+    });
   }
 
   async remove(actor: Actor, id: string, reason: string): Promise<void> {
@@ -85,7 +97,7 @@ export class WaitlistService {
       if (doctor?.dismissed) throw invalid('Этот врач больше не работает. Выберите другого.');
       if (doctor?.specialty !== t.specialty) throw invalid('Врач не относится к выбранной специализации.');
     }
-    if (t.date < (await clinicToday(trx, actor.clinicId))) throw invalid('Эта дата уже прошла. Укажите сегодняшнюю или будущую.');
+    await this.assertDate(trx, actor, t.date);
     const { id } = await trx
       .insertInto('waitlist_entry')
       .values({
@@ -103,8 +115,12 @@ export class WaitlistService {
     return id;
   }
 
+  private async assertDate(trx: Trx, actor: Actor, date: string): Promise<void> {
+    if (date < (await clinicToday(trx, actor.clinicId))) throw invalid('Эта дата уже прошла. Укажите сегодняшнюю или будущую.');
+  }
+
   private async lock(trx: Trx, actor: ClinicScope, id: string) {
-    const w = await trx.selectFrom('waitlist_entry').select(['patient_id', 'status']).where('id', '=', id).where('clinic_id', '=', actor.clinicId).forUpdate().executeTakeFirst();
+    const w = await trx.selectFrom('waitlist_entry').select(['patient_id', 'status', 'wanted_on']).where('id', '=', id).where('clinic_id', '=', actor.clinicId).forUpdate().executeTakeFirst();
     if (!w) throw notFound('Запись листа ожидания не найдена.');
     return w;
   }

@@ -822,6 +822,8 @@ export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi,
   resolveComplaint(patientId: string, complaintId: string, reason: string): Promise<void>; // POST /patients/{id}/complaints/{cid}/resolve
   waitlist(): Promise<WaitlistItem[]>; // GET /waitlist
   addToWaitlist(input: NewWaitlistInput): Promise<WaitlistEntry>; // POST /waitlist
+  /** Перенести задачу на другой день. */
+  moveWaitlistDate(id: string, date: string): Promise<void>; // POST /waitlist/{id}/date
   removeFromWaitlist(id: string, reason: string): Promise<void>; // POST /waitlist/{id}/remove
   markDocument(patientId: string, kind: DocumentKind, action: 'sign' | 'scan'): Promise<void>; // POST /patients/{id}/documents
   /** Анкета здоровья: читается в составе карточки (patient.healthForm), пишет только врач. */

@@ -197,6 +197,12 @@ export class NewWaitlistEntryDto extends WaitlistTargetDto {
   complaint?: string;
 }
 
+export class MoveWaitlistEntryDto {
+  @ApiProperty({ format: 'date' })
+  @IsDay(WAIT_DATE)
+  date!: string;
+}
+
 export class RemoveWaitlistEntryDto {
   @ApiProperty()
   @Trim()

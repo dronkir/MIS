@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SessionProvider } from '../../app/session';
@@ -95,5 +95,19 @@ describe('Лист ожидания: фильтры', () => {
     expect(screen.getByLabelText('По врачу')).toBeChecked();
     set('Тема или комментарий', 'брекеты');
     expect(screen.getByText('Под выбранные фильтры никто не подходит.')).toBeInTheDocument();
+  });
+});
+
+describe('Лист ожидания: перенос даты', () => {
+  it('задача встаёт на новое место по дате; прошедший день не принимается', async () => {
+    open();
+    const row = (await screen.findByText(/^Орлов /, { selector: 'a' }, { timeout: 5000 })).closest('tr')!;
+    fireEvent.click(within(row).getByText('Перенести дату'));
+    const date = within(row).getByLabelText('Новая дата');
+    fireEvent.change(date, { target: { value: '2027-02-01' } });
+    expect(within(row).getByText('Перенести')).toBeDisabled();
+    fireEvent.change(date, { target: { value: '2027-02-20' } });
+    fireEvent.click(within(row).getByText('Перенести'));
+    await waitFor(() => expect(surnames().at(-1)).toBe('Орлов'));
   });
 });

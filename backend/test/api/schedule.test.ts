@@ -433,6 +433,20 @@ describeApi('Запись (РАС, КЦ)', (clinic) => {
       expect((await waiting()).some((x: { id: string }) => x.id === w.id)).toBe(false);
     });
 
+    it('перенести дату: не в прошлое, не у снятого; в журнале прежняя и новая дата', async () => {
+      const w = await ok(operator.post('/waitlist', { patientId: await patient(), ...wait() }));
+      const to = dayAt(next + 7);
+      const move = (date: string, c: Client = operator) => c.post(`/waitlist/${w.id}/date`, { date });
+      await ok(move(to));
+      expect((await waiting()).find((x: { id: string }) => x.id === w.id)).toEqual({ ...w, date: to });
+      for (const bad of ['', '2027-02-30', dayAt(-1)]) expect((await move(bad)).body.code, bad).toBe('VALIDATION');
+      expect((await move(to, doctor)).status).toBe(403);
+      const log = await clinic.db.selectFrom('audit_log').select('summary').where('entity_id', '=', w.id).orderBy('id', 'desc').executeTakeFirstOrThrow();
+      expect(log.summary).toBe(`дата в листе ожидания: ${[day, to].map((d) => d.split('-').reverse().join('.')).join(' → ')}`);
+      await ok(operator.post(`/waitlist/${w.id}/remove`, { reason: 'Передумал' }));
+      expect((await move(to)).body.code).toBe('INVALID_STATUS');
+    });
+
     it('запись из листа закрывает строку; вторая запись по той же строке не проходит', async () => {
       const patientId = await patient();
       const w = await ok(operator.post('/waitlist', { patientId, ...wait() }));

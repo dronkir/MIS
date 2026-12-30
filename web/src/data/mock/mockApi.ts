@@ -179,6 +179,16 @@ function storeSigned(plan: TreatmentPlan, signedAt: string, recordedBy: string) 
 }
 
 type WaitlistTarget = Pick<NewWaitlistInput, 'specialty' | 'doctorId' | 'date'>;
+function checkWaitDate(date: string) {
+  if (!date) throw new ApiError('VALIDATION', 'Укажите дату.');
+  if (date < fx.DEMO_TODAY) throw new ApiError('VALIDATION', 'Эта дата уже прошла. Укажите сегодняшнюю или будущую.');
+}
+function waitingById(id: string) {
+  const w = db.waitlist.find((x) => x.id === id);
+  if (!w) throw new ApiError('NOT_FOUND', 'Запись листа ожидания не найдена.');
+  if (w.status !== 'waiting') throw new ApiError('INVALID_STATUS', 'Пациента уже записали или сняли с листа. Обновите список.');
+  return w;
+}
 function checkWaitlist(input: WaitlistTarget) {
   if (!input.specialty) throw new ApiError('VALIDATION', 'Укажите специализацию.');
   const doctor = staff.doctors().find((e) => e.id === input.doctorId);
@@ -186,8 +196,7 @@ function checkWaitlist(input: WaitlistTarget) {
   if (input.doctorId && doctor?.specialty !== input.specialty) {
     throw new ApiError('VALIDATION', 'Врач не относится к выбранной специализации.');
   }
-  if (!input.date) throw new ApiError('VALIDATION', 'Укажите дату.');
-  if (input.date < fx.DEMO_TODAY) throw new ApiError('VALIDATION', 'Эта дата уже прошла. Укажите сегодняшнюю или будущую.');
+  checkWaitDate(input.date);
 }
 
 function cancel(a: Appointment, reason: string) {
@@ -1063,11 +1072,19 @@ export const mockApi: MiniMisApi = {
     return delay(clone(w));
   },
 
+  async moveWaitlistDate(id, date) {
+    require('appointment.create');
+    const w = waitingById(id);
+    checkWaitDate(date);
+    if (w.date === date) return delay(undefined);
+    audit('waitlist.moved', `запись листа ${w.id}: ${w.date} → ${date}`);
+    w.date = date;
+    return delay(undefined);
+  },
+
   async removeFromWaitlist(id, reason) {
     require('appointment.create');
-    const w = db.waitlist.find((x) => x.id === id);
-    if (!w) throw new ApiError('NOT_FOUND', 'Запись листа ожидания не найдена.');
-    if (w.status !== 'waiting') throw new ApiError('INVALID_STATUS', 'Пациента уже записали или сняли с листа. Обновите список.');
+    const w = waitingById(id);
     w.status = 'removed';
     w.note = [w.note, `Снят: ${reason}`].filter(Boolean).join(' · ');
     return delay(undefined);

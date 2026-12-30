@@ -115,6 +115,7 @@ const schedule = {
   visitsOf,
   waitlist: async () => (await call(http.GET('/api/v1/waitlist'))).map(toWaiting),
   addToWaitlist: async (input) => toWaiting(await call(http.POST('/api/v1/waitlist', { body: input }))),
+  moveWaitlistDate: (id, date) => call(http.POST('/api/v1/waitlist/{id}/date', { ...byId(id), body: { date } })),
   removeFromWaitlist: (id, reason) => call(http.POST('/api/v1/waitlist/{id}/remove', { ...byId(id), body: { reason } })),
 } satisfies Partial<MiniMisApi>;
 

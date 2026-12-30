@@ -3305,6 +3305,50 @@
         ]
       }
     },
+    "/api/v1/waitlist/{id}/date": {
+      "post": {
+        "operationId": "WaitlistController_move",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveWaitlistEntryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Задача перенесена на другой день"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "waitlist"
+        ]
+      }
+    },
     "/api/v1/waitlist/{id}/remove": {
       "post": {
         "operationId": "WaitlistController_remove",
@@ -9980,6 +10024,18 @@
           "specialty",
           "date",
           "patientId"
+        ]
+      },
+      "MoveWaitlistEntryDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "required": [
+          "date"
         ]
       },
       "RemoveWaitlistEntryDto": {

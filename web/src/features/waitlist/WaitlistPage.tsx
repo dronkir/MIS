@@ -165,6 +165,8 @@ export function WaitlistPage() {
 function Row({ w, doctor, markers, today }: { w: WaitlistItem; doctor: Employee | undefined; markers: MarkerDef[]; today: string }) {
   const toast = useToast();
   const [removing, setRemoving] = useState(false);
+  const [moveTo, setMoveTo] = useState<string | null>(null);
+  const move = useOperationalMutation((date: string) => api.moveWaitlistDate(w.id, date));
   const [reason, setReason] = useState('');
   const remove = useOperationalMutation((a: { reason: string }) => api.removeFromWaitlist(w.id, a.reason));
   const overdue = w.date < today;
@@ -209,7 +211,38 @@ function Row({ w, doctor, markers, today }: { w: WaitlistItem; doctor: Employee 
         </div>
       </td>
       <td className={s.actions}>
-        {removing ? (
+        {moveTo !== null ? (
+          <>
+            <TextField
+              label="Новая дата"
+              type="date"
+              value={moveTo}
+              min={today}
+              onChange={(e) => setMoveTo(e.target.value)}
+              error={moveTo && moveTo < today ? 'Эта дата уже прошла' : undefined}
+              autoFocus
+            />
+            <Button
+              variant="primary"
+              disabled={!moveTo || moveTo < today || moveTo === w.date || move.isPending}
+              onClick={() =>
+                move.mutate(moveTo, {
+                  onSuccess: () => {
+                    // Строка может уйти из списка по фильтру периода, поэтому дату называем в сообщении.
+                    toast.notify(`${w.patientName}: дата перенесена на ${formatDate(moveTo)}.`);
+                    setMoveTo(null);
+                  },
+                  onError: toast.fail,
+                })
+              }
+            >
+              Перенести
+            </Button>
+            <Button variant="ghost" onClick={() => setMoveTo(null)}>
+              Отмена
+            </Button>
+          </>
+        ) : removing ? (
           <>
             <TextField label="Причина" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Записался сам, передумал…" />
             <Button
@@ -227,6 +260,7 @@ function Row({ w, doctor, markers, today }: { w: WaitlistItem; doctor: Employee 
             <LinkButton to={`/booking?waitlist=${w.id}&patient=${w.patientId}&date=${overdue ? today : w.date}`}>
               Записать
             </LinkButton>
+            <Button onClick={() => setMoveTo(overdue ? '' : w.date)}>Перенести дату</Button>
             <Button variant="danger" onClick={() => setRemoving(true)}>
               Снять с листа
             </Button>

@@ -1092,6 +1092,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/waitlist/{id}/date": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WaitlistController_move"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/waitlist/{id}/remove": {
         parameters: {
             query?: never;
@@ -3277,6 +3293,10 @@ export interface components {
             note?: string;
             patientId: string;
             complaint?: string;
+        };
+        MoveWaitlistEntryDto: {
+            /** Format: date */
+            date: string;
         };
         RemoveWaitlistEntryDto: {
             reason: string;
@@ -7174,6 +7194,42 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["WaitlistItemDto"];
                 };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    WaitlistController_move: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveWaitlistEntryDto"];
+            };
+        };
+        responses: {
+            /** @description Задача перенесена на другой день */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             401: {
                 headers: {

@@ -14,6 +14,7 @@ import {
   FreeDaysQueryDto,
   LoadQueryDto,
   NewAppointmentDto,
+  MoveWaitlistEntryDto,
   NewWaitlistEntryDto,
   PeriodQueryDto,
   RemoveWaitlistEntryDto,
@@ -167,6 +168,14 @@ export class WaitlistController {
   @ApiCreatedResponse({ type: WaitlistItemDto })
   add(@CurrentActor() actor: Actor, @Body() dto: NewWaitlistEntryDto): Promise<WaitlistItemDto> {
     return this.waitlist.add(actor, dto);
+  }
+
+  @Post(':id/date')
+  @RequirePermission('appointment.create')
+  @HttpCode(204)
+  @ApiNoContentResponse({ description: 'Задача перенесена на другой день' })
+  move(@CurrentActor() actor: Actor, @Id() id: string, @Body() dto: MoveWaitlistEntryDto): Promise<void> {
+    return this.waitlist.move(actor, id, dto.date);
   }
 
   @Post(':id/remove')
