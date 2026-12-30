@@ -14,6 +14,7 @@ import { ageOn, clinicParts, formatDate, hhmm } from '../../domain/time';
 import type { ConsentKind, Diagnosis, Employee, Encounter, IdsKind, Patient, PlanItem, Service } from '../../domain/types';
 import { Badge, Button, Callout, Card, controlClass, ErrorState, LinkButton, Loading, PageHeader, SelectField, TextArea, useToast } from '../../ui';
 import { StatusBadge } from '../shared/AppointmentBadges';
+import { ConfirmServices } from './ConfirmServices';
 import { DentalChart } from './DentalChart';
 import { PlanExpander } from '../plan/PlanItems';
 import { DiaryTemplates } from './DiaryTemplates';
@@ -203,10 +204,12 @@ function VisitEditor({
 
   const noServices: CloseError = { field: 'visit-service', text: 'Добавьте оказанные услуги: без них оплату принять нельзя.' };
   const bill = useOperationalMutation(() => api.billEncounter({ appointmentId: a.id, services: draft.map(({ key: _k, ...rest }) => rest) }));
+  const [confirming, setConfirming] = useState(false);
   const onPay = () => {
     setCloseErrors(draft.length === 0 ? [noServices] : []);
-    if (draft.length > 0) bill.mutate(undefined, { onSuccess: () => navigate(`/payment/${a.id}`), onError: toast.fail });
+    setConfirming(draft.length > 0);
   };
+  const onConfirmed = () => bill.mutate(undefined, { onSuccess: () => navigate(`/payment/${a.id}`), onError: toast.fail, onSettled: () => setConfirming(false) });
 
   const onClose = () => {
     const errs: CloseError[] = [];
@@ -251,6 +254,7 @@ function VisitEditor({
   return (
     <div className={s.page}>
       {idsPrint.portal}
+      {confirming && servicesOpen && <ConfirmServices patientName={a.patientFullName} services={draft} totalKop={total} busy={bill.isPending} onConfirm={onConfirmed} onClose={() => setConfirming(false)} />}
       <HealthBanner patientId={a.patientId} hasAlert={view.medicalAlerts.length > 0} alerts={view.medicalAlerts} sticky />
       {editable && missingKinds.length > 0 && !a.emergencyReason && (
         <span className={s.muted}>Нет ИДС на: {missingKinds.map((k) => IDS_LABEL[k]).join(', ')}. Такие услуги нельзя добавить в оказанные.</span>
