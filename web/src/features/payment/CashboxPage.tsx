@@ -22,7 +22,7 @@ export function CashboxPage() {
     <>
       <PageHeader title="Касса" meta={status.data && (shift ? <span>Смена № {shift.number} открыта {formatDate(shift.openedAt)} в {hhmm(shift.openedAt)}</span> : <span>{unchosen ? 'Касса не выбрана' : 'Смена закрыта'}</span>)} />
       {can('discount.approve') && <DiscountRequests />}
-      <ToPayQueue />
+      <ToPayQueue full />
       {DATA_SOURCE === 'demo' && <KioskCashbox />}
       <Problems />
       {registers && registers.length > 1 && <Registers list={registers} />}
@@ -50,10 +50,11 @@ function Registers({ list }: { list: NonNullable<ClinicStatus['registers']> }) {
   );
 }
 
-const METHODS: [keyof MethodSums, string][] = [
+/** СБП проходит через терминал и считается вместе с картами. */
+const withTerminal = ({ cash, card, sbp }: MethodSums) => ({ cash, card: card + sbp });
+const METHODS: ['cash' | 'card', string][] = [
   ['cash', 'Наличные'],
   ['card', 'Карта'],
-  ['sbp', 'СБП'],
 ];
 const total = (m: MethodSums) => m.cash + m.card + m.sbp;
 
@@ -62,7 +63,7 @@ function Shift({ status: { cashShift, fiscalOnline, registers } }: { status: Cli
   const toast = useToast();
   const register = registers?.find((r) => r.current);
   // Каждую смену держат только визиты её кабинета. Приём из кабинета без кассы держит все.
-  const waiting = useToPay().data?.filter((q) => !register || q.roomId === register.roomId || !registers?.some((r) => r.roomId === q.roomId)).length ?? 0;
+  const waiting = useToPay().data?.filter((q) => q.visitDueKop > 0).filter((q) => !register || q.roomId === register.roomId || !registers?.some((r) => r.roomId === q.roomId)).length ?? 0;
   const totals = useShiftTotals(cashShift !== null).data;
   const [closing, setClosing] = useState(false);
   const open = useOperationalMutation(api.openCashShift);
@@ -103,9 +104,9 @@ function Shift({ status: { cashShift, fiscalOnline, registers } }: { status: Cli
             {METHODS.map(([m, label]) => (
               <tr key={m}>
                 <td>{label}</td>
-                <td className={numClass}>{formatKop(totals.received[m])}</td>
-                <td className={numClass}>{formatKop(totals.refunded[m])}</td>
-                <td className={numClass}>{formatKop(totals.received[m] - totals.refunded[m])}</td>
+                <td className={numClass}>{formatKop(withTerminal(totals.received)[m])}</td>
+                <td className={numClass}>{formatKop(withTerminal(totals.refunded)[m])}</td>
+                <td className={numClass}>{formatKop(withTerminal(totals.received)[m] - withTerminal(totals.refunded)[m])}</td>
               </tr>
             ))}
           </tbody>

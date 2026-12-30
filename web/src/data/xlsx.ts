@@ -67,7 +67,7 @@ function sheetXml(report: Report): string {
     add([]);
     add([text(s.title, true)]);
     add(s.columns.map((c) => text(c.label, true)));
-    for (const row of s.rows) add(row.map((v, i) => ({ v, kind: s.columns[i].kind })));
+    for (const [n, row] of s.rows.entries()) add(row.map((v, i) => ({ v, kind: s.columns[i].kind, bold: s.strong?.[n] })));
     if (s.total) add(s.total.map((v, i) => ({ v, kind: s.columns[i].kind, bold: true })));
   }
   add([]);

@@ -50,6 +50,8 @@ export interface FinOperation {
   supplyId?: string;
   /** Комиссия банка, удержанная при этом перемещении: отменяется вместе с ним. */
   transferId?: string;
+  /** Только у оплат пациентов: сколько из суммы внесено авансом. */
+  advanceKop?: Kop;
   /** Собрана системой из чеков пациентов: править и отменять нельзя. */
   auto?: boolean;
   createdBy: string;

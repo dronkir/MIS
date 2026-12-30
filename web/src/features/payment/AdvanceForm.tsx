@@ -34,7 +34,7 @@ export function AdvanceForm({ patientId, advanceKop }: { patientId: string; adva
         <TextField label="Сумма аванса, ₽" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
         {cash && kop > 0 && <CashReceived dueKop={kop} value={received} onChange={setReceived} />}
       </div>
-      <span className={s.muted}>В чеке признак «Аванс», без перечня услуг. При оплате визита аванс зачтётся в услуги этого визита. Старый долг авансом не гасится, пока порядок не подтвердит бухгалтер.</span>
+      <span className={s.muted}>В чеке признак «Аванс», без перечня услуг. При оплате визита аванс зачтётся в услуги этого визита. Старый долг авансом не гасится.</span>
       {op.lostNotice}
       <div className={s.row}>
         <Button variant="primary" disabled={!ready || op.busy || kop === 0 || (cash && isCashShort(kop, received))} onClick={() => op.run({ patientId, tenders: [{ kind: method, amountKop: kop }], expectedAdvanceKop: advanceKop })}>

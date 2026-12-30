@@ -35,6 +35,8 @@ export const ROLE_PERMISSIONS: Record<RoleCode, Permission[]> = {
     'plan.view',
     'plan.edit',
     'health_form.edit',
+    // Решение 30.12: врач принимает оплату прямо в приёме, в том числе наличные, и ведёт смену своей кассы.
+    'payment.create',
     'report.view',
     'report.own.view',
   ],

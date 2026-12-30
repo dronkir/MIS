@@ -306,6 +306,8 @@ export interface Appointment {
   emergencyReason?: string;
   /** ПЛН-07: врач отметил «Продолжить без лечения» — в приёме доступна только консультация. */
   treatmentDeclinedAt?: Iso;
+  /** Услуги оплачены до закрытия приёма: состав больше не меняется. */
+  servicesPaidAt?: Iso;
   /** Лечение (план), в рамках которого идёт визит. Выбирается при «Начать приём»; при записи — заранее, если известно. */
   planId?: string;
   cancelReason?: string;
@@ -339,6 +341,7 @@ export interface RenderedService {
   discountKop?: Kop;
 }
 
+/** sbp — только в старых чеках: СБП проходит через терминал вместе с картами (решение 30.12). */
 export type PaymentMethod = 'cash' | 'card' | 'sbp';
 
 export type FiscalAttribute =

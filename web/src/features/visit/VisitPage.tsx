@@ -161,11 +161,17 @@ function VisitEditor({
   const decline = useOperationalMutation(() => api.declineTreatment(a.id));
 
   const addService = (key: string) => {
-    if (key) store.setServices((keys) => [...new Set([...keys, key])]);
+    if (!key) return;
+    setCloseErrors((es) => es.filter((e) => e.field !== 'visit-service'));
+    store.setServices((keys) => [...new Set([...keys, key])]);
   };
 
-  const shownServices = editable ? draft : view.services;
-  const total = shownServices.reduce((n, x) => n + x.priceKop * x.qty, 0);
+  // После оплаты состав услуг заморожен: его показывает сервер, а не черновик.
+  const paid = Boolean(a.servicesPaidAt);
+  const servicesOpen = editable && !paid;
+  const shownServices = servicesOpen ? draft : view.services;
+  const total = paid ? view.services.reduce((n, x) => n + x.paidKop, 0) : shownServices.reduce((n, x) => n + x.priceKop * x.qty, 0);
+  const discountKop = paid ? view.services.reduce((n, x) => n + (x.discountKop ?? 0), 0) : 0;
 
   const dxMatches = useMemo(() => {
     const q = dxQuery.trim().toLowerCase();
@@ -177,16 +183,23 @@ function VisitEditor({
     store.close((text) => api.closeEncounter({ appointmentId: a.id, encounter: text, services: draft.map(({ key: _k, ...rest }) => rest) })),
   );
 
+  const noServices: CloseError = { field: 'visit-service', text: 'Добавьте оказанные услуги: без них оплату принять нельзя.' };
+  const bill = useOperationalMutation(() => api.billEncounter({ appointmentId: a.id, services: draft.map(({ key: _k, ...rest }) => rest) }));
+  const onPay = () => {
+    setCloseErrors(draft.length === 0 ? [noServices] : []);
+    if (draft.length > 0) bill.mutate(undefined, { onSuccess: () => navigate(`/payment/${a.id}`), onError: toast.fail });
+  };
+
   const onClose = () => {
     const errs: CloseError[] = [];
-    if (draft.length === 0) errs.push({ field: 'visit-service', text: 'Добавьте оказанные услуги: без них администратор не сможет принять оплату.' });
+    if (shownServices.length === 0) errs.push(noServices);
     if (encounter.diagnoses.length === 0) errs.push({ field: 'visit-dx', text: 'Укажите диагноз по МКБ-10.' });
     if (!encounter.treatment.trim()) errs.push({ field: 'visit-treatment', text: 'Заполните поле «Лечение».' });
     setCloseErrors(errs);
     if (errs.length > 0) return;
     close.mutate(undefined, {
       onSuccess: () => {
-        toast.notify(total > 0 ? `Приём закрыт. ${formatKop(total)} ушло администратору в «К оплате».` : 'Приём закрыт.');
+        toast.notify(paid ? 'Приём закрыт, услуги оплачены.' : total > 0 ? `Приём закрыт без оплаты. ${formatKop(total)} ждёт в очереди «К оплате».` : 'Приём закрыт.');
         navigate('/my-day');
       },
       onError: toast.fail,
@@ -316,7 +329,12 @@ function VisitEditor({
             <div className={s.head}>
               <h2 id="svc-title">Оказанные услуги</h2>
             </div>
-            {editable && (
+            {editable && paid && (
+              <Callout tone="ok" title={`Оплачено в ${hhmm(a.servicesPaidAt!)}`}>
+                Услуги больше не меняются. Дневник и диагноз можно дополнить до закрытия приёма. Ошибку в услугах исправляет возврат у управляющей.
+              </Callout>
+            )}
+            {servicesOpen && (
               <div className={s.addRow}>
                 <label className={s.grow}>
                   <span className="visually-hidden">Добавить услугу</span>
@@ -348,9 +366,9 @@ function VisitEditor({
                 </label>
               </div>
             )}
-            {editable && !declined && <span className={s.muted}>Оказывать можно только услуги, согласованные с пациентом в плане лечения. Нужно что-то ещё — измените план ниже и получите подпись пациента.</span>}
-            {editable && view.plan && can('plan.edit') && !declined && <QuickPlanChange plan={view.plan} appointmentId={a.id} services={services} tooth={selectedTooth} />}
-            {editable && view.plan && !declined && (
+            {servicesOpen && !declined && <span className={s.muted}>Оказывать можно только услуги, согласованные с пациентом в плане лечения. Нужно что-то ещё — измените план ниже и получите подпись пациента.</span>}
+            {servicesOpen && view.plan && can('plan.edit') && !declined && <QuickPlanChange plan={view.plan} appointmentId={a.id} services={services} tooth={selectedTooth} />}
+            {servicesOpen && view.plan && !declined && (
               <details className={s.quickPlan}>
                 <summary>Продолжить без лечения</summary>
                 <p className={s.muted}>
@@ -388,7 +406,7 @@ function VisitEditor({
                         </span>
                         <span>× {x.qty}</span>
                         <span className={s.price}>{formatKop(x.priceKop * x.qty)}</span>
-                        {editable && (
+                        {servicesOpen && (
                           <Button variant="ghost" aria-label={`Убрать: ${x.name}`} onClick={() => store.setServices((keys) => keys.filter((k) => k !== rowKey))}>
                             ×
                           </Button>
@@ -433,7 +451,10 @@ function VisitEditor({
                 </Callout>
               ))}
             <div className={s.total}>
-              <span>{editable ? 'Итого: уйдёт администратору в «К оплате» при закрытии приёма' : 'Итого'}</span>
+              <span>
+                {paid ? 'Итого, оплачено' : 'Итого'}
+                {discountKop > 0 && `, скидка ${formatKop(discountKop)}`}
+              </span>
               <b>{formatKop(total)}</b>
             </div>
           </Card>
@@ -589,7 +610,7 @@ function VisitEditor({
       {editable && (
         <div className={`${s.closeBar} no-print`} role="region" aria-label="Закрытие приёма">
           {closeErrors.length > 0 && (
-            <Callout tone="danger" role="alert" title="Приём нельзя закрыть">
+            <Callout tone="danger" role="alert" title="Заполните приём">
               {closeErrors.map((e) => (
                 <button key={e.field} type="button" className={s.errorLink} onClick={() => focusField(e.field)}>
                   {e.text}
@@ -599,10 +620,16 @@ function VisitEditor({
           )}
           <div className={s.closeRow}>
             <span>
-              Услуг: {draft.length} на <b>{formatKop(total)}</b>
+              Услуг: {shownServices.length} на <b>{formatKop(total)}</b>
+              {paid && ', оплачено'}
             </span>
             <SaveStatus status={draftState.status} savedAt={draftState.savedAt} />
-            <Button variant="primary" size="lg" disabled={close.isPending || !online} onClick={onClose}>
+            {!paid && can('payment.create') && (
+              <Button variant="primary" size="lg" disabled={bill.isPending || close.isPending || !online} onClick={onPay}>
+                Оплатить{total > 0 && ` · ${formatKop(total)}`}
+              </Button>
+            )}
+            <Button variant={paid || !can('payment.create') ? 'primary' : undefined} size="lg" disabled={close.isPending || bill.isPending || !online} onClick={onClose}>
               {online ? 'Закрыть приём' : 'Нет связи, закрыть нельзя'}
             </Button>
           </div>

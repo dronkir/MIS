@@ -19,13 +19,13 @@ export function KioskCashbox() {
         <Badge tone={data.online ? 'ok' : 'danger'}>{data.online ? 'Касса киоска на связи' : 'Касса киоска недоступна'}</Badge>
       </div>
       <span>
-        За сегодня: картой <b>{formatKop(data.card)}</b>, СБП <b>{formatKop(data.sbp)}</b>, оплат {data.receipts}.
+        За сегодня через терминал: <b>{formatKop(data.card)}</b>, оплат {data.receipts}.
       </span>
-      <span className={s.muted}>В смену ассистента эти деньги не входят. Своя смена киоска открывается с первой оплатой и закрывается ночью.</span>
+      <span className={s.muted}>В смены касс в кабинетах эти деньги не входят. Своя смена киоска открывается с первой оплатой и закрывается ночью.</span>
       {data.doubts.map((d) => (
         <Callout key={d.id} tone="danger">
           <b>
-            {d.patientName}: {formatKop(d.amountKop)}, {d.method === 'card' ? 'карта' : 'СБП'}. Банк не ответил.
+            {d.patientName}: {formatKop(d.amountKop)}. Банк не ответил.
           </b>{' '}
           Найдите операцию в терминале киоска или в кабинете банка. До проверки этот приём оплатить нельзя.
           <div className={s.row}>

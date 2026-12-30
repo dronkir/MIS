@@ -235,6 +235,7 @@ const billing: BillingApi = {
     return { ...c, appointment: toVisit(c.appointment) };
   },
   pay: async ({ idempotencyKey, ...body }) => toReceipts(await call(http.POST('/api/v1/payments', { ...keyed(idempotencyKey), body }))),
+  payDebt: () => Promise.reject(new ApiError('NOT_CONNECTED', 'Погашение долга ещё не подключено к серверу.')),
   creditVisit: async (appointmentId) => toReceipts([await call(http.POST('/api/v1/payments/credit', { body: { appointmentId } }))])[0],
   payAdvance: async ({ idempotencyKey, ...body }) => toReceipts(await call(http.POST('/api/v1/payments/advance', { ...keyed(idempotencyKey), body }))),
   refundable: async (id) => (await call(http.GET('/api/v1/patients/{id}/refundable', byId(id)))).map((p) => ({ ...p, at: clinicTime(p.at) })),
