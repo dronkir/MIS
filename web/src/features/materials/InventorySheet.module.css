@@ -8,6 +8,13 @@
   font-size: 13pt;
   margin: 6pt 0;
 }
+.sheet h2 {
+  font-size: 11pt;
+  margin: 8pt 0 0;
+}
+.sheet .blankRow {
+  height: 9mm;
+}
 .org {
   margin: 0;
 }

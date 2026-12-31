@@ -29,8 +29,8 @@ describe('Доступ к отчётам по ролям (ТЗ, раздел 2)'
     owner: [],
     // Решение 30.12: оплату принимает врач. Список должников клиники он не видит.
     doctor: ['my-output', 'shift'],
-    // Решение 29.12: ассистент принимает наличные, поэтому видит кассу за смену.
-    assistant: ['shift', 'materials'],
+    // Решение 30.12: касса у ассистента закрыта, остаются материалы.
+    assistant: ['materials'],
     manager: ['finance', 'revenue', 'plan', 'doctor-kpi', 'load', 'visits', 'shift', 'debtors', 'discounts', 'rating', 'services', 'patients', 'materials'],
   };
 
@@ -63,11 +63,11 @@ describe('Доступ к отчётам по ролям (ТЗ, раздел 2)'
     }
   });
 
-  it('ассистент получает расход материалов без единой денежной цифры', async () => {
+  it('ассистент видит расход материалов со стоимостью (решение 30.12)', async () => {
     as('assistant');
     const r = await get('materials');
     expect(r.sections[0].rows.length).toBeGreaterThan(0);
-    expect(r.kpis.some((k) => k.kind === 'money') || r.sections.some((s) => s.columns.some((c) => c.kind === 'money'))).toBe(false);
+    expect(r.kpis.some((k) => k.kind === 'money') || r.sections.some((s) => s.columns.some((c) => c.kind === 'money'))).toBe(true);
   });
 
   it('врач видит свою выработку, и она равна его строке в отчёте управляющей', async () => {
@@ -182,21 +182,25 @@ describe('Отчёты управляющей', () => {
     expect(kpi(r, 'Рентабельность со всеми расходами')).toBe((money - spent) / money);
   });
 
+  /** Столбец «Итого» полного отчёта: перед ним №, статья, две кассы, сейф и «Счёт». */
+  const SUM = 6;
+
   it('финансовый полный: начало + доходы − расходы = конец по каждой кассе и счёту, конец равен «Финансам»', async () => {
     for (const from of [FEB.from, '2027-02-05']) {
       const r = await get('finance', { view: 'full', from });
       const total = (title: string) => fin(r, title, TOTAL);
       const [start, income, expense, end] = [total('на начало'), total('Доходы'), total('Расходы'), total('на конец')];
       for (let i = 2; i < end.length; i++) expect(Number(start[i]) + Number(income[i]) - Number(expense[i]), `${from}, столбец ${i}`).toBe(end[i]);
+      expect(r.sections[0].columns.map((c) => c.label)).toEqual(['№', 'Статья', 'Касса: Кабинет 1', 'Касса: Кабинет 2', 'Сейф', 'Счёт', 'Итого']);
       expect(end.at(-1)).toBe((await api.finance()).accounts.reduce((n, a) => n + a.balanceKop, 0));
       expect(r.warning).toBeUndefined();
       // Группы складываются в итог, а строки под группой — в саму группу.
       for (const t of [r.sections[1], r.sections[2]]) {
-        const sumWhere = (re: RegExp) => t.rows.filter((x) => re.test(String(x[0]))).reduce((n, x) => n + Number(x[5]), 0);
-        expect(sumWhere(/^\d\.\d+$/)).toBe(t.total![5]);
+        const sumWhere = (re: RegExp) => t.rows.filter((x) => re.test(String(x[0]))).reduce((n, x) => n + Number(x[SUM]), 0);
+        expect(sumWhere(/^\d\.\d+$/)).toBe(t.total![SUM]);
         for (const g of t.rows.filter((x) => /^\d\.\d+$/.test(String(x[0])))) {
           const items = t.rows.filter((x) => String(x[0]).startsWith(`${g[0]}.`));
-          if (items.length > 0) expect(items.reduce((n, x) => n + Number(x[5]), 0), String(g[1])).toBe(g[5]);
+          if (items.length > 0) expect(items.reduce((n, x) => n + Number(x[SUM]), 0), String(g[1])).toBe(g[SUM]);
         }
       }
     }
@@ -204,10 +208,10 @@ describe('Отчёты управляющей', () => {
 
   it('финансовый полный: сдача наличных и взнос собственника не считаются расходом и доходом клиники', async () => {
     const r = await full();
-    expect(fin(r, 'Расходы', 'Сдача наличных в банк')[5]).toBe(60_000_00);
-    expect(fin(r, 'Доходы', 'Сдача наличных в банк')[5]).toBe(60_000_00);
-    expect(fin(r, 'Расходы', 'Из них расходы клиники')[5]).toBe(kpi(r, 'Расходы клиники'));
-    expect(fin(r, 'Доходы', 'Из них от пациентов')[5]).toBe(kpi(r, 'Выручка от медицинских услуг'));
+    expect(fin(r, 'Расходы', 'Сдача наличных в банк')[SUM]).toBe(60_000_00);
+    expect(fin(r, 'Доходы', 'Сдача наличных в банк')[SUM]).toBe(60_000_00);
+    expect(fin(r, 'Расходы', 'Из них расходы клиники')[SUM]).toBe(kpi(r, 'Расходы клиники'));
+    expect(fin(r, 'Доходы', 'Из них от пациентов')[SUM]).toBe(kpi(r, 'Выручка от медицинских услуг'));
     expect(JSON.stringify(r)).not.toContain('Общий %');
   });
 
@@ -215,8 +219,8 @@ describe('Отчёты управляющей', () => {
     const before = await full();
     await api.payAdvance({ patientId: 'p-andreeva', expectedAdvanceKop: 0, idempotencyKey: 'a1', tenders: [{ kind: 'cash', amountKop: 5000_00 }] } as never);
     const after = await full();
-    expect(fin(after, 'Доходы', 'Взнос на лицевой счёт (авансы)')[5]).toBe(5000_00);
-    expect(fin(after, 'Доходы', 'Выручка от медицинских услуг')[5]).toBe(fin(before, 'Доходы', 'Выручка от медицинских услуг')[5]);
+    expect(fin(after, 'Доходы', 'Взнос на лицевой счёт (авансы)')[SUM]).toBe(5000_00);
+    expect(fin(after, 'Доходы', 'Выручка от медицинских услуг')[SUM]).toBe(fin(before, 'Доходы', 'Выручка от медицинских услуг')[SUM]);
   });
 
   it('финансовый: период до начала учёта обрезается, а рентабельность не выдумывается', async () => {

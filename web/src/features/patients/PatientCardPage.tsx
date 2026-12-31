@@ -78,7 +78,7 @@ export function PatientCardPage() {
           patientId={patient.id}
           hasAlert={summary.data.hasMedicalAlert}
           alerts={patient.medicalAlerts}
-          note={can('patient.medical.view') ? undefined : 'Текст видят врач и ассистент. Вам виден только сам факт.'}
+          note={can('patient.medical.view') ? undefined : 'Текст видит только врач. Вам виден только сам факт.'}
         />
       )}
       {byPhone && (

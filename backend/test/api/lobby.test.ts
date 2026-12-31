@@ -101,12 +101,12 @@ describeApi('Табло и устройства в холле (ТБЛ)', (clinic
       expect(await code(await visit({ roomId: r2 }))).toBeUndefined();
     });
 
-    it('приглашает тот, кто отмечает приход: врач, ассистент, но не оператор', async () => {
+    it('приглашает тот, кто отмечает приход: врач, но не оператор и не ассистент', async () => {
       const a = await visit();
       const operator = await clinic.as('operator');
       expect((await invite(a, operator)).body.code).toBe('PERMISSION_DENIED');
       expect((await operator.get('/board')).status).toBe(403);
-      expect((await invite(a, await clinic.as('assistant'))).status).toBe(204);
+      expect((await invite(a, await clinic.as('assistant'))).status).toBe(403);
       expect((await invite(await get(a.id), doctor)).status).toBe(204);
     });
   });

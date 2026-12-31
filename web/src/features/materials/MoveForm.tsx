@@ -1,15 +1,13 @@
 import { useRef, useState } from 'react';
-import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import type { MaterialsView } from '../../data/contract';
 import { useOperationalMutation } from '../../data/queries';
-import { availableFor, sumQty, WRITEOFF_REASONS, type StockMoveKind } from '../../domain/materials';
+import { inStock, sumQty, WRITEOFF_REASONS, type StockMoveKind } from '../../domain/materials';
 import { Button, Callout, Card, SelectField, TextField, useToast } from '../../ui';
 import s from '../shared/backoffice.module.css';
 
-/** Перемещение между складами или списание. Партии система берёт сама: первой уходит та, что раньше истекает. */
+/** Перемещение между складами или списание. Первым уходит то, что поступило раньше: так считается стоимость. */
 export function MoveForm({ kind, view, fromId: initialFrom, onDone }: { kind: StockMoveKind; view: MaterialsView; fromId?: string; onDone: () => void }) {
-  const { today } = useSession();
   const toast = useToast();
   const [fromId, setFromId] = useState(initialFrom ?? view.warehouses[0].id);
   const [toId, setToId] = useState('');
@@ -19,13 +17,13 @@ export function MoveForm({ kind, view, fromId: initialFrom, onDone }: { kind: St
   const key = useRef(crypto.randomUUID());
   const create = useOperationalMutation(api.createStockMove);
 
-  const free = (materialId: string) => sumQty(availableFor(view.batches, fromId, materialId, today, kind, reason));
+  const free = (materialId: string) => sumQty(inStock(view.batches, fromId, materialId));
   const options = view.materials.filter((m) => free(m.id) > 0);
   const setLine = (i: number, patch: Partial<(typeof lines)[number]>) => setLines((l) => l.map((x, n) => (n === i ? { ...x, ...patch } : x)));
   const tooMuch = (l: (typeof lines)[number]) => Boolean(l.materialId) && Number(l.qty) > free(l.materialId);
   const ready = (kind === 'transfer' ? toId && toId !== fromId : reason) && lines.every((l) => l.materialId && Number(l.qty) > 0 && !tooMuch(l));
   const hasMedicine = lines.some((l) => view.materials.find((m) => m.id === l.materialId)?.medicine);
-  // Смена склада или причины меняет набор доступных партий: старый выбор может стать неверным.
+  // На другом складе другие остатки: старый выбор может стать неверным.
   const reset = () => setLines([{ materialId: '', qty: '' }]);
 
   const submit = () =>
@@ -42,7 +40,7 @@ export function MoveForm({ kind, view, fromId: initialFrom, onDone }: { kind: St
 
   return (
     <Card accent aria-labelledby="move-form">
-      <h2 id="move-form">{kind === 'transfer' ? 'Новое перемещение' : 'Списание материалов'}</h2>
+      <h2 id="move-form">{kind === 'transfer' ? 'Новое перемещение' : 'Новое списание'}</h2>
       <div className={s.grid}>
         <SelectField
           label="С какого склада *"
@@ -73,10 +71,7 @@ export function MoveForm({ kind, view, fromId: initialFrom, onDone }: { kind: St
           <SelectField
             label="Причина *"
             value={reason}
-            onChange={(e) => {
-              setReason(e.target.value);
-              reset();
-            }}
+            onChange={(e) => setReason(e.target.value)}
           >
             <option value="">— выберите —</option>
             {WRITEOFF_REASONS.map((r) => (
@@ -85,9 +80,8 @@ export function MoveForm({ kind, view, fromId: initialFrom, onDone }: { kind: St
           </SelectField>
         )}
       </div>
-      {(kind === 'transfer' || reason) && (
-        <div className={s.lines}>
-          {options.length === 0 && <Callout tone="neutral">На этом складе нет подходящих материалов.</Callout>}
+      <div className={s.lines}>
+          {options.length === 0 && <Callout tone="neutral">На этом складе нет материалов.</Callout>}
           {lines.map((l, i) => {
             const m = view.materials.find((x) => x.id === l.materialId);
             return (
@@ -99,6 +93,7 @@ export function MoveForm({ kind, view, fromId: initialFrom, onDone }: { kind: St
                     .map((o) => (
                       <option key={o.id} value={o.id}>
                         {o.name}
+                        {o.specs && `, ${o.specs}`}
                       </option>
                     ))}
                 </SelectField>
@@ -123,7 +118,6 @@ export function MoveForm({ kind, view, fromId: initialFrom, onDone }: { kind: St
             </Button>
           </div>
         </div>
-      )}
       {hasMedicine && <Callout tone="warn">В документе есть лекарства: их выбытие отдельно отметьте в МДЛП («Честный знак»). МиниМис туда данные не передаёт.</Callout>}
       <div className={s.formActions}>
         <Button variant="primary" onClick={submit} disabled={!ready || create.isPending}>

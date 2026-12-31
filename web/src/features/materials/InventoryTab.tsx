@@ -4,7 +4,7 @@ import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import type { MaterialsView } from '../../data/contract';
 import { useOperationalMutation } from '../../data/queries';
-import { INVENTORY_STATUS, inventoryDiff, allCounted, isCounted, type Inventory } from '../../domain/materials';
+import { INVENTORY_STATUS, inventoryDiff, allCounted, isCounted, unitsValue, type Inventory } from '../../domain/materials';
 import { formatKop } from '../../domain/money';
 import { formatDate } from '../../domain/time';
 import { Badge, Button, Callout, Card, Empty, numClass, Segmented, SelectField, Table, TextField, useToast } from '../../ui';
@@ -39,13 +39,14 @@ export function InventoryTab({ view }: { view: MaterialsView }) {
               <th>Ответственный</th>
               <th>Результат</th>
               {manager && <th className={numClass}>Недостача</th>}
-              {manager && <th className={numClass}>Излишек</th>}
+              {manager && <th className={numClass}>Излишек и найденное</th>}
               <th>Статус</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((i) => {
-              const diff = inventoryDiff(i, view.materials);
+              const diff = inventoryDiff(i);
+              const extra = i.status === 'cancelled' ? 0 : (diff.overKop ?? 0) + (unitsValue(i.found, view.materials) ?? 0);
               return (
                 <tr key={i.id} className={i.status === 'cancelled' ? s.cancelled : undefined}>
                   <td>
@@ -58,7 +59,7 @@ export function InventoryTab({ view }: { view: MaterialsView }) {
                   <td>{i.responsible}</td>
                   <td>{resultText(i, diff)}</td>
                   {manager && <td className={numClass}>{diff.shortKop ? formatKop(diff.shortKop) : '—'}</td>}
-                  {manager && <td className={numClass}>{diff.overKop ? formatKop(diff.overKop) : '—'}</td>}
+                  {manager && <td className={numClass}>{extra ? formatKop(extra) : '—'}</td>}
                   <td>
                     <Badge tone={INVENTORY_STATUS[i.status].tone}>{INVENTORY_STATUS[i.status].label}</Badge>
                   </td>
@@ -75,8 +76,10 @@ export function InventoryTab({ view }: { view: MaterialsView }) {
 function resultText(i: Inventory, diff: { short: number; over: number }) {
   if (i.status === 'draft' && !allCounted(i.lines)) return `Посчитано ${i.lines.filter(isCounted).length} из ${i.lines.length}`;
   if (i.status === 'cancelled') return '—';
-  if (diff.short + diff.over === 0) return 'Всё сошлось';
-  return [diff.short > 0 && `не хватает: ${diff.short}`, diff.over > 0 && `лишнее: ${diff.over}`].filter(Boolean).join(', ') + ` (партий из ${i.lines.length})`;
+  const found = i.found.length > 0 && `найдено сверх учёта: ${i.found.length}`;
+  if (diff.short + diff.over === 0) return found || 'Всё сошлось';
+  const known = [diff.short > 0 && `не хватает: ${diff.short}`, diff.over > 0 && `лишнее: ${diff.over}`].filter(Boolean).join(', ') + ` (позиций из ${i.lines.length})`;
+  return found ? `${known}, ${found}` : known;
 }
 
 function NewInventoryForm({ view, warehouseId: initial, onClose }: { view: MaterialsView; warehouseId?: string; onClose: () => void }) {

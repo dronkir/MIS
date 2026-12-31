@@ -400,6 +400,7 @@ export interface FinAccount {
   id: Generated<string>;
   kind: string;
   name: string;
+  register_id: string | null;
   sort_order: Generated<number>;
 }
 
@@ -510,6 +511,18 @@ export interface Inventory {
   seq: number;
   status: string;
   warehouse_id: string;
+}
+
+export interface InventoryFound {
+  created_at: Generated<Timestamp>;
+  expiry: string | null;
+  fingerprint: Json;
+  id: Generated<string>;
+  idempotency_key: string;
+  inventory_id: string;
+  lot: Generated<string>;
+  material_id: string;
+  qty: number;
 }
 
 export interface InventoryLine {
@@ -954,23 +967,37 @@ export interface Specialty {
 
 export interface StockBatch {
   id: Generated<string>;
+  lot_id: Generated<string>;
   qty: number;
-  supply_line_id: string;
+  receipt_line_id: string | null;
+  supply_line_id: string | null;
   warehouse_id: string;
+}
+
+export interface StockLot {
+  expiry: string | null;
+  id: string | null;
+  lot: string | null;
+  material_id: string | null;
+  pack_price_kop: number | null;
+  position: number | null;
+  posting: number | null;
 }
 
 export interface StockMove {
   cancel_reason: string | null;
   cancelled_at: Timestamp | null;
   cancelled_by: string | null;
+  cause: string | null;
   clinic_id: string;
   created_at: Generated<Timestamp>;
   created_by: string;
   date: string;
-  fingerprint: Json;
+  fingerprint: Json | null;
   from_id: string;
   id: Generated<string>;
-  idempotency_key: string;
+  idempotency_key: string | null;
+  inventory_id: string | null;
   kind: string;
   posting: Generated<number>;
   reason: string | null;
@@ -984,6 +1011,32 @@ export interface StockMoveLot {
   position: number;
   qty: number;
   to_batch_id: string | null;
+}
+
+export interface StockReceipt {
+  clinic_id: string;
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  date: string;
+  id: Generated<string>;
+  inventory_id: string;
+  posting: Generated<number>;
+  prices_checked_at: Timestamp | null;
+  prices_checked_by: string | null;
+  seq: number;
+  warehouse_id: string;
+}
+
+export interface StockReceiptLine {
+  batch_id: string | null;
+  expiry: string | null;
+  id: Generated<string>;
+  lot: Generated<string>;
+  material_id: string;
+  pack_price_kop: number;
+  position: number;
+  qty: number;
+  receipt_id: string;
 }
 
 export interface Supplier {
@@ -1179,6 +1232,7 @@ export interface DB {
   health_form_current: HealthFormCurrent;
   icd10: Icd10;
   inventory: Inventory;
+  inventory_found: InventoryFound;
   inventory_line: InventoryLine;
   lead_source: LeadSource;
   ledger_entry: LedgerEntry;
@@ -1219,8 +1273,11 @@ export interface DB {
   shift_template: ShiftTemplate;
   specialty: Specialty;
   stock_batch: StockBatch;
+  stock_lot: StockLot;
   stock_move: StockMove;
   stock_move_lot: StockMoveLot;
+  stock_receipt: StockReceipt;
+  stock_receipt_line: StockReceiptLine;
   supplier: Supplier;
   supply: Supply;
   supply_line: SupplyLine;

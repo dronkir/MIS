@@ -3,16 +3,17 @@ import { sql } from 'kysely';
 import { ApiException, invalid, notFound } from '../../common/errors';
 import { type Db, InjectDb, type Trx } from '../../db/database';
 import { AuditService } from '../audit/audit.service';
-import type { Actor } from '../auth/actor';
+import { type Actor, can } from '../auth/actor';
 import { BooksService, denied } from '../books/books.service';
-import { CatalogService, moveNo, seesCost } from './catalog.service';
-import { type NewStockMoveDto, WRITEOFF_EXPIRED, WRITEOFF_REASONS, WRITEOFF_USED } from './materials.dto';
+import { CatalogService, moveNo } from './catalog.service';
+import { type NewStockMoveDto, WRITEOFF_REASONS } from './materials.dto';
 
 const now = sql<Date>`now()`;
 
 interface Lot {
   id: string;
-  supplyLineId: string;
+  supplyLineId: string | null;
+  receiptLineId: string | null;
   materialId: string;
   name: string;
   expiry: string | null;
@@ -43,7 +44,7 @@ export class StockService {
       } else if (!reason || !WRITEOFF_REASONS.includes(reason)) throw invalid('Укажите причину списания.');
 
       const materials = await this.catalog.rows(trx, actor, input.lines.map((l) => l.materialId));
-      const stock = (await this.lots(trx, from.id)).filter((lot) => fits(lot, input, today));
+      const stock = await this.lots(trx, from.id);
       const picked = input.lines.flatMap((l) => {
         let left = l.qty;
         const parts: { lot: Lot; qty: number }[] = [];
@@ -64,7 +65,7 @@ export class StockService {
         .executeTakeFirstOrThrow();
       for (const [position, { lot, qty }] of picked.entries()) {
         await this.change(trx, lot.id, -qty);
-        const target = to && (await this.put(trx, lot.supplyLineId, to.id, qty));
+        const target = to && (await this.put(trx, lot, to.id, qty));
         await trx.insertInto('stock_move_lot').values({ move_id: id, batch_id: lot.id, position, to_batch_id: target, qty }).execute();
       }
       await this.log(trx, actor, 'create', 'stock_move', id, `${moveNo(seq)}: ${to ? `перемещение ${from.name} → ${to.name}` : `списание со склада «${from.name}», ${reason}`}`);
@@ -77,14 +78,15 @@ export class StockService {
       const { today } = await this.books.lock(trx, actor);
       const m = await trx.selectFrom('stock_move').selectAll().where('id', '=', id).where('clinic_id', '=', actor.clinicId).executeTakeFirst();
       if (!m) throw notFound('Документ не найден.');
+      if (m.inventory_id) throw new ApiException('ALREADY_COUNTED', 'Списание создано инвентаризацией, отдельно его не отменяют. Ошибку исправляет новая инвентаризация.');
       if (m.cancelled_at) throw new ApiException('INVALID_STATUS', 'Документ уже отменён.');
       // Ассистент исправляет свою свежую ошибку, остальное — управляющая: иначе недостачу можно спрятать задним числом.
-      if (!seesCost(actor) && (m.created_by !== actor.userId || m.date !== today)) throw denied('Ассистент отменяет только свои документы за сегодня. Остальные отменяет управляющая.');
+      if (!can(actor, 'finance.manage') && (m.created_by !== actor.userId || m.date !== today)) throw denied('Ассистент отменяет только свои документы за сегодня. Остальные отменяет управляющая.');
       await this.catalog.assertNotCounted(trx, m.posting, [m.from_id, m.to_id]);
       const lots = await trx
         .selectFrom('stock_move_lot as x')
         .innerJoin('stock_batch as b', 'b.id', 'x.batch_id')
-        .innerJoin('supply_line as l', 'l.id', 'b.supply_line_id')
+        .innerJoin('stock_lot as l', 'l.id', 'b.lot_id')
         .innerJoin('material as m', 'm.id', 'l.material_id')
         .select(['x.batch_id', 'x.to_batch_id', 'x.qty', 'm.name'])
         .where('x.move_id', '=', id)
@@ -104,14 +106,13 @@ export class StockService {
   private async lots(trx: Trx, warehouseId: string): Promise<Lot[]> {
     return trx
       .selectFrom('stock_batch as b')
-      .innerJoin('supply_line as l', 'l.id', 'b.supply_line_id')
-      .innerJoin('supply as s', 's.id', 'l.supply_id')
+      .innerJoin('stock_lot as l', 'l.id', 'b.lot_id')
       .innerJoin('material as m', 'm.id', 'l.material_id')
-      .select(['b.id', 'b.supply_line_id as supplyLineId', 'l.material_id as materialId', 'm.name', 'l.expiry', 'b.qty'])
+      .select(['b.id', 'b.supply_line_id as supplyLineId', 'b.receipt_line_id as receiptLineId', 'l.material_id as materialId', 'm.name', 'l.expiry', 'b.qty'])
       .where('b.warehouse_id', '=', warehouseId)
       .where('b.qty', '>', 0)
       .orderBy(sql`l.expiry NULLS LAST`)
-      .orderBy('s.posting')
+      .orderBy('l.posting')
       .orderBy('l.position')
       .execute();
   }
@@ -122,11 +123,11 @@ export class StockService {
     return done !== undefined;
   }
 
-  private async put(trx: Trx, supplyLineId: string, warehouseId: string, qty: number): Promise<string> {
+  private async put(trx: Trx, lot: Lot, warehouseId: string, qty: number): Promise<string> {
     const { id } = await trx
       .insertInto('stock_batch')
-      .values({ supply_line_id: supplyLineId, warehouse_id: warehouseId, qty })
-      .onConflict((c) => c.columns(['supply_line_id', 'warehouse_id']).doUpdateSet({ qty: sql`stock_batch.qty + excluded.qty` }))
+      .values({ supply_line_id: lot.supplyLineId, receipt_line_id: lot.receiptLineId, warehouse_id: warehouseId, qty })
+      .onConflict((c) => c.columns(['lot_id', 'warehouse_id']).doUpdateSet({ qty: sql`stock_batch.qty + excluded.qty` }))
       .returning('id')
       .executeTakeFirstOrThrow();
     return id;
@@ -135,12 +136,4 @@ export class StockService {
   private log(trx: Trx, actor: Actor, action: string, entity: string, id: string, summary: string): Promise<void> {
     return this.audit.write(trx, actor, { action, entity, entityId: id, summary });
   }
-}
-
-/** Просроченное можно только списать; «Истёк срок годности» — только просроченное. */
-function fits(lot: Lot, { kind, reason }: NewStockMoveDto, today: string): boolean {
-  const expired = lot.expiry !== null && lot.expiry < today;
-  if (kind === 'writeoff' && reason === WRITEOFF_EXPIRED) return expired;
-  if (kind === 'transfer' || reason === WRITEOFF_USED) return !expired;
-  return true;
 }

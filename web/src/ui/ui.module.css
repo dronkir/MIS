@@ -305,7 +305,9 @@ textarea.control {
 }
 
 /* ---------- Таблица ---------- */
+/* position: иначе скрытые подписи внутри широкой таблицы растягивают страницу на телефоне. */
 .tableWrap {
+  position: relative;
   overflow-x: auto;
   border: 1px solid var(--c-border);
   border-radius: var(--radius-l);

@@ -38,8 +38,6 @@ const user = (id: string, employeeId: string, login: string, roles: RoleCode[], 
 });
 
 export const MANAGER_USER_ID = 'u-gromova';
-/** Врач, с которым ассистент работает в смене. */
-export const ASSISTED_DOCTOR_ID = 'd-orlova';
 
 /** Пароль всех заранее заведённых входов демо. Созданным в разделе «Сотрудники» выдаётся временный. */
 export const DEMO_PASSWORD = 'minimis-demo';

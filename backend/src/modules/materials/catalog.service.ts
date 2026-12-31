@@ -23,6 +23,7 @@ import type {
 export const orderNo = (seq: number) => docNo('З', seq);
 export const supplyNo = (seq: number) => docNo('П', seq);
 export const moveNo = (seq: number) => docNo('М', seq);
+export const receiptNo = (seq: number) => docNo('ОП', seq);
 export const inventoryNo = (seq: number) => docNo('И', seq);
 
 /** Управляющая: видит закупочные цены, согласует заказы. */
@@ -47,7 +48,7 @@ export class CatalogService {
 
   // ---------------------------------------------------------------- чтение
 
-  async view(trx: Trx, actor: Actor): Promise<Omit<MaterialsDto, 'inventories' | 'responsibles'>> {
+  async view(trx: Trx, actor: Actor): Promise<Omit<MaterialsDto, 'inventories' | 'responsibles' | 'receipts'>> {
     return {
       materials: await this.materials(trx, actor),
       warehouses: await trx.selectFrom('warehouse').select(['id', 'name']).where('clinic_id', '=', actor.clinicId).orderBy('sort_order').orderBy('created_at').execute(),
@@ -67,16 +68,16 @@ export class CatalogService {
   private async batches(trx: Trx, actor: Actor): Promise<BatchDto[]> {
     const rows = await trx
       .selectFrom('stock_batch as b')
-      .innerJoin('supply_line as l', 'l.id', 'b.supply_line_id')
+      .innerJoin('stock_lot as l', 'l.id', 'b.lot_id')
       .innerJoin('warehouse as w', 'w.id', 'b.warehouse_id')
-      .select(['b.id', 'b.warehouse_id', 'b.qty', 'b.supply_line_id', 'l.material_id', 'l.lot', 'l.expiry', 'l.pack_price_kop'])
+      .select(['b.id', 'b.warehouse_id', 'b.qty', 'b.supply_line_id', 'b.receipt_line_id', 'l.material_id', 'l.lot', 'l.expiry', 'l.pack_price_kop'])
       .where('w.clinic_id', '=', actor.clinicId)
       .where('b.qty', '>', 0)
       .orderBy('l.material_id')
       .orderBy(sql`l.expiry NULLS LAST`)
       .orderBy('b.id')
       .execute();
-    return rows.map((b) => ({ id: b.id, materialId: b.material_id, warehouseId: b.warehouse_id, qty: b.qty, supplyLineId: b.supply_line_id, ...lotOf(b), ...price(actor, b.pack_price_kop) }));
+    return rows.map((b) => ({ id: b.id, materialId: b.material_id, warehouseId: b.warehouse_id, qty: b.qty, supplyLineId: b.supply_line_id ?? undefined, receiptLineId: b.receipt_line_id ?? undefined, ...lotOf(b), ...price(actor, b.pack_price_kop) }));
   }
 
   private async orders(trx: Trx, actor: Actor): Promise<MaterialOrderDto[]> {
@@ -126,7 +127,7 @@ export class CatalogService {
       .selectFrom('stock_move_lot as x')
       .innerJoin('stock_move as m', 'm.id', 'x.move_id')
       .innerJoin('stock_batch as b', 'b.id', 'x.batch_id')
-      .innerJoin('supply_line as l', 'l.id', 'b.supply_line_id')
+      .innerJoin('stock_lot as l', 'l.id', 'b.lot_id')
       .select(['x.move_id', 'x.batch_id', 'x.to_batch_id', 'x.qty', 'l.material_id', 'l.lot', 'l.expiry'])
       .where('m.clinic_id', '=', actor.clinicId)
       .orderBy('x.position')
@@ -141,6 +142,8 @@ export class CatalogService {
       fromId: m.from_id,
       toId: m.to_id ?? undefined,
       reason: m.reason ?? undefined,
+      inventoryId: m.inventory_id ?? undefined,
+      cause: m.cause ?? undefined,
       lines: [...groupBy(byMove.get(m.id) ?? [], (x) => x.material_id)].map(
         ([materialId, xs]): MoveLineDto => ({ materialId, qty: xs.reduce((n, x) => n + x.qty, 0), lots: xs.map((x) => ({ batchId: x.batch_id, toBatchId: x.to_batch_id ?? undefined, qty: x.qty, ...lotOf(x) })) }),
       ),

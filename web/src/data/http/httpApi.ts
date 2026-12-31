@@ -263,7 +263,11 @@ const billing: BillingApi = {
 
 const created = <T extends { createdAt: string }>(x: T): T => ({ ...x, createdAt: clinicTime(x.createdAt) });
 
-const backoffice: BackofficeApi = {
+/**
+ * Решения 30.12 (правка и отправка заказа, подсчёт по материалам без серий, цены и характеристики в поступлении)
+ * пока проверяются в демо. На сервере этих методов ещё нет, и он требует серию у лекарств.
+ */
+const backoffice: Omit<BackofficeApi, 'updateOrder' | 'sendOrder' | 'saveSupplyPrices' | 'saveInventoryCounts' | 'createSupply'> = {
   finance: () => call(http.GET('/api/v1/finance')),
   createFinOperation: ({ idempotencyKey, ...body }) => call(http.POST('/api/v1/finance/operations', { ...keyed(idempotencyKey), body })),
   cancelFinOperation: (id, reason) => call(http.POST('/api/v1/finance/operations/{id}/cancel', { ...byId(id), body: { reason } })),
@@ -282,17 +286,18 @@ const backoffice: BackofficeApi = {
   addMaterial: ({ name, category, unit, packUnit, packSize, minQty, medicine }) => call(http.POST('/api/v1/materials', { body: { name, category, unit, packUnit, packSize, minQty, medicine } })),
   updateMaterial: (id, { name, category, minQty, medicine }) => call(http.PATCH('/api/v1/materials/{id}', { ...byId(id), body: { name, category, minQty, medicine } })),
   addWarehouse: (name) => call(http.POST('/api/v1/warehouses', { body: { name } })),
-  createOrder: ({ idempotencyKey, ...body }) => call(http.POST('/api/v1/material-orders', { ...keyed(idempotencyKey), body })),
-  decideOrder: (id, approve, reason) => call(http.POST('/api/v1/material-orders/{id}/decision', { ...byId(id), body: { approve, reason } })),
+  createOrder: ({ idempotencyKey, supplier, comment, lines }) =>
+    call(http.POST('/api/v1/material-orders', { ...keyed(idempotencyKey), body: { supplier, comment, lines: lines.map(({ materialId, packs }) => ({ materialId, packs })) } })),
   cancelOrder: (id, reason) => call(http.POST('/api/v1/material-orders/{id}/cancel', { ...byId(id), body: { reason } })),
-  createSupply: (body) => call(http.POST('/api/v1/supplies', { body })),
   checkSupplyPrices: (id, prices) => call(http.POST('/api/v1/supplies/{id}/check-prices', { ...byId(id), body: { prices } })),
   cancelSupply: (id, reason) => call(http.POST('/api/v1/supplies/{id}/cancel', { ...byId(id), body: { reason } })),
   createStockMove: ({ idempotencyKey, ...body }) => call(http.POST('/api/v1/stock-moves', { ...keyed(idempotencyKey), body })),
   cancelStockMove: (id, reason) => call(http.POST('/api/v1/stock-moves/{id}/cancel', { ...byId(id), body: { reason } })),
   createInventory: ({ idempotencyKey, ...body }) => call(http.POST('/api/v1/inventories', { ...keyed(idempotencyKey), body })),
-  saveInventoryCounts: (id, counts) => call(http.PATCH('/api/v1/inventories/{id}/counts', { ...byId(id), body: { counts } })),
-  applyInventory: (id) => call(http.POST('/api/v1/inventories/{id}/apply', byId(id))),
+  addFoundBatch: (id, { idempotencyKey, ...body }) => call(http.POST('/api/v1/inventories/{id}/found', { params: { path: { id }, header: { 'Idempotency-Key': idempotencyKey } }, body: { ...body, lot: '' } })),
+  removeFoundBatch: (id, foundId) => call(http.DELETE('/api/v1/inventories/{id}/found/{foundId}', { params: { path: { id, foundId } } })),
+  checkReceiptPrices: (id, prices) => call(http.POST('/api/v1/stock-receipts/{id}/check-prices', { ...byId(id), body: { prices } })),
+  applyInventory: (id, shortageCause) => call(http.POST('/api/v1/inventories/{id}/apply', { ...byId(id), body: { shortageCause } })),
   cancelInventory: (id, reason) => call(http.POST('/api/v1/inventories/{id}/cancel', { ...byId(id), body: { reason } })),
 };
 

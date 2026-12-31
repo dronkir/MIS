@@ -51,15 +51,15 @@ it('снятая отметка «Пришёл» убирает и пригла�
   expect((await visit('p-sokolov')).called).toBeUndefined();
 });
 
-it('приглашает тот, кто отмечает приход: врач, ассистент, но не оператор', async () => {
+it('приглашает тот, кто отмечает приход: врач, но не оператор и не ассистент', async () => {
   const a = await visit('p-sokolov');
   as('operator');
   await expect(api.invite(a.id, a.version)).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
   await expect(api.board()).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
   as('assistant', 'd-orlova');
-  await api.invite(a.id, a.version);
+  await expect(api.invite(a.id, a.version)).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
   as('doctor', 'd-orlova');
-  await api.invite(a.id, (await visit('p-sokolov')).version);
+  await api.invite(a.id, a.version);
 });
 
 it('в занятый кабинет и без отметки «Пришёл» пригласить нельзя, а без документов можно: их оформят в кабинете', async () => {

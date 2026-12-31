@@ -259,7 +259,7 @@ export function createStaffMock({ require, audit, nextId, delay, who, viewerUser
       name: shortNameOf(e),
       roles: u.roles,
       permissions: [...new Set(u.roles.flatMap((r) => ROLE_PERMISSIONS[r]))],
-      doctorId: e.position === 'doctor' ? e.id : u.roles.includes('assistant') ? sx.ASSISTED_DOCTOR_ID : undefined,
+      doctorId: e.position === 'doctor' ? e.id : undefined,
       mustChangePassword: u.mustChangePassword,
     };
   };

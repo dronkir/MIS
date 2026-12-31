@@ -12,7 +12,7 @@ import { ChangeModal } from './ChangeModal';
 import s from './roster.module.css';
 import { RosterGrid } from './RosterGrid';
 
-/** ГРФ: график месяца, который после утверждения становится табелем. Черновик ведут управляющая и ассистент, утверждает и правит табель управляющая. */
+/** ГРФ: график месяца, который после утверждения становится табелем. Черновик ведёт, утверждает и правит табель управляющая. */
 export function RosterPage() {
   const { today, can } = useSession();
   const params = useParams();

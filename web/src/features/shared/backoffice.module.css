@@ -55,7 +55,7 @@
 }
 .line {
   display: grid;
-  grid-template-columns: minmax(220px, 2fr) repeat(3, minmax(110px, 1fr)) auto;
+  grid-template-columns: minmax(200px, 2fr) minmax(160px, 2fr) repeat(2, minmax(100px, 1fr)) auto;
   gap: 10px;
   align-items: start;
   padding-bottom: 10px;
@@ -63,6 +63,9 @@
 }
 .lineShort {
   grid-template-columns: minmax(220px, 2fr) minmax(110px, 1fr) auto;
+}
+.lineOrder {
+  grid-template-columns: minmax(220px, 2fr) repeat(2, minmax(110px, 1fr)) auto;
 }
 /* Кнопка строки стоит вровень с полем, а не с подписью. */
 .line > button {
@@ -88,9 +91,17 @@
   font-size: 12px;
   color: var(--c-text-2);
 }
+.letter {
+  margin: 4px 0 0;
+  padding: 12px;
+  border: 1px solid var(--c-divider);
+  border-radius: 8px;
+  white-space: pre-wrap;
+}
 @media (max-width: 760px) {
   .line,
-  .lineShort {
+  .lineShort,
+  .lineOrder {
     grid-template-columns: 1fr;
   }
   .line > button {

@@ -39,6 +39,7 @@ export class Client {
   post = (path: string, body?: unknown) => this.send('POST', path, body);
   patch = (path: string, body?: unknown) => this.send('PATCH', path, body);
   put = (path: string, body?: unknown) => this.send('PUT', path, body);
+  del = (path: string) => this.send('DELETE', path);
 }
 
 export interface TestPerson {

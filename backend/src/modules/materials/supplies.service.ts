@@ -7,7 +7,7 @@ import { AuditService } from '../audit/audit.service';
 import type { Actor } from '../auth/actor';
 import { BooksService } from '../books/books.service';
 import { SettlementsService } from '../finance/settlements';
-import { CatalogService, orderNo, seesCost, supplyNo } from './catalog.service';
+import { CatalogService, orderNo, supplyNo } from './catalog.service';
 import type { CheckPricesDto, NewSupplyDto } from './materials.dto';
 
 const now = sql<Date>`now()`;
@@ -26,7 +26,6 @@ export class SuppliesService {
   /** Повторное нажатие не примет товар дважды: такая накладная уже есть. */
   async create(actor: Actor, input: NewSupplyDto): Promise<void> {
     // Без заказа товар принимает только управляющая: иначе в обход согласования можно купить что угодно.
-    if (!input.orderId && !seesCost(actor)) throw new ApiException('ORDER_REQUIRED', 'Принять товар можно только по согласованному заказу.');
     await this.db.transaction().execute(async (trx) => {
       const books = await this.books.lock(trx, actor);
       this.books.assertNotFuture(books, input.date);

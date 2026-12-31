@@ -8,12 +8,13 @@ import { MaterialsController } from './materials.controller';
 import { MaterialsReader } from './materials.reader';
 import { OrdersService } from './orders.service';
 import { StockUsageModule } from './stock-usage.reader';
+import { ReceiptsService } from './receipts.service';
 import { StockService } from './stock.service';
 import { SuppliesService } from './supplies.service';
 
 @Module({
   imports: [AuthModule, BooksModule, SettlementsModule, StockUsageModule],
   controllers: [MaterialsController],
-  providers: [CatalogService, OrdersService, SuppliesService, StockService, InventoryService, MaterialsReader],
+  providers: [CatalogService, OrdersService, SuppliesService, StockService, InventoryService, ReceiptsService, MaterialsReader],
 })
 export class MaterialsModule {}

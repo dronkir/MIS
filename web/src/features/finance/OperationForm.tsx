@@ -31,6 +31,7 @@ export function OperationForm({ kind, view, supplyId: initialSupply, onDone }: {
 
   const amountKop = parseRub(amount);
   const account = view.accounts.find((a) => a.id === accountId);
+  const till = [account, kind === 'transfer' ? view.accounts.find((a) => a.id === toAccountId) : undefined].find((a) => a?.kind === 'till');
   const payables = view.payables.filter((p) => p.checked && p.dueKop > 0);
   const prepayment = kind === 'expense' && category === MATERIALS_CATEGORY && !supplyId;
   const ready = amountKop > 0 && Boolean(date) && (kind === 'transfer' ? accountId !== toAccountId : Boolean(category)) && !(prepayment && !counterparty.trim());
@@ -126,8 +127,8 @@ export function OperationForm({ kind, view, supplyId: initialSupply, onDone }: {
         )}
         <TextField label={category === 'Прочее' ? 'Комментарий *' : 'Комментарий'} value={comment} onChange={(e) => setComment(e.target.value)} />
       </div>
-      {(accountId === accountOf('till') || (kind === 'transfer' && toAccountId === accountOf('till'))) && (
-        <Callout tone="warn">Внесение и выдачу наличных из кассы ресепшена проведите и на ККТ, иначе Z-отчёт не сойдётся с остатком.</Callout>
+      {till && (
+        <Callout tone="warn">{till.name}. Внесение и выдачу наличных проведите и на ККТ этого кабинета, иначе Z-отчёт не сойдётся с остатком.</Callout>
       )}
       <div className={s.formActions}>
         <Button variant="primary" onClick={submit} disabled={!ready || create.isPending}>

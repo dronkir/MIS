@@ -152,7 +152,7 @@ describeApi('Пациенты (ПАЦ)', (clinic) => {
     expect((await mark(operator, 'ids_therapy')).body.code).toBe('PERMISSION_DENIED');
     expect((await mark(assistant, 'ids_therapy')).body.code).toBe('PERMISSION_DENIED');
     expect((await mark(admin, 'health_form')).status).toBe(422);
-    for (const [c, kind, action] of [[admin, 'contract'], [admin, 'contract'], [admin, 'contract', 'scan'], [assistant, 'pd_consent'], [admin, 'reminders_consent'], [doctor, 'ids_therapy']] as [Client, string, string?][]) {
+    for (const [c, kind, action] of [[admin, 'contract'], [admin, 'contract'], [admin, 'contract', 'scan'], [doctor, 'pd_consent'], [admin, 'reminders_consent'], [doctor, 'ids_therapy']] as [Client, string, string?][]) {
       expect((await mark(c, kind, action)).status).toBe(204);
     }
     const s = await card(admin, id);
@@ -219,7 +219,7 @@ describeApi('Пациенты (ПАЦ)', (clinic) => {
     expect(s.patient.phone).toBe(before);
     expect(s.submission).toMatchObject({ channel: 'kiosk', data: { phone: '+79119990002', address: 'Тверь' } });
     expect(s.submission.data).not.toHaveProperty('lastName');
-    expect(await card(assistant, id)).toHaveProperty('submission');
+    expect(await card(doctor, id)).toHaveProperty('submission');
     expect(await card(operator, id)).toHaveProperty('submission');
 
     const url = `/patients/${id}/submissions/${s.submission.id}/review`;
@@ -259,7 +259,7 @@ describeApi('Пациенты (ПАЦ)', (clinic) => {
     expect(a.patient).not.toHaveProperty('healthForm');
     expect(a.patient.documents.map((d: { kind: string }) => d.kind)).toContain('health_form');
     expect(JSON.stringify(a)).not.toContain('2 типа');
-    expect((await card(assistant, id)).patient.medicalAlerts).toEqual(['Сахарный диабет: 2 типа']);
+    expect((await card(doctor, id)).patient.medicalAlerts).toEqual(['Сахарный диабет: 2 типа']);
   });
 
   it('врач не видит телефон и почту и не узнаёт их поиском, проверкой данных и правкой (30.12)', async () => {
@@ -276,8 +276,8 @@ describeApi('Пациенты (ПАЦ)', (clinic) => {
     for (const body of [{ phone: '+7 933 111-22-55' }, { email: 'x@example.test' }]) expect((await doctor.patch(`/patients/${id}`, body)).body.code).toBe('PERMISSION_DENIED');
     expect((await doctor.patch(`/patients/${id}`, { address: 'Тверь' })).status).toBe(204);
 
-    expect((await assistant.get('/patients?q=9331112233')).body).toMatchObject([{ id, phone: '+79331112233' }]);
-    expect(await card(assistant, id)).toMatchObject({ patient: { phone: '+79331112233', email: 'hidden@example.test' }, submission: { data: { phone: '+79331112244' } } });
+    expect((await admin.get('/patients?q=9331112233')).body).toMatchObject([{ id, phone: '+79331112233' }]);
+    expect(await card(admin, id)).toMatchObject({ patient: { phone: '+79331112233', email: 'hidden@example.test' }, submission: { data: { phone: '+79331112244' } } });
   });
 
   it('каждая роль получает отказ там, где права нет', async () => {
@@ -308,8 +308,8 @@ describeApi('Пациенты (ПАЦ)', (clinic) => {
     expect(await denied(await clinic.as('manager'))).toEqual(['ids', ...medical]);
     expect(await denied(operator)).toEqual(['ids', ...medical]);
     expect(await denied(doctor)).toEqual(['create', 'markers']);
-    // Медицинские сведения ассистент только смотрит (22.12), а документы и данные для договора оформляет (29.12).
-    expect(await denied(assistant)).toEqual(['create', 'markers', 'complaint', 'resolve', 'ids', ...medical]);
+    // Пациенты ассистенту закрыты (решение 30.12).
+    expect(await denied(assistant)).toEqual(Object.keys(calls));
     expect((await clinic.anonymous().get('/patients')).status).toBe(401);
   });
 });
