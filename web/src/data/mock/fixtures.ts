@@ -353,11 +353,11 @@ export const waitlist: WaitlistEntry[] = [
   {
     id: 'w-1',
     patientId: 'p-orlov',
+    taskType: 'Первичный приём',
     specialty: 'хирург',
     doctorId: 'd-novikov',
     date: DEMO_TODAY,
     complaint: 'Консультация по имплантации',
-   
     note: 'Удобно после 18:00',
     status: 'waiting',
     createdAt: at('2027-02-05', '16:20'),
@@ -366,10 +366,10 @@ export const waitlist: WaitlistEntry[] = [
   {
     id: 'w-2',
     patientId: 'p-pavlov',
+    taskType: 'Первичный приём',
     specialty: 'хирург',
     date: DEMO_TODAY,
     complaint: 'Сломался зуб, острый край режет язык',
-   
     note: 'Любой хирург, готов прийти по звонку за 30 минут',
     status: 'waiting',
     createdAt: today('09:15'),
@@ -378,6 +378,7 @@ export const waitlist: WaitlistEntry[] = [
   {
     id: 'w-3',
     patientId: 'p-egorova',
+    taskType: 'Продолжение лечения',
     specialty: 'ортопед',
     doctorId: 'd-belov',
     date: addDays(DEMO_TODAY, 5),
@@ -389,6 +390,7 @@ export const waitlist: WaitlistEntry[] = [
   {
     id: 'w-4',
     patientId: 'p-borisov',
+    taskType: 'Продолжение лечения',
     specialty: 'терапевт',
     doctorId: 'd-orlova',
     date: addDays(DEMO_TODAY, 1),
@@ -400,6 +402,7 @@ export const waitlist: WaitlistEntry[] = [
   {
     id: 'w-5',
     patientId: 'p-krylova',
+    taskType: 'Первичный приём',
     specialty: 'хирург',
     doctorId: 'd-zhukova',
     date: addDays(DEMO_TODAY, 4),
@@ -411,6 +414,7 @@ export const waitlist: WaitlistEntry[] = [
   {
     id: 'w-6',
     patientId: 'p-ershov',
+    taskType: 'Перезвонить пациенту',
     specialty: 'терапевт',
     date: addDays(DEMO_TODAY, 2),
     complaint: 'Выпала пломба',
@@ -418,6 +422,30 @@ export const waitlist: WaitlistEntry[] = [
     status: 'waiting',
     createdAt: today('10:05'),
     createdBy: 'Иванова А.',
+  },
+  // Закрытые: чем закончилась задача, видно в листе и в карточке пациента.
+  {
+    id: 'w-7',
+    patientId: 'p-smirnova',
+    taskType: 'Профосмотр и гигиена',
+    specialty: 'терапевт',
+    date: '2027-02-04',
+    note: 'Просила напомнить про гигиену',
+    status: 'removed',
+    createdAt: at('2027-01-28', '14:10'),
+    createdBy: 'Иванова А.',
+    closed: { at: at('2027-02-03', '11:30'), by: 'Иванова А.', reason: 'Записался сам', comment: 'Позвонила сама, записали к Орловой.' },
+  },
+  {
+    id: 'w-8',
+    patientId: 'p-orlov',
+    taskType: 'Перезвонить пациенту',
+    specialty: 'терапевт',
+    date: '2027-02-02',
+    status: 'removed',
+    createdAt: at('2027-01-29', '10:00'),
+    createdBy: 'Иванова А.',
+    closed: { at: at('2027-02-02', '18:40'), by: 'Иванова А.', reason: 'Не дозвонились', comment: 'Три звонка за два дня, не отвечает. По имплантации связался сам 05.02.' },
   },
 ];
 

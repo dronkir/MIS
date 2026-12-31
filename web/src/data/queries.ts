@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, DATA_SOURCE } from './api';
 import { kioskCashbox } from './kiosk';
-import { ApiError, type FreeDaysQuery, type ReportQuery, type ScheduleFilter } from './contract';
+import { ApiError, type FreeDaysQuery, type ReportQuery, type ScheduleFilter, type WaitlistQuery } from './contract';
 
 /** Ключи запросов в одном месте: инвалидация после мутаций не должна расходиться со списком запросов. */
 export const qk = {
@@ -36,7 +36,7 @@ export const qk = {
   range: (from: string, to: string) => ['range', from, to] as const,
   load: (from: string, to: string, f: ScheduleFilter) => ['load', from, to, f.doctorId ?? '', f.specialty ?? '', f.roomId ?? ''] as const,
   freeDays: (q: FreeDaysQuery) => ['free-days', q] as const,
-  waitlist: ['waitlist'] as const,
+  waitlist: (q: WaitlistQuery) => ['waitlist', q.scope ?? 'open', q.patientId ?? ''] as const,
   finance: ['finance'] as const,
   materials: ['materials'] as const,
   report: (q: ReportQuery) => ['report', q] as const,
@@ -171,7 +171,7 @@ export const useLoad = (from: string, to: string, filter: ScheduleFilter, enable
   useQuery({ queryKey: qk.load(from, to, filter), queryFn: () => api.load(from, to, filter), enabled });
 export const useFreeDays = (q: FreeDaysQuery, enabled = true) =>
   useQuery({ queryKey: qk.freeDays(q), queryFn: () => api.freeDays(q), enabled, refetchInterval: 30_000 });
-export const useWaitlist = (enabled = true) => useQuery({ queryKey: qk.waitlist, queryFn: api.waitlist, enabled });
+export const useWaitlist = (enabled = true, q: WaitlistQuery = {}) => useQuery({ queryKey: qk.waitlist(q), queryFn: () => api.waitlist(q), enabled });
 export const useFinance = () => useQuery({ queryKey: qk.finance, queryFn: api.finance, refetchInterval: 60_000 });
 export const useMaterials = () => useQuery({ queryKey: qk.materials, queryFn: api.materials, refetchInterval: 60_000 });
 export const useReport = (q: ReportQuery) =>

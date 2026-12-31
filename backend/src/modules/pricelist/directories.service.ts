@@ -10,6 +10,9 @@ import type { IdDto } from './pricelist.dto';
 /** ДНВ-03: раздел K00–K14 и четыре кода из других классов. Остальное стоматологу не показываем. */
 export const DENTAL_ICD10 = /^(K0\d|K1[0-4])(\.\d)?$|^(Z01\.2|Z46\.3|S02\.5|S03\.2)$/;
 
+type ListTable = 'waitlist_task_type' | 'waitlist_remove_reason';
+const LIST_LABEL: Record<ListTable, string> = { waitlist_task_type: 'тип задачи листа ожидания', waitlist_remove_reason: 'причина снятия с листа ожидания' };
+
 /**
  * Справочники АДМ-02: причины отмен и переносов, источники записи, МКБ-10. Общие для всех филиалов.
  * Значения не удаляются и не переименовываются: на них ссылается история визитов.
@@ -28,6 +31,12 @@ export class DirectoriesService {
 
   async leadSources(): Promise<LeadSourceDto[]> {
     const rows = await this.db.selectFrom('lead_source').selectAll().orderBy('sort_order').orderBy('name').execute();
+    return rows.map((r) => ({ id: r.id, name: r.name, active: r.is_active }));
+  }
+
+  /** Справочники листа ожидания: типы задач и причины снятия. */
+  async waitlistList(table: ListTable): Promise<LeadSourceDto[]> {
+    const rows = await this.db.selectFrom(table).selectAll().orderBy('sort_order').orderBy('name').execute();
     return rows.map((r) => ({ id: r.id, name: r.name, active: r.is_active }));
   }
 
@@ -60,6 +69,18 @@ export class DirectoriesService {
     const r = await trx.selectFrom('lead_source').select('id').where('name', '=', name).where('is_active', '=', true).executeTakeFirst();
     if (!r) throw invalid('Выберите источник из списка.');
     return r.id;
+  }
+
+  async waitlistTaskTypeId(trx: Trx, name: string): Promise<string> {
+    const r = await trx.selectFrom('waitlist_task_type').select('id').where('name', '=', name).where('is_active', '=', true).executeTakeFirst();
+    if (!r) throw invalid('Выберите тип задачи из списка.');
+    return r.id;
+  }
+
+  async waitlistRemoveReason(trx: Trx, name: string): Promise<{ id: string; code: string; name: string }> {
+    const r = await trx.selectFrom('waitlist_remove_reason').select(['id', 'code', 'name']).where('name', '=', name).where('is_active', '=', true).executeTakeFirst();
+    if (!r) throw invalid('Выберите причину из списка.');
+    return r;
   }
 
   /** Коды → названия из справочника. Рубрику с подрубриками и выключенный код не принимает. */
@@ -125,6 +146,30 @@ export class DirectoriesService {
     });
   }
 
+  addWaitlistValue(actor: Actor, table: ListTable, name: string): Promise<IdDto> {
+    return this.change(async (trx) => {
+      await this.assertNew(trx, table, name);
+      const r = await trx
+        .insertInto(table)
+        .values({ code: sql<string>`'custom_' || gen_random_uuid()`, name, sort_order: 50 })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await this.log(trx, actor, table, r.id, 'create', `${LIST_LABEL[table]} «${name}»: добавлено`);
+      return r;
+    });
+  }
+
+  setWaitlistValueActive(actor: Actor, table: ListTable, id: string, active: boolean): Promise<void> {
+    return this.change(async (trx) => {
+      const r = await trx.updateTable(table).set({ is_active: active }).where('id', '=', id).returning('name').executeTakeFirst();
+      if (!r) throw notFound('Значение не найдено.');
+      if (!(await trx.selectFrom(table).select('id').where('is_active', '=', true).executeTakeFirst())) {
+        throw new ApiException('LAST_VALUE', 'Хотя бы одно значение должно остаться: без него задачу не внести и не снять.');
+      }
+      await this.log(trx, actor, table, id, 'update', `${LIST_LABEL[table]} «${r.name}»: ${active ? 'включено' : 'выключено'}`);
+    });
+  }
+
   /**
    * Коды из официального файла НСИ Минздрава (OID 1.2.643.5.1.13.13.11.1005). Загружается только стоматологический
    * раздел. Кода нет в файле — остаётся как есть: на него могут ссылаться закрытые приёмы.
@@ -173,7 +218,7 @@ export class DirectoriesService {
     return this.audit.write(trx, actor, { action, entity, entityId, summary });
   }
 
-  private async assertNew(trx: Trx, table: 'cancel_reason' | 'lead_source', name: string): Promise<void> {
+  private async assertNew(trx: Trx, table: 'cancel_reason' | 'lead_source' | ListTable, name: string): Promise<void> {
     const twin = await trx.selectFrom(table).select('is_active').where(sql`lower(name)`, '=', name.toLowerCase()).executeTakeFirst();
     if (twin) throw new ApiException('DUPLICATE', twin.is_active ? 'Такое значение уже есть.' : 'Такое значение есть среди выключенных: включите его.');
   }

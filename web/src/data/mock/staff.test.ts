@@ -82,7 +82,7 @@ describe('Увольнение', () => {
     const days = await api.range('2027-02-08', '2027-02-27');
     for (const d of days)
       for (const a of d.appointments.filter((x) => x.doctorId === 'd-novikov' && ['booked', 'confirmed', 'arrived'].includes(x.status))) await api.setStatus(a.id, 'cancelled', a.version, 'Другое');
-    for (const w of (await api.waitlist()).filter((x) => x.doctorId === 'd-novikov')) await api.removeFromWaitlist(w.id, 'тест');
+    for (const w of (await api.waitlist()).filter((x) => x.doctorId === 'd-novikov')) await api.removeFromWaitlist(w.id, 'Передумал');
     await api.dismissEmployee('d-novikov', 'По собственному желанию');
 
     expect(await userOf('d-novikov')).toMatchObject({ blocked: true });

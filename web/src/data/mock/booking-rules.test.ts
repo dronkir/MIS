@@ -59,7 +59,7 @@ describe('Правила записи', () => {
   });
 
   it('из одной строки листа ожидания записывают один раз', async () => {
-    const w = await api.addToWaitlist({ patientId: 'p-volkova', specialty: 'терапевт', date: TODAY });
+    const w = await api.addToWaitlist({ patientId: 'p-volkova', taskType: 'Первичный приём', specialty: 'терапевт', date: TODAY });
     await api.createAppointment({ ...input, waitlistId: w.id });
     await expect(api.createAppointment({ ...input, start: addMinutes(slot.start, 24 * 60), waitlistId: w.id })).rejects.toMatchObject({ code: 'WAITLIST_CLOSED' });
     await expect(api.removeFromWaitlist(w.id, 'Другое')).rejects.toMatchObject({ code: 'INVALID_STATUS' });

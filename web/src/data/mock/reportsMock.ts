@@ -3,6 +3,7 @@
  * Выручка = оказанные услуги по цене со скидкой, по дате оказания. Деньги = чеки, по дате чека.
  * Это разные цифры: разница между ними — долги, авансы и погашение старых долгов.
  */
+import { canCall, unreachable } from '../../domain/contacts';
 import { amountOf } from '../../domain/appointment';
 import type { DiscountEntry, MockReceipt } from './billingMock';
 import { createManagerReports, type DoctorKpiSource, type FinanceData } from './managerReportsMock';
@@ -361,7 +362,7 @@ export function createReportsMock(ctx: Ctx): ReportsApi {
           .filter((r) => r.patientId === p.id && amount(r) > r.paidKop && (r.creditedAt || dayOf(r.renderedAt) < DEMO_TODAY))
           .map((r) => dayOf(r.renderedAt))
           .sort()[0];
-        return [patientName(p.id), p.phone, p.markers.includes('no_calls') ? 'Только сообщения' : 'Можно звонить', since, Math.round((Date.parse(DEMO_TODAY) - Date.parse(since)) / 86_400_000), debt];
+        return [patientName(p.id), p.phone, unreachable(p) ? 'Связи нет: не звонить, согласия на сообщения нет' : canCall(p) ? 'Можно звонить' : 'Только сообщения', since, Math.round((Date.parse(DEMO_TODAY) - Date.parse(since)) / 86_400_000), debt];
       })
       .sort(desc(5));
     const now = Date.parse(DEMO_TODAY);

@@ -4,6 +4,7 @@ import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import { fatal, useOnline } from '../../data/connection';
 import { useAppointment, useDay, useDirectory, useFreeDays, useOperationalMutation, usePatientSummary, usePlansOf, useWaitlist } from '../../data/queries';
+import { reminderHint } from '../../domain/contacts';
 import { renderScript } from '../../domain/script';
 import { formatKop } from '../../domain/money';
 import { checkSlot, nextFreeSlots, PAST_DATE_TEXT, type FreeSlot } from '../../domain/schedule';
@@ -302,7 +303,7 @@ export function BookingPage() {
             {fromWaitlist && (
               <Callout tone="info" title="Запись из листа ожидания">
                 <span>
-                  Нужен: {fromWaitlist.specialty}
+                  {fromWaitlist.taskType ? `${fromWaitlist.taskType} · ` : ''}Нужен: {fromWaitlist.specialty}
                   {fromWaitlist.doctorName ? `, врач ${fromWaitlist.doctorName}` : ', любой врач специализации'} · на {formatDate(fromWaitlist.date)}
                   {fromWaitlist.cancelledVisit ? ` · ${fromWaitlist.cancelledVisit.title}` : ''}
                   {fromWaitlist.note ? ` · ${fromWaitlist.note}` : ''}
@@ -446,9 +447,7 @@ export function BookingPage() {
             <span className={s.muted}>
               {!summary.data
                 ? 'Выберите пациента, услугу и время.'
-                : summary.data.patient.reminderChannel
-                ? 'Перед визитом пациенту уйдёт напоминание.'
-                : 'Согласия на напоминания нет: SMS не уйдёт. Сообщите пациенту время сами.'}
+                : reminderHint(summary.data.patient)}
             </span>
             {submitted && problems.length > 0 && (
               <Callout tone="danger" role="alert">

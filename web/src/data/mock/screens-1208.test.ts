@@ -67,7 +67,7 @@ describe('Замечания 08.12: жалобы, маркеры, лист ож�
     expect((await api.waitlist()).find((w) => w.id === 'w-1')?.date).toBe(farDay);
     await expect(api.moveWaitlistDate('w-1', addDays(DEMO_TODAY, -1))).rejects.toMatchObject({ code: 'VALIDATION' });
     await expect(
-      api.addToWaitlist({ patientId: 'p-zaitsev', specialty: 'хирург', doctorId: 'd-orlova', date: DEMO_TODAY }),
+      api.addToWaitlist({ patientId: 'p-zaitsev', taskType: 'Первичный приём', specialty: 'хирург', doctorId: 'd-orlova', date: DEMO_TODAY }),
     ).rejects.toMatchObject({ code: 'VALIDATION' });
 
     await api.createAppointment({

@@ -5,6 +5,7 @@ import { useSession } from '../../app/session';
 import { fatal } from '../../data/connection';
 import { api } from '../../data/api';
 import { qk, useAppointment, useDirectory, useFreeDays, useOperationalMutation, usePatientSummary, useWaitlist } from '../../data/queries';
+import { reminderHint } from '../../domain/contacts';
 import { MOVABLE_STATUSES, STATUS_LABEL } from '../../domain/appointment';
 import { formatKop } from '../../domain/money';
 import type { FreeSlot } from '../../domain/schedule';
@@ -488,7 +489,7 @@ export function BookingWizard() {
             </Callout>
           )}
           <span className={s.muted}>
-            {patient?.reminderChannel ? 'Перед визитом пациенту уйдёт напоминание.' : 'Согласия на напоминания нет: SMS не уйдёт. Попросите пациента записать время.'}
+            {patient && reminderHint(patient)}
           </span>
           <div className={w.nav}>
             {back}

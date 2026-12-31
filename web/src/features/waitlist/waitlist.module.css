@@ -61,3 +61,19 @@
   align-items: center;
   gap: 8px;
 }
+.wide {
+  grid-column: 1 / -1;
+}
+.wide textarea {
+  min-height: 110px;
+  resize: vertical;
+}
+.note {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}

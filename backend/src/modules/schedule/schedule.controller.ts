@@ -23,6 +23,7 @@ import {
   SetStatusDto,
   VersionDto,
   WaitlistItemDto,
+  WaitlistQueryDto,
 } from './schedule.dto';
 import { ScheduleService } from './schedule.service';
 import { WaitlistService } from './waitlist.service';
@@ -159,8 +160,8 @@ export class WaitlistController {
   @Get()
   @RequirePermission('appointment.create')
   @ApiOkResponse({ type: [WaitlistItemDto] })
-  list(@CurrentActor() actor: Actor): Promise<WaitlistItemDto[]> {
-    return this.waitlist.list(actor);
+  list(@CurrentActor() actor: Actor, @Query() q: WaitlistQueryDto): Promise<WaitlistItemDto[]> {
+    return this.waitlist.list(actor, q);
   }
 
   @Post()
@@ -183,7 +184,7 @@ export class WaitlistController {
   @HttpCode(204)
   @ApiNoContentResponse()
   remove(@CurrentActor() actor: Actor, @Id() id: string, @Body() dto: RemoveWaitlistEntryDto): Promise<void> {
-    return this.waitlist.remove(actor, id, dto.reason);
+    return this.waitlist.remove(actor, id, dto.reason, dto.comment);
   }
 }
 

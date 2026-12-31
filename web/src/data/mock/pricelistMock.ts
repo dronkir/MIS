@@ -27,6 +27,8 @@ interface Db {
   categories: ServiceCategory[];
   cancelReasons: CancelReason[];
   leadSources: LeadSource[];
+  waitlistTaskTypes: LeadSource[];
+  waitlistRemoveReasons: LeadSource[];
 }
 
 const invalid = (message: string) => new ApiError('VALIDATION', message);
@@ -68,6 +70,8 @@ function seed(): Db {
       reason('cr-5', 'Ошибка записи'),
       reason('cr-6', 'Другое'),
     ],
+    waitlistTaskTypes: ['Первичный приём', 'Продолжение лечения', 'Перенос отменённого визита', 'Профосмотр и гигиена', 'Перезвонить пациенту', 'Другое'].map((name, i) => ({ id: `wt-${i + 1}`, name, active: true })),
+    waitlistRemoveReasons: ['Записался сам', 'Передумал', 'Не дозвонились', 'Лечится в другой клинике', 'Не подошло время или врач', 'Ошибка или дубль', 'Другое'].map((name, i) => ({ id: `wr-${i + 1}`, name, active: true })),
     leadSources: ['Звонок', 'Сайт', 'Мобильное приложение', 'Лично'].map((name, i) => ({ id: `ls-${i + 1}`, name, active: true })),
   };
 }
@@ -288,11 +292,15 @@ export function createPricelistMock({ require, audit, nextId, delay, who }: Ctx)
     log(`«${x.name}» ${active ? 'включено' : 'выключено'}`);
   };
 
+  const keepOne = (list: LeadSource[]) => {
+    if (!list.some((x) => x.active)) throw new ApiError('LAST_VALUE', 'Хотя бы одно значение должно остаться: без него задачу не внести и не снять.');
+  };
+
   const api: PricelistApi = {
     async pricelist() {
       require('pricelist.manage');
-      const { categories, cancelReasons, leadSources } = structuredClone(db);
-      return delay({ categories, cancelReasons, leadSources, services: structuredClone(db.services.map(view)), icd10Count: fx.icd10.length });
+      const { categories, cancelReasons, leadSources, waitlistTaskTypes, waitlistRemoveReasons } = structuredClone(db);
+      return delay({ categories, cancelReasons, leadSources, waitlistTaskTypes, waitlistRemoveReasons, services: structuredClone(db.services.map(view)), icd10Count: fx.icd10.length });
     },
     createService: async (input) =>
       change((log) => {
@@ -387,6 +395,26 @@ export function createPricelistMock({ require, audit, nextId, delay, who }: Ctx)
         setActive(db.leadSources, id, active, log);
         if (!db.leadSources.some((x) => x.active)) throw new ApiError('LAST_VALUE', 'Хотя бы один источник должен остаться.');
       }),
+    addWaitlistTaskType: async (name) =>
+      change((log) => {
+        addValue(db.waitlistTaskTypes, { id: nextId('wt'), name, active: true });
+        log(`тип задачи листа ожидания «${name}» добавлен`);
+      }),
+    setWaitlistTaskTypeActive: async (id, active) =>
+      change((log) => {
+        setActive(db.waitlistTaskTypes, id, active, log);
+        keepOne(db.waitlistTaskTypes);
+      }),
+    addWaitlistRemoveReason: async (name) =>
+      change((log) => {
+        addValue(db.waitlistRemoveReasons, { id: nextId('wr'), name, active: true });
+        log(`причина снятия с листа ожидания «${name}» добавлена`);
+      }),
+    setWaitlistRemoveReasonActive: async (id, active) =>
+      change((log) => {
+        setActive(db.waitlistRemoveReasons, id, active, log);
+        keepOne(db.waitlistRemoveReasons);
+      }),
     importIcd10: async (rows) =>
       change((log) => {
         const foreign = rows.find((r) => !DENTAL_ICD10.test(r.code));
@@ -417,6 +445,8 @@ export function createPricelistMock({ require, audit, nextId, delay, who }: Ctx)
       cancelReasons: db.cancelReasons.filter((r) => r.active && r.forCancel).map((r) => r.name),
       rescheduleReasons: db.cancelReasons.filter((r) => r.active && r.forReschedule).map((r) => r.name),
       leadSources: db.leadSources.filter((r) => r.active).map((r) => r.name),
+      waitlistTaskTypes: db.waitlistTaskTypes.filter((r) => r.active).map((r) => r.name),
+      waitlistRemoveReasons: db.waitlistRemoveReasons.filter((r) => r.active).map((r) => r.name),
     }),
   };
 }

@@ -2358,6 +2358,256 @@
         ]
       }
     },
+    "/api/v1/directories/waitlist-task-types": {
+      "get": {
+        "operationId": "DirectoriesController_waitlistTaskTypes",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Типы задач листа ожидания. Вместе с выключенными",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LeadSourceDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "directories"
+        ]
+      },
+      "post": {
+        "operationId": "DirectoriesController_addWaitlistTaskType",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeadSourceInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "directories"
+        ]
+      }
+    },
+    "/api/v1/directories/waitlist-task-types/{id}": {
+      "patch": {
+        "operationId": "DirectoriesController_setWaitlistTaskType",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActiveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Включить или выключить"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "directories"
+        ]
+      }
+    },
+    "/api/v1/directories/waitlist-remove-reasons": {
+      "get": {
+        "operationId": "DirectoriesController_waitlistRemoveReasons",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Причины снятия с листа ожидания. Вместе с выключенными",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LeadSourceDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "directories"
+        ]
+      },
+      "post": {
+        "operationId": "DirectoriesController_addWaitlistRemoveReason",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeadSourceInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "directories"
+        ]
+      }
+    },
+    "/api/v1/directories/waitlist-remove-reasons/{id}": {
+      "patch": {
+        "operationId": "DirectoriesController_setWaitlistRemoveReason",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActiveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Включить или выключить"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "directories"
+        ]
+      }
+    },
     "/api/v1/rosters/{month}": {
       "get": {
         "operationId": "RosterController_view",
@@ -3233,7 +3483,30 @@
     "/api/v1/waitlist": {
       "get": {
         "operationId": "WaitlistController_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "scope",
+            "required": false,
+            "in": "query",
+            "description": "По умолчанию open. Закрытые — последние 500",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed",
+                "all"
+              ]
+            }
+          },
+          {
+            "name": "patientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -9968,6 +10241,10 @@
       "WaitlistTargetDto": {
         "type": "object",
         "properties": {
+          "taskType": {
+            "type": "string",
+            "description": "Действующий тип задачи из справочника"
+          },
           "specialty": {
             "type": "string"
           },
@@ -9984,6 +10261,7 @@
           }
         },
         "required": [
+          "taskType",
           "specialty",
           "date"
         ]
@@ -10073,6 +10351,51 @@
           "start"
         ]
       },
+      "WaitlistBookedVisitDto": {
+        "type": "object",
+        "properties": {
+          "appointmentId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "appointmentId",
+          "title",
+          "start"
+        ]
+      },
+      "WaitlistClosedDto": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "comment": {
+            "type": "string"
+          },
+          "visit": {
+            "$ref": "#/components/schemas/WaitlistBookedVisitDto"
+          }
+        },
+        "required": [
+          "at",
+          "by"
+        ]
+      },
       "WaitlistItemDto": {
         "type": "object",
         "properties": {
@@ -10093,6 +10416,10 @@
             "items": {
               "$ref": "#/components/schemas/MarkerCode"
             }
+          },
+          "taskType": {
+            "type": "string",
+            "description": "Нет у задач, внесённых до 30.12.2026"
           },
           "specialty": {
             "type": "string"
@@ -10130,6 +10457,9 @@
           },
           "createdBy": {
             "type": "string"
+          },
+          "closed": {
+            "$ref": "#/components/schemas/WaitlistClosedDto"
           }
         },
         "required": [
@@ -10148,6 +10478,10 @@
       "NewWaitlistEntryDto": {
         "type": "object",
         "properties": {
+          "taskType": {
+            "type": "string",
+            "description": "Действующий тип задачи из справочника"
+          },
           "specialty": {
             "type": "string"
           },
@@ -10170,6 +10504,7 @@
           }
         },
         "required": [
+          "taskType",
           "specialty",
           "date",
           "patientId"
@@ -10191,7 +10526,12 @@
         "type": "object",
         "properties": {
           "reason": {
-            "type": "string"
+            "type": "string",
+            "description": "Действующая причина снятия из справочника"
+          },
+          "comment": {
+            "type": "string",
+            "description": "Для причины «Другое» обязателен"
           }
         },
         "required": [

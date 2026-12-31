@@ -16,7 +16,19 @@ export function DirectoriesTab({ view }: { view: PricelistView }) {
     <>
       <span className={s.muted}>Значения не удаляются и не переименовываются: на них ссылается история визитов. Ненужное выключите, при опечатке добавьте верное.</span>
       <Reasons view={view} />
-      <Sources view={view} />
+      <ValueList id="wl-types" title="Типы задач листа ожидания" item="Тип задачи" values={view.waitlistTaskTypes} addLabel="Новый тип задачи" addButton="Добавить тип" onAdd={api.addWaitlistTaskType} onSet={api.setWaitlistTaskTypeActive} />
+      <ValueList
+        id="wl-reasons"
+        title="Причины снятия с листа ожидания"
+        item="Причина"
+        hint="Для причины «Другое» сотрудник обязан написать комментарий."
+        values={view.waitlistRemoveReasons}
+        addLabel="Новая причина снятия"
+        addButton="Добавить причину снятия"
+        onAdd={api.addWaitlistRemoveReason}
+        onSet={api.setWaitlistRemoveReasonActive}
+      />
+      <ValueList id="sources" title="Источники записи" item="Источник" values={view.leadSources} addLabel="Новый источник" addButton="Добавить источник" onAdd={api.addLeadSource} onSet={api.setLeadSourceActive} />
       {can('discount.approve') && <Discounts />}
       <Icd10 count={view.icd10Count} />
     </>
@@ -89,17 +101,19 @@ function Reasons({ view }: { view: PricelistView }) {
   );
 }
 
-function Sources({ view }: { view: PricelistView }) {
+/** Простой справочник: название и «действует или выключено». */
+function ValueList(props: { id: string; title: string; item: string; hint?: string; values: LeadSource[]; addLabel: string; addButton: string; onAdd: (name: string) => Promise<void>; onSet: (id: string, active: boolean) => Promise<void> }) {
   const toast = useToast();
   const [name, setName] = useState('');
-  const add = usePricelistMutation(api.addLeadSource);
+  const add = usePricelistMutation(props.onAdd);
   return (
-    <Card aria-labelledby="sources">
-      <h2 id="sources">Источники записи</h2>
-      <Table caption="Источники записи">
+    <Card aria-labelledby={props.id}>
+      <h2 id={props.id}>{props.title}</h2>
+      {props.hint && <span className={s.muted}>{props.hint}</span>}
+      <Table caption={props.title}>
         <thead>
           <tr>
-            <th>Источник</th>
+            <th>{props.item}</th>
             <th>Состояние</th>
             <th>
               <span className="visually-hidden">Действия</span>
@@ -107,23 +121,23 @@ function Sources({ view }: { view: PricelistView }) {
           </tr>
         </thead>
         <tbody>
-          {view.leadSources.map((x) => (
+          {props.values.map((x) => (
             <tr key={x.id}>
               <td>{x.name}</td>
               <td>
                 <StateCell active={x.active} />
               </td>
               <td>
-                <Toggle value={x} onSet={(active) => api.setLeadSourceActive(x.id, active)} />
+                <Toggle value={x} onSet={(active) => props.onSet(x.id, active)} />
               </td>
             </tr>
           ))}
         </tbody>
       </Table>
       <div className={s.toolbar}>
-        <TextField label="Новый источник" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+        <TextField label={props.addLabel} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
         <Button disabled={!name.trim() || add.isPending} onClick={() => add.mutate(name, { onSuccess: () => setName(''), onError: toast.fail })}>
-          Добавить источник
+          {props.addButton}
         </Button>
       </div>
     </Card>

@@ -51,16 +51,20 @@ describeApi('Прейскурант и справочники (ПРС, АДМ-02
       c.patch(`/service-categories/${categoryId}`, { name: 'x' }),
       c.post('/directories/cancel-reasons', { name: 'x', forCancel: true, forReschedule: true }),
       c.patch(`/directories/cancel-reasons/${id}`, { active: false }),
+      c.post('/directories/waitlist-task-types', { name: 'x' }),
+      c.patch(`/directories/waitlist-task-types/${id}`, { active: false }),
+      c.post('/directories/waitlist-remove-reasons', { name: 'x' }),
+      c.patch(`/directories/waitlist-remove-reasons/${id}`, { active: false }),
       c.post('/directories/lead-sources', { name: 'x' }),
       c.patch(`/directories/lead-sources/${id}`, { active: false }),
       c.post('/directories/icd10/import', { rows: [{ code: 'K02.1', name: 'x' }] }),
     ]);
     expect(replies.map((r) => r.body.code)).toEqual(replies.map(() => 'PERMISSION_DENIED'));
-    for (const path of ['services', 'icd10', 'cancel-reasons', 'lead-sources']) expect((await c.get(`/directories/${path}`)).status).toBe(200);
+    for (const path of ['services', 'icd10', 'cancel-reasons', 'lead-sources', 'waitlist-task-types', 'waitlist-remove-reasons']) expect((await c.get(`/directories/${path}`)).status).toBe(200);
   });
 
   it('без входа справочники закрыты', async () => {
-    for (const path of ['services', 'icd10', 'cancel-reasons', 'lead-sources']) expect((await clinic.anonymous().get(`/directories/${path}`)).status).toBe(401);
+    for (const path of ['services', 'icd10', 'cancel-reasons', 'lead-sources', 'waitlist-task-types', 'waitlist-remove-reasons']) expect((await clinic.anonymous().get(`/directories/${path}`)).status).toBe(401);
   });
 
   describe('черновик и включение', () => {
@@ -298,6 +302,17 @@ describeApi('Прейскурант и справочники (ПРС, АДМ-02
       expect((await manager.post('/directories/cancel-reasons', { name: 'переезд', forCancel: true, forReschedule: true })).body.code).toBe('DUPLICATE');
       await manager.patch(`/directories/cancel-reasons/${id}`, { active: false });
       await expect(idOf('cancel')).rejects.toThrow('Выберите причину');
+    });
+
+    it.each(['waitlist-task-types', 'waitlist-remove-reasons'])('%s: новое значение перед «Другое», повтор и выключение последнего не проходят', async (path) => {
+      const { id } = (await manager.post(`/directories/${path}`, { name: 'Проверка' })).body;
+      expect((await names(path, () => true)).slice(-2)).toEqual(['Проверка', 'Другое']);
+      expect((await manager.post(`/directories/${path}`, { name: 'проверка' })).body.code).toBe('DUPLICATE');
+      const all = (await manager.get(`/directories/${path}`)).body as { id: string }[];
+      const replies = [];
+      for (const x of all) replies.push(await manager.patch(`/directories/${path}/${x.id}`, { active: false }));
+      expect(replies.at(-1)!.body.code).toBe('LAST_VALUE');
+      for (const x of all) await manager.patch(`/directories/${path}/${x.id}`, { active: x.id !== id });
     });
 
     it('последний источник и последнюю причину выключить нельзя', async () => {
