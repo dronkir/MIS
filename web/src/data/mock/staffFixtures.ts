@@ -2,7 +2,8 @@
 import type { Position, StaffMember, UserAccount } from '../../domain/staff';
 import { clinicIso } from '../../domain/time';
 import type { RoleCode } from '../../domain/types';
-import { employees } from './fixtures';
+import { suggestServices } from '../../domain/staff';
+import { employees, services } from './fixtures';
 
 const at = (date: string, h: number, m = 0) => clinicIso(date, h * 60 + m);
 
@@ -11,12 +12,19 @@ const person = (id: string, fio: string, position: Position, phone: string, rest
   return { id, lastName, firstName, middleName, position, phone, ...rest };
 };
 
+/** Кто что оказывает в клинике, пока не подтверждено: перечни демонстрационные. Жукова имплантацию не ведёт. */
+const NOT_BY: Record<string, string[]> = { 'd-zhukova': ['k-18', 'k-19'] };
+const ACCREDITED: Record<string, number> = { 'd-orlova': 2023, 'd-belov': 2022, 'd-zhukova': 2024 };
+
 export const staffMembers: StaffMember[] = [
   person('e-gromova', 'Громова Вера Николаевна', 'manager', '+7 900 000-55-01'),
   person('e-ivanova', 'Иванова Анна Сергеевна', 'admin', '+7 900 000-55-02'),
   person('e-melnikova', 'Мельникова Дарья Игоревна', 'operator', '+7 900 000-55-07'),
   ...employees.map((d, i) =>
-    person(d.id, d.fullName, 'doctor', `+7 900 000-55-1${i}`, { specialty: d.specialty, practiceSince: d.practiceSince, bio: d.bio }),
+    person(d.id, d.fullName, 'doctor', `+7 900 000-55-1${i}`, { specialty: d.specialty, practiceSince: d.practiceSince, bio: d.bio,
+      accreditationYear: ACCREDITED[d.id],
+      serviceIds: suggestServices(d.specialty, services).filter((id) => !NOT_BY[d.id]?.includes(id)),
+    }),
   ),
   person('e-belkina', 'Белкина Юлия Олеговна', 'assistant', '+7 900 000-55-03'),
   person('e-sorokin', 'Сорокин Антон Петрович', 'assistant', '+7 900 000-55-04'),

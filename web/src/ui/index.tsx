@@ -640,6 +640,7 @@ export function DoctorName({ doctor, today, strong = true, full }: { doctor: Emp
           <span className={s.doctorPanelMeta}>
             {doctor.specialty} · {experienceText(doctor.practiceSince, today)}
             {doctor.practiceSince ? ` (с ${doctor.practiceSince} г.)` : ''}
+            {doctor.accreditationYear ? ` · аккредитация ${doctor.accreditationYear} г.` : ''}
           </span>
           {doctor.bio && <span>{doctor.bio}</span>}
         </span>

@@ -4,6 +4,7 @@
  * сотрудником; на сервере лежит только хэш.
  */
 import {
+  ACCREDITATION_FIRST_YEAR,
   type AccessInput,
   BIO_MAX,
   type EmployeeInput,
@@ -21,7 +22,7 @@ import { phoneError } from '../../domain/masks';
 import { ROLE_LABEL, ROLE_PERMISSIONS } from '../../domain/permissions';
 import type { Employee, Permission } from '../../domain/types';
 import { ApiError, type AuthApi, type Me, type StaffApi } from '../contract';
-import { DEMO_NOW, DEMO_TODAY } from './fixtures';
+import { DEMO_NOW, DEMO_TODAY, services } from './fixtures';
 import * as sx from './staffFixtures';
 
 interface Ctx {
@@ -108,9 +109,15 @@ export function createStaffMock({ require, audit, nextId, delay, who, viewerUser
     const year = Number(DEMO_TODAY.slice(0, 4));
     const since = input.practiceSince;
     if (since !== undefined && (!Number.isInteger(since) || since < year - 70 || since > year)) throw invalid('Проверьте год начала практики.');
+    const accredited = input.accreditationYear;
+    if (accredited !== undefined && (!Number.isInteger(accredited) || accredited < ACCREDITATION_FIRST_YEAR || accredited > year)) {
+      throw invalid(`Год аккредитации: от ${ACCREDITATION_FIRST_YEAR} до ${year}.`);
+    }
+    const serviceIds = [...new Set(input.serviceIds ?? [])].sort();
+    if (serviceIds.some((id) => !services.some((x) => x.id === id))) throw invalid('Услуги нет в прейскуранте. Обновите страницу.');
     const bio = t(input.bio);
     if (bio.length > BIO_MAX) throw invalid(`Описание врача: не больше ${BIO_MAX} знаков.`);
-    return { ...base, specialty: input.specialty, practiceSince: since, bio: bio || undefined };
+    return { ...base, specialty: input.specialty, practiceSince: since, accreditationYear: accredited, serviceIds, bio: bio || undefined };
   };
 
   const cleanAccess = (input: AccessInput, position: StaffMember['position'], selfId?: string): AccessInput => {
@@ -160,9 +167,14 @@ export function createStaffMock({ require, audit, nextId, delay, who, viewerUser
       }
       const labels: [keyof EmployeeInput, string][] = [
         ['lastName', 'фамилия'], ['firstName', 'имя'], ['middleName', 'отчество'], ['position', 'должность'], ['jobTitle', 'название должности'],
-        ['phone', 'телефон'], ['email', 'почта'], ['specialty', 'специализация'], ['practiceSince', 'начало практики'], ['bio', 'описание'],
+        ['phone', 'телефон'], ['email', 'почта'], ['specialty', 'специализация'], ['practiceSince', 'начало практики'], ['accreditationYear', 'год аккредитации'], ['bio', 'описание'],
       ];
       const changed = labels.filter(([k]) => (e[k] ?? '') !== (data[k] ?? '')).map(([, l]) => l);
+      const before = e.serviceIds ?? [];
+      const after = data.serviceIds ?? [];
+      const added = after.filter((x) => !before.includes(x)).length;
+      const removed = before.filter((x) => !after.includes(x)).length;
+      if (added + removed > 0) changed.push(`услуги (${[added && `добавлено ${added}`, removed && `убрано ${removed}`].filter(Boolean).join(', ')})`);
       db.employees[db.employees.indexOf(e)] = { id, ...data };
       if (changed.length > 0) log(id, 'employee.update', `изменено: ${changed.join(', ')}`);
       return delay(undefined);
@@ -309,6 +321,8 @@ export function createStaffMock({ require, audit, nextId, delay, who, viewerUser
         shortName: shortNameOf(e),
         specialty: e.specialty ?? '',
         practiceSince: e.practiceSince,
+        accreditationYear: e.accreditationYear,
+        serviceIds: e.serviceIds ?? [],
         bio: e.bio,
         ...(e.dismissedAt && { dismissed: true }),
       }));

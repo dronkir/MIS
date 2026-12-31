@@ -21,8 +21,8 @@ const MAR = '2027-03';
 const work = (from: number, to: number, roomId?: string) => ({ kind: 'work' as const, shifts: [{ from: from * 60, to: to * 60, roomId }] });
 const change = (p: Partial<RosterChange>) => api.changeRoster({ month: FEB, employeeId: 'd-orlova', dates: ['2027-02-17'], cell: null, ...p });
 const row = async (month: string, id: string) => (await api.roster(month)).rows.find((r) => r.employeeId === id)!;
-const book = (date: string, h: number, roomId = 'r1') =>
-  api.createAppointment({ patientId: 'p-smirnova', roomId, start: clinicIso(date, h * 60), durationMin: 30, serviceIds: ['k-02'], title: 'Осмотр', source: 'Звонок' });
+const book = (date: string, h: number, roomId = 'r1', serviceId = 'k-01') =>
+  api.createAppointment({ patientId: 'p-smirnova', roomId, start: clinicIso(date, h * 60), durationMin: 30, serviceIds: [serviceId], title: 'Осмотр', source: 'Звонок' });
 const approveMarch = async () => api.approveRoster(MAR, (await api.roster(MAR)).period.version);
 
 describe('Права', () => {
@@ -123,7 +123,7 @@ describe('Табель', () => {
   it('замена врача: заболевшего сняли, коллега встал в его кабинет', async () => {
     await change({ cell: { kind: 'sick' }, reason: 'Болезнь' });
     await change({ employeeId: 'd-novikov', cell: { kind: 'work', shifts: [...work(9, 15, 'r1').shifts, ...work(16, 22, 'r2').shifts] }, reason: 'Замена коллеги' });
-    await expect(book('2027-02-17', 10)).resolves.toMatchObject({ doctorId: 'd-novikov' });
+    await expect(book('2027-02-17', 10, 'r1', 'k-02')).resolves.toMatchObject({ doctorId: 'd-novikov' });
   });
 
   it('новый сотрудник добавляется в утверждённый месяц с причиной, план у него пустой', async () => {

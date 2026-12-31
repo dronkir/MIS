@@ -137,6 +137,8 @@ export interface FreeDaysQuery {
   durationMin: number;
   specialty?: string;
   doctorId?: string;
+  /** Только врачи, которые оказывают все эти услуги. При переносе прежний врач остаётся всегда. */
+  serviceIds?: string[];
   /** Перенос: этот визит не занимает своё время, а прежнее время не предлагается. */
   movingId?: string;
 }
@@ -196,6 +198,8 @@ export interface NewAppointmentInput {
   waitlistId?: string;
   /** Запись в рамках лечения (позиция плана выбрана при записи): врачу при «Начать приём» план предложится сам. */
   planId?: string;
+  /** Администратор подтвердил запись к врачу, у которого этой услуги нет в перечне. Оператору КЦ это не разрешено. */
+  otherDoctor?: boolean;
 }
 
 export interface WaitlistItem extends WaitlistEntry {
@@ -834,7 +838,7 @@ export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi,
   /** Дни периода со свободным временем под визит нужной длины. */
   freeDays(q: FreeDaysQuery): Promise<FreeDay[]>; // GET /schedule/free
   createAppointment(input: NewAppointmentInput): Promise<Appointment>; // POST /appointments
-  reschedule(id: string, roomId: string, start: Iso, durationMin: number, version: number, reason: string): Promise<void>; // PATCH /appointments/{id}
+  reschedule(id: string, roomId: string, start: Iso, durationMin: number, version: number, reason: string, otherDoctor?: boolean): Promise<void>; // PATCH /appointments/{id}
 
   searchPatients(q: string): Promise<PatientListItem[]>; // GET /patients?q=
   patientSummary(id: string): Promise<PatientSummary>; // GET /patients/{id}

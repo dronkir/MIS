@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useFreeDays } from '../../data/queries';
+import type { FreeDaysQuery } from '../../data/contract';
 import type { FreeSlot } from '../../domain/schedule';
 import { monthEnd, monthStart } from '../../domain/time';
 import type { Employee, Room } from '../../domain/types';
@@ -13,7 +14,7 @@ export function SlotSearch({
   from,
   today,
   minutes,
-  specialty,
+  filter,
   movingId,
   doctors,
   rooms,
@@ -22,8 +23,8 @@ export function SlotSearch({
   from: string;
   today: string;
   minutes: number;
-  /** Специализация, которой нужна услуга. Пусто — подойдёт любой врач. */
-  specialty: string;
+  /** Кто оказывает услугу. Пусто — подойдёт любой врач. */
+  filter: Pick<FreeDaysQuery, 'serviceIds' | 'specialty'>;
   movingId?: string;
   doctors: Employee[];
   rooms: Room[];
@@ -32,13 +33,13 @@ export function SlotSearch({
   const [month, setMonth] = useState(monthStart(from));
   const [date, setDate] = useState('');
   const [any, setAny] = useState(false);
-  const wanted = any ? '' : specialty;
-  const free = useFreeDays({ from: month > today ? month : today, to: monthEnd(month), durationMin: minutes, specialty: wanted || undefined, movingId }, minutes >= 5 && minutes % 5 === 0);
+  const wanted = !any && Boolean(filter.serviceIds || filter.specialty);
+  const free = useFreeDays({ from: month > today ? month : today, to: monthEnd(month), durationMin: minutes, ...(wanted && filter), movingId }, minutes >= 5 && minutes % 5 === 0);
   const days = free.data ?? [];
   if (free.error && !free.data) return <ErrorState error={free.error} />;
   return (
     <div className={s.search}>
-      {wanted && <span className={s.muted}>Показано время врачей специализации «{wanted}»: она нужна для услуги.</span>}
+      {wanted && <span className={s.muted}>Показано время врачей, которые оказывают эту услугу.</span>}
       <FreeCalendar
         month={month}
         days={days}

@@ -4,12 +4,12 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { useSession } from '../../app/session';
 import { fatal } from '../../data/connection';
 import { api } from '../../data/api';
-import { qk, useAppointment, useDirectory, useFreeDays, useOperationalMutation, usePatientSummary, useWaitlist } from '../../data/queries';
+import { qk, useAppointment, useDay, useDirectory, useFreeDays, useOperationalMutation, usePatientSummary, useWaitlist } from '../../data/queries';
 import { MOVABLE_STATUSES, STATUS_LABEL } from '../../domain/appointment';
 import { formatKop } from '../../domain/money';
 import type { FreeSlot } from '../../domain/schedule';
 import { renderScript } from '../../domain/script';
-import { DEFAULT_VISIT_MIN, groupByCategory, specialtyFor, visitLengthProblem, visitLimit } from '../../domain/services';
+import { DEFAULT_VISIT_MIN, groupByCategory, provides, providersOf, slotFilter, visitLengthProblem, visitLimit } from '../../domain/services';
 import { addDays, addMinutes, clinicParts, durationMin, formatDate, formatDay, formatDayMonth, hhmm, monthEnd, monthStart } from '../../domain/time';
 import { Button, Callout, Card, ErrorState, LinkButton, Loading, PageHeader, Segmented, SelectField, TextArea, useToast } from '../../ui';
 import s from './booking.module.css';
@@ -52,7 +52,6 @@ export function BookingWizard() {
   const [complaint, setComplaint] = useState('');
   const [pickedSource, setSource] = useState('');
   const [moveReason, setMoveReason] = useState('');
-  const [specialty, setSpecialty] = useState('');
   const [doctorId, setDoctorId] = useState('');
   const [month, setMonth] = useState(() => monthStart(max(today, preset.start ? clinicParts(preset.start).date : (params.get('date') ?? today))));
   const [date, setDate] = useState('');
@@ -63,8 +62,12 @@ export function BookingWizard() {
   const employees = dir.data?.employees ?? [];
   const doctors = employees.filter((e) => !e.dismissed);
   const services = dir.data?.services ?? [];
+  const doctorById = (id: string | undefined) => doctors.find((e) => e.id === id);
   const source = pickedSource || (dir.data?.leadSources[0] ?? '');
   const service = services.find((x) => x.id === serviceId);
+  // К врачу записывают только на услуги из его перечня. При переносе прежний врач остаётся всегда.
+  const visitServices = movingId ? services.filter((x) => original.data?.serviceIds.includes(x.id)) : service ? [service] : [];
+  const suitable = doctors.filter((e) => (movingId && e.id === original.data?.doctorId) || visitServices.every((x) => provides(e, x)));
   // Перенос длительность не меняет: на его шагах её не спрашивают.
   const limit = visitLimit(serviceId ? [serviceId] : [], services);
   const durationOk = !visitLengthProblem(minutes, limit);
@@ -72,6 +75,16 @@ export function BookingWizard() {
   useEffect(() => {
     if (waiting?.complaint) setComplaint((c) => c || waiting.complaint!);
   }, [waiting]);
+
+  // Врач уже известен, если пациент ждёт именно его или оператор нажал на время в его смене: услуги покажем только его.
+  const presetDay = useDay(preset.start ? clinicParts(preset.start).date : today).data;
+  const knownDoctor =
+    waiting?.doctorId ?? (preset.start ? presetDay?.shifts.find((x) => x.roomId === preset.roomId && x.start <= preset.start && preset.start < x.end)?.doctorId : undefined);
+  const [doctorTouched, setDoctorTouched] = useState(false);
+  const knownWorks = Boolean(doctorById(knownDoctor));
+  useEffect(() => {
+    if (!movingId && !doctorTouched && !serviceId && knownDoctor && knownWorks) setDoctorId(knownDoctor);
+  }, [movingId, doctorTouched, serviceId, knownDoctor, knownWorks]);
 
   // Перенос: пациент, длительность и врач берутся из визита один раз.
   const loadedId = original.data?.id;
@@ -81,8 +94,7 @@ export function BookingWizard() {
     if (!a || !directoryReady) return;
     setPatientId(a.patientId);
     setMinutes(durationMin(a.start, a.end));
-    setDoctorId(a.doctorId);
-    setSpecialty(employees.find((e) => e.id === a.doctorId)?.specialty ?? '');
+    setDoctorId(doctorById(a.doctorId) ? a.doctorId : '');
     setMonth(monthStart(max(today, clinicParts(a.start).date)));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- повторная загрузка визита не должна сбрасывать выбор оператора
   }, [loadedId, directoryReady]);
@@ -122,7 +134,7 @@ export function BookingWizard() {
     from: max(month, today),
     to: monthEnd(month),
     durationMin: minutes,
-    specialty: specialty || undefined,
+    ...slotFilter(visitServices, doctors),
     doctorId: doctorId || undefined,
     movingId: movingId || undefined,
   };
@@ -152,15 +164,18 @@ export function BookingWizard() {
     const svc = services.find((x) => x.id === id);
     if (!svc) return;
     if (svc.durationMin > 0) setMinutes(svc.durationMin);
-    // Из листа ожидания врач уже известен, иначе подбираем по услуге.
-    setSpecialty(waiting?.specialty ?? specialtyFor(svc));
-    setDoctorId(waiting?.doctorId ?? '');
+  };
+
+  const chooseDoctor = (id: string) => {
+    setDoctorTouched(true);
+    setDoctorId(id);
+    resetSlot();
   };
 
   const afterService = async () => {
     if (preset.start) {
       const on = clinicParts(preset.start).date;
-      const q = { from: on, to: on, durationMin: minutes, specialty: specialty || undefined, doctorId: doctorId || undefined };
+      const q = { from: on, to: on, durationMin: minutes, ...slotFilter(visitServices, doctors), doctorId: doctorId || undefined };
       const [d] = await qc.fetchQuery({ queryKey: qk.freeDays(q), queryFn: () => api.freeDays(q) }).catch(() => []);
       const match = d?.slots.find((x) => x.start === preset.start && x.roomId === preset.roomId);
       setPreset({ start: '', roomId: '' });
@@ -248,7 +263,18 @@ export function BookingWizard() {
     );
   }
 
-  const specialties = [...new Set(doctors.map((e) => e.specialty))];
+  const picked = doctorById(doctorId);
+  const offered = services.filter((x) => x.durationMin > 0 && (!picked || provides(picked, x)));
+  const doctorSelect = (hint?: string) => (
+    <SelectField label="Врач" value={doctorId} onChange={(e) => chooseDoctor(e.target.value)} hint={hint}>
+      <option value="">{visitServices.length > 0 ? 'Любой, кто оказывает услугу' : 'Любой врач'}</option>
+      {suitable.map((e) => (
+        <option key={e.id} value={e.id}>
+          {e.shortName}, {e.specialty}
+        </option>
+      ))}
+    </SelectField>
+  );
   const freeDates = days.filter((d) => d.slots.length > 0).map((d) => d.date);
   const chosen: { step: Step; value: string }[] = [
     { step: 'patient' as const, value: patientName },
@@ -318,16 +344,26 @@ export function BookingWizard() {
 
       {step === 'service' && (
         <Card>
-          {title('На что записать?')}
+          {title('На что и к кому записать?')}
+          {doctorSelect(
+            picked
+              ? `В списке ниже только услуги этого врача: ${offered.length}. Нужна другая услуга? Выберите «Любой».`
+              : service
+                ? 'Здесь только врачи, которые оказывают выбранную услугу.'
+                : 'Если пациент просит конкретного врача, выберите его: останутся только его услуги.',
+          )}
           <SelectField label="Услуга *" value={serviceId} onChange={(e) => chooseService(e.target.value)} hint="Не знаете, что нужно пациенту? Выберите консультацию.">
             <option value="">— выберите —</option>
-            {groupByCategory(services.filter((x) => x.durationMin > 0)).map(([name, list]) => (
+            {groupByCategory(offered).map(([name, list]) => (
               <optgroup key={name} label={name}>
-                {list.map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.name} · {x.durationMin} мин · {formatKop(x.priceKop)}
-                  </option>
-                ))}
+                {list.map((x) => {
+                  const nobody = providersOf(x, doctors).length === 0;
+                  return (
+                    <option key={x.id} value={x.id} disabled={nobody}>
+                      {x.name} · {nobody ? 'нет врача' : `${x.durationMin} мин · ${formatKop(x.priceKop)}`}
+                    </option>
+                  );
+                })}
               </optgroup>
             ))}
           </SelectField>
@@ -364,43 +400,10 @@ export function BookingWizard() {
           {title('На какой день?')}
           {presetLost && (
             <Callout tone="warn" title="Время, выбранное в расписании, не подошло">
-              <span>Визит в него не помещается, или в это время принимает врач другой специализации. Выберите другой день.</span>
+              <span>Визит в него не помещается, или в это время принимает врач, который эту услугу не оказывает. Выберите другой день.</span>
             </Callout>
           )}
-          <div className={w.filters}>
-            <SelectField
-              label="Специализация"
-              value={specialty}
-              onChange={(e) => {
-                setSpecialty(e.target.value);
-                setDoctorId('');
-                resetSlot();
-              }}
-              hint={service && specialty && specialty === specialtyFor(service) ? 'Подобрана по услуге' : undefined}
-            >
-              <option value="">Любая</option>
-              {specialties.map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </SelectField>
-            <SelectField
-              label="Врач"
-              value={doctorId}
-              onChange={(e) => {
-                setDoctorId(e.target.value);
-                resetSlot();
-              }}
-            >
-              <option value="">Любой врач</option>
-              {doctors
-                .filter((e) => !specialty || e.specialty === specialty)
-                .map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.shortName}, {e.specialty}
-                  </option>
-                ))}
-            </SelectField>
-          </div>
+          <div className={w.filters}>{doctorSelect()}</div>
           {free.error && !free.data ? (
             <ErrorState error={free.error} />
           ) : (
@@ -415,7 +418,7 @@ export function BookingWizard() {
               onMonth={setMonth}
               onDate={chooseDate}
               onSlot={chooseSlot}
-              onAnyDoctor={doctorId ? () => setDoctorId('') : undefined}
+              onAnyDoctor={doctorId && suitable.length > 1 ? () => chooseDoctor('') : undefined}
             />
           )}
           <div className={w.nav}>{back}</div>

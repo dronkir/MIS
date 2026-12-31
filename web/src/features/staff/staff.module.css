@@ -28,3 +28,37 @@
   font-size: 18px;
   user-select: all;
 }
+.serviceGroups {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 8px;
+  align-items: start;
+}
+.serviceGroup {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px;
+  border: 1px solid var(--c-divider);
+  border-radius: 8px;
+}
+.serviceGroup summary {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 28px;
+  cursor: pointer;
+}
+.serviceGroup label {
+  padding: 6px 0;
+}
+.serviceCount {
+  margin-left: auto;
+  white-space: nowrap;
+  color: var(--c-muted);
+  font-size: 12px;
+}
+@media (max-width: 760px) {
+  .serviceGroups {
+    grid-template-columns: 1fr;
+  }
+}

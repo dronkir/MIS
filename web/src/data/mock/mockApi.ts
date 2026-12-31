@@ -11,7 +11,7 @@ import { questionsFor, syncHealthForm, validateAnswers } from '../../domain/heal
 import { checkBirthDate, emailError, hideEmail, phoneError } from '../../domain/masks';
 import { canRemoveItem, FIRST_STAGE, hasUnsigned, isItemAgreed, stagesHidden } from '../../domain/plan';
 import { checkSlot, freeDay, PAST_DATE_TEXT } from '../../domain/schedule';
-import { visitLengthProblem, visitLimit } from '../../domain/services';
+import { provides, visitLengthProblem, visitLimit } from '../../domain/services';
 import { settingsError } from '../../domain/sms';
 import { shortNameOf } from '../../domain/staff';
 import { addDays, addMinutes, ageOn, clinicParts, durationMin, formatDate, hhmm } from '../../domain/time';
@@ -19,6 +19,7 @@ import type {
   MarkerCode,
   Appointment,
   DiaryTemplate,
+  Employee,
   Encounter,
   Patient,
   PatientDocument,
@@ -324,6 +325,14 @@ function upsertDoc(p: Patient, kind: PatientDocument['kind']): PatientDocument {
   }
   return doc;
 }
+
+const providesAll = (doctor: Pick<Employee, 'specialty' | 'serviceIds'>, serviceIds: string[]) => fx.services.filter((x) => serviceIds.includes(x.id)).every((x) => provides(doctor, x));
+/** Записать к врачу на услугу не из его перечня может только администратор или управляющая, и только осознанно. */
+const assertDoctor = (doctorId: string, serviceIds: string[], agreed = false) => {
+  const doctor = staff.doctors().find((e) => e.id === doctorId);
+  if (!doctor || providesAll(doctor, serviceIds) || (agreed && can('appointment.arrive'))) return;
+  throw new ApiError('DOCTOR_SERVICE', `${doctor.shortName} не оказывает эту услугу. Выберите другого врача.`);
+};
 
 const staff = createStaffMock({
   require,
@@ -725,14 +734,14 @@ export const mockApi: MiniMisApi = {
     return delay(undefined);
   },
 
-  async freeDays({ from, to, durationMin, specialty, doctorId, movingId }) {
+  async freeDays({ from, to, durationMin, specialty, doctorId, serviceIds = [], movingId }) {
     require('appointment.create');
     if (!(durationMin > 0) || to < from) throw new ApiError('VALIDATION', 'Проверьте период и длительность.');
     const moving = movingId ? apptById(movingId) : undefined;
     const doctors = new Set(
       staff
         .doctors()
-        .filter((e) => !e.dismissed && (!doctorId || e.id === doctorId) && (!specialty || e.specialty === specialty))
+        .filter((e) => !e.dismissed && (!doctorId || e.id === doctorId) && (!specialty || e.specialty === specialty) && (e.id === moving?.doctorId || providesAll(e, serviceIds)))
         .map((e) => e.id),
     );
     const out = [];
@@ -764,6 +773,7 @@ export const mockApi: MiniMisApi = {
     if (check.problems.length > 0 || !check.shift) {
       throw new ApiError(check.problems[0]?.code ?? 'NO_SHIFT', check.problems[0]?.message ?? 'Слот недоступен.');
     }
+    assertDoctor(check.shift.doctorId, input.serviceIds, input.otherDoctor);
     const p = patientById(input.patientId);
     const firstVisit = !db.appointments.some((a) => a.patientId === p.id && a.status === 'completed');
     const a: Appointment = {
@@ -806,7 +816,7 @@ export const mockApi: MiniMisApi = {
     return delay(clone(a));
   },
 
-  async reschedule(id, roomId, start, minutes, version, reason) {
+  async reschedule(id, roomId, start, minutes, version, reason, otherDoctor) {
     require('appointment.manage');
     const a = apptById(id);
     if (a.version !== version) throw new ApiError('VERSION_CONFLICT', 'Запись уже изменил другой сотрудник. Проверьте её и повторите.');
@@ -817,6 +827,7 @@ export const mockApi: MiniMisApi = {
     if (check.problems.length > 0 || !check.shift) {
       throw new ApiError(check.problems[0]?.code ?? 'NO_SHIFT', check.problems[0]?.message ?? 'Слот недоступен.');
     }
+    if (check.shift.doctorId !== a.doctorId) assertDoctor(check.shift.doctorId, a.serviceIds, otherDoctor);
     if (!reason) throw new ApiError('VALIDATION', 'Укажите причину переноса.');
     a.reschedules = [...(a.reschedules ?? []), { at: fx.DEMO_NOW, fromStart: a.start, toStart: start, reason, who: viewer.name }];
     audit('appointment.rescheduled', `визит ${a.id}: ${a.start} → ${start}, ${reason}`);

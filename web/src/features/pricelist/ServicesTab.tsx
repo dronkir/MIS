@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import type { PricelistView } from '../../data/contract';
-import { usePricelistMutation } from '../../data/queries';
+import { useDirectory, usePricelistMutation } from '../../data/queries';
 import { formatKop } from '../../domain/money';
 import { KIND_LABEL, type PricelistService, STATE_LABEL, type ServiceState } from '../../domain/pricelist';
+import { providersOf } from '../../domain/services';
 import { formatDate } from '../../domain/time';
 import { Badge, Button, Empty, Modal, numClass, Segmented, Table, TextField, useToast } from '../../ui';
 import s from '../shared/backoffice.module.css';
@@ -144,6 +145,9 @@ export function ServicesTab({ view }: { view: PricelistView }) {
 function Row({ service: x, busy, onEdit, onPrice, onActivate, onArchive }: { service: PricelistService; busy: boolean; onEdit: () => void; onPrice: () => void; onActivate: () => void; onArchive: () => void }) {
   const { today } = useSession();
   const includes = useIncludesToggle();
+  const dir = useDirectory().data;
+  const service = dir?.services.find((v) => v.id === x.id);
+  const doctors = service && dir ? providersOf(service, dir.employees) : [];
   const next = x.prices.filter((p) => p.from > today).at(-1);
   const time = x.durationMin === undefined ? '' : x.durationMin === 0 ? 'внутри визита' : `${x.durationMin} мин`;
   return (
@@ -163,6 +167,9 @@ function Row({ service: x, busy, onEdit, onPrice, onActivate, onArchive }: { ser
       <td>
         {x.idsKind ? KIND_LABEL[x.idsKind] : '—'}
         <span className={s.muted}>{[time, x.specialty].filter(Boolean).join(', ')}</span>
+        {x.state === 'active' && service && service.durationMin > 0 && (
+          <span className={s.muted}>{doctors.length > 0 ? `Врачи: ${doctors.map((d) => d.shortName).join(', ')}` : 'Никто не оказывает: отметьте услугу у врача в разделе «Сотрудники».'}</span>
+        )}
       </td>
       <td className={numClass}>
         {x.priceKop === undefined ? '—' : formatKop(x.priceKop)}
