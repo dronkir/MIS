@@ -3,7 +3,7 @@
  * Выручка, деньги и средний чек считаются так же, как в reportsMock: одна цифра не может отличаться в двух отчётах.
  */
 import { amountOf } from '../../domain/appointment';
-import { effectOn, EXPENSE_CATEGORIES, FEE_CATEGORY, INCOME_CATEGORIES, MATERIALS_CATEGORY, type FinAccount, type FinOperation } from '../../domain/finance';
+import { effectOn, EXPENSE_CATEGORIES, FEE_CATEGORY, HOLDING_CATEGORY, INCOME_CATEGORIES, INVESTMENT_CATEGORY, MATERIALS_CATEGORY, type FinAccount, type FinOperation } from '../../domain/finance';
 import type { Cell, Report, ReportColumn, ReportSection } from '../../domain/reports';
 import { addDays, clinicParts, formatDate, monthEnd, monthStart } from '../../domain/time';
 import type { Appointment, Employee, Patient, RenderedService, Service } from '../../domain/types';
@@ -38,20 +38,25 @@ interface Ctx {
   finance: () => FinanceData;
 }
 
-/** Строки краткого отчёта из образца клиники и статьи «Финансов», которые в них собраны. */
-const BRIEF_ROWS: [string, string[]][] = [
+/** Строки краткого отчёта из образца клиники, дополненные 30.12, и статьи «Финансов», которые в них собраны. */
+export const BRIEF_ROWS: [string, string[]][] = [
   ['Аренда и коммунальные', ['Аренда и коммунальные']],
   ['Выплата заработной платы', ['Зарплата']],
   ['Материалы, инструменты', [MATERIALS_CATEGORY]],
+  ['ЗТЛ (лаборатория)', ['Лаборатория']],
   ['Оборудование', ['Оборудование и ремонт']],
   ['Реклама', ['Реклама']],
   ['Услуги сторонних организаций', ['Связь и программы']],
-  ['Прочие', ['Прочее', FEE_CATEGORY]],
+  ['Налоги', ['Налоги и взносы']],
+  ['Холдинг', [HOLDING_CATEGORY]],
+  ['Эквайринг', [FEE_CATEGORY]],
+  ['Прочие', ['Прочее']],
 ];
-/** В образце этих строк нет. Показываем отдельно: без них рентабельность выглядит выше, чем есть. */
-const OUT_OF_BRIEF = ['Лаборатория', 'Налоги и взносы'];
 
 const OWNER_PAYOUT = 'Выплата собственнику';
+/** Не затраты на работу клиники: в операционный остаток и рентабельность не входят. */
+const NOT_COSTS = [OWNER_PAYOUT, INVESTMENT_CATEGORY];
+const isCost = (o: FinOperation) => o.kind === 'expense' && !NOT_COSTS.includes(o.category ?? '');
 
 const sum = <T>(list: T[], f: (x: T) => number) => list.reduce((n, x) => n + f(x), 0);
 const share = (part: number, whole: number) => (whole > 0 ? part / whole : null);
@@ -77,6 +82,16 @@ export function createManagerReports(ctx: Ctx) {
   const visitIndex = () => new Map(ctx.data().appointments.map((a) => [a.id, a]));
   const doctorName = (id: string | undefined) => ctx.employees().find((e) => e.id === id)?.shortName ?? '—';
   const patientName = (p: Patient | undefined) => (p ? [p.lastName, p.firstName, p.middleName].filter(Boolean).join(' ') : '—');
+  /** Часть ФИО, телефона или номера карты. */
+  const matcher = (text = '') => {
+    const words = text.toLowerCase().replace(/ё/g, 'е').split(/\s+/).filter(Boolean);
+    const digits = text.replace(/\D/g, '');
+    if (words.length === 0) return () => true;
+    return (p: Patient | undefined) => {
+      const name = patientName(p).toLowerCase().replace(/ё/g, 'е');
+      return words.every((w) => name.includes(w)) || (digits.length >= 3 && !/[a-zа-я]/i.test(text) && Boolean(p && (p.phone.replace(/\D/g, '').includes(digits) || p.cardNo.includes(digits))));
+    };
+  };
   const patientIndex = () => new Map(ctx.data().patients.map((p) => [p.id, p]));
 
   const discountIndex = () => {
@@ -121,34 +136,30 @@ export function createManagerReports(ctx: Ctx) {
     const ops = live.filter((o) => o.date >= q.from && o.date <= q.to);
     const money = sum(ops.filter((o) => o.auto), (o) => o.amountKop);
     const services = sum(renderedIn(q), amountOf);
-    const costs = ops.filter((o) => o.kind === 'expense' && o.category !== OWNER_PAYOUT);
+    const costs = ops.filter(isCost);
     const expense = tracked ? sum(costs, (o) => o.amountKop) : null;
+    const invested = sum(ops.filter((o) => o.category === INVESTMENT_CATEGORY), (o) => o.amountKop);
     const margin = (base: number) => (expense === null || base <= 0 ? null : (base - expense) / base);
     const { sections, broken } = q.view === 'full' ? fullFinance(q, fin, live, ops, money) : { sections: briefFinance(), broken: false };
 
     function briefFinance(): ReportSection[] {
       const of = (categories: string[]) => (tracked ? sum(costs.filter((o) => categories.includes(o.category ?? 'Прочее')), (o) => o.amountKop) : null);
       const line = (no: string, name: string, n: number | null): Cell[] => [no, name, n, n === null ? null : share(n, money), n === null ? null : share(n, services)];
-      const listed = of(BRIEF_ROWS.flatMap(([, categories]) => categories));
       const result = (no: string, name: string, base: number, spent: number | null): Cell[] => [no, name, base, spent, spent === null ? null : base - spent, spent === null || base <= 0 ? null : (base - spent) / base];
       return [
-        { title: '1. Выручка', columns: [col('№', 'text'), col('Показатель', 'text'), col('Сумма', 'money')], rows: [['1.1', 'Выручка от медицинских услуг', money], ['1.2', 'Сумма оказанных услуг', services]] },
+        { title: '1. Выручка', columns: [col('№', 'text'), col('Показатель', 'text'), col('Сумма', 'money')], rows: [['1.1', 'Выручка от медицинских услуг', money], ['1.2', 'Сумма оказанных услуг', services]], ordered: true },
         {
           title: '2. Расходы',
           columns: [col('№', 'text'), col('Статья', 'text'), col('Итого', 'money'), col('%', 'percent'), col('% (усл)', 'percent')],
           rows: BRIEF_ROWS.map(([name, categories], i) => line(`2.${i + 1}`, name, of(categories))),
-          total: line('', 'Итого расходы', listed),
+          total: line('', 'Итого расходы', expense),
+          ordered: true,
         },
         {
           title: '3. Остаток по операционной деятельности',
           columns: [col('№', 'text'), col('Считаем от', 'text'), col('Сумма', 'money'), col('Расходы', 'money'), col('Остаток', 'money'), col('Рентабельность', 'percent')],
-          rows: [result('3.1', 'Выручки от медицинских услуг', money, listed), result('3.2', 'Суммы оказанных услуг', services, listed)],
-        },
-        {
-          title: '4. Расходы, которых нет в краткой форме',
-          columns: [col('№', 'text'), col('Статья', 'text'), col('Итого', 'money'), col('%', 'percent'), col('% (усл)', 'percent')],
-          rows: OUT_OF_BRIEF.map((c, i) => line(`4.${i + 1}`, c, of([c]))),
-          total: line('', 'Все расходы клиники', expense),
+          rows: [result('3.1', 'Выручки от медицинских услуг', money, expense), result('3.2', 'Суммы оказанных услуг', services, expense)],
+          ordered: true,
         },
       ];
     }
@@ -160,22 +171,24 @@ export function createManagerReports(ctx: Ctx) {
         { label: 'Выручка от медицинских услуг', value: money, kind: 'money', tone: 'ok' },
         { label: 'Сумма оказанных услуг', value: services, kind: 'money' },
         { label: 'Расходы клиники', value: expense, kind: 'money' },
-        { label: 'Рентабельность со всеми расходами', value: margin(money), kind: 'percent', tone: expense === null ? undefined : expense > money ? 'warn' : 'ok' },
+        { label: 'Рентабельность', value: margin(money), kind: 'percent', tone: expense === null ? undefined : expense > money ? 'warn' : 'ok' },
+        ...(invested > 0 ? [{ label: 'Инвестиционные расходы', value: invested, kind: 'money' as const }] : []),
       ],
       warning: broken
-        ? 'Остатки не сходятся: начало периода плюс доходы минус расходы не равно концу периода. Отчёту нельзя верить, пока причина не найдена.'
+        ? 'Остатки не сходятся: начало периода плюс доходы минус расходы и инвестиции не равно концу периода. Отчёту нельзя верить, пока причина не найдена.'
         : !early
           ? undefined
           : `Учёт денег ведётся с ${formatDate(fin.startDate)}. ${tracked ? 'Отчёт построен с этого дня.' : 'За выбранный период в нём нет ни поступлений, ни расходов.'}`,
       sections,
       notes: [
         'Выручка от медицинских услуг — деньги, которые заплатили пациенты за период, вместе с авансами и за вычетом возвратов.',
-        'Сумма оказанных услуг — услуги, оказанные за период, после скидок. Та же цифра, что «Выручка» в одноимённом отчёте.',
+        'Сумма оказанных услуг — услуги, оказанные за период, после скидок. Та же цифра, что выручка в отчёте «Оказанные / оплаченные».',
         '% — доля от выручки от медицинских услуг, % (усл) — от суммы оказанных услуг.',
-        ...(q.view === 'full' ? [] : ['Строки расходов — как в форме клиники. Лаборатории и налогов в нём нет, поэтому они показаны отдельно, а рентабельность наверху посчитана вместе с ними.']),
-        'Расходы клиники — все внесённые расходы. Перемещения между своими счетами, займы, взносы и выплаты собственнику в них не входят: это не затраты на работу клиники.',
+        'ЗТЛ — статья «Лаборатория», эквайринг — «Комиссия банка», холдинг — платежи управляющей компании.',
+        'Инвестиционные расходы в расходы клиники и рентабельность не входят: крупная покупка сделала бы один месяц убыточным, а остальные слишком прибыльными.',
+        'Расходы клиники — все внесённые расходы. Перемещения между своими счетами, займы, взносы, инвестиции и выплаты собственнику в них не входят: это не затраты на работу клиники.',
         'Рентабельность считается по оплаченным расходам. Начисленная, но не выплаченная зарплата и неоплаченные счета её пока не снижают.',
-        ...(q.view === 'full' ? ['«Счёт» — расчётный счёт вместе с оплатами по картам и СБП, которые банк ещё не зачислил.', 'Начало периода плюс доходы минус расходы равно концу периода по каждой кассе и по счёту. Система проверяет это сама.'] : []),
+        ...(q.view === 'full' ? ['«Счёт» — расчётный счёт вместе с оплатами по картам и СБП, которые банк ещё не зачислил.', 'Начало периода плюс доходы минус расходы и инвестиции равно концу периода по каждой кассе и по счёту. Система проверяет это сама.'] : []),
       ],
     };
   }
@@ -220,7 +233,8 @@ export function createManagerReports(ctx: Ctx) {
       ...moveLines((o) => o.toAccountId!),
     ];
     const spent = ops.filter((o) => o.kind === 'expense');
-    const costs = spent.filter((o) => o.category !== OWNER_PAYOUT);
+    const costs = spent.filter(isCost);
+    const invest = grouped(spent, [INVESTMENT_CATEGORY], none);
     const expense: Line[] = [
       ...grouped(costs, EXPENSE_CATEGORIES, (n) => share(n, money)),
       ...grouped(spent, [OWNER_PAYOUT], none),
@@ -231,14 +245,13 @@ export function createManagerReports(ctx: Ctx) {
     const balance = (until: (o: FinOperation) => boolean) => places.map((p) => sum(p.ids, (id) => sum(live.filter(until), (o) => effectOn(o, id))));
     const start = balance((o) => o.date < q.from);
     const end = balance((o) => o.date <= q.to);
-    const [incomeTotal, expenseTotal] = [totals(income), totals(expense)];
+    const [incomeTotal, expenseTotal, investTotal] = [totals(income), totals(expense), totals(invest)];
 
     const columns = [col('№', 'text'), col('Статья', 'text'), ...places.map((p) => col(p.name, 'money')), col('Итого', 'money')];
-    const blank = places.map((): Cell => '');
-    /** «Наличные» и «Безналичные» под каждой таблицей, как в форме клиники. */
+    /** «Наличные» и «Безналичные» под каждой таблицей, как в форме клиники. Прочерк — у кассы не бывает безналичных, у счёта наличных. */
     const kinds = (xs: number[]): Cell[][] => [
-      ['', 'Наличные', ...blank, all(xs.slice(0, -1))],
-      ['', 'Безналичные', ...blank, xs.at(-1)!],
+      ['', 'Наличные', ...xs.slice(0, -1), null, all(xs.slice(0, -1))],
+      ['', 'Безналичные', ...xs.slice(0, -1).map(() => null), xs.at(-1)!, xs.at(-1)!],
     ];
     const number = (section: number, list: Line[]) => {
       let [group, item] = [0, 0];
@@ -254,17 +267,19 @@ export function createManagerReports(ctx: Ctx) {
         rows: [...shown.map((l, i) => tail([no[i], l.name, ...cut(l.values)], l.percent)), ...extra.rows, ...kinds(total).map((x) => tail(x))],
         strong: [...shown.map((l) => l.group), ...extra.rows.map(() => true), false, false],
         total: tail(['', 'Итого по кассам и счёту', ...cut(total)]),
+        ordered: true,
       };
     };
-    const rest = (section: number, title: string, xs: number[]): ReportSection => ({ title: `${section}. ${title}`, columns, rows: kinds(xs), total: ['', 'Итого по кассам и счёту', ...cut(xs)] });
+    const rest = (section: number, title: string, xs: number[]): ReportSection => ({ title: `${section}. ${title}`, columns, rows: kinds(xs), total: ['', 'Итого по кассам и счёту', ...cut(xs)], ordered: true });
     const costTotals = spread(costs, (o) => o.accountId, kop);
     return {
-      broken: places.some((_, i) => start[i] + incomeTotal[i] - expenseTotal[i] !== end[i]),
+      broken: places.some((_, i) => start[i] + incomeTotal[i] - expenseTotal[i] - investTotal[i] !== end[i]),
       sections: [
         rest(1, 'Остаток на начало периода', start),
         flow(2, 'Доходы', income, incomeTotal, { rows: [['', 'Из них от пациентов', ...cut(spread(patients, (o) => o.accountId, kop))]] }),
         flow(3, 'Расходы', expense, expenseTotal, { rows: [['', 'Из них расходы клиники', ...cut(costTotals), share(all(costTotals), money)]], percent: '' }),
-        rest(4, 'Остаток на конец периода', end),
+        flow(4, 'Прочее (инвестиционные расходы)', invest, investTotal, { rows: [] }),
+        rest(5, 'Остаток на конец периода', end),
       ],
     };
   }
@@ -276,7 +291,8 @@ export function createManagerReports(ctx: Ctx) {
     const visits = visitIndex();
     const patients = patientIndex();
     const catalog = new Map(ctx.services().map((s) => [s.id, s]));
-    const list = renderedIn(q, q.doctorId);
+    const wanted = matcher(q.patient);
+    const list = renderedIn(q, q.doctorId).filter((r) => (!q.serviceId || r.serviceId === q.serviceId) && wanted(patients.get(r.patientId)));
     const all = moneyOf(list, discounts);
     const qty = sum(list, (r) => r.qty);
     const category = (r: RenderedService) => catalog.get(r.serviceId)?.category ?? 'Без раздела';
@@ -311,7 +327,7 @@ export function createManagerReports(ctx: Ctx) {
         { label: 'Услуг на визит', value: visitsOf(list) > 0 ? (qty / visitsOf(list)).toFixed(1).replace('.', ',') : null, kind: 'text' },
       ],
       sections: q.view === 'list' ? [register] : summary,
-      notes: ['Услуга попадает в отчёт, когда врач закрыл приём, по дате оказания. Оплачена она или нет, значения не имеет.', 'По прейскуранту минус скидки минус возвраты = выручка. Итог равен отчёту «Выручка» за тот же период.', 'Средняя цена услуги считается вместе с бесплатными консультациями.'],
+      notes: ['Услуга попадает в отчёт, когда врач закрыл приём, по дате оказания. Оплачена она или нет, значения не имеет.', 'По прейскуранту минус скидки минус возвраты = выручка. Без фильтров итог равен отчёту «Оказанные / оплаченные» за тот же период.', 'Средняя цена услуги считается вместе с бесплатными консультациями.'],
     };
   }
 
@@ -378,7 +394,10 @@ export function createManagerReports(ctx: Ctx) {
   function patients(q: ReportQuery): Body {
     const index = patientIndex();
     const visits = visitIndex();
-    const came = cameIn(q, q.doctorId);
+    const cameAll = cameIn(q, q.doctorId);
+    const firstIds = new Set(cameAll.filter((a) => a.firstVisit).map((a) => a.patientId));
+    const inType = (patientId: string) => !q.visitType || firstIds.has(patientId) === (q.visitType === 'first');
+    const came = cameAll.filter((a) => inType(a.patientId));
     const money = groupBy(renderedIn(q, q.doctorId), (r) => r.patientId);
     const next = new Map<string, string>();
     for (const a of ctx.data().appointments) {
@@ -386,20 +405,20 @@ export function createManagerReports(ctx: Ctx) {
       const known = next.get(a.patientId);
       if (!known || a.start < known) next.set(a.patientId, a.start);
     }
-    const byPatient = [...groupBy(came, (a) => a.patientId)].map(([id, list]) => ({ p: index.get(id)!, list, first: list.some((a) => a.firstVisit), next: next.get(id), total: sum(money.get(id) ?? [], amountOf) }));
+    const byPatient = [...groupBy(came, (a) => a.patientId)].map(([id, list]) => ({ p: index.get(id)!, list, first: firstIds.has(id), next: next.get(id), total: sum(money.get(id) ?? [], amountOf) }));
     const noNext = byPatient.filter((x) => !x.next);
     const shown = (q.view === 'no-next' ? noNext : byPatient).sort((a, b) => b.total - a.total || patientName(a.p).localeCompare(patientName(b.p)));
     const firstCount = byPatient.filter((x) => x.first).length;
     const doctorsOf = (list: Appointment[]) => [...new Set(list.map((a) => doctorName(a.doctorId)))].join(', ');
     const total = sum(byPatient, (x) => x.total);
     const byDoctor = groupBy(came, (a) => a.doctorId);
-    const revenueByDoctor = groupBy(renderedIn(q, q.doctorId), (r) => visits.get(r.appointmentId)?.doctorId ?? '');
+    const revenueByDoctor = groupBy(renderedIn(q, q.doctorId).filter((r) => inType(r.patientId)), (r) => visits.get(r.appointmentId)?.doctorId ?? '');
     const unique = (list: Appointment[]) => new Set(list.map((a) => a.patientId)).size;
     return {
       title: 'Пациенты, посетившие клинику',
       kpis: [
         { label: 'Пациентов', value: byPatient.length, kind: 'int', tone: 'ok' },
-        { label: 'Новых', value: firstCount, kind: 'int' },
+        { label: 'Первичных', value: firstCount, kind: 'int' },
         { label: 'Повторных', value: byPatient.length - firstCount, kind: 'int' },
         { label: 'Визитов', value: came.length, kind: 'int' },
         { label: 'Без следующей записи', value: share(noNext.length, byPatient.length), kind: 'percent', tone: noNext.length > 0 ? 'warn' : 'ok' },
@@ -407,7 +426,7 @@ export function createManagerReports(ctx: Ctx) {
       sections: [
         {
           title: 'По врачам',
-          columns: [col('Врач', 'text'), col('Пациентов', 'int', true), col('Новых', 'int'), col('Визитов', 'int'), col('Выручка', 'money')],
+          columns: [col('Врач', 'text'), col('Пациентов', 'int', true), col('Первичных', 'int'), col('Визитов', 'int'), col('Выручка', 'money')],
           rows: [...byDoctor].map(([k, list]): Cell[] => [doctorName(k), unique(list), unique(list.filter((a) => a.firstVisit)), list.length, sum(revenueByDoctor.get(k) ?? [], amountOf)]).sort(desc(1)),
           total: ['Итого', byPatient.length, firstCount, came.length, total],
           empty: 'За этот период визитов не было.',
@@ -415,12 +434,12 @@ export function createManagerReports(ctx: Ctx) {
         {
           title: q.view === 'no-next' ? 'Пациенты без следующей записи' : 'Все пациенты',
           columns: [col('Пациент', 'text'), col('Телефон', 'text'), col('Карта', 'text'), col('Тип', 'text'), col('Визитов', 'int'), col('Последний визит', 'date'), col('Врачи', 'text'), col('Источник', 'text'), col('Выручка', 'money'), col('Долг', 'money'), col('Следующая запись', 'date')],
-          rows: shown.map(({ p, list, first, next: at, total: n }): Cell[] => [patientName(p), p.phone, p.cardNo, first ? 'Новый' : 'Повторный', list.length, dayOf(list.map((a) => a.start).sort().at(-1)!), doctorsOf(list), p.source, n, ctx.debtOf(p.id), at ? dayOf(at) : null]),
+          rows: shown.map(({ p, list, first, next: at, total: n }): Cell[] => [patientName(p), p.phone, p.cardNo, first ? 'Первичный' : 'Повторный', list.length, dayOf(list.map((a) => a.start).sort().at(-1)!), doctorsOf(list), p.source, n, ctx.debtOf(p.id), at ? dayOf(at) : null]),
           total: [`Итого: ${shown.length}`, '', '', '', sum(shown, (x) => x.list.length), '', '', '', sum(shown, (x) => x.total), sum(shown, (x) => ctx.debtOf(x.p.id)), ''],
           empty: q.view === 'no-next' ? 'Все пациенты записаны на следующий визит.' : 'За этот период визитов не было.',
         },
       ],
-      notes: ['Посетил клинику — визит состоялся и врач закрыл приём. Неявки, отмены и пациенты, которые сейчас в кресле, сюда не входят.', 'Новый — первый в жизни визит в клинику состоялся в этом периоде.', 'Пациент, который был у двух врачей, посчитан у каждого, а в итоге один раз.', 'Долг — весь долг пациента на сегодня, а не только за этот период.', 'Без следующей записи — не всегда потеря: лечение могло закончиться. Но это список, с которого стоит начинать обзвон.'],
+      notes: ['Посетил клинику — визит состоялся и врач закрыл приём. Неявки, отмены и пациенты, которые сейчас в кресле, сюда не входят.', 'Первичный — первый в жизни визит в клинику состоялся в этом периоде.', 'Пациент, который был у двух врачей, посчитан у каждого, а в итоге один раз.', 'Долг — весь долг пациента на сегодня, а не только за этот период.', 'Без следующей записи — не всегда потеря: лечение могло закончиться. Но это список, с которого стоит начинать обзвон.'],
     };
   }
 
@@ -447,35 +466,40 @@ export function createManagerReports(ctx: Ctx) {
     const yesterday = addDays(DEMO_TODAY, -1);
     const q = { ...query, to: query.to > yesterday ? yesterday : query.to };
     const by = q.view === 'hour' ? 'perHour' : 'total';
-    const list = ranked(q, by);
+    const everyone = ranked(q, by);
+    const list = everyone.filter((x) => !q.doctorId || x.e.id === q.doctorId);
+    const clinic = sum(everyone, (x) => x.total);
     const prev = previousPeriod(query);
     const before = hasData(prev) ? ranked(prev, by) : [];
     const total = sum(list, (x) => x.total);
     const minutes = sum(list, (x) => x.minutes);
     const perHour = minutes > 0 ? Math.round((total * 60) / minutes / 100) * 100 : null;
     const place = (id: string) => before.findIndex((x) => x.e.id === id) + 1 || null;
-    const all = renderedIn(q);
+    const placeNow = (id: string) => everyone.findIndex((x) => x.e.id === id) + 1;
+    const all = renderedIn(q, q.doctorId);
     return {
       title: 'Рейтинг врачей по выработке',
       // Показываем дни, которые посчитаны на самом деле, а не выбранные.
       ...(q.from <= q.to && { period: `${formatDate(q.from)} – ${formatDate(q.to)}` }),
       kpis: [
-        { label: 'Выработка всех врачей', value: total, kind: 'money', tone: 'ok' },
+        { label: q.doctorId ? 'Выработка врача' : 'Выработка всех врачей', value: total, kind: 'money', tone: 'ok' },
         { label: 'Выработка в час', value: perHour, kind: 'money' },
         { label: 'Средний чек визита', value: averageVisit(all), kind: 'money' },
-        { label: by === 'total' ? 'Первое место' : 'Первое место в час', value: list[0]?.e.shortName ?? null, kind: 'text' },
+        q.doctorId
+          ? { label: `Место из ${everyone.length}`, value: list[0] ? placeNow(q.doctorId) : null, kind: 'int' }
+          : { label: by === 'total' ? 'Первое место' : 'Первое место в час', value: list[0]?.e.shortName ?? null, kind: 'text' },
       ],
       sections: [
         {
           title: by === 'total' ? 'По сумме выработки' : 'По выработке в час',
           columns: [col('Место', 'int'), col('Врач', 'text'), col('Специальность', 'text'), col('Выработка', 'money', by === 'total'), col('Доля', 'percent'), col('Отработано', 'minutes'), col('Выработка в час', 'money', by === 'perHour'), col('Визитов', 'int'), col('Средний чек', 'money'), col('Место в прошлом периоде', 'int')],
-          rows: list.map((x, i): Cell[] => [i + 1, x.e.shortName, x.e.specialty, x.total, share(x.total, total), x.minutes, x.perHour, x.visits, x.average, place(x.e.id)]),
-          total: ['', 'Итого', '', total, total > 0 ? 1 : null, minutes, perHour, visitsOf(all), averageVisit(all), ''],
+          rows: list.map((x): Cell[] => [placeNow(x.e.id), x.e.shortName, x.e.specialty, x.total, share(x.total, clinic), x.minutes, x.perHour, x.visits, x.average, place(x.e.id)]),
+          total: ['', 'Итого', '', total, share(total, clinic), minutes, perHour, visitsOf(all), averageVisit(all), ''],
           empty: 'Законченных смен в этом периоде нет.',
         },
       ],
       notes: [
-        'Выработка — оказанные услуги после скидок и возвратов, по дате оказания. Та же цифра, что в отчёте «Выручка» за эти дни.',
+        'Выработка — оказанные услуги после скидок и возвратов, по дате оказания. Та же цифра, что в отчёте «Оказанные / оплаченные» за эти дни.',
         'Выработка в час — выработка, делённая на время смен по расписанию вместе с пустыми окнами.',
         'Сегодняшний день не учтён: смены ещё идут. Он появится в рейтинге завтра.',
         'Сумма зависит от числа смен и специальности: ортопед с коронками всегда будет выше терапевта. Работу врачей честнее сравнивать в час и внутри одной специальности.',

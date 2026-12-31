@@ -1,5 +1,5 @@
 /** Демо-данные финансов и материалов. Поставщики, цены и остатки вымышлены. */
-import { FEE_CATEGORY, MATERIALS_CATEGORY, type FinAccount, type FinOperation } from '../../domain/finance';
+import { FEE_CATEGORY, HOLDING_CATEGORY, INVESTMENT_CATEGORY, MATERIALS_CATEGORY, type FinAccount, type FinOperation } from '../../domain/finance';
 import type { Batch, Inventory, Material, MaterialOrder, StockMove, Supply, SupplyLine, Warehouse } from '../../domain/materials';
 import { clinicIso } from '../../domain/time';
 import { rooms } from './fixtures';
@@ -10,7 +10,7 @@ const at = (date: string, h: number, m = 0) => clinicIso(date, h * 60 + m);
 const MANAGER = 'Управляющий';
 const ASSISTANT = 'Белкина Ю. О.';
 
-export const FINANCE_START = '2027-02-01';
+export const FINANCE_START = '2027-01-01';
 
 /** Наличные сверяют с Z-отчётом, поэтому у кассы каждого кабинета свой счёт. Первая — та, что стояла до разделения. */
 export const tillOf = (roomId: string) => (roomId === rooms[0]!.id ? 'acc-till' : `acc-till-${roomId}`);
@@ -33,14 +33,18 @@ const op = (n: number, kind: FinOperation['kind'], date: string, accountId: stri
   ...rest,
 });
 
-/** Карты и СБП за 01.02–05.02 уже зачислены банком за вычетом 2 % комиссии. */
-const cardsRub =
+/** Сумма по картам и СБП за дни с from по день перед before. */
+const cardsOf = (from: string, before: string) =>
   allReceipts
-    .filter((r) => r.createdAt >= FINANCE_START && r.createdAt < '2027-02-06')
+    .filter((r) => r.createdAt >= from && r.createdAt < before)
     .flatMap((r) => r.tenders)
     .filter((t) => t.method !== 'cash')
     .reduce((n, t) => n + t.amountKop, 0) / 100;
-const feeRub = Math.round(cardsRub * 0.02);
+/** Банк зачисляет карты за вычетом 2 % комиссии. */
+const feeOf = (cards: number) => Math.round(cards * 0.02);
+const cardsRub = cardsOf('2027-02-01', '2027-02-06');
+const feeRub = feeOf(cardsRub);
+const cardsJanRub = cardsOf(FINANCE_START, '2027-02-01');
 
 export const finOperations: FinOperation[] = [
   op(1, 'income', '2027-02-01', 'acc-bank', 1500000, { category: 'Взнос собственника', comment: 'Оборотные средства на открытие' }),
@@ -58,6 +62,20 @@ export const finOperations: FinOperation[] = [
   op(13, 'expense', '2027-02-05', 'acc-bank', 36000, { category: 'Налоги и взносы', counterparty: 'Страховые взносы' }),
   op(14, 'expense', '2027-02-05', 'acc-bank', 6400, { category: 'Связь и программы', counterparty: 'Интернет и телефон' }),
   op(15, 'transfer', '2027-02-06', 'acc-till', 60000, { toAccountId: 'acc-bank', comment: 'Сдача наличных в банк' }),
+  op(16, 'expense', '2027-02-05', 'acc-bank', 75000, { category: HOLDING_CATEGORY, counterparty: 'Управляющая компания (демо)', comment: 'Управление и бухгалтерия за февраль' }),
+  op(17, 'expense', '2027-02-03', 'acc-bank', 340000, { category: INVESTMENT_CATEGORY, counterparty: 'ДентТехника (демо)', comment: 'Предоплата за вторую установку' }),
+  // Январь: чтобы «Прошлый месяц» и остаток на начало февраля в отчётах были с цифрами.
+  op(18, 'income', '2027-01-11', 'acc-bank', 700000, { category: 'Взнос собственника', comment: 'Запуск клиники' }),
+  op(19, 'expense', '2027-01-12', 'acc-bank', 280000, { category: 'Аренда и коммунальные', counterparty: 'Арендодатель', comment: 'Аренда за январь' }),
+  op(20, 'expense', '2027-01-15', 'acc-bank', 45000, { category: 'Реклама', counterparty: 'Рекламное агентство (демо)', comment: 'Продвижение за январь' }),
+  op(21, 'expense', '2027-01-20', 'acc-bank', 58000, { category: MATERIALS_CATEGORY, comment: 'Стартовый запас расходников' }),
+  op(22, 'expense', '2027-01-22', 'acc-bank', 6400, { category: 'Связь и программы', counterparty: 'Интернет и телефон' }),
+  op(23, 'transfer', '2027-01-31', 'acc-transit', cardsJanRub - feeOf(cardsJanRub), { toAccountId: 'acc-bank', comment: 'Зачисление эквайринга за январь' }),
+  op(24, 'expense', '2027-01-31', 'acc-transit', feeOf(cardsJanRub), { category: FEE_CATEGORY, transferId: 'fo-23' }),
+  op(25, 'expense', '2027-01-31', 'acc-bank', 410000, { category: 'Зарплата', counterparty: 'Зарплата сотрудников', comment: 'Зарплата за январь' }),
+  op(26, 'expense', '2027-01-31', 'acc-bank', 123000, { category: 'Налоги и взносы', counterparty: 'Страховые взносы' }),
+  op(27, 'expense', '2027-01-29', 'acc-bank', 64000, { category: 'Лаборатория', counterparty: 'Зуботехническая лаборатория (демо)', comment: 'Работы за январь' }),
+  op(28, 'expense', '2027-01-29', 'acc-bank', 75000, { category: HOLDING_CATEGORY, counterparty: 'Управляющая компания (демо)', comment: 'Управление и бухгалтерия за январь' }),
 ];
 
 export const warehouses: Warehouse[] = [

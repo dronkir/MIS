@@ -4,13 +4,14 @@ import { useSession } from '../../app/session';
 import { fatal } from '../../data/connection';
 import { api } from '../../data/api';
 import type { ReportQuery } from '../../data/contract';
-import { useCashShifts, useDirectory, useReport } from '../../data/queries';
-import { REPORT_GROUPS, REPORT_VIEWS, reportsFor, type ReportBreakdown, type ReportName } from '../../domain/reports';
-import { addDays, formatDate, formatMonth, monthEnd, monthStart, weekStart } from '../../domain/time';
-import { Button, Callout, ErrorState, Kpi, Loading, PageHeader, Segmented, SelectField, TabPanel, Tabs, TextField, useToast } from '../../ui';
+import { useDirectory, useReport } from '../../data/queries';
+import { KIOSK_REGISTER, REPORT_GROUPS, REPORT_VIEWS, reportsFor, type ReportBreakdown, type ReportName, type SectionLayout } from '../../domain/reports';
+import { addDays, formatMonth, monthEnd, monthStart, weekStart } from '../../domain/time';
+import { Button, Callout, ErrorState, Kpi, Loading, PageHeader, Segmented, SelectField, TabPanel, Tabs, TextField, useDebounced, useToast } from '../../ui';
 import s from '../shared/backoffice.module.css';
 import { PlanModal } from './PlanModal';
 import { formatCell, ReportTable } from './ReportTable';
+import { loadColumns, saveColumns } from './columns';
 import r from './reports.module.css';
 
 const BREAKDOWNS: { value: ReportBreakdown; label: string }[] = [
@@ -24,8 +25,15 @@ const BREAKDOWNS: { value: ReportBreakdown; label: string }[] = [
 /** Отчёты, которые строятся за произвольный период. */
 const WITH_PERIOD: ReportName[] = ['finance', 'services', 'discounts', 'patients', 'rating', 'revenue', 'load', 'visits', 'my-output', 'materials', 'doctor-kpi'];
 
+type VisitType = NonNullable<ReportQuery['visitType']>;
+const VISIT_TYPES: { value: VisitType | 'all'; label: string }[] = [
+  { value: 'all', label: 'Все' },
+  { value: 'first', label: 'Первичные' },
+  { value: 'repeat', label: 'Повторные' },
+];
+
 /** Отчёты, где можно выбрать одного врача. */
-const WITH_DOCTOR: ReportName[] = ['services', 'discounts', 'patients'];
+const WITH_DOCTOR: ReportName[] = ['services', 'discounts', 'patients', 'doctor-kpi', 'load', 'rating'];
 /** Меньше этого числа отчётов группы только мешают: врачу и ассистенту хватает вкладок. */
 const GROUPS_FROM = 6;
 
@@ -41,7 +49,13 @@ export function ReportsPage() {
   const [by, setBy] = useState<ReportBreakdown>('doctor');
   const [viewOf, setViewOf] = useState<Partial<Record<ReportName, string>>>({});
   const [doctorId, setDoctorId] = useState('');
-  const [shift, setShift] = useState<number>();
+  const [patient, setPatient] = useState('');
+  const patientAsked = useDebounced(patient.trim());
+  const [serviceId, setServiceId] = useState('');
+  const [visitType, setVisitType] = useState<VisitType | 'all'>('all');
+  const [registerId, setRegisterId] = useState('');
+  const [columns, setColumns] = useState(loadColumns);
+  const [sorts, setSorts] = useState<Record<string, SectionLayout['sort']>>({});
   const [month, setMonth] = useState(today.slice(0, 7));
 
   if (!current) return <ErrorState error={null} />;
@@ -51,7 +65,7 @@ export function ReportsPage() {
   const open = (t: ReportName) => navigate(`/reports/${t}`, { replace: true });
   const views = REPORT_VIEWS[name];
   const view = views && (viewOf[name] ?? views.options[0].value);
-  const showDoctor = WITH_DOCTOR.includes(name) || (name === 'revenue' && by !== 'method' && by !== 'doctor');
+  const showDoctor = WITH_DOCTOR.includes(name) || (name === 'revenue' && by !== 'method');
   const query: ReportQuery = {
     name,
     from: name === 'plan' ? `${month}-01` : from,
@@ -59,7 +73,19 @@ export function ReportsPage() {
     ...(name === 'revenue' && { by }),
     ...(view && { view }),
     ...(showDoctor && { doctorId: doctorId || undefined }),
-    ...(name === 'shift' && { shift }),
+    ...(name === 'services' && { patient: patientAsked || undefined, serviceId: serviceId || undefined }),
+    ...(name === 'patients' && visitType !== 'all' && { visitType }),
+    ...(name === 'shift' && { registerId: registerId || undefined }),
+  };
+  // Прошлые смены и чужие кассы видит только тот, у кого есть отчёты клиники.
+  const allShifts = name === 'shift' && can('report.clinic.view');
+  const keyOf = (title: string) => `${name}/${title}`;
+  const layoutOf = (title: string): SectionLayout => ({ hidden: columns[keyOf(title)], sort: sorts[keyOf(title)] });
+  const changeLayout = (title: string, { hidden, sort }: SectionLayout) => {
+    const next = { ...columns, [keyOf(title)]: hidden ?? [] };
+    setColumns(next);
+    saveColumns(next);
+    setSorts({ ...sorts, [keyOf(title)]: sort });
   };
 
   return (
@@ -78,7 +104,7 @@ export function ReportsPage() {
       <TabPanel idPrefix="rep" value={name}>
         <div className={s.panel}>
           <div className={s.toolbar}>
-            {WITH_PERIOD.includes(name) && (
+            {(WITH_PERIOD.includes(name) || allShifts) && (
               <Period
                 from={from}
                 to={to}
@@ -89,27 +115,37 @@ export function ReportsPage() {
               />
             )}
             {name === 'plan' && <MonthField month={month} onChange={setMonth} />}
-            {name === 'shift' && <ShiftField shift={shift} onChange={setShift} />}
+            {allShifts && <RegisterField value={registerId} onChange={setRegisterId} />}
             {showDoctor && <DoctorField value={doctorId} onChange={setDoctorId} />}
-            <ReportActions query={query} month={month} />
+            {name === 'services' && (
+              <>
+                <TextField label="Пациент" type="search" placeholder="ФИО, телефон или карта" value={patient} onChange={(e) => setPatient(e.target.value)} />
+                <ServiceField value={serviceId} onChange={setServiceId} />
+              </>
+            )}
+            <ReportActions query={query} month={month} layoutOf={layoutOf} />
           </div>
           {name === 'revenue' && <Segmented legend="Разрез" options={BREAKDOWNS} value={by} onChange={setBy} />}
           {views && <Segmented legend={views.legend} options={views.options} value={view!} onChange={(v) => setViewOf({ ...viewOf, [name]: v })} />}
-          <ReportBody query={query} />
+          {name === 'patients' && <Segmented legend="Тип пациента" options={VISIT_TYPES} value={visitType} onChange={setVisitType} />}
+          <ReportBody query={query} layoutOf={layoutOf} onLayout={changeLayout} />
         </div>
       </TabPanel>
     </>
   );
 }
 
-function ReportActions({ query, month }: { query: ReportQuery; month: string }) {
+type LayoutOf = (title: string) => SectionLayout;
+
+function ReportActions({ query, month, layoutOf }: { query: ReportQuery; month: string; layoutOf: LayoutOf }) {
   const toast = useToast();
+  const sections = useReport(query).data?.sections ?? [];
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const download = async () => {
     setBusy(true);
     try {
-      const { fileName, file } = await api.exportReport(query);
+      const { fileName, file } = await api.exportReport(query, Object.fromEntries(sections.map((x) => [x.title, layoutOf(x.title)])));
       const url = URL.createObjectURL(file);
       const a = document.createElement('a');
       a.href = url;
@@ -133,7 +169,7 @@ function ReportActions({ query, month }: { query: ReportQuery; month: string }) 
   );
 }
 
-function ReportBody({ query }: { query: ReportQuery }) {
+function ReportBody({ query, layoutOf, onLayout }: { query: ReportQuery; layoutOf: LayoutOf; onLayout: (title: string, layout: SectionLayout) => void }) {
   const report = useReport(query);
   if (report.isLoading) return <Loading />;
   if (fatal(report.error) || !report.data) return <ErrorState error={report.error} />;
@@ -150,7 +186,7 @@ function ReportBody({ query }: { query: ReportQuery }) {
       </div>
       {data.warning && <Callout tone="warn">{data.warning}</Callout>}
       {data.sections.map((x) => (
-        <ReportTable key={x.title} section={x} />
+        <ReportTable key={x.title} section={x} layout={layoutOf(x.title)} onLayout={(l) => onLayout(x.title, l)} />
       ))}
       <details className={r.notes}>
         <summary>Как посчитано</summary>
@@ -204,17 +240,35 @@ function MonthField({ month, onChange }: { month: string; onChange: (m: string) 
   );
 }
 
-function ShiftField({ shift, onChange }: { shift: number | undefined; onChange: (n: number) => void }) {
-  const shifts = useCashShifts(true).data ?? [];
-  // Администратору доступна одна, текущая смена: выбирать не из чего.
-  if (shifts.length < 2) return null;
+function RegisterField({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const rooms = useDirectory().data?.rooms ?? [];
   return (
-    <SelectField label="Смена" value={shift ?? shifts[0].number} onChange={(e) => onChange(Number(e.target.value))}>
-      {shifts.map((x) => (
-        <option key={x.number} value={x.number}>
-          № {x.number}, {formatDate(x.date)}
-          {x.open ? ' (открыта)' : ''}
+    <SelectField label="Касса" value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">Все кассы</option>
+      {[...rooms, KIOSK_REGISTER].map((x) => (
+        <option key={x.id} value={x.id}>
+          {x.name}
         </option>
+      ))}
+    </SelectField>
+  );
+}
+
+function ServiceField({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const services = useDirectory().data?.services ?? [];
+  return (
+    <SelectField label="Услуга" className={r.service} value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">Все услуги</option>
+      {[...new Set(services.map((x) => x.category))].map((category) => (
+        <optgroup key={category} label={category}>
+          {services
+            .filter((x) => x.category === category)
+            .map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+        </optgroup>
       ))}
     </SelectField>
   );
