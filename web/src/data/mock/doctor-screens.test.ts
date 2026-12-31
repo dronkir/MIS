@@ -44,6 +44,21 @@ describe('ИДС на первичный осмотр', () => {
   });
 });
 
+describe('Передача плана другому врачу', () => {
+  it('только управляющая, с причиной; новый врач может начать по нему приём, подписанная смета остаётся за прежним', async () => {
+    as('doctor');
+    await expect(api.transferPlan('plan-14', 'd-orlova', 'Врач заболел')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    as('manager');
+    await expect(api.transferPlan('plan-14', 'd-orlova', ' ')).rejects.toMatchObject({ code: 'VALIDATION' });
+    await expect(api.transferPlan('plan-14', 'd-belov', 'Врач заболел')).rejects.toMatchObject({ code: 'VALIDATION' });
+    const before = await api.plan('plan-12');
+    await api.transferPlan('plan-12', 'd-belov', 'Врач заболел');
+    expect(await api.plan('plan-12')).toEqual({ ...before, doctorId: 'd-belov' });
+    expect((await api.timeline('p-smirnova')).filter((e) => e.type === 'plan').every((e) => e.who.startsWith('Орлова'))).toBe(true);
+    await api.transferPlan('plan-12', 'd-orlova', 'Врач вернулся');
+  });
+});
+
 describe('План лечения', () => {
   beforeEach(() => as('doctor'));
 

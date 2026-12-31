@@ -13,7 +13,7 @@ import { Badge, Button, Callout, Card, ErrorState, Kpi, LinkButton, Loading, Mod
 import { canRemoveItem, hasUnsigned, stagesHidden } from '../../domain/plan';
 import { PlanChart } from './PlanChart';
 import { AddServices } from './AddServices';
-import { SaveTemplate, SendPlan } from './PlanDialogs';
+import { SaveTemplate, SendPlan, TransferPlan } from './PlanDialogs';
 import { IncludesList, IncludesToggle, printOnlyClass } from '../shared/ServiceIncludes';
 import s from './plan.module.css';
 import { HealthBanner } from '../shared/HealthBanner';
@@ -41,7 +41,7 @@ export function PlanPage() {
   const dir = useDirectory();
   /** Зубы, выбранные на формуле: на них добавляются услуги. */
   const [picked, setPicked] = useState<number[]>([]);
-  const [dialog, setDialog] = useState<'send' | 'template' | null>(null);
+  const [dialog, setDialog] = useState<'send' | 'template' | 'transfer' | null>(null);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const remove = useOperationalMutation((itemId: string) => api.removePlanItem(planId, itemId));
   const agree = useOperationalMutation(() => api.agreePlan(planId, plan.data!.version));
@@ -90,6 +90,11 @@ export function PlanPage() {
       <Modal open={dialog === 'send'} title="Отправить смету на почту" onClose={() => setDialog(null)}>
         {dialog === 'send' && <SendPlan plan={p} email={can('patient.contacts.view') ? patient.email : undefined} hint={summary.data.emailHint ?? (patient.email && hideEmail(patient.email))} onDone={() => setDialog(null)} />}
       </Modal>
+      <Modal open={dialog === 'transfer'} title="Передать план другому врачу" onClose={() => setDialog(null)}>
+        {dialog === 'transfer' && (
+          <TransferPlan plan={p} doctors={dir.data.employees} booked={summary.data.upcoming.filter((a) => a.doctorId === p.doctorId)} onDone={() => setDialog(null)} />
+        )}
+      </Modal>
       <Modal open={dialog === 'template'} title="Сохранить план как шаблон" onClose={() => setDialog(null)}>
         {dialog === 'template' && <SaveTemplate plan={p} onDone={() => setDialog(null)} />}
       </Modal>
@@ -107,6 +112,11 @@ export function PlanPage() {
             <Button className="no-print" disabled={p.items.length === 0} onClick={() => setDialog('send')}>
               Отправить на почту
             </Button>
+            {can('plan.transfer') && p.status !== 'completed' && p.status !== 'cancelled' && (
+              <Button className="no-print" onClick={() => setDialog('transfer')}>
+                Передать другому врачу
+              </Button>
+            )}
             {can('plan.edit') && (
               <Button className="no-print" disabled={p.items.length === 0} onClick={() => setDialog('template')}>
                 Сохранить как шаблон
