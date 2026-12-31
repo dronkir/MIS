@@ -900,6 +900,8 @@ export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi,
   /** Смета на почту. email — только если в карточке почты нет: она сохранится в карточку. */
   sendPlan(planId: string, version: number, email?: string): Promise<void>; // POST /plans/{id}/send
 
+  /** План ведёт другой врач. Состав, цены и подписи пациента не меняются. */
+  transferPlan(planId: string, doctorId: string, reason: string): Promise<void>; // POST /plans/{id}/transfer {doctorId, reason}
   plan(id: string): Promise<TreatmentPlan>; // GET /plans/{id}
   plansOf(patientId: string): Promise<TreatmentPlan[]>; // GET /plans?patientId=
   /** appointmentId — добавлено на приёме (быстрое изменение плана); после согласования позиция ждёт подписи пациента. */

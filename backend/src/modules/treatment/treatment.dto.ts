@@ -128,6 +128,19 @@ export class AddPlanStageDto {
   title!: string;
 }
 
+export class TransferPlanDto {
+  @ApiProperty()
+  @IsUUID(undefined, { message: 'Выберите врача.' })
+  doctorId!: string;
+
+  @ApiProperty({ description: 'Попадает в журнал действий' })
+  @Trim()
+  @IsString({ message: 'Укажите причину передачи.' })
+  @MinLength(3, { message: 'Укажите причину передачи.' })
+  @MaxLength(200, { message: 'Причина: не больше 200 знаков.' })
+  reason!: string;
+}
+
 export class AgreePlanDto {
   @ApiProperty({ description: 'Версия плана, которую распечатали и подписали' })
   @IsInt({ message: 'Обновите экран.' })

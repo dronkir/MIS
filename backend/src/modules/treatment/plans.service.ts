@@ -10,9 +10,10 @@ import type { TimelineEventDto } from '../patients/patients.dto';
 import { PatientsService } from '../patients/patients.service';
 import { TimelineSources } from '../patients/timeline-sources';
 import { PricelistService, type ServiceQuote } from '../pricelist/pricelist.service';
+import { StaffService } from '../staff/staff.service';
 import { isOpen, type PlanHead, PlanReader } from './plan-reader';
 import { formatTeeth, parseTeeth } from './teeth';
-import type { AddPlanItemDto, PlanBriefDto, SignedEstimateDto, SignedStageDto, TreatmentPlanDto } from './treatment.dto';
+import type { AddPlanItemDto, PlanBriefDto, SignedEstimateDto, SignedStageDto, TransferPlanDto, TreatmentPlanDto } from './treatment.dto';
 
 const FIRST_STAGE = 'Этап 1';
 
@@ -29,6 +30,7 @@ export class PlansService implements OnModuleInit {
     private readonly patients: PatientsService,
     private readonly patientReader: PatientReader,
     private readonly timeline: TimelineSources,
+    private readonly staff: StaffService,
   ) {}
 
   onModuleInit(): void {
@@ -84,6 +86,21 @@ export class PlansService implements OnModuleInit {
       await this.insertItem(trx, plan.id, stageId, service!, { teeth, encounterId });
       await this.touch(trx, plan.id);
       await this.log(trx, actor, plan, `план № ${plan.number}: добавлена услуга на ${rub(service!.priceKop)}`);
+    });
+  }
+
+  /** Врач ушёл или заболел: план ведёт другой. Состав, цены и подписи не меняются, оказанное остаётся за прежним врачом. */
+  transfer(actor: Actor, planId: string, { doctorId, reason }: TransferPlanDto): Promise<void> {
+    return this.change(actor, planId, async (trx, plan) => {
+      const doctor = await this.staff.doctor(trx, actor, doctorId);
+      if (!doctor) throw notFound('Врач не найден.');
+      if (doctor.dismissed) throw invalid('Этот врач больше не работает. Выберите другого.');
+      if (doctorId === plan.doctorId) throw invalid('План уже ведёт этот врач.');
+      const open = await trx.selectFrom('encounter').select('id').where('plan_id', '=', planId).where('status', '=', 'open').executeTakeFirst();
+      if (open) throw new ApiException('INVALID_STATUS', 'По плану идёт приём. Сначала закройте его.');
+      const names = new Map((await trx.selectFrom('employee').select(['id', 'last_name', 'first_name', 'middle_name']).where('id', 'in', [plan.doctorId, doctorId]).execute()).map((e) => [e.id, shortNameOf(e)]));
+      await trx.updateTable('treatment_plan').set({ doctor_id: doctorId, updated_at: sql<Date>`now()` }).where('id', '=', planId).execute();
+      await this.log(trx, actor, plan, `план № ${plan.number} передан: ${names.get(plan.doctorId)} → ${names.get(doctorId)}, причина: ${reason}`);
     });
   }
 
@@ -218,8 +235,7 @@ export class PlansService implements OnModuleInit {
     const signed = await this.db
       .selectFrom('treatment_plan_revision as v')
       .innerJoin('treatment_plan as p', 'p.id', 'v.plan_id')
-      .innerJoin('employee as e', 'e.id', 'p.doctor_id')
-      .select(['v.plan_id', 'v.revision', 'v.signed_at', 'v.total_kop', 'p.number', 'p.title', 'e.last_name', 'e.first_name', 'e.middle_name'])
+      .select(['v.plan_id', 'v.revision', 'v.signed_at', 'v.total_kop', 'v.content', 'p.number', 'p.title'])
       .where('p.patient_id', '=', patientId)
       .where('p.clinic_id', '=', actor.clinicId)
       .execute();
@@ -241,7 +257,8 @@ export class PlansService implements OnModuleInit {
         at: s.signed_at.toISOString(),
         type: 'plan' as const,
         text: `План лечения № ${s.number} «${s.title}»: ${s.revision === 1 ? 'смета подписана пациентом' : `подписано изменение, версия ${s.revision}`}`,
-        who: shortNameOf(s),
+        // План могли передать: в смете остаётся врач, который вёл его при подписи.
+        who: initials((s.content as unknown as SignedContent).doctor),
         amountKop: s.total_kop,
       })),
       ...closed.map((c) => ({
@@ -255,5 +272,7 @@ export class PlansService implements OnModuleInit {
     ];
   }
 }
+
+const initials = (fullName: string) => fullName.split(' ').map((w, n) => (n ? `${w[0]}.` : w)).join(' ');
 
 export const notTreating = () => new ApiException('NOT_TREATING_DOCTOR', 'Это приём другого врача.', 403);

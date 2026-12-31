@@ -56,6 +56,8 @@ export const ROLE_PERMISSIONS: Record<RoleCode, Permission[]> = {
     'patient.card.view',
     'patient.edit',
     'plan.view',
+    // Решение 30.12: план ушедшего или заболевшего врача передаёт другому врачу управляющая.
+    'plan.transfer',
     'payment.create',
     'refund.create',
     'discount.approve',
