@@ -34,6 +34,11 @@ export const EXPENSE_CATEGORIES = [
   'Прочее',
 ];
 
+/** Деньги идут не поставщику: сотрудникам, в налоговую, собственнику или банку. */
+export const NO_SUPPLIER_CATEGORIES = ['Зарплата', 'Налоги и взносы', FEE_CATEGORY, 'Выплата собственнику'];
+/** От кого обычно приходят деньги по статье. */
+export const SUPPLIER_REFUND_CATEGORY = 'Возврат от поставщика';
+
 export interface FinOperation {
   id: string;
   number: string;
@@ -45,6 +50,8 @@ export interface FinOperation {
   amountKop: Kop;
   category?: string;
   counterparty?: string;
+  /** Поступление от пациента, внесённое вручную. */
+  patientId?: string;
   comment?: string;
   /** Оплата конкретной поставки материалов. */
   supplyId?: string;
@@ -52,6 +59,8 @@ export interface FinOperation {
   transferId?: string;
   /** Только у оплат пациентов: сколько из суммы внесено авансом. */
   advanceKop?: Kop;
+  /** Только у оплат пациентов: касса, где пробиты чеки. */
+  registerName?: string;
   /** Собрана системой из чеков пациентов: править и отменять нельзя. */
   auto?: boolean;
   createdBy: string;
@@ -104,3 +113,35 @@ export function periodTotals(ops: FinOperation[]): { incomeKop: Kop; patientsKop
     expenseKop: sum(live.filter((o) => o.kind === 'expense')),
   };
 }
+
+/** Наличные лежат в кассах и сейфе, остальное — безнал. */
+export const isCash = (kind: AccountKind): boolean => kind === 'till' || kind === 'cash';
+
+export interface Flow {
+  incomeKop: Kop;
+  expenseKop: Kop;
+}
+/** Поступления и списания отдельно по наличным и безналу. Перемещения не входят: деньги остались у клиники. */
+export function flowByMoney(ops: FinOperation[], accounts: FinAccount[]): { cash: Flow; cashless: Flow } {
+  const cashIds = new Set(accounts.filter((a) => isCash(a.kind)).map((a) => a.id));
+  const of = (cash: boolean): Flow => {
+    const { incomeKop, expenseKop } = periodTotals(ops.filter((o) => cashIds.has(o.accountId) === cash));
+    return { incomeKop, expenseKop };
+  };
+  return { cash: of(true), cashless: of(false) };
+}
+
+const TILL_PREFIX = 'Касса: ';
+/** Кассы, которых касается операция. У оплаты картой счёт общий, поэтому касса записана в самой операции. */
+export function registersOf(op: FinOperation, accounts: FinAccount[]): string[] {
+  if (op.registerName) return [op.registerName];
+  return [op.accountId, op.toAccountId].flatMap((id) => {
+    const a = accounts.find((x) => x.id === id);
+    return a?.kind === 'till' ? [a.name.replace(TILL_PREFIX, '')] : [];
+  });
+}
+/** Все кассы клиники: у каждой кассы кабинета свой счёт, у киоска счёта нет. */
+export const registerNames = (ops: FinOperation[], accounts: FinAccount[]): string[] => {
+  const tills = accounts.filter((a) => a.kind === 'till').map((a) => a.name.replace(TILL_PREFIX, ''));
+  return [...new Set([...tills, ...ops.flatMap((o) => o.registerName ?? []).sort()])];
+};

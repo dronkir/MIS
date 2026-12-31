@@ -3,7 +3,7 @@
  * проверяются здесь, а не на экране: права, остаток не ниже нуля, оплата только сверенной поставки,
  * заказ не меньше полученного.
  */
-import { balanceOf, EXPENSE_CATEGORIES, FEE_CATEGORY, firstNegativeDay, INCOME_CATEGORIES, MATERIALS_CATEGORY, PATIENT_CATEGORY, type FinOperation } from '../../domain/finance';
+import { balanceOf, EXPENSE_CATEGORIES, firstNegativeDay, INCOME_CATEGORIES, MATERIALS_CATEGORY, PATIENT_CATEGORY, type FinOperation } from '../../domain/finance';
 import {
   allCounted,
   allocate,
@@ -29,10 +29,11 @@ import {
   type Supply,
   WRITEOFF_REASONS,
 } from '../../domain/materials';
+import type { MockReceipt } from './billingMock';
 import type { FinanceData } from './managerReportsMock';
 import { formatKop } from '../../domain/money';
 import { clinicParts, formatDate } from '../../domain/time';
-import type { Permission, Receipt } from '../../domain/types';
+import type { Permission } from '../../domain/types';
 import { ApiError, type BackofficeApi, type OrderInput, type Payable } from '../contract';
 import * as bx from './backofficeFixtures';
 import { DEMO_NOW, DEMO_TODAY } from './fixtures';
@@ -44,9 +45,10 @@ interface Ctx {
   nextId: (prefix: string) => string;
   delay: <T>(v: T) => Promise<T>;
   who: () => string;
-  receipts: () => Receipt[];
-  /** Кабинет, в кассе которого пробит чек. */
-  registerRoom: (r: Receipt) => string;
+  receipts: () => MockReceipt[];
+  /** Касса, где пробит чек. */
+  registerOf: (r: MockReceipt) => { registerId: string; roomName: string };
+  patientName: (id: string) => string | undefined;
   /** Работающие ассистенты и управляющие. */
   responsibles: () => { id: string; name: string }[];
 }
@@ -70,7 +72,7 @@ export interface StockUsage {
 /** Расхождение инвентаризации в отчёте стоит рядом с причинами списания. */
 export const COUNT_DIFF = 'Инвентаризация';
 
-export function createBackofficeMock({ require, can, audit, nextId, delay, who, receipts, registerRoom, responsibles }: Ctx): BackofficeApi & { stockUsage: (from: string, to: string) => StockUsage[]; financeData: () => FinanceData } {
+export function createBackofficeMock({ require, can, audit, nextId, delay, who, receipts, registerOf, patientName, responsibles }: Ctx): BackofficeApi & { stockUsage: (from: string, to: string) => StockUsage[]; financeData: () => FinanceData } {
   const db = structuredClone({
     ops: bx.finOperations,
     materials: bx.materials,
@@ -95,18 +97,19 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
 
   /** Оплаты пациентов вносит касса; здесь они собраны по дням и счетам, чтобы сверять с Z-отчётом. */
   const patientOps = (): FinOperation[] => {
-    const groups = new Map<string, { date: string; accountId: string; amountKop: number; advanceKop: number; count: number }>();
+    const groups = new Map<string, { date: string; accountId: string; registerName: string; amountKop: number; advanceKop: number; count: number }>();
     for (const r of receipts()) {
       const { date } = clinicParts(r.createdAt);
       if (date < bx.FINANCE_START) continue;
+      const register = registerOf(r);
       const byAccount = new Map<string, number>();
       for (const t of r.tenders) {
-        const acc = t.method === 'cash' ? bx.tillOf(registerRoom(r)) : 'acc-transit';
+        const acc = t.method === 'cash' ? bx.tillOf(register.registerId) : 'acc-transit';
         byAccount.set(acc, (byAccount.get(acc) ?? 0) + (r.refund ? -1 : 1) * t.amountKop);
       }
       for (const [accountId, amountKop] of byAccount) {
-        const key = `${date}-${accountId}`;
-        const g = groups.get(key) ?? { date, accountId, amountKop: 0, advanceKop: 0, count: 0 };
+        const key = `${date}-${register.registerId}-${accountId}`;
+        const g = groups.get(key) ?? { date, accountId, registerName: register.roomName, amountKop: 0, advanceKop: 0, count: 0 };
         g.amountKop += amountKop;
         if (r.lines.some((l) => l.attribute === 'Аванс')) g.advanceKop += amountKop;
         g.count += 1;
@@ -121,6 +124,7 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
       accountId: g.accountId,
       amountKop: g.amountKop,
       advanceKop: g.advanceKop,
+      registerName: g.registerName,
       category: PATIENT_CATEGORY,
       comment: `Чеков: ${g.count}`,
       auto: true,
@@ -297,9 +301,11 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
       assertOpen(input.date);
       if (!isCount(input.amountKop)) throw invalid('Укажите сумму больше нуля.');
       find(bx.accounts, input.accountId, 'Счёт');
-      const base = { date: input.date, accountId: input.accountId, createdBy: who(), createdAt: DEMO_NOW };
       const op: FinOperation = {
-        ...base,
+        date: input.date,
+        accountId: input.accountId,
+        createdBy: who(),
+        createdAt: DEMO_NOW,
         id: nextId('fo'),
         number: docNo('Ф', db.ops),
         kind: input.kind,
@@ -307,20 +313,22 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
         counterparty: input.counterparty?.trim() || undefined,
         comment: input.comment?.trim() || undefined,
       };
-      const added = [op];
 
       if (input.kind === 'transfer') {
         if (!input.toAccountId) throw invalid('Укажите, на какой счёт перемещаете.');
         find(bx.accounts, input.toAccountId, 'Счёт');
         if (input.toAccountId === input.accountId) throw invalid('Счета должны быть разными.');
         op.toAccountId = input.toAccountId;
-        const fee = input.feeKop ?? 0;
-        if (fee < 0 || !Number.isInteger(fee)) throw invalid('Комиссия указана неверно.');
-        if (fee > 0) added.push({ ...base, id: nextId('fo'), number: docNo('Ф', [...db.ops, op]), kind: 'expense', amountKop: fee, category: FEE_CATEGORY, transferId: op.id, comment: `К перемещению ${op.number}` });
       } else {
         const allowed = input.kind === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
         if (!input.category || !allowed.includes(input.category)) throw invalid('Выберите статью.');
         op.category = input.category;
+        if (input.patientId) {
+          const name = patientName(input.patientId);
+          if (input.kind !== 'income' || !name) throw invalid('Пациента указывают только в поступлении. Выберите его из списка.');
+          op.patientId = input.patientId;
+          op.counterparty = name;
+        }
         if (input.category === 'Прочее' && !op.comment) throw invalid('Для статьи «Прочее» напишите комментарий.');
         if (input.supplyId) {
           if (input.kind !== 'expense' || input.category !== MATERIALS_CATEGORY) throw invalid('Поставку можно оплатить только статьёй «Материалы».');
@@ -336,7 +344,7 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
         }
         if (input.category === MATERIALS_CATEGORY) op.counterparty = supplierName(op.counterparty!);
       }
-      const next = [...db.ops, ...added];
+      const next = [...db.ops, op];
       assertNoNegative(next, [op.accountId]);
       db.ops = next;
       if (op.category === MATERIALS_CATEGORY) rememberSupplier(op.counterparty!);
@@ -350,11 +358,10 @@ export function createBackofficeMock({ require, can, audit, nextId, delay, who, 
       if (id.startsWith('auto-')) throw new ApiError('AUTO_OPERATION', 'Оплаты пациентов меняются только через кассу: возвратом или чеком коррекции.');
       const op = find(db.ops, id, 'Операция');
       if (op.cancelled) throw new ApiError('INVALID_STATUS', 'Операция уже отменена.');
-      if (op.transferId) throw invalid('Комиссия отменяется вместе с перемещением.');
       if (!reason.trim()) throw invalid('Укажите причину отмены.');
       assertOpen(op.date);
       const mark = { at: DEMO_NOW, by: who(), reason: reason.trim() };
-      const next = db.ops.map((o) => (o.id === id || o.transferId === id ? { ...o, cancelled: mark } : o));
+      const next = db.ops.map((o) => (o.id === id ? { ...o, cancelled: mark } : o));
       assertNoNegative(next, [op.accountId, op.toAccountId ?? op.accountId]);
       db.ops = next;
       // Отменённая предоплата больше ничего не закрывает: поставка снова ждёт оплаты.

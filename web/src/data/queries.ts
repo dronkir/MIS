@@ -41,6 +41,7 @@ export const qk = {
   materials: ['materials'] as const,
   report: (q: ReportQuery) => ['report', q] as const,
   cashShifts: ['cash-shifts'] as const,
+  cashDay: (date: string) => ['cash-day', date] as const,
   revenuePlan: (month: string) => ['revenue-plan', month] as const,
   staff: ['staff'] as const,
   pricelist: ['pricelist'] as const,
@@ -127,6 +128,8 @@ export const usePaymentContext = (id: string) =>
   useQuery({ queryKey: qk.payment(id), queryFn: () => api.paymentContext(id), refetchInterval: (q) => (q.state.data?.discountRequest?.status === 'pending' ? 10_000 : false) });
 export const useRefundable = (patientId: string) => useQuery({ queryKey: qk.refundable(patientId), queryFn: () => api.refundable(patientId) });
 export const useShiftTotals = (enabled: boolean) => useQuery({ queryKey: qk.shiftTotals, queryFn: api.cashShiftTotals, enabled, refetchInterval: 30_000 });
+/** Смены за день пока только в демо. */
+export const useCashDay = (date: string, enabled: boolean) => useQuery({ queryKey: qk.cashDay(date), queryFn: () => api.cashDay(date), enabled: enabled && DATA_SOURCE === 'demo' });
 export const useFiscalProblems = (enabled = true) => useQuery({ queryKey: qk.fiscalProblems, queryFn: api.fiscalProblems, enabled, refetchInterval: 15_000 });
 export const useDiscountRequests = (enabled: boolean) => useQuery({ queryKey: qk.discountRequests, queryFn: api.discountRequests, enabled, refetchInterval: 15_000 });
 export const useReceiptsOf = (patientId: string, enabled = true) =>

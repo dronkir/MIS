@@ -36,6 +36,9 @@ it('оплата картой закрывает приём и долг, а в �
   expect((await api.patientSummary('p-smirnova')).debtKop).toBe(0);
   expect(await api.cashShiftTotals()).toEqual(before);
   expect(await m.mockKioskCashbox.state()).toMatchObject({ card: 1_950_000, receipts: 1 });
+  as('manager');
+  expect((await api.cashDay('2027-02-08')).shifts.find((s) => s.registerId === 'kiosk')).toMatchObject({ received: { cash: 0, card: 1_950_000, sbp: 0 } });
+  as('admin');
   expect(await kiosk.payIdentify(...BOTH)).toEqual({ state: 'none' });
 });
 

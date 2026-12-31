@@ -3,49 +3,90 @@ import { useSession } from '../../app/session';
 import { api, DATA_SOURCE } from '../../data/api';
 import type { MethodSums } from '../../data/contract';
 import { setMockFiscalOnline } from '../../data/mock/mockApi';
-import { useClinicStatus, useDiscountRequests, useFiscalProblems, useOperationalMutation, useShiftTotals, useToPay } from '../../data/queries';
+import { useCashDay, useClinicStatus, useDiscountRequests, useFiscalProblems, useKioskCashbox, useOperationalMutation, useShiftTotals, useToPay } from '../../data/queries';
 import { formatKop } from '../../domain/money';
-import { formatDate, hhmm } from '../../domain/time';
-import type { ClinicStatus } from '../../domain/types';
-import { Badge, Button, Callout, Card, ErrorState, Loading, Modal, numClass, PageHeader, Table, useToast } from '../../ui';
+import { addDays, formatDate, hhmm } from '../../domain/time';
+import { type ClinicStatus, KIOSK_REGISTER_NAME } from '../../domain/types';
+import { Badge, Button, Callout, Card, ErrorState, Loading, Modal, numClass, PageHeader, Table, TextField, useToast } from '../../ui';
 import { ToPayQueue } from '../shared/ToPayQueue';
+import { CashDay } from './CashDay';
 import { KioskCashbox } from './KioskCashbox';
 import s from './payment.module.css';
 
 export function CashboxPage() {
   const status = useClinicStatus();
-  const { can } = useSession();
+  const { can, today } = useSession();
+  // Прошлые смены видит только управляющая (матрица ролей ТЗ).
+  const byDays = DATA_SOURCE === 'demo' && can('report.clinic.view');
+  const [day, setDay] = useState(today);
+  const past = byDays && day !== today;
+  const firstDate = useCashDay(today, byDays).data?.firstDate;
+  const [kioskView, setKioskView] = useState(false);
+  const doubts = useKioskCashbox().data?.doubts.length ?? 0;
   const shift = status.data?.cashShift;
   const registers = status.data?.registers;
   const unchosen = registers !== undefined && !registers.some((r) => r.current);
   return (
     <>
       <PageHeader title="Касса" meta={status.data && (shift ? <span>Смена № {shift.number} открыта {formatDate(shift.openedAt)} в {hhmm(shift.openedAt)}</span> : <span>{unchosen ? 'Касса не выбрана' : 'Смена закрыта'}</span>)} />
-      {can('discount.approve') && <DiscountRequests />}
-      <ToPayQueue full />
-      {DATA_SOURCE === 'demo' && <KioskCashbox />}
-      <Problems />
-      {registers && registers.length > 1 && <Registers list={registers} />}
-      {status.isLoading && <Loading />}
-      {status.error && !status.data && <ErrorState error={status.error} />}
-      {status.data && !unchosen && <Shift status={status.data} />}
-      {DATA_SOURCE === 'demo' && status.data && !unchosen && <DemoFiscal online={status.data.fiscalOnline} />}
+      {byDays && (
+        <div className={s.row} role="group" aria-label="Смена за день">
+          <TextField label="Смена за день" type="date" value={day} min={firstDate} max={today} onChange={(e) => e.target.value && e.target.value <= today && setDay(e.target.value)} />
+          <Button aria-label="Предыдущий день" disabled={!firstDate || day <= firstDate} onClick={() => setDay(addDays(day, -1))}>
+            ←
+          </Button>
+          <Button aria-label="Следующий день" disabled={!past} onClick={() => setDay(addDays(day, 1))}>
+            →
+          </Button>
+          {past && (
+            <Button variant="primary" onClick={() => setDay(today)}>
+              К сегодняшней смене
+            </Button>
+          )}
+        </div>
+      )}
+      {past ? (
+        <>
+          <Callout tone="info">Прошлый день открыт только для просмотра. Оплаты и возвраты проводит сегодняшняя смена.</Callout>
+          <CashDay key={day} date={day} />
+        </>
+      ) : (
+        <>
+          {can('discount.approve') && <DiscountRequests />}
+          <ToPayQueue full />
+          <Problems />
+          {registers && registers.length > 1 && <Registers list={registers} kioskView={kioskView} onKiosk={setKioskView} />}
+          {DATA_SOURCE === 'demo' && (kioskView || doubts > 0) && <KioskCashbox />}
+          {status.isLoading && <Loading />}
+          {status.error && !status.data && <ErrorState error={status.error} />}
+          {status.data && !unchosen && !kioskView && <Shift status={status.data} />}
+          {byDays && <CashDay date={today} />}
+          {DATA_SOURCE === 'demo' && status.data && !unchosen && !kioskView && <DemoFiscal online={status.data.fiscalOnline} />}
+        </>
+      )}
     </>
   );
 }
 
-/** Касса стоит в кабинете каждого врача. Выбранная действует и на экране оплаты. */
-function Registers({ list }: { list: NonNullable<ClinicStatus['registers']> }) {
+/** Касса стоит в кабинете каждого врача. Выбранная действует и на экране оплаты. Кассу киоска можно только посмотреть: сотрудник через неё деньги не принимает. */
+function Registers({ list, kioskView, onKiosk }: { list: NonNullable<ClinicStatus['registers']>; kioskView: boolean; onKiosk: (on: boolean) => void }) {
   const toast = useToast();
   const select = useOperationalMutation(api.selectRegister);
+  const mine = list.find((r) => r.current);
   return (
-    <div className={s.row} role="group" aria-label="Касса кабинета">
-      <span>{list.some((r) => r.current) ? 'Моя касса:' : 'Выберите кассу своего кабинета:'}</span>
+    <div className={s.row} role="group" aria-label="Кассы клиники">
+      <span>{mine ? 'Касса:' : 'Выберите кассу своего кабинета:'}</span>
       {list.map((r) => (
-        <Button key={r.roomId} variant={r.current ? 'primary' : undefined} aria-pressed={r.current} disabled={select.isPending} onClick={() => select.mutate(r.roomId, { onError: toast.fail })}>
+        <Button key={r.roomId} variant={r.current && !kioskView ? 'primary' : undefined} aria-pressed={r.current && !kioskView} disabled={select.isPending} onClick={() => (onKiosk(false), select.mutate(r.roomId, { onError: toast.fail }))}>
           {r.name}: {r.open ? 'смена открыта' : 'смена закрыта'}
         </Button>
       ))}
+      {DATA_SOURCE === 'demo' && (
+        <Button variant={kioskView ? 'primary' : undefined} aria-pressed={kioskView} onClick={() => onKiosk(true)}>
+          {KIOSK_REGISTER_NAME}
+        </Button>
+      )}
+      {kioskView && mine && <span className={s.muted}>Это просмотр. Ваши оплаты по-прежнему идут в кассу «{mine.name}».</span>}
     </div>
   );
 }

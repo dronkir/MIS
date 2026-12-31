@@ -352,6 +352,39 @@ export interface DiscountRequest {
   requestedAt: Iso;
 }
 
+export interface CashDayReceipt {
+  id: string;
+  number: string;
+  at: Iso;
+  patientName: string;
+  attribute: string;
+  refund: boolean;
+  cashKop: Kop;
+  /** Карты и СБП. */
+  cashlessKop: Kop;
+  /** false — касса чек не напечатала. */
+  printed: boolean;
+}
+export interface CashDayShift {
+  number: number;
+  registerId: string;
+  openedAt: Iso;
+  closedAt?: Iso;
+  cashier: string;
+  received: MethodSums;
+  refunded: MethodSums;
+  /** Есть только у закрытой смены. */
+  zReport?: MethodSums;
+  receipts: CashDayReceipt[];
+}
+export interface CashDay {
+  date: string;
+  /** Первый день, за который есть смены. */
+  firstDate: string;
+  registers: { id: string; name: string }[];
+  shifts: CashDayShift[];
+}
+
 /** Касса (КСС): деньги, чеки, смена, скидки. */
 export interface BillingApi {
   clinicStatus(): Promise<ClinicStatus>; // GET /cash-shifts/current
@@ -372,6 +405,8 @@ export interface BillingApi {
   /** number — смена на экране: чужую, открытую следом, так не закрыть. */
   closeCashShift(number: number): Promise<void>; // POST /cash-shifts/close
   cashShiftTotals(): Promise<ShiftTotals>; // GET /cash-shifts/current/totals
+  /** Смены всех касс за выбранный день, только просмотр. Право report.clinic.view. */
+  cashDay(date: string): Promise<CashDay>; // GET /cash-shifts/days/{date}, на сервере ещё нет
   printXReport(): Promise<void>; // POST /cash-shifts/x-report
   fiscalProblems(): Promise<FiscalProblem[]>; // GET /fiscal/receipts/problems
   correctReceipt(id: string): Promise<void>; // POST /fiscal/receipts/{id}/correction
@@ -445,10 +480,10 @@ export interface NewFinOperation {
   accountId: string;
   toAccountId?: string;
   amountKop: Kop;
-  /** Перемещение: комиссия банка, удержана сверх amountKop со счёта-источника. */
-  feeKop?: Kop;
   category?: string;
   counterparty?: string;
+  /** Поступление от пациента. Лечение так не оплачивают: чека и погашения долга здесь нет. */
+  patientId?: string;
   comment?: string;
   supplyId?: string;
   idempotencyKey: string;

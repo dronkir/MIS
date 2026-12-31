@@ -560,10 +560,16 @@ export interface ClinicStatus {
   gatewayOnline: boolean;
 }
 
+/** Третья касса стоит в киоске: принимает карты и СБП, наличных в ней нет. */
+export const KIOSK_REGISTER = 'kiosk';
+export const KIOSK_REGISTER_NAME = 'Терминал самообслуживания';
+
 /** Кассовая смена (cash_shift). Одна на рабочий день у каждой кассы. */
 export interface CashShift {
-  /** Кабинет, где стоит касса. */
-  roomName?: string;
+  /** Какая касса: кабинет, где она стоит, или KIOSK_REGISTER. */
+  registerId: string;
+  /** Название кассы для показа. */
+  roomName: string;
   number: number;
   openedAt: Iso;
   closedAt?: Iso;

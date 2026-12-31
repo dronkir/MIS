@@ -3,13 +3,13 @@ import { amountOf } from '../../domain/appointment';
 import { hideEmail } from '../../domain/masks';
 import { formatKop } from '../../domain/money';
 import { clinicParts, formatDate } from '../../domain/time';
-import type { Appointment, CashShift, ClinicStatus, DiscountPreset, FiscalAttribute, Patient, PaymentMethod, Permission, Receipt, RenderedService } from '../../domain/types';
+import { KIOSK_REGISTER, KIOSK_REGISTER_NAME, type Appointment, type CashShift, type ClinicStatus, type DiscountPreset, type FiscalAttribute, type Patient, type PaymentMethod, type Permission, type Receipt, type RenderedService } from '../../domain/types';
 import { ApiError, type AppointmentView, type BillingApi, type DiscountRequest, type MethodSums, type PayInput, type PaymentContext, type PaymentLine, type Refundable } from '../contract';
 import * as fx from './fixtures';
 import { createKioskPay, type KioskBillItem } from './kioskPay';
 
-/** Чек с номером смены: в демо две смены могут пройти в один день. */
-export type MockReceipt = Receipt & { shift?: number; register?: 'kiosk' };
+/** Чек помнит свою смену, а смена — свою кассу. */
+export type MockReceipt = Receipt & { shift: number };
 
 interface Ctx {
   can: (p: Permission) => boolean;
@@ -101,6 +101,14 @@ export function createBillingMock(ctx: Ctx) {
     if (!db.status.cashShift) throw new ApiError('CASH_SHIFT_CLOSED', 'Кассовая смена закрыта. Откройте её в разделе «Касса».');
     return db.status.cashShift.number;
   };
+  /** Смену киоска открывает первая оплата. */
+  const kioskShift = () => {
+    const open = cashShifts.find((x) => x.registerId === KIOSK_REGISTER && !x.closedAt);
+    if (open) return open.number;
+    const number = cashShifts.at(-1)!.number + 1;
+    cashShifts.push({ number, registerId: KIOSK_REGISTER, roomName: KIOSK_REGISTER_NAME, openedAt: fx.DEMO_NOW, cashier: 'Киоск' });
+    return number;
+  };
   const replay = (key: string, input: object) => {
     const done = operations.get(key);
     if (done && done.input !== JSON.stringify(input)) throw new ApiError('IDEMPOTENCY_MISMATCH', 'Эта операция уже проведена с другими данными. Обновите экран и проверьте чеки пациента.');
@@ -117,7 +125,7 @@ export function createBillingMock(ctx: Ctx) {
       tenders: tenders.filter((t) => t.kind !== 'advance').map((t) => ({ method: t.kind as PaymentMethod, amountKop: t.amountKop })),
       advanceKop: sum(tenders.filter((t) => t.kind === 'advance'), (t) => t.amountKop),
       status: (kiosk ? !kioskPay.receiptLost() : db.status.fiscalOnline) ? 'done' : 'needs_correction',
-      ...(kiosk ? { register: 'kiosk' as const } : { shift: openShift() }),
+      shift: kiosk ? kioskShift() : openShift(),
     };
     db.receipts.push(r);
     return r;
@@ -157,9 +165,9 @@ export function createBillingMock(ctx: Ctx) {
     const lines = p.lines.filter((l) => l.leftKop > 0).map(({ renderedServiceId, name, leftKop: left }) => ({ renderedServiceId, name, leftKop: Math.min(left, leftKop) }));
     return { paymentId: p.id, at: p.at, kind: p.kind, leftKop, lines: leftKop > 0 ? lines : [], tenders: takeFrom(p.tenders)(sum(p.tenders, (t) => t.amountKop)) };
   };
-  const shiftSums = (number: number, date: string, ok: (r: MockReceipt) => boolean) => {
+  const shiftSums = (number: number, ok: (r: MockReceipt) => boolean) => {
     const sums = noSums();
-    for (const r of db.receipts) if (!r.register && (r.shift === undefined ? clinicParts(r.createdAt).date === date && cashShifts.find((x) => clinicParts(x.openedAt).date === date)?.number === number : r.shift === number) && ok(r)) for (const t of r.tenders) sums[t.method] += t.amountKop;
+    for (const r of db.receipts) if (r.shift === number && ok(r)) for (const t of r.tenders) sums[t.method] += t.amountKop;
     return sums;
   };
 
@@ -406,7 +414,7 @@ export function createBillingMock(ctx: Ctx) {
     async openCashShift() {
       require('payment.create');
       if (db.status.cashShift) throw new ApiError('CASH_SHIFT_OPEN', 'Смена уже открыта. Обновите экран.');
-      const shift = { number: cashShifts.at(-1)!.number + 1, openedAt: fx.DEMO_NOW, cashier: who(), roomName: register.name };
+      const shift = { number: cashShifts.at(-1)!.number + 1, openedAt: fx.DEMO_NOW, cashier: who(), registerId: register.roomId, roomName: register.name };
       cashShifts.push(shift);
       db.status.cashShift = { number: shift.number, openedAt: shift.openedAt, cashier: shift.cashier, open: true, expired: false };
       audit('cash_shift', `кассовая смена № ${shift.number} открыта`);
@@ -419,9 +427,8 @@ export function createBillingMock(ctx: Ctx) {
       if (shift?.number !== number) throw new ApiError('CASH_SHIFT_CLOSED', `Смена № ${number} уже закрыта. Обновите экран.`);
       const waiting = queue().filter(({ a }) => a.roomId === register.roomId).length;
       if (waiting > 0) throw new ApiError('TO_PAY_NOT_EMPTY', `В очереди «К оплате» этой кассы пациентов: ${waiting}. Примите оплату или переведите визит в долг.`);
-      const { date } = clinicParts(shift.openedAt);
-      const income = shiftSums(number, date, (r) => r.status === 'done' && !r.refund);
-      const back = shiftSums(number, date, (r) => r.status === 'done' && Boolean(r.refund));
+      const income = shiftSums(number, (r) => r.status === 'done' && !r.refund);
+      const back = shiftSums(number, (r) => r.status === 'done' && Boolean(r.refund));
       Object.assign(cashShifts.find((x) => x.number === number)!, { closedAt: fx.DEMO_NOW, zReport: { cash: income.cash - back.cash, card: income.card - back.card, sbp: income.sbp - back.sbp } });
       db.status.cashShift = null;
       audit('cash_shift', `кассовая смена № ${number} закрыта`);
@@ -431,8 +438,42 @@ export function createBillingMock(ctx: Ctx) {
     async cashShiftTotals() {
       require('payment.create');
       const number = openShift();
-      const { date } = clinicParts(db.status.cashShift!.openedAt);
-      return delay({ number, received: shiftSums(number, date, (r) => !r.refund), refunded: shiftSums(number, date, (r) => Boolean(r.refund)) });
+      return delay({ number, received: shiftSums(number, (r) => !r.refund), refunded: shiftSums(number, (r) => Boolean(r.refund)) });
+    },
+
+    async cashDay(date) {
+      require('payment.create');
+      require('report.clinic.view');
+      const own = cashShifts.filter((x) => clinicParts(x.openedAt).date === date);
+      return delay({
+        date,
+        firstDate: clinicParts(cashShifts[0]!.openedAt).date,
+        registers: [...registers.map((r) => ({ id: r.roomId, name: r.name })), { id: KIOSK_REGISTER, name: KIOSK_REGISTER_NAME }],
+        shifts: own.map((x) => ({
+          number: x.number,
+          registerId: x.registerId,
+          openedAt: x.openedAt,
+          closedAt: x.closedAt,
+          cashier: x.cashier,
+          received: shiftSums(x.number, (r) => !r.refund),
+          refunded: shiftSums(x.number, (r) => Boolean(r.refund)),
+          zReport: x.zReport && { ...x.zReport },
+          receipts: db.receipts
+            .filter((r) => r.shift === x.number)
+            .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.number.localeCompare(b.number))
+            .map((r) => ({
+              id: r.id,
+              number: r.number,
+              at: r.createdAt,
+              patientName: ctx.initials(ctx.patientById(r.patientId)),
+              attribute: [...new Set(r.lines.map((l) => l.attribute))].join(', '),
+              refund: Boolean(r.refund),
+              cashKop: sum(r.tenders.filter((t) => t.method === 'cash'), (t) => t.amountKop),
+              cashlessKop: sum(r.tenders.filter((t) => t.method !== 'cash'), (t) => t.amountKop),
+              printed: r.status === 'done',
+            })),
+        })),
+      });
     },
 
     async printXReport() {
@@ -452,7 +493,7 @@ export function createBillingMock(ctx: Ctx) {
             number: r.number,
             createdAt: r.createdAt,
             title: r.refund ? 'Возврат' : 'Приход',
-            registerName: cashShifts.find((x) => x.number === r.shift)?.roomName ?? registers[0]!.name,
+            registerName: cashShifts.find((x) => x.number === r.shift)!.roomName,
             patientName: ctx.initials(ctx.patientById(r.patientId)),
             amountKop: sum(r.lines, (l) => l.amountKop),
             error: 'Касса была не на связи.',

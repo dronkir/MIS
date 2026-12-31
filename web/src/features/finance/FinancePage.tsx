@@ -1,14 +1,14 @@
 import { useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useSession } from '../../app/session';
 import { fatal } from '../../data/connection';
 import { api } from '../../data/api';
 import type { FinanceView } from '../../data/contract';
 import { useFinance, useOperationalMutation } from '../../data/queries';
-import { periodTotals, type FinKind, type FinOperation } from '../../domain/finance';
+import { flowByMoney, isCash, periodTotals, registerNames, registersOf, type FinKind, type FinOperation } from '../../domain/finance';
 import { formatKop } from '../../domain/money';
 import { addDays, formatDate, monthStart } from '../../domain/time';
-import { Badge, Button, Callout, Card, Empty, ErrorState, Kpi, Loading, Modal, numClass, PageHeader, TabPanel, Table, Tabs, TextField, useToast } from '../../ui';
+import { Badge, Button, Callout, Card, Empty, ErrorState, Kpi, Loading, Modal, numClass, PageHeader, SelectField, TabPanel, Table, Tabs, TextField, useToast } from '../../ui';
 import s from '../shared/backoffice.module.css';
 import { ReasonModal } from '../shared/ReasonModal';
 import { OperationForm } from './OperationForm';
@@ -28,6 +28,7 @@ export function FinancePage() {
   const tab: Tab = params.tab && params.tab in KIND ? (params.tab as Tab) : 'income';
   const [from, setFrom] = useState(monthStart(today));
   const [to, setTo] = useState(today);
+  const [register, setRegister] = useState('');
   const [period, setPeriod] = useState<'close' | 'reopen' | null>(null);
   const reopen = useOperationalMutation(api.reopenPeriod);
   const [form, setForm] = useState<{ supplyId?: string } | null>(paySupplyId ? { supplyId: paySupplyId } : null);
@@ -35,7 +36,9 @@ export function FinancePage() {
   if (finance.isLoading) return <Loading />;
   if (fatal(finance.error) || !finance.data) return <ErrorState error={finance.error} />;
   const view = finance.data;
-  const inPeriod = view.operations.filter((o) => o.date >= from && o.date <= to);
+  const inPeriod = view.operations.filter((o) => o.date >= from && o.date <= to && (!register || registersOf(o, view.accounts).includes(register)));
+  const flow = flowByMoney(inPeriod, view.accounts);
+  const cashAccounts = view.accounts.filter((a) => isCash(a.kind));
   const totals = periodTotals(inPeriod);
   const rows = inPeriod.filter((o) => o.kind === KIND[tab]);
   const total = rows.filter((o) => !o.cancelled).reduce((n, o) => n + o.amountKop, 0);
@@ -66,12 +69,44 @@ export function FinancePage() {
           run={(reason) => reopen.mutateAsync(reason)}
         />
       )}
-      <section aria-label="Остатки на счетах сейчас" className={s.kpis}>
-        {view.accounts.map((a) => (
+      <section aria-label="Наличные сейчас" className={s.kpis}>
+        {cashAccounts.map((a) => (
           <Kpi key={a.id} label={a.name} value={formatKop(a.balanceKop)} />
         ))}
-        <Kpi label="Всего денег" value={formatKop(view.accounts.reduce((n, a) => n + a.balanceKop, 0))} />
+        <Kpi label="Всего наличных сейчас" value={formatKop(cashAccounts.reduce((n, a) => n + a.balanceKop, 0))} />
       </section>
+
+      <Card aria-labelledby="flow-title">
+        <h2 id="flow-title">Поступления и списания</h2>
+        <div className={s.toolbar}>
+          <TextField label="С" type="date" value={from} min={view.startDate} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} />
+          <TextField label="По" type="date" value={to} min={from} max={today} onChange={(e) => e.target.value && setTo(e.target.value)} />
+          <SelectField label="Касса" value={register} onChange={(e) => setRegister(e.target.value)}>
+            <option value="">Вся клиника</option>
+            {registerNames(view.operations, view.accounts).map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </SelectField>
+        </div>
+        <Table caption="Поступления и списания: наличные и безнал">
+          <thead>
+            <tr>
+              <th>Деньги</th>
+              <th className={numClass}>Поступило</th>
+              <th className={numClass}>Списано</th>
+              <th className={numClass}>Разница</th>
+            </tr>
+          </thead>
+          <tbody>
+            <FlowRow label="Наличные" {...flow.cash} />
+            <FlowRow label="Безнал (карты, СБП, расчётный счёт)" {...flow.cashless} />
+          </tbody>
+          <tfoot>
+            <FlowRow label="Итого" incomeKop={flow.cash.incomeKop + flow.cashless.incomeKop} expenseKop={flow.cash.expenseKop + flow.cashless.expenseKop} />
+          </tfoot>
+        </Table>
+        <span className={s.muted}>Перемещения между своими кассами и счетами сюда не входят.</span>
+      </Card>
 
       <Tabs
         label="Операции"
@@ -90,8 +125,6 @@ export function FinancePage() {
       <TabPanel idPrefix="fin" value={tab}>
         <div className={s.panel}>
           <div className={s.toolbar}>
-            <TextField label="С" type="date" value={from} min={view.startDate} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} />
-            <TextField label="По" type="date" value={to} min={from} max={today} onChange={(e) => e.target.value && setTo(e.target.value)} />
             <div className={s.toolbarEnd}>
               <Button variant="primary" onClick={() => setForm({})} disabled={form !== null}>
                 {ADD[tab]}
@@ -114,13 +147,26 @@ export function FinancePage() {
 
           {tab === 'expenses' && <Payables view={view} onPay={(supplyId) => setForm({ supplyId })} />}
           {tab === 'transfers' && (
-            <span className={s.muted}>Перемещение между своими счетами не считается ни доходом, ни расходом. Комиссия банка попадает в «Списания» сама.</span>
+            <span className={s.muted}>Перемещение между своими счетами не считается ни доходом, ни расходом. Комиссию банка проводят отдельно в «Списаниях».</span>
           )}
 
           {rows.length === 0 ? <Empty>За этот период операций нет.</Empty> : <Operations rows={rows} view={view} />}
         </div>
       </TabPanel>
     </>
+  );
+}
+
+function FlowRow({ label, incomeKop, expenseKop }: { label: string; incomeKop: number; expenseKop: number }) {
+  return (
+    <tr>
+      <td>{label}</td>
+      <td className={numClass}>{formatKop(incomeKop)}</td>
+      <td className={numClass}>{formatKop(expenseKop)}</td>
+      <td className={numClass}>
+        <b>{formatKop(incomeKop - expenseKop)}</b>
+      </td>
+    </tr>
   );
 }
 
@@ -233,8 +279,9 @@ function Operations({ rows, view }: { rows: FinOperation[]; view: FinanceView })
           <tr>
             <th>Дата</th>
             {!transfer && <th>Статья</th>}
-            <th>{transfer ? 'Откуда и куда' : 'Счёт'}</th>
-            <th>Подробности</th>
+            <th>{transfer ? 'Откуда и куда' : 'Касса или счёт'}</th>
+            {!transfer && <th>Деньги</th>}
+            <th>{transfer ? 'Подробности' : rows[0]?.kind === 'income' ? 'От кого и подробности' : 'Поставщик и подробности'}</th>
             <th className={numClass}>Сумма</th>
             <th>
               <span className="visually-hidden">Действия</span>
@@ -249,9 +296,10 @@ function Operations({ rows, view }: { rows: FinOperation[]; view: FinanceView })
                 <span className={s.muted}>{o.number}</span>
               </td>
               {!transfer && <td>{o.category}</td>}
-              <td>{transfer ? `${account(o.accountId)} → ${account(o.toAccountId)}` : account(o.accountId)}</td>
+              <td>{transfer ? `${account(o.accountId)} → ${account(o.toAccountId)}` : o.registerName ? `Касса: ${o.registerName}` : account(o.accountId)}</td>
+              {!transfer && <td>{isCash(view.accounts.find((a) => a.id === o.accountId)?.kind ?? 'bank') ? 'Наличные' : 'Безнал'}</td>}
               <td>
-                {o.counterparty && <div>{o.counterparty}</div>}
+                {o.counterparty && <div>{o.patientId ? <Link to={`/patients/${o.patientId}`}>{o.counterparty}</Link> : o.counterparty}</div>}
                 {o.comment && <div>{o.comment}</div>}
                 {o.auto ? <Badge tone="info">Из кассы</Badge> : <span className={s.muted}>Внёс(ла): {o.createdBy}</span>}
                 {o.cancelled && (
@@ -275,7 +323,7 @@ function Operations({ rows, view }: { rows: FinOperation[]; view: FinanceView })
         </tbody>
       </Table>
       {rows.some((o) => o.auto) && (
-        <Callout tone="neutral">Оплаты пациентов приходят из кассы сами, по дням и счетам. Исправить их можно только возвратом или чеком коррекции в кассе.</Callout>
+        <Callout tone="neutral">Оплаты пациентов приходят из кассы сами, по дням и кассам. Исправить их можно только возвратом или чеком коррекции в кассе.</Callout>
       )}
       {cancelling && (
         <ReasonModal

@@ -229,7 +229,7 @@ type ReceiptDto = components['schemas']['ReceiptDto'];
 const toReceipts = (list: ReceiptDto[]) => list.map((r) => ({ ...r, createdAt: clinicTime(r.createdAt) }));
 const keyed = (key: string) => ({ params: { header: { 'Idempotency-Key': key } } });
 
-const billing: BillingApi = {
+const billing: Omit<BillingApi, 'cashDay'> = {
   async clinicStatus() {
     const s = await call(http.GET('/api/v1/cash-shifts/current'));
     return { ...s, cashShift: s.cashShift && { ...s.cashShift, openedAt: clinicTime(s.cashShift.openedAt) } };
@@ -268,7 +268,8 @@ const created = <T extends { createdAt: string }>(x: T): T => ({ ...x, createdAt
  */
 const backoffice: Omit<BackofficeApi, 'updateOrder' | 'sendOrder' | 'saveSupplyPrices' | 'saveInventoryCounts' | 'createSupply'> = {
   finance: () => call(http.GET('/api/v1/finance')),
-  createFinOperation: ({ idempotencyKey, ...body }) => call(http.POST('/api/v1/finance/operations', { ...keyed(idempotencyKey), body })),
+  // Ссылки на пациента на сервере ещё нет: уходит только имя плательщика.
+  createFinOperation: ({ idempotencyKey, patientId: _, ...body }) => call(http.POST('/api/v1/finance/operations', { ...keyed(idempotencyKey), body })),
   cancelFinOperation: (id, reason) => call(http.POST('/api/v1/finance/operations/{id}/cancel', { ...byId(id), body: { reason } })),
   offsetPrepayment: (supplyId) => call(http.POST('/api/v1/supplies/{id}/offset-prepayment', byId(supplyId))),
   closePeriod: (through) => call(http.POST('/api/v1/finance/periods/close', { body: { through } })),

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { flowByMoney, registerNames } from '../../domain/finance';
 import { foundHints, inventoryDiff, orderLetter, sentIsStale } from '../../domain/materials';
 import { ROLE_PERMISSIONS } from '../../domain/permissions';
 import type { RoleCode } from '../../domain/types';
@@ -114,16 +115,54 @@ describe('Финансы', () => {
     await expect(api.createFinOperation(pay({ accountId: 'acc-safe', date: '2027-02-01' }))).rejects.toMatchObject({ code: 'INSUFFICIENT_FUNDS' });
   });
 
-  it('перемещение с комиссией: комиссия в списаниях, отменяется вместе с ним', async () => {
+  it('комиссия банка — обычное списание, с перемещением не связана (решение 30.12)', async () => {
     const transit = await balance('acc-transit');
     const bank = await balance('acc-bank');
-    await api.createFinOperation(pay({ kind: 'transfer', accountId: 'acc-transit', toAccountId: 'acc-bank', amountKop: 980000, feeKop: 20000, category: undefined }));
+    await api.createFinOperation(pay({ kind: 'transfer', accountId: 'acc-transit', toAccountId: 'acc-bank', amountKop: 980000, category: undefined }));
+    await api.createFinOperation(pay({ accountId: 'acc-transit', amountKop: 20000, category: 'Комиссия банка' }));
     expect(await balance('acc-transit')).toBe(transit - 1000000);
     expect(await balance('acc-bank')).toBe(bank + 980000);
     const op = (await api.finance()).operations.find((o) => o.kind === 'transfer' && o.amountKop === 980000)!;
     await api.cancelFinOperation(op.id, 'не та сумма');
-    expect(await balance('acc-transit')).toBe(transit);
+    expect(await balance('acc-transit')).toBe(transit - 20000);
     expect(await balance('acc-bank')).toBe(bank);
+  });
+
+  it('у оплат пациентов видно кассу, в том числе киоска, суммы по кассам дают всю сумму', async () => {
+    const v = await api.finance();
+    const auto = v.operations.filter((o) => o.auto);
+    expect(registerNames(v.operations, v.accounts)).toEqual(['Кабинет 1', 'Кабинет 2', 'Терминал самообслуживания']);
+    expect(auto.every((o) => o.registerName)).toBe(true);
+    // В киоске наличных нет.
+    expect(auto.filter((o) => o.registerName === 'Терминал самообслуживания').every((o) => o.accountId === 'acc-transit')).toBe(true);
+  });
+
+  it('нал и безнал: перемещения не считаются, отменённое тоже', async () => {
+    const flow = async () => {
+      const v = await api.finance();
+      return flowByMoney(v.operations, v.accounts);
+    };
+    const before = await flow();
+    await api.createFinOperation(pay({ kind: 'transfer', accountId: 'acc-bank', toAccountId: 'acc-safe', amountKop: 500000, category: undefined }));
+    expect(await flow()).toEqual(before);
+    await api.createFinOperation(pay({ accountId: 'acc-safe', amountKop: 700 }));
+    await api.createFinOperation(pay({ kind: 'income', category: 'Взнос собственника', amountKop: 900 }));
+    expect(await flow()).toEqual({
+      cash: { ...before.cash, expenseKop: before.cash.expenseKop + 700 },
+      cashless: { ...before.cashless, incomeKop: before.cashless.incomeKop + 900 },
+    });
+    const op = (await api.finance()).operations.find((o) => o.amountKop === 700)!;
+    await api.cancelFinOperation(op.id, 'ошибка');
+    expect((await flow()).cash).toEqual(before.cash);
+  });
+
+  it('поступление от пациента: имя берётся из карточки, долг не меняется', async () => {
+    const { debtKop } = await api.patientSummary('p-kovalev');
+    await api.createFinOperation(pay({ kind: 'income', category: 'Прочее', comment: 'Возместил разбитое зеркало', patientId: 'p-kovalev', counterparty: 'кто-то' }));
+    const op = (await api.finance()).operations.find((o) => o.patientId === 'p-kovalev')!;
+    expect(op.counterparty).toContain('Ковалёв');
+    expect((await api.patientSummary('p-kovalev')).debtKop).toBe(debtKop);
+    await expect(api.createFinOperation(pay({ patientId: 'p-kovalev' }))).rejects.toMatchObject({ code: 'VALIDATION' });
   });
 
   it('поставку нельзя оплатить до сверки цен и нельзя переплатить', async () => {
