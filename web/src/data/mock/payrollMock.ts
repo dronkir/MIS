@@ -21,12 +21,14 @@ import {
   schemeProblem,
   versionFor,
 } from '../../domain/payroll';
+import { payrollSheet } from '../../domain/payrollSheet';
 import type { Direction } from '../../domain/pricelist';
 import { cellMinutes, type RosterDays, shiftMonth } from '../../domain/roster';
 import { positionText, shortNameOf, type StaffMember } from '../../domain/staff';
 import { clinicParts, monthEnd } from '../../domain/time';
 import type { Appointment, IdsKind, Permission, RenderedService, Service } from '../../domain/types';
 import { ApiError, type PayAdjustment, type PayrollApi, type PayrollRow, type PayrollView, type PaySchemeRow } from '../contract';
+import { reportToXlsx } from '../xlsx';
 import type { createDoctorKpiMock } from './doctorKpiMock';
 import { DEMO_NOW, DEMO_TODAY } from './fixtures';
 import { paySchemes, PAYROLL_START } from './payrollFixtures';
@@ -286,6 +288,16 @@ export function createPayrollMock({ kpi, require, can, audit, nextId, delay, who
       require('payroll.view');
       checkMonth(month);
       return delay(structuredClone(viewOf(month)));
+    },
+
+    async exportPayroll(month) {
+      require('payroll.view');
+      checkMonth(month);
+      const view = viewOf(month);
+      const draft = view.status !== 'approved';
+      // Зарплаты людей уходят из системы файлом, поэтому факт пишется в журнал.
+      audit('payroll.exported', `${monthName(month)}${draft ? ', черновик' : ''}`);
+      return delay({ fileName: `Зарплата, ${monthName(month)}${draft ? ', черновик' : ''}.xlsx`, file: reportToXlsx(payrollSheet(view)) });
     },
 
     async addPayAdjustment({ month, employeeId, kind, amountKop, comment }) {
