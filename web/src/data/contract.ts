@@ -753,6 +753,8 @@ export interface PayrollApi {
   /** Расчёт с новой схемой без сохранения. */
   previewPayScheme(input: { target: PayTarget; scheme: PayScheme; month: string }): Promise<PayPreviewRow[]>; // POST /pay-schemes/preview
   payroll(month: string): Promise<PayrollView>; // GET /payrolls/{month}
+  /** Ведомость с расшифровкой. Смотрящий видит в файле то же, что на экране. */
+  exportPayroll(month: string): Promise<{ fileName: string; file: Blob }>; // GET /payrolls/{month}?format=xlsx (audit_log)
   addPayAdjustment(input: { month: string; employeeId: string; kind: AdjustmentKind; amountKop: Kop; comment: string }): Promise<void>; // POST /payrolls/{month}/adjustments
   removePayAdjustment(month: string, id: string): Promise<void>; // DELETE /payrolls/{month}/adjustments/{id}
   /** expectedTotalKop — итог на экране: если данные изменились, сервер отвечает TOTAL_CHANGED. */

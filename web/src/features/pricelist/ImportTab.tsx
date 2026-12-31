@@ -11,6 +11,7 @@ import { type ParsedPricelist, parsePricelist, pricelistSheet } from '../../doma
 import { formatDate } from '../../domain/time';
 import { Badge, Button, Callout, Card, Table, TextField, type Tone, useToast } from '../../ui';
 import s from '../shared/backoffice.module.css';
+import { saveFile } from '../shared/saveFile';
 
 const ACTION: Record<ImportResult['rows'][number]['action'], { label: string; tone: Tone }> = {
   create: { label: 'Новая', tone: 'info' },
@@ -53,12 +54,7 @@ export function ImportTab({ view }: { view: PricelistView }) {
       setFile(next);
       await check(next, pricesFrom);
     });
-  const download = () => {
-    const url = URL.createObjectURL(reportToXlsx(pricelistSheet(view.services, view.categories, formatDate(today))));
-    const a = Object.assign(document.createElement('a'), { href: url, download: `Прейскурант ${formatDate(today)}.xlsx` });
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
+  const download = () => saveFile(reportToXlsx(pricelistSheet(view.services, view.categories, formatDate(today))), `Прейскурант ${formatDate(today)}.xlsx`);
 
   const parsed = file?.parsed;
   const count = (action: keyof typeof ACTION) => preview?.rows.filter((r) => r.action === action).length ?? 0;

@@ -11,6 +11,7 @@ import { formatDate } from '../../domain/time';
 import { Badge, Button, Callout, ErrorState, Kpi, Loading, Modal, numClass, SelectField, Table, TextField, useToast } from '../../ui';
 import shared from '../shared/backoffice.module.css';
 import { ReasonModal } from '../shared/ReasonModal';
+import { saveFile } from '../shared/saveFile';
 import s from './payroll.module.css';
 import { KopField } from './SchemeForm';
 
@@ -29,6 +30,8 @@ export function SheetTab() {
   const [openId, setOpenId] = useState<string>();
   const [dialog, setDialog] = useState<'sign' | 'return'>();
   const payroll = usePayroll(month);
+  const toast = useToast();
+  const download = useOperationalMutation(() => api.exportPayroll(month));
   const giveBack = useOperationalMutation((reason: string) => api.returnPayroll(month, reason));
 
   if (payroll.isLoading) return <Loading />;
@@ -49,6 +52,9 @@ export function SheetTab() {
         </SelectField>
         {view.status === 'approved' ? <Badge tone="ok">Утверждён</Badge> : <Badge tone="warn">{view.partial ? 'Месяц идёт, сумма предварительная' : view.status === 'review' ? 'На проверке, суммы закрыты' : 'Не отправлен на проверку'}</Badge>}
         <div className={shared.toolbarEnd}>
+          <Button disabled={download.isPending} onClick={() => download.mutate(undefined, { onSuccess: ({ file, fileName }) => saveFile(file, fileName), onError: toast.fail })}>
+            Скачать Excel
+          </Button>
           {view.canReturn && <Button onClick={() => setDialog('return')}>Вернуть на доработку</Button>}
           {view.canSign && !view.partial && (
             <Button variant="primary" disabled={view.blockers.length > 0} onClick={() => setDialog('sign')}>

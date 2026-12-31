@@ -4,6 +4,7 @@ import { ROLE_PERMISSIONS } from '../../domain/permissions';
 import type { RosterDays } from '../../domain/roster';
 import type { Permission, RoleCode } from '../../domain/types';
 import type { MiniMisApi } from '../contract';
+import { readSheet } from '../spreadsheet';
 
 let api: MiniMisApi;
 let as: (role: RoleCode) => void;
@@ -348,5 +349,32 @@ describe('Утверждение', () => {
     // Врачу, ассистенту его смены и управляющей: у всех троих есть процент с этой услуги.
     expect(late.length).toBe(3);
     expect(late.every((l) => l.amountKop < 0)).toBe(true);
+  });
+
+  it('ведомость в Excel сходится с экраном и до утверждения помечена черновиком', async () => {
+    await api.addPayAdjustment({ month: JAN, employeeId: 'e-ivanova', kind: 'bonus', amountKop: rub(5000), comment: 'Подмена' });
+    await api.addPayAdjustment({ month: JAN, employeeId: 'e-ivanova', kind: 'deduction', amountKop: rub(1000), comment: 'Аванс' });
+    const read = async () => {
+      const { fileName, file } = await api.exportPayroll(JAN);
+      return { fileName, cells: await readSheet(new File([file], fileName)) };
+    };
+    const { totalKop, rows } = await api.payroll(JAN);
+    const draft = await read();
+    expect(draft.fileName).toBe('Зарплата, Январь 2027, черновик.xlsx');
+    expect(JSON.stringify(draft.cells)).toContain('Платить по этому файлу нельзя');
+    const totals = draft.cells.filter((r) => r[0] === 'Итого');
+    expect([totals[0][7], totals[1][2]].map(Number)).toEqual([totalKop / 100, totalKop / 100]);
+    // Расшифровка складывается в итог ведомости, по схеме + премии − удержания дают ту же сумму.
+    const from = draft.cells.findIndex((r) => r[0] === 'Расшифровка') + 2;
+    const parts = draft.cells.slice(from, draft.cells.indexOf(totals[1]));
+    expect(Math.round(parts.reduce((n, r) => n + Number(r[2]), 0) * 100)).toBe(totalKop);
+    expect(Math.round((Number(totals[0][4]) + Number(totals[0][5]) + Number(totals[0][6])) * 100)).toBe(totalKop);
+    expect(rows.every((r) => draft.cells.some((c) => c[0] === r.name))).toBe(true);
+    await approve();
+    const final = await read();
+    expect(final.fileName).toBe('Зарплата, Январь 2027.xlsx');
+    expect(JSON.stringify(final.cells)).not.toContain('Черновик');
+    as('admin');
+    await expect(api.exportPayroll(JAN)).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
   });
 });

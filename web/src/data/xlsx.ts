@@ -4,6 +4,8 @@
  */
 import type { Cell, CellKind, Report } from '../domain/reports';
 
+type Sheet = Omit<Report, 'name'>;
+
 const esc = (s: string) =>
   s
     // Управляющие символы в XML 1.0 запрещены: с ними Excel не откроет файл.
@@ -42,7 +44,7 @@ function toNumber(value: number | string, kind: CellKind): number | null {
   return kind === 'money' ? value / 100 : kind === 'minutes' ? value / 1440 : value;
 }
 
-function sheetXml(report: Report): string {
+function sheetXml(report: Sheet): string {
   const rows: string[] = [];
   const add = (cells: { v: Cell; kind: CellKind; bold?: boolean }[]) => {
     const r = rows.length + 1;
@@ -138,7 +140,7 @@ const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships
 const PKG = 'http://schemas.openxmlformats.org/package/2006';
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 
-export function xlsxBytes(report: Report) {
+export function xlsxBytes(report: Sheet) {
   const main = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
   return zip([
     ['[Content_Types].xml', `${XML}<Types xmlns="${PKG}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${main}.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="${main}.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="${main}.styles+xml"/></Types>`],
@@ -150,4 +152,4 @@ export function xlsxBytes(report: Report) {
   ]);
 }
 
-export const reportToXlsx = (report: Report) => new Blob([xlsxBytes(report)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+export const reportToXlsx = (report: Sheet) => new Blob([xlsxBytes(report)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
