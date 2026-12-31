@@ -15,6 +15,7 @@ export const PERMISSIONS = [
   'encounter.edit',
   'plan.view',
   'plan.edit',
+  'plan.transfer',
   'payment.create',
   'refund.create',
   'discount.approve',

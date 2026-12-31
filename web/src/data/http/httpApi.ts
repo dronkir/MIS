@@ -220,6 +220,7 @@ const treatment = {
   addPlanItem: (id, stage, serviceId, tooth, appointmentId) => call(http.POST('/api/v1/plans/{id}/items', { ...byId(id), body: { stage, serviceId, tooth, appointmentId } })),
   addPlanStage: (id, title) => call(http.POST('/api/v1/plans/{id}/stages', { ...byId(id), body: { title } })),
   agreePlan: (id, version) => call(http.POST('/api/v1/plans/{id}/agree', { ...byId(id), body: { version } })),
+  transferPlan: (id, doctorId, reason) => call(http.POST('/api/v1/plans/{id}/transfer', { ...byId(id), body: { doctorId, reason } })),
   signedEstimate: (id, revision) => call(http.GET('/api/v1/plans/{id}/signed/{revision}', { params: { path: { id, revision } } })),
   chartsOf: (id) => call(http.GET('/api/v1/patients/{id}/dental-charts', byId(id))),
   saveChart: (body) => call(http.POST('/api/v1/dental-charts', { body: { ...body, teeth: body.teeth as Record<string, ToothStatus> } })),

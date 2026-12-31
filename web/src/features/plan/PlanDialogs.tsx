@@ -3,8 +3,10 @@ import { api } from '../../data/api';
 import { useOperationalMutation } from '../../data/queries';
 import { emailError } from '../../domain/masks';
 import { formatKop } from '../../domain/money';
-import type { TreatmentPlan } from '../../domain/types';
-import { Button, Callout, TextField, useToast } from '../../ui';
+import { formatDate, hhmm } from '../../domain/time';
+import type { AppointmentView } from '../../data/contract';
+import type { Employee, TreatmentPlan } from '../../domain/types';
+import { Button, Callout, SelectField, TextField, useToast } from '../../ui';
 import s from './plan.module.css';
 
 /** В смете сведения о здоровье, поэтому на почту она уходит только по просьбе пациента, и просьба попадает в журнал. */
@@ -79,6 +81,59 @@ export function SaveTemplate({ plan, onDone }: { plan: TreatmentPlan; onDone: ()
       <div className={s.visitStep}>
         <Button type="submit" variant="primary" disabled={!title.trim() || save.isPending}>
           Сохранить шаблон
+        </Button>
+        <Button onClick={onDone}>Отмена</Button>
+      </div>
+    </form>
+  );
+}
+
+/** Врач ушёл, заболел или пациент попросил другого. Меняется только тот, кто ведёт план: состав, цены и подписи остаются. */
+export function TransferPlan({ plan, doctors, booked, onDone }: { plan: TreatmentPlan; doctors: Employee[]; booked: AppointmentView[]; onDone: () => void }) {
+  const toast = useToast();
+  const [doctorId, setDoctorId] = useState('');
+  const [reason, setReason] = useState('');
+  const transfer = useOperationalMutation(() => api.transferPlan(plan.id, doctorId, reason));
+  const from = doctors.find((d) => d.id === plan.doctorId);
+  const options = doctors.filter((d) => !d.dismissed && d.id !== plan.doctorId).sort((a, b) => a.shortName.localeCompare(b.shortName, 'ru'));
+  const to = doctors.find((d) => d.id === doctorId);
+  return (
+    <form
+      className={s.addForm}
+      onSubmit={(e) => {
+        e.preventDefault();
+        transfer.mutate(undefined, {
+          onSuccess: () => {
+            toast.notify(`План № ${plan.number} теперь ведёт ${to?.shortName}.`);
+            onDone();
+          },
+          onError: toast.fail,
+        });
+      }}
+    >
+      <span>
+        План № {plan.number} «{plan.title}». Сейчас врач: {from?.shortName}
+        {from?.dismissed && ' (больше не работает)'}
+      </span>
+      <SelectField label="Новый врач *" value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
+        <option value="">— выберите —</option>
+        {options.map((d) => (
+          <option key={d.id} value={d.id}>
+            {d.shortName} · {d.specialty}
+          </option>
+        ))}
+      </SelectField>
+      {to && from && to.specialty !== from.specialty && <Callout tone="warn">У врачей разная специализация. Убедитесь, что новый врач оказывает услуги этого плана.</Callout>}
+      <TextField label="Причина *" placeholder="Например: врач уволился" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />
+      <span className={s.muted}>Состав, цены и подписи пациента не меняются. Уже оказанные услуги и оплата за них остаются за прежним врачом.</span>
+      {booked.length > 0 && (
+        <Callout tone="warn" title="Записи к прежнему врачу не переносятся">
+          {booked.map((a) => `${formatDate(a.start)} в ${hhmm(a.start)}`).join(', ')}. Перенесите их в расписании.
+        </Callout>
+      )}
+      <div className={s.visitStep}>
+        <Button type="submit" variant="primary" disabled={!doctorId || reason.trim().length < 3 || transfer.isPending}>
+          Передать план
         </Button>
         <Button onClick={onDone}>Отмена</Button>
       </div>
