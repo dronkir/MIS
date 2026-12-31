@@ -8,7 +8,7 @@ import { amountOf, canChangeConfirmation, canTransition, canUndoArrival, holdsSl
 import { buildBoard } from '../../domain/board';
 import { adminDocsReady, consentOf, idsKindsFor, IDS_LABEL, isSigned, startGate } from '../../domain/consents';
 import { questionsFor, syncHealthForm, validateAnswers } from '../../domain/healthForm';
-import { emailError, hideEmail } from '../../domain/masks';
+import { checkBirthDate, emailError, hideEmail, phoneError } from '../../domain/masks';
 import { canRemoveItem, FIRST_STAGE, hasUnsigned, isItemAgreed, stagesHidden } from '../../domain/plan';
 import { checkSlot, freeDay, PAST_DATE_TEXT } from '../../domain/schedule';
 import { visitLengthProblem, visitLimit } from '../../domain/services';
@@ -179,7 +179,7 @@ function storeSigned(plan: TreatmentPlan, signedAt: string, recordedBy: string) 
   db.signed.push({ planId: plan.id, estimate: { ...brief, planNumber: plan.number, title: plan.title, patientId: plan.patientId, patientName: fullName(patientById(plan.patientId)), doctorName, recordedBy, stages } });
 }
 
-type WaitlistTarget = Pick<NewWaitlistInput, 'specialty' | 'doctorId' | 'periodFrom' | 'periodTo'>;
+type WaitlistTarget = Pick<NewWaitlistInput, 'specialty' | 'doctorId' | 'date'>;
 function checkWaitlist(input: WaitlistTarget) {
   if (!input.specialty) throw new ApiError('VALIDATION', 'Укажите специализацию.');
   const doctor = staff.doctors().find((e) => e.id === input.doctorId);
@@ -187,7 +187,8 @@ function checkWaitlist(input: WaitlistTarget) {
   if (input.doctorId && doctor?.specialty !== input.specialty) {
     throw new ApiError('VALIDATION', 'Врач не относится к выбранной специализации.');
   }
-  if (!input.periodFrom || !input.periodTo || input.periodTo < input.periodFrom) throw new ApiError('VALIDATION', 'Проверьте желаемый период.');
+  if (!input.date) throw new ApiError('VALIDATION', 'Укажите дату.');
+  if (input.date < fx.DEMO_TODAY) throw new ApiError('VALIDATION', 'Эта дата уже прошла. Укажите сегодняшнюю или будущую.');
 }
 
 function cancel(a: Appointment, reason: string) {
@@ -372,6 +373,10 @@ const { stockUsage, financeData, ...backoffice } = createBackofficeMock({
   delay,
   who: () => viewer.name,
   receipts: () => db.receipts,
+  registerRoom: (r: MockReceipt) => {
+    const name = cashShifts.find((x) => x.number === r.shift)?.roomName;
+    return (fx.rooms.find((x) => x.name === name) ?? fx.rooms[0]!).id;
+  },
   responsibles: () =>
     staff
       .members()
@@ -682,14 +687,13 @@ export const mockApi: MiniMisApi = {
         if (db.waitlist.some((w) => w.status === 'waiting' && w.patientId === a.patientId && w.specialty === waitlist.specialty)) {
           throw new ApiError('ALREADY_WAITING', 'Пациент уже ждёт в листе ожидания к этой специализации.');
         }
-        const { specialty, doctorId, periodFrom, periodTo, note } = waitlist;
+        const { specialty, doctorId, date, note } = waitlist;
         const w: WaitlistEntry = {
           id: nextId('w'),
           patientId: a.patientId,
           specialty,
           doctorId,
-          periodFrom,
-          periodTo,
+          date,
           note,
           cancelledVisit: { appointmentId: a.id, title: a.title, start: a.start },
           status: 'waiting',
@@ -989,7 +993,20 @@ export const mockApi: MiniMisApi = {
   async updatePatient(id, patch) {
     require('patient.edit');
     if ('phone' in patch || 'email' in patch) require('patient.contacts.view');
-    Object.assign(patientById(id), patch);
+    const p = patientById(id);
+    // Те же проверки, что на сервере: backend/src/modules/patients/patients.dto.ts.
+    if (patch.lastName !== undefined && !patch.lastName.trim()) throw new ApiError('VALIDATION', 'Укажите фамилию.');
+    if (patch.firstName !== undefined && !patch.firstName.trim()) throw new ApiError('VALIDATION', 'Укажите имя.');
+    const phone = patch.phone === undefined ? null : phoneError(patch.phone);
+    if (phone) throw new ApiError('VALIDATION', phone);
+    const birth = patch.birthDate === undefined ? null : checkBirthDate(formatDate(patch.birthDate), fx.DEMO_TODAY);
+    if (birth && 'error' in birth) throw new ApiError('VALIDATION', birth.error);
+    const next = { ...patch, ...(patch.representative === null && { representative: undefined }) };
+    const changed = (Object.keys(next) as (keyof typeof next)[]).filter((k) => JSON.stringify(next[k] || undefined) !== JSON.stringify(p[k] || undefined));
+    if (changed.length === 0) return delay(undefined);
+    Object.assign(p, Object.fromEntries(changed.map((k) => [k, next[k]])));
+    // В журнал идут только названия полей: паспорт и ИНН туда не пишем.
+    audit('patient.updated', `пациент ${p.id}: ${changed.join(', ')}`);
     return delay(undefined);
   },
 
@@ -1039,7 +1056,7 @@ export const mockApi: MiniMisApi = {
         const p = patientById(w.patientId);
         return { ...clone(w), patientName: fullName(p), patientPhone: p.phone, doctorName: w.doctorId ? employeeName(w.doctorId) : undefined, markers: markersOf(p) };
       })
-      .sort((x, y) => x.periodFrom.localeCompare(y.periodFrom) || x.createdAt.localeCompare(y.createdAt));
+      .sort((x, y) => x.date.localeCompare(y.date) || x.createdAt.localeCompare(y.createdAt));
     return delay(items);
   },
 

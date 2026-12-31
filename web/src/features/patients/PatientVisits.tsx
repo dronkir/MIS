@@ -9,7 +9,7 @@ import { StatusBadge } from '../shared/AppointmentBadges';
 import { CancelVisitModal } from '../shared/CancelVisitModal';
 import s from './patient.module.css';
 
-/** Записи пациента для оператора КЦ: найти визит по звонку и сразу перенести или отменить. */
+/** Записи пациента: найти визит по звонку и сразу перенести или отменить. */
 export function PatientVisits({ patientId }: { patientId: string }) {
   const visits = useVisitsOf(patientId);
   const doctors = useDirectory().data?.employees ?? [];
@@ -69,7 +69,7 @@ export function PatientVisits({ patientId }: { patientId: string }) {
         {rest.length === 0 ? (
           <Empty>Прошлых визитов нет.</Empty>
         ) : (
-          <Table caption="Что сделано на приёме, видят врач и администратор">
+          <Table caption="Прошедшие, отменённые и пропущенные визиты">
             <thead>
               <tr>
                 <th>Когда</th>

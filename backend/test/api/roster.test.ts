@@ -68,25 +68,20 @@ describeApi('График и табель (ГРФ)', (clinic) => {
   const shifts = (day: string) => clinic.app.get(ShiftsService, { strict: false }).list(clinic.clinicId, day, day);
 
   describe('Права', () => {
-    it.each(['admin', 'operator', 'doctor'] as const)('%s не видит и не меняет график', async (role) => {
+    it.each(['admin', 'operator', 'doctor', 'assistant'] as const)('%s не видит и не меняет график', async (role) => {
       const c = await clinic.as(role);
       const month = monthAt(1);
       const replies = await Promise.all([c.get(`/rosters/${month}`), change(month, manager.person.employeeId, [1], { cell: null }, c), c.post(`/rosters/${month}/approve`, { version: 0 })]);
       expect(replies.map((r) => r.body.code)).toEqual(replies.map(() => 'PERMISSION_DENIED'));
     });
 
-    it('ассистент составляет черновик, но не утверждает и не меняет табель; причин не видит', async () => {
+    it('черновик, утверждение и правка табеля пишутся в журнал без причин', async () => {
       const month = newMonth();
       const { employeeId } = await clinic.person('doctor', 'Орлова');
-      await ok(change(month, employeeId, [10], { cell: work(9, 15, r1) }, assistant));
-      expect(await approve(month, assistant)).toMatchObject({ status: 403, body: { code: 'PERMISSION_DENIED' } });
+      await ok(change(month, employeeId, [10], { cell: work(9, 15, r1) }));
       await ok(approve(month));
-      expect(await change(month, employeeId, [10], SICK, assistant)).toMatchObject({ status: 403, body: { code: 'PERMISSION_DENIED' } });
       await ok(change(month, employeeId, [10], SICK));
       expect((await view(month)).corrections).toHaveLength(1);
-      const seen = await view(month, assistant);
-      expect(seen.rows.length).toBeGreaterThan(0);
-      expect(seen.corrections).toEqual([]);
       const audit = await clinic.db.selectFrom('audit_log').select(['action', 'summary']).where('entity', '=', 'roster').where('entity_id', '=', month).orderBy('id').execute();
       expect(audit.map((a) => a.action)).toEqual(['roster.update', 'roster.approve', 'timesheet.correct']);
       expect(JSON.stringify(audit)).not.toContain('Болезнь');

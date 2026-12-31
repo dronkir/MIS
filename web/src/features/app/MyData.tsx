@@ -73,7 +73,7 @@ export function MyData({ person, onBack, onHealth }: { person: CabinetPerson; on
       <h1>{person.child ? 'Данные ребёнка' : 'Мои данные'}</h1>
       {sent && (
         <Callout tone="ok" role="status">
-          <b>Данные отправлены. Врач или ассистент сверит их с паспортом, когда вы придёте.</b>
+          <b>Данные отправлены. Врач сверит их с паспортом, когда вы придёте.</b>
         </Callout>
       )}
       <Card aria-labelledby="who">
@@ -84,7 +84,7 @@ export function MyData({ person, onBack, onHealth }: { person: CabinetPerson; on
           <dt>Телефон в карточке</dt>
           <dd>{p.phone}</dd>
         </dl>
-        <p className={s.muted}>Имя, дату рождения и телефон врач или ассистент изменит на приёме по паспорту.</p>
+        <p className={s.muted}>Имя, дату рождения и телефон врач изменит на приёме по паспорту.</p>
       </Card>
       <Card aria-labelledby="contract">
         <h2 id="contract">Для договора</h2>
@@ -174,7 +174,7 @@ function EditForm({ person, profile, onBack, onSent }: { person: CabinetPerson; 
     <>
       <BackButton onClick={onBack}>Назад</BackButton>
       <h1>Изменить данные</h1>
-      <p className={s.muted}>{person.name} Новые данные попадут в карточку, когда врач или ассистент сверит их с паспортом.</p>
+      <p className={s.muted}>{person.name} Новые данные попадут в карточку, когда врач сверит их с паспортом.</p>
       <Card>
         <form className={s.fields} noValidate onSubmit={submit}>
           {fields.map((f) => {

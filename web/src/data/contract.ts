@@ -14,7 +14,7 @@ import type { Direction, ImportResult, ImportRow, PricelistService, ServiceCateg
 import type { Icd10Row } from '../domain/pricelistFile';
 import type { Report, ReportBreakdown, ReportName } from '../domain/reports';
 import type { Tender } from '../domain/fiscal';
-import type { Batch, Material, MaterialOrder, Inventory, StockMove, StockMoveKind, Supply, Warehouse } from '../domain/materials';
+import type { Batch, Material, MaterialOrder, Inventory, StockMove, StockMoveKind, StockReceipt, Supply, Warehouse } from '../domain/materials';
 import type { RosterCellInput, RosterCorrection, RosterPeriod, RosterRow } from '../domain/roster';
 import type { AdjustmentKind, PayIssue, PayLine, PayScheme, PaySchemeVersion, PayStepKey, PayTarget } from '../domain/payroll';
 import type { AccessInput, EmployeeInput, Position, StaffEvent, StaffMember, UserAccount } from '../domain/staff';
@@ -168,6 +168,11 @@ export interface PatientListItem {
   activeComplaint?: ComplaintBrief;
 }
 
+/** Поле не передано — не меняется. representative: null — представитель больше не нужен. */
+export type PatientPatch = Partial<
+  Pick<Patient, 'lastName' | 'firstName' | 'middleName' | 'birthDate' | 'sex' | 'phone' | 'email' | 'address' | 'passport' | 'passportIssued' | 'inn'>
+> & { representative?: Patient['representative'] | null };
+
 export interface NewPatientInput {
   lastName: string;
   firstName: string;
@@ -204,14 +209,13 @@ export interface NewWaitlistInput {
   patientId: string;
   specialty: string;
   doctorId?: string;
-  periodFrom: string;
-  periodTo: string;
+  date: string;
   complaint?: string;
   note?: string;
 }
 
 /** Перенос в лист ожидания вместе с отменой: пациента и услугу сервер берёт из визита. */
-export type CancelToWaitlist = Pick<NewWaitlistInput, 'specialty' | 'doctorId' | 'periodFrom' | 'periodTo' | 'note'>;
+export type CancelToWaitlist = Pick<NewWaitlistInput, 'specialty' | 'doctorId' | 'date' | 'note'>;
 
 /** Агрегат загрузки для месяца: GET /schedule/load. */
 export interface DayLoad {
@@ -454,11 +458,15 @@ export interface MaterialsView {
   materials: Material[];
   warehouses: Warehouse[];
   suppliers: string[];
+  /** Куда уходили заказы: адрес подставляется в следующее письмо. */
+  supplierEmails?: Record<string, string>;
   batches: Batch[];
   orders: MaterialOrder[];
   supplies: Supply[];
   moves: StockMove[];
   inventories: Inventory[];
+  /** Оприходования по инвентаризациям. */
+  receipts: StockReceipt[];
   /** Кого можно назначить ответственным за инвентаризацию: работающие ассистенты и управляющие. */
   responsibles: { id: string; name: string }[];
 }
@@ -469,7 +477,8 @@ export interface NewSupply {
   invoiceNo: string;
   date: string;
   warehouseId: string;
-  lines: { materialId: string; packs: number; lot: string; expiry?: string }[];
+  /** Без цены берётся цена из заказа или карточки материала. */
+  lines: { materialId: string; packs: number; packPriceKop?: Kop; specs?: string }[];
 }
 
 export interface NewStockMove {
@@ -490,14 +499,22 @@ export interface NewInventory {
   idempotencyKey: string;
 }
 
-export interface NewOrder {
-  supplier: string;
-  comment?: string;
-  lines: { materialId: string; packs: number }[];
+export interface NewFoundBatch {
+  materialId: string;
+  qty: number;
+  /** Один на форму: повтор после обрыва связи не добавит находку второй раз. */
   idempotencyKey: string;
 }
 
-export type NewMaterial = Omit<Material, 'id' | 'packPriceKop'>;
+export interface OrderInput {
+  supplier: string;
+  comment?: string;
+  /** Без цены берётся цена из карточки материала. */
+  lines: { materialId: string; packs: number; packPriceKop?: Kop }[];
+}
+export type NewOrder = OrderInput & { idempotencyKey: string };
+
+export type NewMaterial = Omit<Material, 'id'>;
 
 /** Финансы и материалы (ФИН, МАТ). Ничего не удаляется: ошибка исправляется отменой с причиной. */
 export interface ReportQuery {
@@ -540,20 +557,33 @@ export interface BackofficeApi {
 
   materials(): Promise<MaterialsView>; // GET /materials
   addMaterial(input: NewMaterial): Promise<void>; // POST /materials
-  updateMaterial(id: string, patch: Pick<Material, 'name' | 'category' | 'minQty' | 'medicine'>): Promise<void>; // PATCH /materials/{id}
+  updateMaterial(id: string, patch: Pick<Material, 'name' | 'category' | 'minQty' | 'medicine' | 'implant' | 'specs' | 'packPriceKop'>): Promise<void>; // PATCH /materials/{id}
   addWarehouse(name: string): Promise<void>; // POST /warehouses
   createOrder(input: NewOrder): Promise<void>; // POST /material-orders (Idempotency-Key)
-  decideOrder(id: string, approve: boolean, reason?: string): Promise<void>; // POST /material-orders/{id}/decision
+  /** revision — версия, которую видел сотрудник: если заказ успели изменить, правка не затрёт чужую. */
+  updateOrder(id: string, input: OrderInput, revision: number): Promise<void>; // PATCH /material-orders/{id}
+  /** Письмо поставщику. Адрес запоминается за поставщиком. */
+  sendOrder(id: string, to: string, revision: number): Promise<void>; // POST /material-orders/{id}/send
   cancelOrder(id: string, reason: string): Promise<void>; // POST /material-orders/{id}/cancel
   createSupply(input: NewSupply): Promise<void>; // POST /supplies
+  /** Исправить цены, пока управляющая их не сверила. */
+  saveSupplyPrices(id: string, prices: { lineId: string; packPriceKop: Kop }[]): Promise<void>; // PATCH /supplies/{id}/prices
+  /** Цены совпали с накладной: поставку можно оплатить. */
   checkSupplyPrices(id: string, prices: { lineId: string; packPriceKop: Kop }[]): Promise<void>; // POST /supplies/{id}/check-prices
   cancelSupply(id: string, reason: string): Promise<void>; // POST /supplies/{id}/cancel
   createStockMove(input: NewStockMove): Promise<void>; // POST /stock-moves (Idempotency-Key)
   cancelStockMove(id: string, reason: string): Promise<void>; // POST /stock-moves/{id}/cancel
   createInventory(input: NewInventory): Promise<{ id: string }>; // POST /inventories (Idempotency-Key): черновик с номером
   /** Только изменённые строки: двое считают один склад и не затирают друг друга. countedQty: null стирает цифру. */
-  saveInventoryCounts(id: string, counts: { batchId: string; countedQty: number | null }[]): Promise<void>; // PATCH /inventories/{id}/counts
-  applyInventory(id: string): Promise<void>; // POST /inventories/{id}/apply: меняет остатки, обратно нельзя
+  saveInventoryCounts(id: string, counts: { materialId: string; countedQty: number | null }[]): Promise<void>; // PATCH /inventories/{id}/counts
+  addFoundBatch(id: string, input: NewFoundBatch): Promise<void>; // POST /inventories/{id}/found (Idempotency-Key)
+  removeFoundBatch(id: string, foundId: string): Promise<void>; // DELETE /inventories/{id}/found/{foundId}
+  /**
+   * Обратно нельзя. Сама инвентаризация остатки не меняет, их меняют созданные ею документы:
+   * списание недостачи и оприходование излишков и найденного. Причина обязательна, если есть недостача.
+   */
+  applyInventory(id: string, shortageCause?: string): Promise<void>; // POST /inventories/{id}/apply
+  checkReceiptPrices(id: string, prices: { lineId: string; packPriceKop: Kop }[]): Promise<void>; // POST /stock-receipts/{id}/check-prices
   cancelInventory(id: string, reason: string): Promise<void>; // POST /inventories/{id}/cancel
 }
 
@@ -812,7 +842,7 @@ export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi,
   visitsOf(patientId: string): Promise<AppointmentView[]>; // GET /patients/{id}/appointments
   timeline(id: string): Promise<TimelineEvent[]>; // GET /patients/{id}/timeline
   createPatient(input: NewPatientInput): Promise<Patient>; // POST /patients
-  updatePatient(id: string, patch: Partial<Patient>): Promise<void>; // PATCH /patients/{id}
+  updatePatient(id: string, patch: PatientPatch): Promise<void>; // PATCH /patients/{id}
   setMarkers(patientId: string, markers: MarkerCode[]): Promise<void>; // PUT /patients/{id}/markers
   addComplaint(patientId: string, text: string): Promise<Complaint>; // POST /patients/{id}/complaints
   resolveComplaint(patientId: string, complaintId: string, reason: string): Promise<void>; // POST /patients/{id}/complaints/{cid}/resolve

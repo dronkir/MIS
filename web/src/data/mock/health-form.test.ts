@@ -48,10 +48,14 @@ describe('Анкета здоровья (решение 21.12)', () => {
     expect((await api.patientSummary('p-kovaleva')).patient.medicalAlerts).toEqual(['Болезнь щитовидной железы']);
   });
 
-  it('данные, которые пациент ввёл сам, принимает врач или ассистент, в карточку идут только отмеченные', async () => {
+  it('данные, которые пациент ввёл сам, принимает тот, кто правит карточку, в неё идут только отмеченные', async () => {
+    for (const role of ['accountant', 'assistant'] as const) {
+      as(role);
+      await expect(api.patientSummary('p-lebedev')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    }
     as('operator');
-    expect((await api.patientSummary('p-lebedev')).submission).toBeUndefined();
-    as('assistant');
+    expect((await api.patientSummary('p-lebedev')).submission).toBeDefined();
+    as('doctor');
     const { submission, patient } = await api.patientSummary('p-lebedev');
     expect(patient.passport).toBeUndefined();
     await expect(api.reviewSubmission('p-lebedev', submission!.id, [])).rejects.toMatchObject({ code: 'VALIDATION' });
@@ -62,11 +66,14 @@ describe('Анкета здоровья (решение 21.12)', () => {
     expect(after.patient.address).toBeUndefined();
   });
 
-  it('решение 29.12: ассистент оформляет документы пациента из киоска, после этого врач начинает приём', async () => {
-    as('assistant', 'Белкина');
+  it('врач сам оформляет документы пациента из киоска и начинает приём; ассистенту карточка закрыта (решение 30.12)', async () => {
+    as('assistant');
+    await expect(api.patientSummary('p-lebedev')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    await expect(api.markDocument('p-lebedev', 'contract', 'sign')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    as('doctor', 'Орлова Т. А.');
     for (const kind of ['contract', 'pd_consent'] as const) await api.markDocument('p-lebedev', kind, 'sign');
     const { documents } = (await api.patientSummary('p-lebedev')).patient;
-    expect(documents.find((d) => d.kind === 'contract')).toMatchObject({ signedBy: 'Белкина' });
+    expect(documents.find((d) => d.kind === 'contract')).toMatchObject({ signedBy: 'Орлова Т. А.' });
     const visit = (await api.day('2027-02-08')).appointments.find((a) => a.patientId === 'p-lebedev')!;
     expect(visit.adminDocsReady).toBe(true);
     await api.setStatus(visit.id, 'arrived', visit.version);
@@ -75,7 +82,7 @@ describe('Анкета здоровья (решение 21.12)', () => {
     await api.startVisit(visit.id, { kind: 'new', title: 'Консультация' });
   });
 
-  it('ассистент жалобы не добавляет и не закрывает: он только смотрит', async () => {
+  it('ассистент жалобы не добавляет и не закрывает', async () => {
     as('assistant');
     await expect(api.addComplaint('p-lebedev', 'Болит')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
     await expect(api.resolveComplaint('p-lebedev', 'c1', 'x')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });

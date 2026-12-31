@@ -5,8 +5,8 @@ import type { Db, Trx } from '../../db/database';
 export interface DayTakings {
   /** День клиники, YYYY-MM-DD. */
   date: string;
-  /** till — наличные в кассе ресепшена, transit — карты и СБП. */
-  place: 'till' | 'transit';
+  /** Касса, в смене которой прошли наличные. null — карты и СБП: они идут на общий счёт «в пути». */
+  registerId: string | null;
   /** За вычетом возвратов, поэтому может быть отрицательной. */
   amountKop: number;
   /** Сколько оплат и возвратов вошло. */
@@ -19,14 +19,15 @@ export interface DayTakings {
 export class TakingsReader {
   async daily(db: Db | Trx, clinicId: string, from: string): Promise<DayTakings[]> {
     const day = sql<string>`(p.created_at AT TIME ZONE c.timezone)::date`;
-    const place = sql<'till' | 'transit'>`CASE t.method WHEN 'cash' THEN 'till' ELSE 'transit' END`;
+    const register = sql<string | null>`CASE t.method WHEN 'cash' THEN s.register_id END`;
     return db
       .selectFrom('payment as p')
       .innerJoin('payment_tender as t', 't.payment_id', 'p.id')
       .innerJoin('clinic as c', 'c.id', 'p.clinic_id')
+      .leftJoin('cash_shift as s', 's.id', 'p.cash_shift_id')
       .select([
         day.as('date'),
-        place.as('place'),
+        register.as('registerId'),
         sql<number>`sum(CASE p.kind WHEN 'refund' THEN -t.amount_kop ELSE t.amount_kop END)::bigint`.as('amountKop'),
         sql<number>`count(DISTINCT p.id)`.as('operations'),
         sql<Date>`max(p.created_at)`.as('lastAt'),

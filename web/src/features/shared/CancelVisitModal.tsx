@@ -3,7 +3,7 @@ import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import type { AppointmentView, CancelToWaitlist } from '../../data/contract';
 import { useDirectory, useOperationalMutation, useWaitlist } from '../../data/queries';
-import { addDays, formatDate, hhmm } from '../../domain/time';
+import { formatDate, hhmm } from '../../domain/time';
 import { Button, Callout, LinkButton, Modal, SelectField, useToast } from '../../ui';
 import { draftProblems, draftToInput, WaitlistFields, type WaitlistDraft } from '../waitlist/WaitlistFields';
 import s from './backoffice.module.css';
@@ -23,13 +23,12 @@ export function CancelVisitModal({ visit, initialReason = '', onClose }: { visit
   const draft: WaitlistDraft = {
     specialty: doctor?.specialty ?? '',
     doctorId: doctor && !doctor.dismissed && reason !== 'Болезнь врача' ? doctor.id : '',
-    from: today,
-    to: addDays(today, 7),
+    date: '',
     note: '',
     ...edits,
   };
   const duplicate = waiting.find((w) => w.specialty === draft.specialty);
-  const problems = toWaitlist ? draftProblems(draft) : [];
+  const problems = toWaitlist ? draftProblems(draft, today) : [];
   const cancel = useOperationalMutation((waitlist: CancelToWaitlist | undefined) => api.setStatus(visit.id, 'cancelled', visit.version, reason, waitlist));
 
   return (
@@ -58,7 +57,7 @@ export function CancelVisitModal({ visit, initialReason = '', onClose }: { visit
           {duplicate && (
             <Callout tone="warn" title="Пациент уже в листе ожидания">
               <span>
-                {duplicate.doctorName ?? 'Любой врач'}, {duplicate.specialty}, {formatDate(duplicate.periodFrom)} – {formatDate(duplicate.periodTo)}. Снимите отметку, чтобы просто отменить визит.
+                {duplicate.doctorName ?? 'Любой врач'}, {duplicate.specialty}, {formatDate(duplicate.date)}. Снимите отметку, чтобы просто отменить визит.
               </span>
             </Callout>
           )}

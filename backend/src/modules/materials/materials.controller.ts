@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { ApiCreatedResponse, ApiNoContentResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { Idempotent, IdempotencyKey } from '../../common/idempotency';
 import { RequirePermission } from '../auth/access';
@@ -6,9 +6,10 @@ import { type Actor, CurrentActor } from '../auth/actor';
 import { ReasonDto } from '../staff/staff.dto';
 import { CatalogService } from './catalog.service';
 import { InventoryService } from './inventory.service';
-import { CheckPricesDto, CreatedInventoryDto, DecisionDto, InventoryCountsDto, MaterialPatchDto, MaterialsDto, NewInventoryDto, NewMaterialDto, NewOrderDto, NewStockMoveDto, NewSupplyDto, NewWarehouseDto } from './materials.dto';
+import { ApplyInventoryDto, CheckPricesDto, CreatedInventoryDto, DecisionDto, InventoryCountsDto, MaterialPatchDto, MaterialsDto, NewFoundBatchDto, NewInventoryDto, NewMaterialDto, NewOrderDto, NewStockMoveDto, NewSupplyDto, NewWarehouseDto } from './materials.dto';
 import { MaterialsReader } from './materials.reader';
 import { OrdersService } from './orders.service';
+import { ReceiptsService } from './receipts.service';
 import { StockService } from './stock.service';
 import { SuppliesService } from './supplies.service';
 
@@ -23,6 +24,7 @@ export class MaterialsController {
     private readonly supplies: SuppliesService,
     private readonly stock: StockService,
     private readonly inventory: InventoryService,
+    private readonly receipts: ReceiptsService,
     private readonly reader: MaterialsReader,
   ) {}
 
@@ -61,13 +63,13 @@ export class MaterialsController {
   @RequirePermission('materials.manage')
   @Idempotent()
   @HttpCode(204)
-  @ApiNoContentResponse({ description: 'Заказ управляющей согласован сразу, заказ ассистента ждёт её решения' })
+  @ApiNoContentResponse({ description: 'Согласования нет: заказ сразу ждёт поставку' })
   createOrder(@CurrentActor() actor: Actor, @IdempotencyKey() key: string, @Body() dto: NewOrderDto): Promise<void> {
     return this.orders.create(actor, key, dto);
   }
 
   @Post('material-orders/:id/decision')
-  @RequirePermission('materials.cost.view')
+  @RequirePermission('finance.manage')
   @HttpCode(204)
   @ApiNoContentResponse()
   decideOrder(@CurrentActor() actor: Actor, @Id() id: string, @Body() dto: DecisionDto): Promise<void> {
@@ -77,7 +79,7 @@ export class MaterialsController {
   @Post('material-orders/:id/cancel')
   @RequirePermission('materials.manage')
   @HttpCode(204)
-  @ApiNoContentResponse({ description: 'После согласования отменяет только управляющая' })
+  @ApiNoContentResponse({ description: 'Частично полученный заказ закрывается, полученное остаётся' })
   cancelOrder(@CurrentActor() actor: Actor, @Id() id: string, @Body() dto: ReasonDto): Promise<void> {
     return this.orders.cancel(actor, id, dto.reason);
   }
@@ -91,7 +93,7 @@ export class MaterialsController {
   }
 
   @Post('supplies/:id/check-prices')
-  @RequirePermission('materials.cost.view')
+  @RequirePermission('finance.manage')
   @HttpCode(204)
   @ApiNoContentResponse({ description: 'Зачёт предоплаты снимается: сумма поставки изменилась' })
   checkPrices(@CurrentActor() actor: Actor, @Id() id: string, @Body() dto: CheckPricesDto): Promise<void> {
@@ -99,7 +101,7 @@ export class MaterialsController {
   }
 
   @Post('supplies/:id/cancel')
-  @RequirePermission('materials.cost.view')
+  @RequirePermission('finance.manage')
   @HttpCode(204)
   @ApiNoContentResponse()
   cancelSupply(@CurrentActor() actor: Actor, @Id() id: string, @Body() dto: ReasonDto): Promise<void> {
@@ -139,12 +141,37 @@ export class MaterialsController {
     return this.inventory.saveCounts(actor, id, dto.counts);
   }
 
+  @Post('inventories/:id/found')
+  @RequirePermission('materials.manage')
+  @Idempotent()
+  @HttpCode(204)
+  @ApiNoContentResponse({ description: 'Партия, которой нет в учёте склада. На остатки не влияет до проведения' })
+  addFound(@CurrentActor() actor: Actor, @Id() id: string, @IdempotencyKey() key: string, @Body() dto: NewFoundBatchDto): Promise<void> {
+    return this.inventory.addFound(actor, id, key, dto);
+  }
+
+  @Delete('inventories/:id/found/:foundId')
+  @RequirePermission('materials.manage')
+  @HttpCode(204)
+  @ApiNoContentResponse({ description: 'Только в черновике' })
+  removeFound(@CurrentActor() actor: Actor, @Id() id: string, @Param('foundId', new ParseUUIDPipe()) foundId: string): Promise<void> {
+    return this.inventory.removeFound(actor, id, foundId);
+  }
+
+  @Post('stock-receipts/:id/check-prices')
+  @RequirePermission('finance.manage')
+  @HttpCode(204)
+  @ApiNoContentResponse({ description: 'Цены новых партий. Цена в справочнике не меняется' })
+  checkReceiptPrices(@CurrentActor() actor: Actor, @Id() id: string, @Body() dto: CheckPricesDto): Promise<void> {
+    return this.receipts.checkPrices(actor, id, dto);
+  }
+
   @Post('inventories/:id/apply')
   @RequirePermission('materials.manage')
   @HttpCode(204)
-  @ApiNoContentResponse({ description: 'Остатки склада становятся равны подсчёту. Отменить нельзя' })
-  applyInventory(@CurrentActor() actor: Actor, @Id() id: string): Promise<void> {
-    return this.inventory.apply(actor, id);
+  @ApiNoContentResponse({ description: 'Создаёт списание недостачи и оприходование излишков и найденного. Отменить нельзя' })
+  applyInventory(@CurrentActor() actor: Actor, @Id() id: string, @Body() dto: ApplyInventoryDto): Promise<void> {
+    return this.inventory.apply(actor, id, dto.shortageCause);
   }
 
   @Post('inventories/:id/cancel')

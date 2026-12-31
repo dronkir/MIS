@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { inventoryDiff } from '../../domain/materials';
+import { foundHints, inventoryDiff, orderLetter, sentIsStale } from '../../domain/materials';
 import { ROLE_PERMISSIONS } from '../../domain/permissions';
 import type { RoleCode } from '../../domain/types';
 import type { MiniMisApi, NewFinOperation } from '../contract';
@@ -35,16 +35,30 @@ describe('Права на финансы и материалы (решение 2
     await expect(api.materials()).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
   });
 
-  it('ассистент видит материалы, но ни одной закупочной цены', async () => {
+  it('решение 30.12: ассистент видит и меняет закупочные цены, но не открывает оплату поставки', async () => {
     as('assistant');
     const v = await api.materials();
-    expect(v.batches.length).toBeGreaterThan(0);
-    expect(JSON.stringify(v)).not.toContain('packPriceKop');
+    expect(v.materials.every((m) => m.packPriceKop !== undefined)).toBe(true);
+    const prices = v.supplies.find((x) => x.id === 'sp-2')!.lines.map((l) => ({ lineId: l.id, packPriceKop: 10000 }));
+    await api.saveSupplyPrices('sp-2', prices);
+    const after = await api.materials();
+    expect(after.supplies.find((x) => x.id === 'sp-2')).toMatchObject({ lines: [{ packPriceKop: 10000 }, { packPriceKop: 10000 }, { packPriceKop: 10000 }] });
+    expect(after.supplies.find((x) => x.id === 'sp-2')!.pricesCheckedAt).toBeUndefined();
+    expect(after.batches.find((b) => b.materialId === 'm-mask')!.packPriceKop).toBe(10000);
+    await expect(api.checkSupplyPrices('sp-2', prices)).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    await expect(api.cancelSupply('sp-2', 'x')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    // Сверенные управляющей цены ассистент уже не трогает.
+    await expect(api.saveSupplyPrices('sp-1', [])).rejects.toMatchObject({ code: 'INVALID_STATUS' });
   });
 
-  it('в приёме ассистент по-прежнему ничего не меняет', () => {
-    expect(ROLE_PERMISSIONS.assistant).not.toContain('plan.edit');
-    expect(ROLE_PERMISSIONS.assistant).not.toContain('encounter.edit');
+  it('решение 30.12: приёмы, пациенты, касса и график ассистенту закрыты', async () => {
+    as('assistant');
+    expect(ROLE_PERMISSIONS.assistant).toEqual(['materials.manage', 'materials.cost.view', 'report.view']);
+    const denied = { code: 'PERMISSION_DENIED' };
+    await expect(api.range(TODAY, TODAY)).rejects.toMatchObject(denied);
+    await expect(api.patientSummary('p-lebedev')).rejects.toMatchObject(denied);
+    await expect(api.toPay()).rejects.toMatchObject(denied);
+    await expect(api.roster('2027-02')).rejects.toMatchObject(denied);
   });
 });
 
@@ -58,6 +72,19 @@ describe('Финансы', () => {
     await api.pay({ appointmentId: visit.appointmentId, expectedDueKop: due, idempotencyKey: 'p', tenders: [{ kind: 'cash', amountKop: 100000 }, { kind: 'card', amountKop: due - 100000 }] });
     expect(await balance('acc-till')).toBe(till + 100000);
     expect(await balance('acc-transit')).toBe(transit + due - 100000);
+  });
+
+  it('у кассы каждого кабинета свой счёт: наличные второй кассы первую не трогают', async () => {
+    const [first, second] = (await api.finance()).accounts.filter((a) => a.kind === 'till');
+    expect([first.name, second.name]).toEqual(['Касса: Кабинет 1', 'Касса: Кабинет 2']);
+    const [visit] = await api.toPay();
+    const due = (await api.paymentContext(visit.appointmentId)).lines.reduce((n, l) => n + l.dueKop, 0);
+    await api.selectRegister('r2');
+    await api.openCashShift();
+    await api.pay({ appointmentId: visit.appointmentId, expectedDueKop: due, idempotencyKey: 'p2', tenders: [{ kind: 'cash', amountKop: due }] });
+    expect(await balance(first.id)).toBe(first.balanceKop);
+    expect(await balance(second.id)).toBe(second.balanceKop + due);
+    await expect(api.createFinOperation(pay({ accountId: second.id, amountKop: second.balanceKop + due + 1 }))).rejects.toMatchObject({ code: 'INSUFFICIENT_FUNDS' });
   });
 
   it('оплаты пациентов нельзя отменить в финансах', async () => {
@@ -122,33 +149,80 @@ describe('Материалы', () => {
     }
   });
 
-  it('заказ ассистента → согласование управляющей → приёмка ассистентом', async () => {
+  it('заказ ассистента не ждёт согласования: он сам принимает по нему товар', async () => {
     as('assistant');
-    const line = { materialId: 'm-artic', packs: 2, lot: 'X1', expiry: '2028-01-31' };
-    const supply = { orderId: 'mo-3x', supplier: '', invoiceNo: '9', date: TODAY, warehouseId: 'w-main', lines: [line] };
-    await api.createOrder({ idempotencyKey: `k${++key}`, supplier: 'Новый', lines: [{ materialId: 'm-artic', packs: 2 }] });
+    const line = { materialId: 'm-artic', packs: 2 };
+    await api.createOrder({ idempotencyKey: `k${++key}`, supplier: 'Новый', lines: [line] });
     const order = (await api.materials()).orders[0];
-    expect(order.status).toBe('review');
-    await expect(api.createSupply({ ...supply, orderId: order.id })).rejects.toMatchObject({ code: 'INVALID_STATUS' });
-    await expect(api.createSupply({ ...supply, orderId: undefined, supplier: 'Кто-то' })).rejects.toMatchObject({ code: 'ORDER_REQUIRED' });
-    await expect(api.decideOrder(order.id, true)).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
-    as('manager');
-    await api.decideOrder(order.id, true);
-    as('assistant');
+    expect(order.status).toBe('approved');
+    const supply = { orderId: order.id, supplier: '', invoiceNo: '9', date: TODAY, warehouseId: 'w-main', lines: [line] };
     const before = await qty('m-artic', 'w-main');
-    await expect(api.createSupply({ ...supply, orderId: order.id, lines: [{ ...line, packs: 3 }] })).rejects.toMatchObject({ code: 'OVER_ORDER' });
-    await expect(api.createSupply({ ...supply, orderId: order.id, lines: [{ ...line, lot: '' }] })).rejects.toMatchObject({ code: 'VALIDATION' });
-    await expect(api.createSupply({ ...supply, orderId: order.id, lines: [{ ...line, expiry: '2027-01-01' }] })).rejects.toMatchObject({ code: 'EXPIRED' });
-    await api.createSupply({ ...supply, orderId: order.id });
+    await expect(api.createSupply({ ...supply, lines: [{ ...line, packs: 3 }] })).rejects.toMatchObject({ code: 'OVER_ORDER' });
+    await expect(api.createSupply({ ...supply, lines: [{ ...line, packs: 1 }, { ...line, packs: 1 }] })).rejects.toMatchObject({ code: 'VALIDATION' });
+    await api.createSupply(supply);
     expect(await qty('m-artic', 'w-main')).toBe(before + 100);
     expect((await api.materials()).orders[0].status).toBe('received');
   });
 
-  it('перемещение берёт партию с ближайшим сроком', async () => {
-    await api.createSupply({ supplier: 'Другой', invoiceNo: '1', date: TODAY, warehouseId: 'w-main', lines: [{ materialId: 'm-artic', packs: 1, lot: 'РАНЬШЕ', expiry: '2027-06-30' }] });
-    await api.createStockMove({ idempotencyKey: `k${++key}`, kind: 'transfer', fromId: 'w-main', toId: 'w-r1', lines: [{ materialId: 'm-artic', qty: 60 }] });
-    const [move] = (await api.materials()).moves;
-    expect(move.lines[0].lots.map((l) => [l.lot, l.qty])).toEqual([['РАНЬШЕ', 50], ['A2611', 10]]);
+  it('поступление без заказа: ассистент указывает цену и характеристики', async () => {
+    as('assistant');
+    const line = { materialId: 'm-saliva', packs: 1, packPriceKop: 40000, specs: ' С гибким концом ' };
+    await expect(api.createSupply({ supplier: '', invoiceNo: '5', date: TODAY, warehouseId: 'w-main', lines: [line] })).rejects.toMatchObject({ code: 'VALIDATION' });
+    await api.createSupply({ supplier: 'Кто-то', invoiceNo: '5', date: TODAY, warehouseId: 'w-main', lines: [line] });
+    const v = await api.materials();
+    expect(v.supplies[0]).toMatchObject({ supplier: 'Кто-то', lines: [{ packPriceKop: 40000, specs: 'С гибким концом' }] });
+    expect(v.supplies[0].orderId).toBeUndefined();
+    // Пустые характеристики карточки заполняются, цена карточки меняется только после сверки.
+    expect(v.materials.find((m) => m.id === 'm-saliva')).toMatchObject({ specs: 'С гибким концом', packPriceKop: 35000 });
+  });
+
+  it('правка заказа: нельзя меньше полученного, сменить поставщика и затереть чужую правку', async () => {
+    as('assistant');
+    const mo = async (id: string) => (await api.materials()).orders.find((o) => o.id === id)!;
+    const lines = (saliva: number, glove = 6) => [{ materialId: 'm-glove', packs: glove }, { materialId: 'm-mask', packs: 10 }, { materialId: 'm-saliva', packs: saliva }];
+    const supplier = 'МедРасходник (демо)';
+    await expect(api.updateOrder('mo-1', { supplier, lines: lines(2) }, 1)).rejects.toMatchObject({ code: 'VALIDATION' });
+    await expect(api.updateOrder('mo-1', { supplier, lines: lines(5).slice(1) }, 1)).rejects.toMatchObject({ code: 'VALIDATION' });
+    await expect(api.updateOrder('mo-1', { supplier: 'Другой', lines: lines(5) }, 1)).rejects.toMatchObject({ code: 'VALIDATION' });
+    await api.updateOrder('mo-1', { supplier, lines: lines(8, 7) }, 1);
+    expect(await mo('mo-1')).toMatchObject({ status: 'partial', revision: 2, lines: [{ packs: 7, receivedPacks: 6 }, {}, { packs: 8, receivedPacks: 3 }] });
+    await expect(api.updateOrder('mo-1', { supplier, lines: lines(9) }, 1)).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
+    // Лишнее убрали, ждать больше нечего.
+    await api.updateOrder('mo-1', { supplier, lines: lines(3) }, 2);
+    expect((await mo('mo-1')).status).toBe('received');
+    await expect(api.updateOrder('mo-1', { supplier, lines: lines(9) }, 3)).rejects.toMatchObject({ code: 'INVALID_STATUS' });
+  });
+
+  it('отправка на почту: адрес запоминается, после правки видно, что у поставщика старая версия', async () => {
+    as('assistant');
+    const mo = async () => (await api.materials()).orders.find((o) => o.id === 'mo-2')!;
+    await expect(api.sendOrder('mo-2', 'не адрес', 1)).rejects.toMatchObject({ code: 'VALIDATION' });
+    await expect(api.sendOrder('mo-2', 'a@b.example', 7)).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
+    await api.sendOrder('mo-2', ' new@dentasnab.example ', 1);
+    let v = await api.materials();
+    expect(v.supplierEmails!['ДентаСнаб (демо)']).toBe('new@dentasnab.example');
+    expect(sentIsStale(await mo())).toBe(false);
+    await api.updateOrder('mo-2', { supplier: 'ДентаСнаб (демо)', lines: [{ materialId: 'm-comp', packs: 3, packPriceKop: 290000 }] }, 1);
+    expect(sentIsStale(await mo())).toBe(true);
+    v = await api.materials();
+    const letter = orderLetter(await mo(), v.materials);
+    expect(letter.subject).toBe('Заказ материалов З-0002 (изменён)');
+    expect(letter.text).toContain('1. Композит светоотверждаемый (Оттенок A2, 4 г): 3 уп.');
+    // Закупочная цена поставщику не уходит.
+    expect(letter.text).not.toMatch(/2.?900|₽/);
+    expect(orderLetter(v.orders.find((o) => o.id === 'mo-3')!, v.materials).subject).toBe('Заказ имплантов З-0003');
+  });
+
+  it('импланты и материалы в одном заказе не смешиваются', async () => {
+    const lines = [{ materialId: 'm-glove', packs: 1 }, { materialId: 'm-impl-45', packs: 1 }];
+    await expect(api.createOrder({ idempotencyKey: `k${++key}`, supplier: 'X', lines })).rejects.toMatchObject({ code: 'VALIDATION' });
+  });
+
+  it('расход считается по цене более ранней поставки', async () => {
+    await api.createSupply({ supplier: 'Другой', invoiceNo: '1', date: TODAY, warehouseId: 'w-main', lines: [{ materialId: 'm-artic', packs: 1, packPriceKop: 500000 }] });
+    await api.createStockMove({ idempotencyKey: `k${++key}`, kind: 'writeoff', reason: 'Расход на приёмах', fromId: 'w-main', lines: [{ materialId: 'm-artic', qty: 110 }] });
+    // 100 карпул по 72 ₽ и 10 по 100 ₽.
+    expect((await api.materials()).moves[0].lines[0]).toMatchObject({ qty: 110, costKop: 720000 + 100000 });
   });
 
   it('повтор с тем же ключом не списывает товар и не создаёт заказ дважды', async () => {
@@ -164,14 +238,6 @@ describe('Материалы', () => {
     expect((await api.materials()).orders.length).toBe(orders + 1);
   });
 
-  it('просроченное нельзя переместить, можно только списать', async () => {
-    const lines = [{ materialId: 'm-mask', qty: 50 }];
-    await expect(api.createStockMove({ idempotencyKey: `k${++key}`, kind: 'transfer', fromId: 'w-main', toId: 'w-r1', lines })).rejects.toMatchObject({ code: 'INSUFFICIENT_STOCK' });
-    await expect(api.createStockMove({ idempotencyKey: `k${++key}`, kind: 'writeoff', reason: 'Расход на приёмах', fromId: 'w-main', lines })).rejects.toMatchObject({ code: 'INSUFFICIENT_STOCK' });
-    await api.createStockMove({ idempotencyKey: `k${++key}`, kind: 'writeoff', reason: 'Истёк срок годности', fromId: 'w-main', lines });
-    expect(await qty('m-mask', 'w-main')).toBe(450);
-  });
-
   it('если одной строки не хватает, документ не проводится целиком', async () => {
     const before = await qty('m-glove', 'w-main');
     await expect(
@@ -182,7 +248,7 @@ describe('Материалы', () => {
 
   it('отмена поступления: нельзя, если товар двигали; иначе заказ открывается снова', async () => {
     await expect(api.cancelSupply('sp-2', 'ошибка')).rejects.toMatchObject({ code: 'ALREADY_USED' });
-    await api.createSupply({ orderId: 'mo-1', supplier: '', invoiceNo: 'МР-78', date: TODAY, warehouseId: 'w-main', lines: [{ materialId: 'm-saliva', packs: 2, lot: 'S', expiry: undefined }] });
+    await api.createSupply({ orderId: 'mo-1', supplier: '', invoiceNo: 'МР-78', date: TODAY, warehouseId: 'w-main', lines: [{ materialId: 'm-saliva', packs: 2 }] });
     let v = await api.materials();
     expect(v.orders.find((o) => o.id === 'mo-1')!.status).toBe('received');
     await api.cancelSupply(v.supplies[0].id, 'не тот товар');
@@ -231,7 +297,7 @@ describe('Исправление ошибок и контроль', () => {
   const counted = async (warehouseId: string, patch: Record<string, number> = {}) => {
     const v = await api.materials();
     const { id } = await api.createInventory({ warehouseId, responsibleId: v.responsibles[0].id, idempotencyKey: `inv${++key}` });
-    await api.saveInventoryCounts(id, v.batches.filter((b) => b.warehouseId === warehouseId).map((b) => ({ batchId: b.id, countedQty: patch[b.materialId] ?? b.qty })));
+    await api.saveInventoryCounts(id, v.batches.filter((b) => b.warehouseId === warehouseId).map((b) => ({ materialId: b.materialId, countedQty: patch[b.materialId] ?? b.qty })));
     return id;
   };
   const inventory = async (id: string) => (await api.materials()).inventories.find((i) => i.id === id)!;
@@ -246,9 +312,10 @@ describe('Исправление ошибок и контроль', () => {
     const inv = await inventory(id);
     expect(inv).toMatchObject({ number: 'И-0004', status: 'draft' });
     expect(inv.lines.find((l) => l.materialId === 'm-glove')).toMatchObject({ expectedQty: 50, countedQty: 42 });
-    expect(JSON.stringify(inv)).not.toContain('packPriceKop');
     expect(await qty('m-glove', 'w-r1')).toBe(50);
-    await api.applyInventory(id);
+    await expect(api.applyInventory(id)).rejects.toMatchObject({ code: 'VALIDATION' });
+    expect(await qty('m-glove', 'w-r1')).toBe(50);
+    await api.applyInventory(id, 'Расход не записали');
     expect(await qty('m-glove', 'w-r1')).toBe(42);
     await expect(api.applyInventory(id)).rejects.toMatchObject({ code: 'INVALID_STATUS' });
     await expect(api.saveInventoryCounts(id, [])).rejects.toMatchObject({ code: 'INVALID_STATUS' });
@@ -258,23 +325,23 @@ describe('Исправление ошибок и контроль', () => {
     await expect(api.cancelStockMove('mv-3', 'поздно')).rejects.toMatchObject({ code: 'ALREADY_COUNTED' });
   });
 
-  it('если после подсчёта товар взяли, пересчитать нужно только эту партию', async () => {
+  it('если после подсчёта товар взяли, пересчитать нужно только этот материал', async () => {
     const id = await counted('w-r1');
     await takeGloves(5);
     await expect(api.applyInventory(id)).rejects.toMatchObject({ code: 'STOCK_CHANGED' });
     const stale = (await inventory(id)).lines.filter((l) => l.recount);
     expect(stale.map((l) => l.materialId)).toEqual(['m-glove']);
-    await api.saveInventoryCounts(id, [{ batchId: stale[0].batchId, countedQty: 44 }]);
-    await api.applyInventory(id);
+    await api.saveInventoryCounts(id, [{ materialId: stale[0].materialId, countedQty: 44 }]);
+    await api.applyInventory(id, 'Расход не записали');
     expect(await qty('m-glove', 'w-r1')).toBe(44);
   });
 
-  it('провести можно, только когда посчитана каждая партия; цифру можно стереть', async () => {
+  it('провести можно, только когда посчитан каждый материал; цифру можно стереть', async () => {
     const id = await counted('w-r1');
     const [first] = (await inventory(id)).lines;
-    await expect(api.saveInventoryCounts(id, [{ batchId: first.batchId, countedQty: -1 }])).rejects.toMatchObject({ code: 'VALIDATION' });
-    await expect(api.saveInventoryCounts(id, [{ batchId: 'b-1', countedQty: 1 }])).rejects.toMatchObject({ code: 'NOT_FOUND' });
-    await api.saveInventoryCounts(id, [{ batchId: first.batchId, countedQty: null }]);
+    await expect(api.saveInventoryCounts(id, [{ materialId: first.materialId, countedQty: -1 }])).rejects.toMatchObject({ code: 'VALIDATION' });
+    await expect(api.saveInventoryCounts(id, [{ materialId: 'm-mask', countedQty: 1 }])).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await api.saveInventoryCounts(id, [{ materialId: first.materialId, countedQty: null }]);
     await expect(api.applyInventory(id)).rejects.toMatchObject({ code: 'VALIDATION' });
   });
 
@@ -293,9 +360,113 @@ describe('Исправление ошибок и контроль', () => {
   it('документ из демо проводится: недостача и излишек считаются отдельно', async () => {
     const v = await api.materials();
     const inv = v.inventories.find((i) => i.id === 'inv-2')!;
-    expect(inventoryDiff(inv, v.materials)).toEqual({ short: 2, over: 1, shortKop: 8800 + 55000, overKop: 2700 });
-    await api.applyInventory('inv-2');
+    expect(inventoryDiff(inv)).toEqual({ short: 2, over: 1, shortKop: 8800 + 55000, overKop: 2700 });
+    await api.applyInventory('inv-2', 'Расход не записали');
     expect(await qty('m-glove', 'w-main')).toBe(192);
+    expect(await qty('m-needle', 'w-main')).toBe(203);
+    expect(await qty('m-file', 'w-main')).toBe(17);
+    expect(await qty('m-heal', 'w-main')).toBe(1);
+    const after = await api.materials();
+    const [writeoff] = after.moves;
+    const [receipt] = after.receipts;
+    expect(after.inventories.find((i) => i.id === 'inv-2')).toMatchObject({ writeoffId: writeoff.id, receiptId: receipt.id, found: [{ materialId: 'm-heal' }] });
+    expect(writeoff).toMatchObject({ kind: 'writeoff', reason: 'Недостача', cause: 'Расход не записали', inventoryId: 'inv-2' });
+    expect(writeoff.lines.map((l) => [l.materialId, l.qty]).sort()).toEqual([['m-file', 1], ['m-glove', 8]]);
+    expect(receipt.lines.map((l) => [l.materialId, l.qty, Boolean(l.batchId)])).toEqual([['m-needle', 3, true], ['m-heal', 1, false]]);
+    // Списание по инвентаризации отдельно не отменяют: иначе остаток разойдётся с подсчётом.
+    await expect(api.cancelStockMove(writeoff.id, 'x')).rejects.toMatchObject({ code: 'ALREADY_COUNTED' });
+    // В отчёте о расходе расхождение стоит один раз: 8 пар не хватает.
+    const report = await api.report({ name: 'materials', from: TODAY, to: TODAY });
+    expect(report.sections[0].rows.find((r) => String(r[0]).startsWith('Перчатки'))![5]).toBe(8);
+  });
+
+  it('если материала нет совсем, он целиком уходит в списание; без расхождений документов нет', async () => {
+    const gone = await counted('w-r1', { 'm-glove': 0 });
+    await api.applyInventory(gone, 'Причина не установлена');
+    const v = await api.materials();
+    expect(v.moves[0].lines).toMatchObject([{ materialId: 'm-glove', qty: 50 }]);
+    expect(await qty('m-glove', 'w-r1')).toBe(0);
+    const before = v.moves.length;
+    const clean = await counted('w-r2');
+    await api.applyInventory(clean);
+    const after = await api.materials();
+    expect(after.moves).toHaveLength(before);
+    expect(after.receipts).toHaveLength(0);
+  });
+
+  it('найденный материал встаёт на учёт отдельным документом оприходования, и только при проведении', async () => {
+    as('assistant');
+    const id = await counted('w-r1');
+    const found = { materialId: 'm-comp', qty: 5, idempotencyKey: 'f1' };
+    await api.addFoundBatch(id, found);
+    await api.addFoundBatch(id, found);
+    expect((await inventory(id)).found).toHaveLength(1);
+    expect(await qty('m-comp', 'w-r1')).toBe(0);
+    await api.applyInventory(id);
+    expect(await qty('m-comp', 'w-r1')).toBe(5);
+    const v = await api.materials();
+    expect(v.receipts[0]).toMatchObject({ number: 'ОП-0001', inventoryId: id, warehouseId: 'w-r1', lines: [{ materialId: 'm-comp', qty: 5 }] });
+    expect((await inventory(id)).receiptId).toBe(v.receipts[0].id);
+    await expect(api.addFoundBatch(id, { ...found, idempotencyKey: 'f2' })).rejects.toMatchObject({ code: 'INVALID_STATUS' });
+  });
+
+  it('цена находки: по последней поставке, управляющая исправляет её и в остатке, который успели переместить', async () => {
+    const id = await counted('w-r1');
+    await api.addFoundBatch(id, { materialId: 'm-comp', qty: 5, idempotencyKey: 'f1' });
+    await api.applyInventory(id);
+    const [doc] = (await api.materials()).receipts;
+    expect(doc.lines[0].packPriceKop).toBe(290000);
+    expect(doc.pricesCheckedAt).toBeUndefined();
+    await api.createStockMove({ kind: 'transfer', fromId: 'w-r1', toId: 'w-r2', lines: [{ materialId: 'm-comp', qty: 2 }], idempotencyKey: 'mv' });
+    as('assistant');
+    await expect(api.checkReceiptPrices(doc.id, [])).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    as('manager');
+    await expect(api.checkReceiptPrices(doc.id, [])).rejects.toMatchObject({ code: 'VALIDATION' });
+    await api.checkReceiptPrices(doc.id, [{ lineId: doc.lines[0].id, packPriceKop: 100000 }]);
+    const v = await api.materials();
+    expect(v.batches.filter((b) => b.materialId === 'm-comp' && b.warehouseId !== 'w-main').map((b) => [b.qty, b.packPriceKop])).toEqual([[3, 100000], [2, 100000]]);
+    expect(v.materials.find((m) => m.id === 'm-comp')!.packPriceKop).toBe(290000);
+  });
+
+  it('находкой нельзя назвать материал из списка; лишнюю строку можно убрать', async () => {
+    const id = await counted('w-r1');
+    const add = (p: object) => api.addFoundBatch(id, { materialId: 'm-comp', qty: 5, idempotencyKey: `f${++key}`, ...p });
+    await expect(add({ materialId: 'm-artic' })).rejects.toMatchObject({ code: 'DUPLICATE' });
+    await expect(add({ qty: 0 })).rejects.toMatchObject({ code: 'VALIDATION' });
+    await add({});
+    await expect(add({ qty: 2 })).rejects.toMatchObject({ code: 'DUPLICATE' });
+    await api.removeFoundBatch(id, (await inventory(id)).found[0].id);
+    await api.applyInventory(id);
+    expect((await api.materials()).receipts).toHaveLength(0);
+  });
+
+  it('если найденное успели переместить на склад документом, оно не считается дважды', async () => {
+    const id = await counted('w-r1');
+    await api.addFoundBatch(id, { materialId: 'm-comp', qty: 2, idempotencyKey: 'f1' });
+    await api.createStockMove({ kind: 'transfer', fromId: 'w-main', toId: 'w-r1', lines: [{ materialId: 'm-comp', qty: 2 }], idempotencyKey: 'mv' });
+    const moved = (await inventory(id)).lines.find((l) => l.materialId === 'm-comp')!;
+    await api.saveInventoryCounts(id, [{ materialId: moved.materialId, countedQty: 2 }]);
+    await expect(api.applyInventory(id)).rejects.toMatchObject({ code: 'STOCK_CHANGED' });
+    await api.removeFoundBatch(id, (await inventory(id)).found[0].id);
+    await api.applyInventory(id);
+    expect(await qty('m-comp', 'w-r1')).toBe(2);
+  });
+
+  it('на пустом складе инвентаризация ставит на учёт всё найденное; пустой документ не проводится', async () => {
+    await api.addWarehouse('Кабинет 3');
+    const v = await api.materials();
+    const warehouseId = v.warehouses.at(-1)!.id;
+    const { id } = await api.createInventory({ warehouseId, responsibleId: v.responsibles[0].id, idempotencyKey: 'e' });
+    await expect(api.applyInventory(id)).rejects.toMatchObject({ code: 'VALIDATION' });
+    await api.addFoundBatch(id, { materialId: 'm-mask', qty: 7, idempotencyKey: 'f1' });
+    await api.applyInventory(id);
+    expect(await qty('m-mask', warehouseId)).toBe(7);
+  });
+
+  it('подсказывает, если находка похожа на неоформленное перемещение или непринятую поставку', async () => {
+    const v = await api.materials();
+    expect(foundHints('m-comp', 'w-r1', v.batches, v.orders)).toEqual({ otherWarehouseIds: ['w-main'], orders: [] });
+    expect(foundHints('m-saliva', 'w-r1', v.batches, v.orders)).toEqual({ otherWarehouseIds: ['w-main'], orders: ['З-0001'] });
   });
 
   it('у материала меняется минимум, но не размер упаковки', async () => {

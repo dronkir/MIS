@@ -6,9 +6,11 @@ import { IsDay } from '../../common/validation';
 import { CancelledDto } from '../finance/finance.dto';
 
 /** Совпадают с web/src/domain/materials.ts, проверяет test/finance-match-web.test.ts. */
-export const WRITEOFF_USED = 'Расход на приёмах';
-export const WRITEOFF_EXPIRED = 'Истёк срок годности';
-export const WRITEOFF_REASONS = [WRITEOFF_USED, WRITEOFF_EXPIRED, 'Брак или бой', 'Недостача'];
+export const WRITEOFF_REASONS = ['Расход на приёмах', 'Брак или бой', 'Недостача'];
+
+/** Причина списания, которую ставит инвентаризация, и чем проводящий объясняет недостачу. */
+export const WRITEOFF_SHORTAGE = 'Недостача';
+export const SHORTAGE_CAUSES = ['Расход не записали', 'Брак или бой не оформили', 'Причина не установлена'];
 
 export const ORDER_STATUSES = ['review', 'approved', 'partial', 'received', 'rejected', 'cancelled'] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
@@ -273,6 +275,26 @@ export class InventoryCountsDto {
   counts!: BatchCountDto[];
 }
 
+export class ApplyInventoryDto {
+  @ApiPropertyOptional({ description: `Обязательно, если есть недостача: ${SHORTAGE_CAUSES.join(', ')}` })
+  @IsOptional()
+  @IsIn(SHORTAGE_CAUSES, { message: 'Выберите, чем объясняется недостача.' })
+  shortageCause?: string;
+}
+
+export class NewFoundBatchDto extends NewMoveLineDto {
+  @ApiProperty({ description: 'Серия. Пусто — не указана; для лекарства обязательна', maxLength: 100 })
+  @Trim()
+  @IsString({ message: 'Серия указана неверно.' })
+  @MaxLength(100, { message: 'Серия: не больше 100 знаков.' })
+  lot!: string;
+
+  @ApiPropertyOptional({ format: 'date', description: 'Можно и истёкший: партию ставят на учёт, чтобы списать' })
+  @IsOptional()
+  @IsDay({ message: 'Срок годности указан неверно.' })
+  expiry?: string;
+}
+
 export class CreatedInventoryDto {
   @ApiProperty() id!: string;
 }
@@ -305,7 +327,8 @@ export class BatchDto {
   @ApiProperty() lot!: string;
   @ApiPropertyOptional({ format: 'date' }) expiry?: string;
   @ApiProperty() qty!: number;
-  @ApiProperty() supplyLineId!: string;
+  @ApiPropertyOptional() supplyLineId?: string;
+  @ApiPropertyOptional({ description: 'Партия поставлена на учёт оприходованием' }) receiptLineId?: string;
   @Price() packPriceKop?: number;
 }
 
@@ -376,6 +399,8 @@ export class StockMoveDto {
   @ApiProperty() fromId!: string;
   @ApiPropertyOptional() toId?: string;
   @ApiPropertyOptional() reason?: string;
+  @ApiPropertyOptional({ description: 'Списание создано инвентаризацией' }) inventoryId?: string;
+  @ApiPropertyOptional({ description: 'Чем объясняется недостача' }) cause?: string;
   @ApiProperty({ type: [MoveLineDto] }) lines!: MoveLineDto[];
   @ApiProperty() createdBy!: string;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
@@ -393,6 +418,31 @@ export class CountLineDto {
   @Price() packPriceKop?: number;
 }
 
+export class FoundLineDto {
+  @ApiProperty() id!: string;
+  @ApiProperty() materialId!: string;
+  @ApiProperty({ description: 'В единицах расхода' }) qty!: number;
+  @ApiProperty() lot!: string;
+  @ApiPropertyOptional({ format: 'date' }) expiry?: string;
+  @Price() packPriceKop?: number;
+}
+
+export class StockReceiptLineDto extends FoundLineDto {
+  @ApiPropertyOptional({ description: 'Излишек в известной партии. Нет — партия новая, её цену проверяет управляющая' }) batchId?: string;
+}
+
+export class StockReceiptDto {
+  @ApiProperty() id!: string;
+  @ApiProperty() number!: string;
+  @ApiProperty({ format: 'date' }) date!: string;
+  @ApiProperty() warehouseId!: string;
+  @ApiProperty() inventoryId!: string;
+  @ApiProperty({ type: [StockReceiptLineDto] }) lines!: StockReceiptLineDto[];
+  @ApiProperty() createdBy!: string;
+  @ApiProperty({ format: 'date-time' }) createdAt!: string;
+  @ApiPropertyOptional({ format: 'date-time' }) pricesCheckedAt?: string;
+}
+
 export class DoneDto {
   @ApiProperty({ format: 'date-time' }) at!: string;
   @ApiProperty() by!: string;
@@ -407,6 +457,9 @@ export class InventoryDto {
   @ApiProperty({ description: 'Подписывает ведомость' }) responsible!: string;
   @ApiPropertyOptional() comment?: string;
   @ApiProperty({ type: [CountLineDto] }) lines!: CountLineDto[];
+  @ApiProperty({ type: [FoundLineDto], description: 'Партии, которых не было в учёте склада' }) found!: FoundLineDto[];
+  @ApiPropertyOptional({ description: 'Оприходование излишков и найденного' }) receiptId?: string;
+  @ApiPropertyOptional({ description: 'Списание недостачи' }) writeoffId?: string;
   @ApiProperty() createdBy!: string;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
   @ApiPropertyOptional({ type: DoneDto }) applied?: DoneDto;
@@ -427,5 +480,6 @@ export class MaterialsDto {
   @ApiProperty({ type: [SupplyDto] }) supplies!: SupplyDto[];
   @ApiProperty({ type: [StockMoveDto] }) moves!: StockMoveDto[];
   @ApiProperty({ type: [InventoryDto] }) inventories!: InventoryDto[];
+  @ApiProperty({ type: [StockReceiptDto] }) receipts!: StockReceiptDto[];
   @ApiProperty({ type: [ResponsibleDto], description: 'Кого можно назначить ответственным за инвентаризацию' }) responsibles!: ResponsibleDto[];
 }

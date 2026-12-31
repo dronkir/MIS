@@ -36,6 +36,8 @@ interface Account {
   id: string;
   name: string;
   kind: AccountKind;
+  registerId: string | null;
+  active: boolean;
 }
 
 /** Деньги клиники (ФИН-01…07). Любое изменение начинается с BooksService.lock. */
@@ -63,15 +65,18 @@ export class FinanceService {
         const takings = await this.takings.daily(trx, clinicId, books.start_date);
         const operations = await this.operations(trx, actor);
         const auto = takings.map((t) => takingsOperation(t, accounts));
-        const balance = (id: string) => sum([...operations, ...auto].filter((o) => !o.cancelled), (o) => effectOn(o, id));
+        const all = [...operations, ...auto];
+        const balance = (id: string) => sum(all.filter((o) => !o.cancelled), (o) => effectOn(o, id));
+        // Отключённая касса нужна, только пока по ней есть что показать.
+        const shown = accounts.filter((a) => a.active || all.some((o) => o.accountId === a.id || o.toAccountId === a.id));
         const payables = await this.payables(trx, actor);
         const prepaid = await this.settlements.prepayments(trx, clinicId);
         const suppliers = await trx.selectFrom('supplier').select(['id', 'name']).where('clinic_id', '=', clinicId).orderBy('name').execute();
         return {
           startDate: books.start_date,
           closedThrough: books.closed_through ?? undefined,
-          accounts: accounts.map((a) => ({ ...a, balanceKop: balance(a.id) })),
-          operations: [...operations, ...auto].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)),
+          accounts: shown.map(({ id, name, kind }) => ({ id, name, kind, balanceKop: balance(id) })),
+          operations: all.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)),
           payables: payables.map(({ supplierId: _, ...p }) => p),
           prepayments: suppliers.map((s) => ({ supplier: s.name, leftKop: sum(prepaid.filter((p) => p.supplierId === s.id), (p) => p.leftKop) })).filter((p) => p.leftKop > 0),
           suppliers: suppliers.map((s) => s.name),
@@ -185,9 +190,19 @@ export class FinanceService {
     await this.audit.write(trx, actor, { action: 'update', entity: 'books', entityId: actor.clinicId, summary });
   }
 
+  /** Счёт кассы называется по кабинету, где она стоит. */
   private async accounts(trx: Trx, actor: Actor): Promise<Account[]> {
-    const rows = await trx.selectFrom('fin_account').select(['id', 'name', 'kind']).where('clinic_id', '=', actor.clinicId).orderBy('sort_order').orderBy('name').execute();
-    return rows as Account[];
+    const rows = await trx
+      .selectFrom('fin_account as a')
+      .leftJoin('cash_register as c', 'c.id', 'a.register_id')
+      .leftJoin('room as r', 'r.id', 'c.room_id')
+      .select(['a.id', 'a.name', 'a.kind', 'a.register_id as registerId', 'r.name as room', 'c.is_active as isActive'])
+      .where('a.clinic_id', '=', actor.clinicId)
+      .orderBy('a.sort_order')
+      .orderBy('r.sort_order')
+      .orderBy('a.name')
+      .execute();
+    return rows.map(({ room, isActive, ...a }) => ({ ...a, kind: a.kind as AccountKind, active: isActive !== false, name: room ? `Касса: ${room}${isActive ? '' : ' (отключена)'}` : a.name }));
   }
 
   private async operations(trx: Trx, actor: Actor): Promise<FinOperationDto[]> {
@@ -254,7 +269,7 @@ export class FinanceService {
        WHERE clinic_id = ${actor.clinicId} AND cancelled_at IS NULL AND ${account.id}::uuid IN (account_id, to_account_id)
        GROUP BY date`.execute(trx);
     const takings = account.kind === 'till' || account.kind === 'transit' ? await this.takings.daily(trx, actor.clinicId, books.startDate) : [];
-    const day = firstShortDay([...rows, ...takings.filter((t) => t.place === account.kind).map((t) => ({ date: t.date, deltaKop: t.amountKop }))], changes);
+    const day = firstShortDay([...rows, ...takings.filter((t) => belongs(t, account)).map((t) => ({ date: t.date, deltaKop: t.amountKop }))], changes);
     if (day) throw new ApiException('INSUFFICIENT_FUNDS', `Не хватает денег на счёте «${account.name}»: на ${dayText(day)} остаток стал бы отрицательным.`);
   }
 
@@ -287,13 +302,15 @@ function effectOn(o: FinOperationDto, accountId: string): number {
   return o.kind === 'income' ? o.amountKop : -o.amountKop;
 }
 
+const belongs = (t: DayTakings, a: Account) => (t.registerId ? a.registerId === t.registerId : a.kind === 'transit');
+
 /** ФИН-02: оплаты пациентов одной строкой на день и счёт. */
 const takingsOperation = (t: DayTakings, accounts: Account[]): FinOperationDto => ({
-  id: `${AUTO}${t.date}-${t.place}`,
+  id: `${AUTO}${t.date}-${t.registerId ?? 'transit'}`,
   number: 'Касса',
   kind: 'income',
   date: t.date,
-  accountId: accounts.find((a) => a.kind === t.place)!.id,
+  accountId: accounts.find((a) => belongs(t, a))!.id,
   amountKop: t.amountKop,
   category: PATIENT_CATEGORY,
   comment: `Оплат и возвратов: ${t.operations}`,

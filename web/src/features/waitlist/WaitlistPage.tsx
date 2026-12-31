@@ -5,7 +5,7 @@ import { fatal } from '../../data/connection';
 import { api } from '../../data/api';
 import type { NewWaitlistInput, WaitlistItem } from '../../data/contract';
 import { useDirectory, useOperationalMutation, usePatients, useWaitlist } from '../../data/queries';
-import { addDays, formatDate } from '../../domain/time';
+import { formatDate } from '../../domain/time';
 import type { Employee, MarkerDef } from '../../domain/types';
 import {
   Badge,
@@ -65,7 +65,8 @@ export function WaitlistPage() {
     topic: params.get('q') ?? '',
     specialty: params.get('spec') ?? '',
     doctorId: params.get('doctor') ?? '',
-    day: params.get('day') ?? '',
+    from: params.get('from') ?? '',
+    to: params.get('to') ?? '',
   };
   const filtered = Object.values(filter).some(Boolean);
   const rows = sortWaitlist(filterWaitlist(list.data, filter, employees), sort);
@@ -114,12 +115,20 @@ export function WaitlistPage() {
                   </option>
                 ))}
             </SelectField>
-            <TextField label="Удобно в день" type="date" value={filter.day} onChange={(e) => setParam({ day: e.target.value })} />
+            <TextField label="Период с" type="date" value={filter.from} onChange={(e) => setParam({ from: e.target.value })} />
+            <TextField
+              label="Период по"
+              type="date"
+              value={filter.to}
+              min={filter.from || undefined}
+              onChange={(e) => setParam({ to: e.target.value })}
+              error={filter.from && filter.to && filter.to < filter.from ? 'Конец периода раньше начала' : undefined}
+            />
           </div>
           {filtered && (
             <div className={s.found} role="status">
               Показано {rows.length} из {list.data.length}
-              <Button variant="ghost" onClick={() => setParam({ q: '', spec: '', doctor: '', day: '' })}>
+              <Button variant="ghost" onClick={() => setParam({ q: '', spec: '', doctor: '', from: '', to: '' })}>
                 Сбросить фильтры
               </Button>
             </div>
@@ -133,7 +142,7 @@ export function WaitlistPage() {
                 <tr>
                   <th>Пациент</th>
                   <th>К кому записать</th>
-                  <th>Когда удобно</th>
+                  <th>Дата</th>
                   <th>Жалоба и комментарий</th>
                   <th>
                     <span className="visually-hidden">Действия</span>
@@ -158,7 +167,7 @@ function Row({ w, doctor, markers, today }: { w: WaitlistItem; doctor: Employee 
   const [removing, setRemoving] = useState(false);
   const [reason, setReason] = useState('');
   const remove = useOperationalMutation((a: { reason: string }) => api.removeFromWaitlist(w.id, a.reason));
-  const overdue = w.periodTo < today;
+  const overdue = w.date < today;
   return (
     <tr>
       <td>
@@ -175,10 +184,10 @@ function Row({ w, doctor, markers, today }: { w: WaitlistItem; doctor: Employee 
         <div className={s.spec}>{w.specialty}</div>
       </td>
       <td>
-        {formatDate(w.periodFrom)} – {formatDate(w.periodTo)}
+        {formatDate(w.date)}
         {overdue && (
           <div>
-            <Badge tone="warn">Срок прошёл</Badge>
+            <Badge tone="warn">Дата прошла</Badge>
           </div>
         )}
       </td>
@@ -215,7 +224,7 @@ function Row({ w, doctor, markers, today }: { w: WaitlistItem; doctor: Employee 
           </>
         ) : (
           <>
-            <LinkButton to={`/booking?waitlist=${w.id}&patient=${w.patientId}&date=${w.periodFrom < today ? today : w.periodFrom}`}>
+            <LinkButton to={`/booking?waitlist=${w.id}&patient=${w.patientId}&date=${overdue ? today : w.date}`}>
               Записать
             </LinkButton>
             <Button variant="danger" onClick={() => setRemoving(true)}>
@@ -234,12 +243,12 @@ function AddForm({ onDone }: { onDone: () => void }) {
   const [q, setQ] = useState('');
   const found = usePatients(useDebounced(q));
   const [patientId, setPatientId] = useState('');
-  const [draft, setDraft] = useState<WaitlistDraft>({ specialty: '', doctorId: '', from: today, to: addDays(today, 7), note: '' });
+  const [draft, setDraft] = useState<WaitlistDraft>({ specialty: '', doctorId: '', date: '', note: '' });
   const [complaint, setComplaint] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const add = useOperationalMutation((input: NewWaitlistInput) => api.addToWaitlist(input));
 
-  const problems = [!patientId && 'Выберите пациента.', ...draftProblems(draft)].filter(Boolean) as string[];
+  const problems = [!patientId && 'Выберите пациента.', ...draftProblems(draft, today)].filter(Boolean) as string[];
 
   const submit = () => {
     setSubmitted(true);

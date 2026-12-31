@@ -57,14 +57,14 @@ describe('Замечания 08.12: жалобы, маркеры, лист ож�
     await expect(api.setMarkers('p-titov', [])).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
   });
 
-  it('лист ожидания: по началу периода, специализация обязательна, запись закрывает строку', async () => {
+  it('лист ожидания: по дате, специализация обязательна, запись закрывает строку', async () => {
     as('admin');
     const wl = await api.waitlist();
-    expect(wl.map((w) => w.periodFrom)).toEqual([...wl.map((w) => w.periodFrom)].sort());
+    expect(wl.map((w) => w.date)).toEqual([...wl.map((w) => w.date)].sort());
     expect(wl[0]).not.toHaveProperty('urgency');
     expect(wl.find((w) => w.id === 'w-1')?.doctorName).toBe('Новиков Д. Р.');
     await expect(
-      api.addToWaitlist({ patientId: 'p-zaitsev', specialty: 'хирург', doctorId: 'd-orlova', periodFrom: DEMO_TODAY, periodTo: DEMO_TODAY }),
+      api.addToWaitlist({ patientId: 'p-zaitsev', specialty: 'хирург', doctorId: 'd-orlova', date: DEMO_TODAY }),
     ).rejects.toMatchObject({ code: 'VALIDATION' });
 
     await api.createAppointment({

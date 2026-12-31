@@ -1,29 +1,32 @@
 import { useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { useSession } from '../../app/session';
 import { api } from '../../data/api';
 import type { MaterialsView } from '../../data/contract';
 import { useOperationalMutation } from '../../data/queries';
-import { allCounted, byExpiry, INVENTORY_STATUS, inventoryDiff, isCounted, lineDiff, lineDiffKop, type CountLine, type Inventory } from '../../domain/materials';
+import { allCounted, INVENTORY_STATUS, inventoryDiff, SHORTAGE_CAUSES, isCounted, lineDiff, type CountLine, type Inventory, unitsValue } from '../../domain/materials';
 import { formatKop } from '../../domain/money';
 import { clinicParts, formatDate } from '../../domain/time';
-import { Badge, Button, Callout, controlClass, Empty, Kpi, Modal, numClass, PageHeader, Segmented, Table, useToast } from '../../ui';
+import { Badge, Button, Callout, controlClass, Empty, Kpi, Modal, numClass, PageHeader, Segmented, SelectField, Table, useToast } from '../../ui';
 import s from '../shared/backoffice.module.css';
 import { usePrintSheet } from '../shared/printSheet';
 import { ReasonModal } from '../shared/ReasonModal';
 import d from './InventoryDoc.module.css';
+import { FoundBatches } from './FoundBatches';
 import { InventorySheet } from './InventorySheet';
 
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
 const kopText = (kop?: number) => (kop ? ` на ${formatKop(kop)}` : '');
 const stamp = (x: { at: string; by: string }) => `${x.by}, ${formatDate(clinicParts(x.at).date)}`;
 
-/** Документ инвентаризации: черновик с подсчётом → проведение. Остатки меняет только проведение. */
+/** Документ инвентаризации: черновик с подсчётом → проведение. Остатки меняют документы, которые оно создаёт. */
 export function InventoryDoc({ view, id }: { view: MaterialsView; id: string }) {
   const toast = useToast();
   const [ask, setAsk] = useState<'apply' | 'cancel' | null>(null);
   const [only, setOnly] = useState<'all' | 'diff'>('all');
   const { print, portal } = usePrintSheet('inventory');
-  const apply = useOperationalMutation(api.applyInventory);
+  const [cause, setCause] = useState('');
+  const apply = useOperationalMutation((shortageCause?: string) => api.applyInventory(id, shortageCause));
   const cancel = useOperationalMutation((reason: string) => api.cancelInventory(id, reason));
 
   const found = view.inventories.find((i) => i.id === id);
@@ -37,10 +40,13 @@ export function InventoryDoc({ view, id }: { view: MaterialsView; id: string }) 
     );
   }
   const name = (l: CountLine) => view.materials.find((m) => m.id === l.materialId)?.name ?? '';
-  const inv: Inventory = { ...found, lines: [...found.lines].sort((a, b) => name(a).localeCompare(name(b)) || byExpiry(a, b)) };
+  const inv: Inventory = { ...found, lines: [...found.lines].sort((a, b) => name(a).localeCompare(name(b))) };
   const warehouse = view.warehouses.find((w) => w.id === inv.warehouseId)?.name ?? '';
-  const diff = inventoryDiff(inv, view.materials);
+  const diff = inventoryDiff(inv);
   const diffs = diff.short + diff.over;
+  const writeoff = view.moves.find((m) => m.id === inv.writeoffId);
+  const receipt = view.receipts.find((r) => r.id === inv.receiptId);
+  const foundKop = unitsValue(inv.found, view.materials);
   const printSheet = () => print(<InventorySheet inv={inv} warehouse={warehouse} materials={view.materials} />);
 
   const facts: [string, string | undefined][] = [
@@ -90,24 +96,40 @@ export function InventoryDoc({ view, id }: { view: MaterialsView; id: string }) 
         ) : inv.status === 'cancelled' ? null : (
           <>
             <div className={s.kpis}>
-              <Kpi label="Партий посчитано" value={inv.lines.length} />
-              <Kpi label="Не хватает, партий" value={diff.short} tone={diff.short > 0 ? 'warn' : undefined} />
-              <Kpi label="Лишнее, партий" value={diff.over} tone={diff.over > 0 ? 'warn' : undefined} />
+              <Kpi label="Материалов посчитано" value={inv.lines.length} />
+              <Kpi label="Не хватает, позиций" value={diff.short} tone={diff.short > 0 ? 'warn' : undefined} />
+              <Kpi label="Лишнее, позиций" value={diff.over} tone={diff.over > 0 ? 'warn' : undefined} />
               {diff.shortKop !== undefined && <Kpi label="Недостача" value={formatKop(diff.shortKop)} />}
               {diff.overKop !== undefined && <Kpi label="Излишек" value={formatKop(diff.overKop)} />}
+              {inv.found.length > 0 && <Kpi label="Найдено сверх учёта" value={inv.found.length} tone="warn" />}
             </div>
+            {(receipt || writeoff) && (
+              <Callout tone="neutral">
+                <span>
+                  Остатки изменены документами:{' '}
+                  {writeoff && (
+                    <>
+                      <Link to={`/materials/writeoffs/${writeoff.id}`}>Списание {writeoff.number}</Link> (недостача: {writeoff.cause?.toLowerCase()})
+                    </>
+                  )}
+                  {writeoff && receipt && ', '}
+                  {receipt && <Link to={`/materials/supplies/${receipt.id}`}>Оприходование {receipt.number}</Link>}.
+                </span>
+              </Callout>
+            )}
             {diffs > 0 && (
               <Segmented
                 legend="Показать"
                 value={only}
                 onChange={setOnly}
                 options={[
-                  { value: 'all', label: `Все партии (${inv.lines.length})` },
+                  { value: 'all', label: `Все материалы (${inv.lines.length})` },
                   { value: 'diff', label: `Только расхождения (${diffs})` },
                 ]}
               />
             )}
-            <ResultTable inv={inv} view={view} rows={only === 'diff' && diffs > 0 ? inv.lines.filter((l) => lineDiff(l)) : inv.lines} />
+            {inv.lines.length > 0 && <ResultTable inv={inv} view={view} rows={only === 'diff' && diffs > 0 ? inv.lines.filter((l) => lineDiff(l)) : inv.lines} />}
+            <FoundBatches inv={inv} view={view} />
           </>
         )}
       </div>
@@ -115,17 +137,30 @@ export function InventoryDoc({ view, id }: { view: MaterialsView; id: string }) 
       <Modal open={ask === 'apply' && allCounted(inv.lines)} title={`Провести ${inv.number}?`} onClose={() => setAsk(null)}>
         <p>
           {diffs === 0
-            ? `Расхождений нет, остатки склада «${warehouse}» не изменятся.`
-            : `Остатки склада «${warehouse}» станут равны подсчёту. Не хватает, партий: ${diff.short}${kopText(diff.shortKop)}. Лишнее, партий: ${diff.over}${kopText(diff.overKop)}.`}{' '}
+            ? `По материалам из учёта расхождений нет.`
+            : `Остатки склада «${warehouse}» станут равны подсчёту. Не хватает, позиций: ${diff.short}${kopText(diff.shortKop)}. Лишнее, позиций: ${diff.over}${kopText(diff.overKop)}.`}{' '}
+          {inv.found.length > 0 && `Найдено сверх учёта: ${inv.found.length}${kopText(foundKop)}. `}
+          {diffs + inv.found.length > 0 && `Будет создано: ${[diff.short > 0 && 'списание недостачи', diff.over + inv.found.length > 0 && 'оприходование лишнего и найденного'].filter(Boolean).join(' и ')}. `}
           Отменить проведение нельзя, ошибку исправляет новая инвентаризация. Документы этого склада, проведённые раньше, отменить тоже будет нельзя.
         </p>
+        {diff.short > 0 && (
+          <SelectField label="Чем объясняется недостача *" value={cause} onChange={(e) => setCause(e.target.value)} hint="Попадёт в документ списания">
+            <option value="">— выберите —</option>
+            {SHORTAGE_CAUSES.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </SelectField>
+        )}
         <div className={s.formActions}>
           <Button
             variant="primary"
-            disabled={apply.isPending}
+            disabled={apply.isPending || (diff.short > 0 && !cause)}
             onClick={() =>
-              apply.mutate(id, {
-                onSuccess: () => toast.notify(diffs === 0 ? 'Инвентаризация проведена, всё сошлось.' : 'Инвентаризация проведена, остатки исправлены.'),
+              apply.mutate(diff.short > 0 ? cause : undefined, {
+                onSuccess: () =>
+                  toast.notify(
+                    diffs + inv.found.length === 0 ? 'Инвентаризация проведена, всё сошлось.' : 'Инвентаризация проведена, остатки исправлены документами.',
+                  ),
                 onError: toast.fail,
                 onSettled: () => setAsk(null),
               })
@@ -151,14 +186,12 @@ function Diff({ line }: { line: CountLine }) {
   return diff === 0 ? <>—</> : <Badge tone={diff < 0 ? 'danger' : 'warn'}>{signed(diff)}</Badge>;
 }
 
-function LotName({ line, view }: { line: CountLine; view: MaterialsView }) {
+function ItemName({ line, view }: { line: CountLine; view: MaterialsView }) {
+  const m = view.materials.find((x) => x.id === line.materialId);
   return (
     <>
-      <span className={s.strong}>{view.materials.find((m) => m.id === line.materialId)?.name}</span>
-      <span className={s.muted}>
-        серия {line.lot || 'не указана'}
-        {line.expiry ? `, до ${formatDate(line.expiry)}` : ', без срока'}
-      </span>
+      <span className={s.strong}>{m?.name}</span>
+      {m?.specs && <span className={s.muted}>{m.specs}</span>}
     </>
   );
 }
@@ -170,36 +203,38 @@ function LotName({ line, view }: { line: CountLine; view: MaterialsView }) {
 function CountTable({ inv, view, onApply }: { inv: Inventory; view: MaterialsView; onApply: () => void }) {
   const toast = useToast();
   const [typed, setTyped] = useState<Record<string, string>>({});
-  const save = useOperationalMutation((c: { batchId: string; countedQty: number | null }) => api.saveInventoryCounts(inv.id, [c]));
+  const save = useOperationalMutation((c: { materialId: string; countedQty: number | null }) => api.saveInventoryCounts(inv.id, [c]));
   const [waiting, setWaiting] = useState(false);
+  const [finding, setFinding] = useState(false);
   /** Цифра могла быть введена прямо перед «Провести»: сначала дожидаемся сохранения. */
   const saving = useRef<Promise<unknown>>(Promise.resolve());
   /** Не сохранилось из-за обрыва связи: проводить по старой цифре нельзя. */
   const failed = useRef(new Set<string>());
   const stored = (l: CountLine) => (isCounted(l) ? String(l.countedQty) : '');
-  const value = (l: CountLine) => typed[l.batchId] ?? stored(l);
+  const value = (l: CountLine) => typed[l.materialId] ?? stored(l);
   const bad = (l: CountLine) => value(l) !== '' && !/^\d+$/.test(value(l));
   const left = inv.lines.filter((l) => value(l) === '' || bad(l)).length;
   const full = allCounted(inv.lines);
+  const empty = inv.lines.length + inv.found.length === 0;
   const recount = inv.lines.filter((l) => l.recount).length;
 
   const commit = (l: CountLine) => {
     const text = value(l);
     if (text === stored(l) || bad(l)) return;
     const run = save
-      .mutateAsync({ batchId: l.batchId, countedQty: text === '' ? null : Number(text) })
+      .mutateAsync({ materialId: l.materialId, countedQty: text === '' ? null : Number(text) })
       // Пока сохраняли, поле могли изменить ещё раз: новую цифру не теряем.
-      .then(() => setTyped(({ [l.batchId]: now, ...rest }) => (now === text || now === undefined ? rest : { ...rest, [l.batchId]: now })));
-    failed.current.delete(l.batchId);
+      .then(() => setTyped(({ [l.materialId]: now, ...rest }) => (now === text || now === undefined ? rest : { ...rest, [l.materialId]: now })));
+    failed.current.delete(l.materialId);
     const settled = run.catch((e) => {
-      failed.current.add(l.batchId);
+      failed.current.add(l.materialId);
       toast.fail(e);
     });
     saving.current = Promise.all([saving.current, settled]);
   };
   const submit = async () => {
     setWaiting(true);
-    inv.lines.filter((l) => failed.current.has(l.batchId)).forEach(commit);
+    inv.lines.filter((l) => failed.current.has(l.materialId)).forEach(commit);
     await saving.current;
     setWaiting(false);
     if (failed.current.size === 0) onApply();
@@ -207,12 +242,16 @@ function CountTable({ inv, view, onApply }: { inv: Inventory; view: MaterialsVie
 
   return (
     <>
-      <Callout tone="neutral">Пересчитайте каждую партию и впишите, сколько есть на самом деле. Если партии нет, поставьте 0. Учётный остаток и расхождения появятся, когда посчитаете всё. Пока считаете, не берите материалы с этого склада.</Callout>
-      {recount > 0 && <Callout tone="warn">Партий, которые двигали после подсчёта: {recount}. Посчитайте их заново.</Callout>}
-      <Table caption="Подсчёт по партиям">
+      <Callout tone="neutral">
+        {inv.lines.length === 0
+          ? 'По учёту на этом складе пусто. Добавьте всё, что нашли на полках, в «Найдено сверх учёта».'
+          : 'Пересчитайте каждый материал и впишите, сколько есть на самом деле. Если его нет, поставьте 0. Если на полке лежит то, чего нет в списке, добавьте ниже. Учётный остаток и расхождения появятся, когда посчитаете всё. Пока считаете, не берите материалы с этого склада.'}
+      </Callout>
+      {recount > 0 && <Callout tone="warn">Материалов, которые двигали после подсчёта: {recount}. Посчитайте их заново.</Callout>}
+      {inv.lines.length > 0 && <Table caption="Подсчёт материалов">
         <thead>
           <tr>
-            <th>Материал и партия</th>
+            <th>Материал</th>
             <th>Единица</th>
             <th>По факту</th>
             {full && <th className={numClass}>По учёту</th>}
@@ -223,20 +262,20 @@ function CountTable({ inv, view, onApply }: { inv: Inventory; view: MaterialsVie
           {inv.lines.map((l) => {
             const m = view.materials.find((x) => x.id === l.materialId);
             return (
-              <tr key={l.batchId}>
+              <tr key={l.materialId}>
                 <td>
-                  <LotName line={l} view={view} />
+                  <ItemName line={l} view={view} />
                 </td>
                 <td>{m?.unit}</td>
                 <td>
                   <input
                     className={`${controlClass} ${d.count}`}
                     inputMode="numeric"
-                    aria-label={`По факту: ${m?.name}, серия ${l.lot || 'не указана'}`}
+                    aria-label={`По факту: ${m?.name}`}
                     aria-invalid={bad(l) || undefined}
                     value={value(l)}
                     disabled={waiting}
-                    onChange={(e) => setTyped((x) => ({ ...x, [l.batchId]: e.target.value.trim() }))}
+                    onChange={(e) => setTyped((x) => ({ ...x, [l.materialId]: e.target.value.trim() }))}
                     onBlur={() => commit(l)}
                     onKeyDown={(e) => {
                       if (e.key !== 'Enter') return;
@@ -246,7 +285,7 @@ function CountTable({ inv, view, onApply }: { inv: Inventory; view: MaterialsVie
                     }}
                   />
                   {bad(l) && <span className={d.error}>Целое число от нуля</span>}
-                  {l.recount && value(l) === '' && <span className={d.error}>Партию двигали: посчитайте заново</span>}
+                  {l.recount && value(l) === '' && <span className={d.error}>Материал двигали: посчитайте заново</span>}
                 </td>
                 {full && <td className={numClass}>{l.expectedQty}</td>}
                 {full && (
@@ -258,13 +297,20 @@ function CountTable({ inv, view, onApply }: { inv: Inventory; view: MaterialsVie
             );
           })}
         </tbody>
-      </Table>
+      </Table>}
+      <FoundBatches inv={inv} view={view} onForm={setFinding} />
       <div className={s.formActions}>
-        <Button variant="primary" disabled={left > 0 || waiting} onClick={submit}>
+        <Button variant="primary" disabled={left > 0 || waiting || finding || empty} onClick={submit}>
           Провести
         </Button>
         <span className={d.progress} role="status">
-          {left > 0 ? `Осталось посчитать: ${left} из ${inv.lines.length}` : full ? 'Все партии посчитаны, проверьте расхождения' : 'Все партии посчитаны'}. Цифры сохраняются сами.
+          {empty
+            ? 'Добавьте хотя бы один найденный материал.'
+            : left > 0
+              ? `Осталось посчитать: ${left} из ${inv.lines.length}. Цифры сохраняются сами.`
+              : finding
+                ? 'Сохраните найденное или закройте форму.'
+                : `${full && inv.lines.length > 0 ? 'Всё посчитано, проверьте расхождения' : 'Всё посчитано'}. Цифры сохраняются сами.`}
         </span>
       </div>
     </>
@@ -278,7 +324,7 @@ function ResultTable({ inv, view, rows }: { inv: Inventory; view: MaterialsView;
     <Table caption={`Расхождения ${inv.number}`}>
       <thead>
         <tr>
-          <th>Материал и партия</th>
+          <th>Материал</th>
           <th>Единица</th>
           <th className={numClass}>По учёту</th>
           <th className={numClass}>По факту</th>
@@ -288,11 +334,10 @@ function ResultTable({ inv, view, rows }: { inv: Inventory; view: MaterialsView;
       </thead>
       <tbody>
         {rows.map((l) => {
-          const kop = lineDiffKop(l, view.materials);
           return (
-            <tr key={l.batchId}>
+            <tr key={l.materialId}>
               <td>
-                <LotName line={l} view={view} />
+                <ItemName line={l} view={view} />
               </td>
               <td>{view.materials.find((m) => m.id === l.materialId)?.unit}</td>
               <td className={numClass}>{l.expectedQty}</td>
@@ -300,7 +345,7 @@ function ResultTable({ inv, view, rows }: { inv: Inventory; view: MaterialsView;
               <td className={numClass}>
                 <Diff line={l} />
               </td>
-              {manager && <td className={numClass}>{kop ? formatKop(kop) : '—'}</td>}
+              {manager && <td className={numClass}>{l.diffKop ? formatKop(l.diffKop) : '—'}</td>}
             </tr>
           );
         })}

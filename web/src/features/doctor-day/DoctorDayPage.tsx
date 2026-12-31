@@ -237,7 +237,7 @@ function VisitPanel({ visit }: { visit: AppointmentView }) {
                 {blocked ? 'Начать приём' : startLabel}
               </Button>
             ) : (
-              <span className={s.muted}>Начинает приём, выбирает лечение и ведёт план только врач. Ассистент оформляет документы и готовит приём.</span>
+              <span className={s.muted}>Начинает приём, выбирает лечение и ведёт план только врач.</span>
             )}
             {blocked && can('appointment.start') && (
               <details className={s.emergency}>

@@ -143,7 +143,7 @@ describeApi('Чеки АТОЛ (КСС-04, КСС-05, КСС-07)', (clinic) => {
     const next = new FakeAtol();
     const roomId = await desk.room('Кабинет Н');
     await desk.register(roomId, await next.listen());
-    const helper = await clinic.as('assistant', 'Белова');
+    const helper = await clinic.as('admin', 'Белова');
     await helper.put('/cash-shifts/register', { roomId });
     await helper.post('/cash-shifts/open');
     await desk.admin.put('/cash-shifts/register', { roomId: desk.roomId });

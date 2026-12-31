@@ -1,7 +1,8 @@
 import type { Iso, Kop } from './types';
 
 /**
- * Учёт материалов (МАТ-01…05). Заказ и поставка считаются в упаковках, остатки — в единицах расхода.
+ * Учёт материалов (МАТ-01…05). Серии и сроки годности не ведём (решение 30.12): материал различают название и характеристики.
+ * Заказ и поставка считаются в упаковках, остатки — в единицах расхода.
  * Цены необязательны в типах: сервер не отдаёт их без права materials.cost.view.
  */
 export interface Material {
@@ -14,8 +15,12 @@ export interface Material {
   packSize: number;
   /** Минимальный остаток по клинике в единицах расхода. */
   minQty: number;
-  /** Лекарство: нужны серия, срок и выбытие в МДЛП. */
+  /** Оттенок, диаметр и длина, размер. Остаток общий на карточку, поэтому каждый размер — отдельный материал. */
+  specs?: string;
+  /** Лекарство: о выбытии напоминаем отметить в МДЛП. */
   medicine?: boolean;
+  /** Имплант или деталь к нему: заказывают отдельно от расходных материалов. */
+  implant?: boolean;
   /** Последняя закупочная цена упаковки. */
   packPriceKop?: Kop;
 }
@@ -25,23 +30,24 @@ export interface Warehouse {
   name: string;
 }
 
-/** Остаток одной партии на одном складе. */
+/** Остаток из одной поставки на одном складе. На экране не показываем: нужен, чтобы расход считался по своей цене. */
 export interface Batch {
   id: string;
   materialId: string;
   warehouseId: string;
-  lot: string;
-  expiry?: string; // YYYY-MM-DD
   qty: number;
   packPriceKop?: Kop;
   supplyLineId?: string;
+  /** Партия поставлена на учёт оприходованием, а не поставкой. */
+  receiptLineId?: string;
 }
 
+/** Согласования нет с 30.12: review и rejected остаются только у старых заказов. */
 export type OrderStatus = 'review' | 'approved' | 'partial' | 'received' | 'rejected' | 'cancelled';
 
 export const ORDER_STATUS: Record<OrderStatus, { label: string; tone: 'neutral' | 'info' | 'ok' | 'warn' | 'danger' }> = {
   review: { label: 'На согласовании', tone: 'warn' },
-  approved: { label: 'Согласован, ждём поставку', tone: 'info' },
+  approved: { label: 'Ждём поставку', tone: 'info' },
   partial: { label: 'Получен частично', tone: 'info' },
   received: { label: 'Получен', tone: 'ok' },
   rejected: { label: 'Отклонён', tone: 'danger' },
@@ -68,14 +74,49 @@ export interface MaterialOrder {
   decidedBy?: string;
   /** Причина отклонения или отмены. */
   reason?: string;
+  /** Растёт с каждой правкой: двое не затрут друг друга, и видно, какую версию получил поставщик. */
+  revision?: number;
+  /** Последняя отправка поставщику. */
+  sent?: { at: Iso; by: string; to: string; revision: number };
+}
+
+export type OrderKind = 'material' | 'implant';
+export const ORDER_KIND: Record<OrderKind, string> = { material: 'Материалы', implant: 'Импланты' };
+export const kindOf = (m: Pick<Material, 'implant'> | undefined): OrderKind => (m?.implant ? 'implant' : 'material');
+/** Импланты и расходные материалы в одном заказе не смешиваем, поэтому хватает первой строки. */
+export const orderKind = (o: { lines: { materialId: string }[] }, materials: Material[]) => kindOf(materials.find((m) => m.id === o.lines[0]?.materialId));
+
+export const isOpenOrder = (o: MaterialOrder) => o.status === 'approved' || o.status === 'partial';
+/** Заказ правили после отправки: у поставщика старая версия. */
+export const sentIsStale = (o: MaterialOrder) => Boolean(o.sent && o.sent.revision !== o.revision);
+
+export const isEmail = (x: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x.trim());
+
+/** Подпись письма: без неё поставщик не поймёт, кто заказал и куда везти. Сервер подставит данные клиники. */
+export const LETTER_SIGNATURE = '[Название клиники, адрес доставки, телефон]';
+
+/** Письмо поставщику. Закупочные цены в него не входят. Частично полученный заказ уходит остатком. */
+export function orderLetter(o: MaterialOrder, materials: Material[]): { subject: string; text: string } {
+  const what = orderKind(o, materials) === 'implant' ? 'имплантов' : 'материалов';
+  const lines = o.lines
+    .filter((l) => l.packs > l.receivedPacks)
+    .map((l, n) => {
+      const m = materials.find((x) => x.id === l.materialId);
+      return `${n + 1}. ${m?.name}${m?.specs ? ` (${m.specs})` : ''}: ${l.packs - l.receivedPacks} уп.${m && m.packSize > 1 ? ` по ${m.packSize} ${m.unit}` : ''}`;
+    });
+  const stale = sentIsStale(o);
+  const changed = stale ? 'Это новая версия заказа, предыдущее письмо не учитывайте.\n\n' : '';
+  return {
+    subject: `Заказ ${what} ${o.number}${stale ? ' (изменён)' : ''}`,
+    text: `Здравствуйте!\n\n${changed}Просим поставить:\n${lines.join('\n')}\n${o.comment ? `\nКомментарий: ${o.comment}\n` : ''}\nПодтвердите, пожалуйста, наличие и дату поставки ответом на это письмо.\n\n${LETTER_SIGNATURE}`,
+  };
 }
 
 export interface SupplyLine {
   id: string;
   materialId: string;
   packs: number;
-  lot: string;
-  expiry?: string;
+  specs?: string;
   packPriceKop?: Kop;
 }
 
@@ -98,14 +139,20 @@ export interface Supply {
 
 export type StockMoveKind = 'transfer' | 'writeoff';
 
-export const WRITEOFF_EXPIRED = 'Истёк срок годности';
-export const WRITEOFF_REASONS = ['Расход на приёмах', WRITEOFF_EXPIRED, 'Брак или бой', 'Недостача'];
+export const WRITEOFF_REASONS = ['Расход на приёмах', 'Брак или бой', 'Недостача'];
+
+/** Причина списания, которую ставит инвентаризация. */
+export const WRITEOFF_SHORTAGE = 'Недостача';
+/** Чем объясняется недостача: выбирают при проведении, иначе разбирать её через месяц уже не с чем. */
+export const SHORTAGE_CAUSES = ['Расход не записали', 'Брак или бой не оформили', 'Причина не установлена'];
 
 export interface MoveLine {
   materialId: string;
   qty: number;
-  /** Из каких партий взято. */
-  lots: { batchId: string; toBatchId?: string; lot: string; expiry?: string; qty: number }[];
+  /** Из каких поставок взято: по ним считается стоимость и отмена. */
+  lots: { batchId: string; toBatchId?: string; qty: number }[];
+  /** Стоимость по закупочным ценам. */
+  costKop?: Kop;
 }
 
 export interface StockMove {
@@ -116,25 +163,54 @@ export interface StockMove {
   fromId: string;
   toId?: string;
   reason?: string;
+  /** Списание создано инвентаризацией: отдельно его не отменяют. */
+  inventoryId?: string;
+  /** Чем объясняется недостача. */
+  cause?: string;
   lines: MoveLine[];
   createdBy: string;
   createdAt: Iso;
   cancelled?: { at: Iso; by: string; reason: string };
 }
 
-/** Строка инвентаризации: партия, сколько числилось и сколько нашли. */
+/** Строка инвентаризации: материал, сколько числилось и сколько нашли. */
 export interface CountLine {
-  batchId: string;
   materialId: string;
-  lot: string;
-  expiry?: string;
-  /** Учётный остаток. В черновике появляется, когда посчитаны все партии: сначала считают товар, а не переписывают цифру. */
+  /** Учётный остаток. В черновике появляется, когда посчитаны все материалы: сначала считают товар, а не переписывают цифру. */
   expectedQty?: number;
-  /** Нет — партию ещё не посчитали. */
+  /** Нет — материал ещё не посчитали. */
   countedQty?: number;
-  /** После подсчёта партию двигали: прежняя цифра неверна, нужно посчитать заново. */
+  /** После подсчёта материал двигали: прежняя цифра неверна, нужно посчитать заново. */
   recount?: boolean;
+  /** Стоимость расхождения со знаком. */
+  diffKop?: Kop;
+}
+
+/** Материал, который нашли на полке, а в учёте этого склада его нет. */
+export interface FoundLine {
+  id: string;
+  materialId: string;
+  /** В единицах расхода, как и остальной подсчёт. */
+  qty: number;
   packPriceKop?: Kop;
+}
+
+/** batchId есть у излишка материала, который уже числился: его цена задана поставкой. У найденного его нет. */
+export type ReceiptLine = FoundLine & { batchId?: string };
+
+/** Оприходование: ставит на учёт излишки и материалы, найденные при инвентаризации. Поставщика и оплаты нет. */
+export interface StockReceipt {
+  id: string;
+  number: string;
+  date: string;
+  warehouseId: string;
+  /** Основание. */
+  inventoryId: string;
+  lines: ReceiptLine[];
+  createdBy: string;
+  createdAt: Iso;
+  /** Управляющая подтвердила цены. До этого стоит цена последней поставки. */
+  pricesCheckedAt?: Iso;
 }
 
 export type InventoryStatus = 'draft' | 'applied' | 'cancelled';
@@ -155,6 +231,10 @@ export interface Inventory {
   responsible: string;
   comment?: string;
   lines: CountLine[];
+  found: FoundLine[];
+  /** Документы, которые меняют остатки. Появляются при проведении: излишки и найденное, недостача. */
+  receiptId?: string;
+  writeoffId?: string;
   createdBy: string;
   createdAt: Iso;
   applied?: { at: Iso; by: string };
@@ -163,43 +243,49 @@ export interface Inventory {
 
 export const isCounted = (l: CountLine) => l.countedQty !== undefined && !l.recount;
 export const allCounted = (lines: CountLine[]) => lines.every(isCounted);
-/** Расхождение строки: минус — недостача. undefined, пока посчитаны не все партии. */
+/** Расхождение строки: минус — недостача. undefined, пока посчитано не всё. */
 export const lineDiff = (l: CountLine) => (l.countedQty === undefined || l.expectedQty === undefined ? undefined : l.countedQty - l.expectedQty);
 
 /** Недостача и излишек отдельно: сложенные вместе, они прячут друг друга. Суммы нет, если цены скрыты правами. */
-export function inventoryDiff(inv: Inventory, materials: Material[]): { short: number; over: number; shortKop?: Kop; overKop?: Kop } {
+export function inventoryDiff(inv: Inventory): { short: number; over: number; shortKop?: Kop; overKop?: Kop } {
   const out = { short: 0, over: 0, shortKop: 0, overKop: 0 };
   let priced = true;
   for (const l of inv.lines) {
     const diff = lineDiff(l);
     if (!diff) continue;
-    const kop = lineDiffKop(l, materials);
-    if (kop === undefined) priced = false;
+    if (l.diffKop === undefined) priced = false;
     const side = diff < 0 ? 'short' : 'over';
     out[side] += 1;
-    out[`${side}Kop`] += Math.abs(kop ?? 0);
+    out[`${side}Kop`] += Math.abs(l.diffKop ?? 0);
   }
   return priced ? out : { short: out.short, over: out.over };
 }
 
-export function lineDiffKop(l: CountLine, materials: Material[]): Kop | undefined {
-  const diff = lineDiff(l);
-  const m = materials.find((x) => x.id === l.materialId);
-  if (diff === undefined || !m || l.packPriceKop === undefined) return undefined;
-  return Math.round((diff * l.packPriceKop) / m.packSize);
+/** Стоимость строк в единицах расхода. undefined, если цены скрыты правами. */
+export function unitsValue(lines: { materialId: string; qty: number; packPriceKop?: Kop }[], materials: Material[]): Kop | undefined {
+  let sum = 0;
+  for (const l of lines) {
+    const m = materials.find((x) => x.id === l.materialId);
+    if (!m || l.packPriceKop === undefined) return undefined;
+    sum += Math.round((l.qty * l.packPriceKop) / m.packSize);
+  }
+  return sum;
 }
 
-/** Срок годности действует до конца указанного дня. */
-export const isExpired = (b: { expiry?: string }, today: string) => Boolean(b.expiry && b.expiry < today);
+/** Откуда находка могла взяться на самом деле: тогда нужен другой документ, а не оприходование. */
+export function foundHints(materialId: string, warehouseId: string, batches: Batch[], orders: MaterialOrder[]): { otherWarehouseIds: string[]; orders: string[] } {
+  if (!materialId) return { otherWarehouseIds: [], orders: [] };
+  return {
+    otherWarehouseIds: [...new Set(batches.filter((b) => b.warehouseId !== warehouseId && b.qty > 0 && b.materialId === materialId).map((b) => b.warehouseId))],
+    orders: orders.filter((o) => isOpenOrder(o) && o.lines.some((l) => l.materialId === materialId && l.packs > l.receivedPacks)).map((o) => o.number),
+  };
+}
 
-/** FEFO: первым уходит то, что раньше истекает; партии без срока — последними. */
-export const byExpiry = (a: { expiry?: string }, b: { expiry?: string }) => (a.expiry ?? '9999').localeCompare(b.expiry ?? '9999');
-
-/** Подбор партий под количество. null — столько нет. */
+/** Подбор поставок под количество: первой уходит более ранняя. null — столько нет. */
 export function allocate(batches: Batch[], qty: number): { batch: Batch; qty: number }[] | null {
   let left = qty;
   const out: { batch: Batch; qty: number }[] = [];
-  for (const batch of [...batches].sort(byExpiry)) {
+  for (const batch of batches) {
     if (left <= 0) break;
     const take = Math.min(batch.qty, left);
     if (take > 0) out.push({ batch, qty: take });
@@ -208,16 +294,7 @@ export function allocate(batches: Batch[], qty: number): { batch: Batch; qty: nu
   return left > 0 ? null : out;
 }
 
-/** Партии склада, доступные операции: просроченное можно только списать. */
-export function availableFor(batches: Batch[], warehouseId: string, materialId: string, today: string, kind: StockMoveKind, reason?: string): Batch[] {
-  return batches.filter((b) => {
-    if (b.warehouseId !== warehouseId || b.materialId !== materialId || b.qty <= 0) return false;
-    const expired = isExpired(b, today);
-    if (kind === 'writeoff' && reason === WRITEOFF_EXPIRED) return expired;
-    if (kind === 'transfer' || reason === 'Расход на приёмах') return !expired;
-    return true;
-  });
-}
+export const inStock = (batches: Batch[], warehouseId: string, materialId: string) => batches.filter((b) => b.warehouseId === warehouseId && b.materialId === materialId && b.qty > 0);
 
 export const sumQty = (list: { qty: number }[]) => list.reduce((n, x) => n + x.qty, 0);
 
@@ -239,7 +316,7 @@ export function linesTotal(lines: { packs: number; packPriceKop?: Kop }[]): Kop 
 
 const OPEN_ORDER: OrderStatus[] = ['review', 'approved', 'partial'];
 
-/** Сколько единиц уже едет или ждёт согласования: чтобы не заказать дважды. */
+/** Сколько единиц уже едет: чтобы не заказать дважды. */
 export function onOrderQty(orders: MaterialOrder[], m: Material): number {
   return orders
     .filter((o) => OPEN_ORDER.includes(o.status))
@@ -250,37 +327,31 @@ export function onOrderQty(orders: MaterialOrder[], m: Material): number {
 
 export interface StockRow {
   material: Material;
-  /** Годный остаток по выбранным складам. */
+  /** Остаток по выбранным складам. */
   qty: number;
-  /** Годный остаток по всей клинике: с ним сравнивается минимум. */
+  /** Остаток по всей клинике: с ним сравнивается минимум. */
   clinicQty: number;
-  expiredQty: number;
   onOrder: number;
   low: boolean;
-  nearestExpiry?: string;
-  batches: Batch[];
+  byWarehouse: { warehouseId: string; qty: number }[];
   /** Сколько упаковок заказать, чтобы вернуться к двум минимумам. */
   suggestPacks: number;
 }
 
-export function stockRows(materials: Material[], batches: Batch[], orders: MaterialOrder[], today: string, warehouseId?: string): StockRow[] {
+export function stockRows(materials: Material[], batches: Batch[], orders: MaterialOrder[], warehouseId?: string): StockRow[] {
   return materials.map((material) => {
     const all = batches.filter((b) => b.materialId === material.id && b.qty > 0);
-    const shown = all.filter((b) => !warehouseId || b.warehouseId === warehouseId).sort(byExpiry);
-    const good = shown.filter((b) => !isExpired(b, today));
-    const clinicQty = sumQty(all.filter((b) => !isExpired(b, today)));
+    const clinicQty = sumQty(all);
     const onOrder = onOrderQty(orders, material);
     const low = clinicQty < material.minQty;
     const lack = material.minQty * 2 - clinicQty - onOrder;
     return {
       material,
-      qty: sumQty(good),
+      qty: sumQty(all.filter((b) => !warehouseId || b.warehouseId === warehouseId)),
       clinicQty,
-      expiredQty: sumQty(shown) - sumQty(good),
       onOrder,
       low,
-      nearestExpiry: good.find((b) => b.expiry)?.expiry,
-      batches: shown,
+      byWarehouse: [...new Set(all.map((b) => b.warehouseId))].map((id) => ({ warehouseId: id, qty: sumQty(all.filter((b) => b.warehouseId === id)) })),
       suggestPacks: low && lack > 0 ? Math.ceil(lack / material.packSize) : 0,
     };
   });
