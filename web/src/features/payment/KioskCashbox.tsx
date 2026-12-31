@@ -1,6 +1,7 @@
 import { kioskCashbox } from '../../data/kiosk';
 import { useKioskCashbox, useOperationalMutation } from '../../data/queries';
 import { formatKop } from '../../domain/money';
+import { KIOSK_REGISTER_NAME } from '../../domain/types';
 import { Badge, Button, Callout, Card, useToast } from '../../ui';
 import s from './payment.module.css';
 
@@ -15,13 +16,13 @@ export function KioskCashbox() {
   return (
     <Card aria-labelledby="kiosk-cash-title" accent={data.doubts.length > 0}>
       <div className={s.row}>
-        <h2 id="kiosk-cash-title">Киоск</h2>
+        <h2 id="kiosk-cash-title">Касса: {KIOSK_REGISTER_NAME}</h2>
         <Badge tone={data.online ? 'ok' : 'danger'}>{data.online ? 'Касса киоска на связи' : 'Касса киоска недоступна'}</Badge>
       </div>
       <span>
         За сегодня через терминал: <b>{formatKop(data.card)}</b>, оплат {data.receipts}.
       </span>
-      <span className={s.muted}>В смены касс в кабинетах эти деньги не входят. Своя смена киоска открывается с первой оплатой и закрывается ночью.</span>
+      <span className={s.muted}>Наличных здесь нет, в смены касс в кабинетах эти деньги не входят. Своя смена киоска открывается с первой оплатой и закрывается ночью.</span>
       {data.doubts.map((d) => (
         <Callout key={d.id} tone="danger">
           <b>

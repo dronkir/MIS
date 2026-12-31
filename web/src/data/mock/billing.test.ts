@@ -194,3 +194,22 @@ describe('Оплата в приёме (решение 30.12)', () => {
     expect((await money(patientId)).advanceKop).toBe(0);
   });
 });
+
+describe('Смены за день (решение 30.12)', () => {
+  it('видны все три кассы, суммы дня равны поступлениям в «Финансах»', async () => {
+    as('manager');
+    const day = await api.cashDay('2027-02-05');
+    expect(day.registers.map((r) => r.name)).toEqual(['Кабинет 1', 'Кабинет 2', 'Терминал самообслуживания']);
+    const total = day.shifts.reduce((n, x) => n + x.received.cash + x.received.card + x.received.sbp - x.refunded.cash - x.refunded.card - x.refunded.sbp, 0);
+    const fin = (await api.finance()).operations.filter((o) => o.auto && o.date === '2027-02-05').reduce((n, o) => n + o.amountKop, 0);
+    expect(total).toBe(fin);
+    expect(day.shifts.find((x) => x.registerId === 'kiosk')?.received.cash ?? 0).toBe(0);
+  });
+
+  it('прошлые смены видит только управляющая', async () => {
+    for (const role of ['admin', 'doctor'] as const) {
+      as(role);
+      await expect(api.cashDay('2027-02-05')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    }
+  });
+});

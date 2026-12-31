@@ -56,7 +56,7 @@ const db = {
   patients: clone([...fx.patients, ...history.patients]),
   appointments: clone([...fx.appointments, ...history.appointments]),
   rendered: clone([...fx.renderedServices, ...history.rendered]),
-  receipts: clone(allReceipts) as MockReceipt[],
+  receipts: clone(allReceipts),
   plans: clone(fx.plans),
   /** ПЛН-03: сметы в том виде, в каком их подписали. Только добавляются. */
   signed: [] as { planId: string; estimate: SignedEstimate }[],
@@ -373,9 +373,10 @@ const { stockUsage, financeData, ...backoffice } = createBackofficeMock({
   delay,
   who: () => viewer.name,
   receipts: () => db.receipts,
-  registerRoom: (r: MockReceipt) => {
-    const name = cashShifts.find((x) => x.number === r.shift)?.roomName;
-    return (fx.rooms.find((x) => x.name === name) ?? fx.rooms[0]!).id;
+  registerOf: (r: MockReceipt) => cashShifts.find((x) => x.number === r.shift)!,
+  patientName: (id) => {
+    const p = db.patients.find((x) => x.id === id);
+    return p && fullName(p);
   },
   responsibles: () =>
     staff

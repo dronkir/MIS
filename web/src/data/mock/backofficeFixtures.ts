@@ -50,7 +50,7 @@ export const finOperations: FinOperation[] = [
   op(5, 'expense', '2027-02-04', 'acc-bank', 60900, { category: MATERIALS_CATEGORY, counterparty: 'ДентаСнаб (демо)', supplyId: 'sp-1' }),
   op(6, 'expense', '2027-02-05', 'acc-safe', 4300, { category: 'Прочее', counterparty: 'Хозтовары', comment: 'Бытовая химия' }),
   op(7, 'transfer', '2027-02-06', 'acc-transit', cardsRub - feeRub, { toAccountId: 'acc-bank', comment: 'Зачисление эквайринга за 01.02–05.02' }),
-  op(8, 'expense', '2027-02-06', 'acc-transit', feeRub, { category: FEE_CATEGORY, transferId: 'fo-7' }),
+  op(8, 'expense', '2027-02-06', 'acc-transit', feeRub, { category: FEE_CATEGORY, comment: 'Эквайринг за 01.02–05.02' }),
   op(9, 'expense', '2027-02-02', 'acc-bank', 3000, { category: MATERIALS_CATEGORY, counterparty: 'МедРасходник (демо)', comment: 'Предоплата по заказу З-0001' }),
   op(10, 'expense', '2027-02-03', 'acc-bank', 45000, { category: 'Реклама', counterparty: 'Рекламное агентство (демо)', comment: 'Продвижение за февраль' }),
   op(11, 'expense', '2027-02-04', 'acc-bank', 38500, { category: 'Лаборатория', counterparty: 'Зуботехническая лаборатория (демо)', comment: 'Коронки за январь' }),

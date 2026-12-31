@@ -5,9 +5,9 @@
  */
 import { formWith } from '../../domain/healthForm';
 import { addDays, addMinutes, clinicIso, clinicParts, overlaps, weekdayMon0 } from '../../domain/time';
-import type { Appointment, CashShift, Patient, PaymentMethod, Receipt, RenderedService } from '../../domain/types';
-import type { DiscountEntry } from './billingMock';
-import { appointments, buildShifts, clinicStatus, DEMO_TODAY, receipts, services } from './fixtures';
+import { KIOSK_REGISTER, KIOSK_REGISTER_NAME, type Appointment, type CashShift, type Patient, type PaymentMethod, type Receipt, type RenderedService } from '../../domain/types';
+import type { DiscountEntry, MockReceipt } from './billingMock';
+import { appointments, buildShifts, clinicStatus, DEMO_TODAY, receipts, rooms, services } from './fixtures';
 
 const HISTORY_START = addDays(DEMO_TODAY, -21);
 
@@ -86,6 +86,8 @@ function build() {
   const rendered: RenderedService[] = [];
   const paid: Omit<Receipt, 'number'>[] = [];
   const discounts: DiscountEntry[] = [];
+  /** Где пробит чек: касса кабинета, где был приём, или киоск. */
+  const registerOf = new Map<string, string>();
   const shifts = buildShifts().shifts.filter((s) => s.start < DEMO_TODAY && s.start >= HISTORY_START);
 
   for (const shift of shifts) {
@@ -161,19 +163,23 @@ function build() {
           discountKop,
         });
         if (offer && discountKop) discounts.push({ renderedServiceId: `rsh-${rendered.length}`, amountKop: discountKop, by: 'Иванова А.', ...offer.entry });
+        const method = weighted([['card', 8], ['cash', 3]] as [PaymentMethod, number][]);
+        const receiptId = `rch-${paid.length + 1}`;
+        // Каждый пятый чек по карте пробит в киоске. Долг там не оформляют.
+        registerOf.set(receiptId, method === 'card' && !debt && paid.length % 5 === 0 ? KIOSK_REGISTER : shift.roomId);
         paid.push({
-          id: `rch-${paid.length + 1}`,
+          id: receiptId,
           createdAt: at,
           patientId: patient.id,
           lines: [{ name: service.name, amountKop, paidKop, attribute: debt ? 'Частичный расчёт и кредит' : 'Полный расчёт' }],
-          tenders: [{ method: weighted([['card', 8], ['cash', 3]] as [PaymentMethod, number][]), amountKop: paidKop }],
+          tenders: [{ method, amountKop: paidKop }],
           status: 'done',
         });
       }
       start = end;
     }
   }
-  return { patients, appointments: visits, rendered, receipts: paid, discounts };
+  return { patients, appointments: visits, rendered, receipts: paid, discounts, registerOf };
 }
 
 const built = build();
@@ -184,24 +190,40 @@ if (failed) failed.status = 'needs_correction';
 
 export const history = { patients: built.patients, appointments: built.appointments, rendered: built.rendered, discounts: built.discounts };
 
-/** Все чеки по порядку времени; номера ККТ сквозные. */
-export const allReceipts: Receipt[] = [...receipts, ...built.receipts]
-  .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-  .map((r, i) => ({ ...r, number: String(i + 1).padStart(4, '0') }));
-
 const workdays: string[] = [];
 for (let d = HISTORY_START; d < DEMO_TODAY; d = addDays(d, 1)) if (weekdayMon0(d) !== 6) workdays.push(d);
 
-/** Номер текущей смены продолжает историю. */
-clinicStatus.cashShift!.number = workdays.length + 1;
+const inOrder = [...receipts, ...built.receipts].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+const MAIN_REGISTER = rooms[0]!.id;
+const registerOf = (id: string) => built.registerOf.get(id) ?? MAIN_REGISTER;
 
-export const cashShifts: CashShift[] = [
-  ...workdays.map((date, i) => {
+/** У каждой кассы своя смена на каждый рабочий день, номера сквозные по клинике. Киоск открывает смену, только если в нём платили. */
+export const cashShifts: CashShift[] = [];
+for (const date of workdays) {
+  const taken = inOrder.filter((r) => r.createdAt.startsWith(date));
+  for (const { id, name } of [...rooms, { id: KIOSK_REGISTER, name: KIOSK_REGISTER_NAME }]) {
+    const own = taken.filter((r) => registerOf(r.id) === id);
+    const kiosk = id === KIOSK_REGISTER;
+    if (kiosk && own.length === 0) continue;
     const zReport = { cash: 0, card: 0, sbp: 0 };
-    for (const r of allReceipts) {
-      if (r.createdAt.startsWith(date) && r.status === 'done') for (const t of r.tenders) zReport[t.method] += t.amountKop;
-    }
-    return { number: i + 1, openedAt: clinicIso(date, 8 * 60 + 50), closedAt: clinicIso(date, 22 * 60 + 15), cashier: 'Иванова А.', zReport };
-  }),
-  { number: workdays.length + 1, openedAt: clinicStatus.cashShift!.openedAt, cashier: clinicStatus.cashShift!.cashier },
-];
+    for (const r of own) if (r.status === 'done') for (const t of r.tenders) zReport[t.method] += t.amountKop;
+    cashShifts.push({
+      number: cashShifts.length + 1,
+      registerId: id,
+      roomName: name,
+      openedAt: kiosk ? own[0]!.createdAt : clinicIso(date, 8 * 60 + 50),
+      closedAt: clinicIso(date, kiosk ? 23 * 60 : 22 * 60 + 15),
+      cashier: kiosk ? 'Киоск' : 'Иванова А.',
+      zReport,
+    });
+  }
+}
+/** Сегодня открыта смена первого кабинета, номер продолжает историю. */
+const today = clinicStatus.cashShift!;
+today.number = cashShifts.length + 1;
+cashShifts.push({ number: today.number, registerId: MAIN_REGISTER, roomName: rooms[0]!.name, openedAt: today.openedAt, cashier: today.cashier });
+
+const shiftOf = (r: Omit<Receipt, 'number'>) => cashShifts.find((s) => s.registerId === registerOf(r.id) && s.openedAt.slice(0, 10) === r.createdAt.slice(0, 10))!.number;
+
+/** Все чеки по порядку времени; номера ККТ сквозные. */
+export const allReceipts: MockReceipt[] = inOrder.map((r, i) => ({ ...r, number: String(i + 1).padStart(4, '0'), shift: shiftOf(r) }));
