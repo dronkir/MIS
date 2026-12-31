@@ -12,7 +12,7 @@ import type { HealthAnswers } from '../domain/healthForm';
 import type { FinAccount, FinKind, FinOperation } from '../domain/finance';
 import type { Direction, ImportResult, ImportRow, PricelistService, ServiceCategory, ServiceInput } from '../domain/pricelist';
 import type { Icd10Row } from '../domain/pricelistFile';
-import type { Report, ReportBreakdown, ReportName } from '../domain/reports';
+import type { Report, ReportBreakdown, ReportName, ReportLayout } from '../domain/reports';
 import type { Tender } from '../domain/fiscal';
 import type { Batch, Material, MaterialOrder, Inventory, StockMove, StockMoveKind, StockReceipt, Supply, Warehouse } from '../domain/materials';
 import type { RosterCellInput, RosterCorrection, RosterPeriod, RosterRow } from '../domain/roster';
@@ -526,10 +526,16 @@ export interface ReportQuery {
   by?: ReportBreakdown;
   /** Вид отчёта из REPORT_VIEWS; пусто — первый. */
   view?: string;
-  /** «Выручка», «Оказанные услуги», «Скидки», «Посетившие пациенты». */
+  /** Отчёты из WITH_DOCTOR на экране отчётов. */
   doctorId?: string;
-  /** Только для «Кассы за смену»; пусто — текущая смена. */
-  shift?: number;
+  /** «Оказанные услуги»: часть ФИО, телефона или номера карты. */
+  patient?: string;
+  /** «Оказанные услуги». */
+  serviceId?: string;
+  /** «Посетившие пациенты»: первичные или повторные; пусто — все. */
+  visitType?: 'first' | 'repeat';
+  /** «Касса за смену»: кабинет или терминал; пусто — все кассы. */
+  registerId?: string;
 }
 
 export interface CashShiftBrief {
@@ -540,7 +546,8 @@ export interface CashShiftBrief {
 
 export interface ReportsApi {
   report(q: ReportQuery): Promise<Report>; // GET /reports/{name}?from&to
-  exportReport(q: ReportQuery): Promise<{ fileName: string; file: Blob }>; // GET /reports/{name}?from&to&format=xlsx (audit_log)
+  /** layout — скрытые столбцы и сортировка с экрана. */
+  exportReport(q: ReportQuery, layout?: ReportLayout): Promise<{ fileName: string; file: Blob }>; // GET /reports/{name}?from&to&format=xlsx (audit_log)
   cashShifts(): Promise<CashShiftBrief[]>; // GET /cash-shifts
   revenuePlan(month: string): Promise<RevenuePlanLine[]>; // GET /revenue-plans/{YYYY-MM}
   saveRevenuePlan(month: string, lines: RevenuePlanLine[]): Promise<void>; // PUT /revenue-plans/{YYYY-MM}

@@ -26,6 +26,8 @@ export interface ReportSection {
   rows: Cell[][];
   /** Строки-группы: выделены, под ними расшифровка. По порядку rows. */
   strong?: boolean[];
+  /** Порядок строк — часть формы (номера статей, группы): сортировать нельзя. */
+  ordered?: boolean;
   total?: Cell[];
   empty?: string;
 }
@@ -48,6 +50,37 @@ export interface Report {
   notes: string[];
   warning?: string;
 }
+
+/** Как пользователь настроил таблицу: какие столбцы скрыл и по какому отсортировал. */
+export interface SectionLayout {
+  hidden?: string[];
+  sort?: { label: string; desc: boolean };
+}
+/** По заголовку таблицы. */
+export type ReportLayout = Record<string, SectionLayout>;
+
+/** Столбец с названием строки не скрывается: без него непонятно, к чему относятся цифры. */
+export function lockedColumns({ columns, total, ordered }: ReportSection): string[] {
+  const at = Math.max(0, total?.findIndex((v) => typeof v === 'string' && v !== '') ?? 0);
+  return columns.slice(ordered ? 0 : at, at + 1).map((c) => c.label);
+}
+
+const isBlank = (v: Cell) => v === null || v === '';
+const compareCells = (a: Cell, b: Cell) => (typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), 'ru', { numeric: true }));
+
+/** Одна функция для экрана и выгрузки: в Excel уходит то, что видно на экране. */
+export function arrangeSection(section: ReportSection, { hidden = [], sort }: SectionLayout = {}): ReportSection {
+  const locked = lockedColumns(section);
+  const shown = section.columns.map((c) => locked.includes(c.label) || !hidden.includes(c.label));
+  const by = section.ordered ? -1 : section.columns.findIndex((c) => c.label === sort?.label);
+  // Пустые значения всегда внизу: прочерк не меньше и не больше числа.
+  const rows = by < 0 ? section.rows : [...section.rows].sort((a, b) => Number(isBlank(a[by])) - Number(isBlank(b[by])) || (isBlank(a[by]) ? 0 : compareCells(a[by], b[by]) * (sort!.desc ? -1 : 1)));
+  const cut = <T>(xs: T[]) => xs.filter((_, i) => shown[i]);
+  return { ...section, columns: cut(section.columns), rows: rows.map(cut), total: section.total && cut(section.total) };
+}
+
+/** Третья касса: киоск, где пациент платит сам. */
+export const KIOSK_REGISTER = { id: 'kiosk', name: 'Терминал самообслуживания' };
 
 /** Отчётов больше, чем помещается в один ряд вкладок, поэтому они разложены по группам. */
 export type ReportGroup = 'money' | 'doctors' | 'patients' | 'stock';
@@ -72,7 +105,7 @@ export const REPORTS: { name: ReportName; label: string; group: ReportGroup; any
   // В финансовом отчёте есть расходы клиники, поэтому право то же, что у раздела «Финансы».
   { name: 'finance', label: 'Финансовый отчёт', group: 'money', anyOf: ['finance.manage'] },
   { name: 'my-output', label: 'Моя выработка', group: 'doctors', anyOf: ['report.own.view'] },
-  { name: 'revenue', label: 'Выручка', group: 'money', anyOf: ['report.clinic.view'] },
+  { name: 'revenue', label: 'Оказанные / оплаченные', group: 'money', anyOf: ['report.clinic.view'] },
   { name: 'plan', label: 'План и факт', group: 'money', anyOf: ['report.clinic.view'] },
   { name: 'doctor-kpi', label: 'Показатели врачей', group: 'doctors', anyOf: ['report.clinic.view'] },
   { name: 'load', label: 'Загрузка', group: 'doctors', anyOf: ['report.clinic.view'] },

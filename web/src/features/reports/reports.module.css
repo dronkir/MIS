@@ -43,3 +43,44 @@
 .strong td {
   font-weight: 600;
 }
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+.sort {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.sort:hover {
+  color: var(--c-primary);
+}
+.menu {
+  margin-bottom: 8px;
+}
+.menu summary {
+  cursor: pointer;
+  color: var(--c-primary);
+}
+.menuList {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 0;
+}
+.menuList label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.service {
+  max-width: 260px;
+}

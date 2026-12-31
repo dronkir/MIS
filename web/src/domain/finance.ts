@@ -20,6 +20,10 @@ export const INCOME_CATEGORIES = ['Взнос собственника', 'Заё
 export const MATERIALS_CATEGORY = 'Материалы';
 export const FEE_CATEGORY = 'Комиссия банка';
 export const PATIENT_CATEGORY = 'Оплаты пациентов';
+/** Доля расходов управляющей компании, которую платит клиника. */
+export const HOLDING_CATEGORY = 'Холдинг';
+/** Вложения в развитие (новая установка, ремонт под кабинет). В расходы на работу клиники не входят: иначе месяц покупки выглядел бы убыточным. */
+export const INVESTMENT_CATEGORY = 'Инвестиционные расходы';
 export const EXPENSE_CATEGORIES = [
   MATERIALS_CATEGORY,
   'Лаборатория',
@@ -30,6 +34,8 @@ export const EXPENSE_CATEGORIES = [
   'Реклама',
   'Связь и программы',
   FEE_CATEGORY,
+  HOLDING_CATEGORY,
+  INVESTMENT_CATEGORY,
   'Выплата собственнику',
   'Прочее',
 ];

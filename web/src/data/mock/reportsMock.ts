@@ -9,7 +9,7 @@ import { createManagerReports, type DoctorKpiSource, type FinanceData } from './
 import { holdsSlot } from '../../domain/appointment';
 import { KPI_LABEL, type KpiMetric } from '../../domain/doctorKpi';
 import { formatKop } from '../../domain/money';
-import { REPORTS, type Cell, type Report, type ReportBreakdown, type ReportColumn, type ReportSection } from '../../domain/reports';
+import { arrangeSection, KIOSK_REGISTER, REPORTS, type Cell, type Report, type ReportBreakdown, type ReportColumn, type ReportSection } from '../../domain/reports';
 import { addDays, clinicParts, durationMin, formatDate, formatMonth, hhmm, monthEnd, monthStart, weekdayMon0 } from '../../domain/time';
 import type { Appointment, CashShift, Employee, IdsKind, Patient, PaymentMethod, Permission, Receipt, RenderedService, RevenuePlanLine, Room, Service, Shift } from '../../domain/types';
 import { ApiError, type ReportQuery, type ReportsApi } from '../contract';
@@ -35,7 +35,7 @@ interface Ctx {
   kpi: DoctorKpiSource;
   discounts: () => DiscountEntry[];
   finance: () => FinanceData;
-  doctorKpi: (from: string, to: string, metric?: KpiMetric) => Omit<Report, 'name' | 'period'>;
+  doctorKpi: (from: string, to: string, metric?: KpiMetric, doctorId?: string) => Omit<Report, 'name' | 'period'>;
 }
 
 /** СБП проходит через тот же терминал, что и карты, и отдельно не считается. */
@@ -116,7 +116,7 @@ export function createReportsMock(ctx: Ctx): ReportsApi {
     const { total, paid, due } = money(list);
     const received = receiptsIn(from, to);
     const kpis: Report['kpis'] = [
-      { label: 'Выручка', value: total, kind: 'money', tone: 'ok' },
+      { label: 'Выручка по оказанным услугам', value: total, kind: 'money', tone: 'ok' },
       { label: 'Из неё оплачено', value: paid, kind: 'money' },
       { label: 'Из неё не оплачено', value: due, kind: 'money', tone: due > 0 ? 'warn' : undefined },
       { label: 'Средний чек визита', value: averageVisit(list), kind: 'money' },
@@ -132,7 +132,7 @@ export function createReportsMock(ctx: Ctx): ReportsApi {
       const all = sum(received, receiptSum);
       const rows = METHOD_CODES.map((m): Cell[] => [METHODS[m], received.filter((r) => r.tenders.some((t) => t.method === m)).length, byMethod(received, m), share(byMethod(received, m), all)]);
       return {
-        title: 'Выручка',
+        title: 'Оказанные и оплаченные услуги',
         kpis,
         notes: [...notes, 'Чек со смешанной оплатой посчитан в каждом своём способе, в итоге — один раз.'],
         sections: [{ title: 'Получено денег по способам оплаты', columns: [col('Способ оплаты', 'text'), col('Чеков', 'int'), col('Получено', 'money', true), col('Доля', 'percent')], rows: rows.sort(desc(2)), total: ['Итого', received.filter((r) => receiptSum(r) > 0).length, all, all > 0 ? 1 : null] }],
@@ -154,13 +154,13 @@ export function createReportsMock(ctx: Ctx): ReportsApi {
     if (by === 'day') rows.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
     else rows.sort(desc(3));
     return {
-      title: 'Выручка',
+      title: 'Оказанные и оплаченные услуги',
       kpis,
       notes,
       sections: [
         {
-          title: `Выручка: ${BY_LABEL[by].toLowerCase()}`,
-          columns: [col(BY_LABEL[by], by === 'day' ? 'date' : 'text'), col('Визитов', 'int'), col('Услуг', 'int'), col('Выручка', 'money', true), col('Доля', 'percent'), col('Оплачено', 'money'), col('Не оплачено', 'money')],
+          title: `Оказано и оплачено: ${BY_LABEL[by].toLowerCase()}`,
+          columns: [col(BY_LABEL[by], by === 'day' ? 'date' : 'text'), col('Визитов', 'int'), col('Услуг', 'int'), col('Оказано', 'money', true), col('Доля', 'percent'), col('Оплачено', 'money'), col('Не оплачено', 'money')],
           rows,
           total: ['Итого', visitsOf(list), sum(list, (r) => r.qty), total, total > 0 ? 1 : null, paid, due],
           empty: 'За этот период услуг не оказано.',
@@ -170,9 +170,10 @@ export function createReportsMock(ctx: Ctx): ReportsApi {
   }
 
   /** Часы смен, занятые визитами, и время, потерянное на неявках. */
-  function loadRows(from: string, to: string, pickKey: (x: { doctorId: string; roomId: string }) => string, label: (id: string) => string) {
-    const visits = visitsIn(from, to);
-    const shifts = groupBy(ctx.shifts().filter((s) => dayOf(s.start) >= from && dayOf(s.start) <= to), pickKey);
+  function loadRows(from: string, to: string, pickKey: (x: { doctorId: string; roomId: string }) => string, label: (id: string) => string, doctorId?: string) {
+    const mine = (x: { doctorId: string }) => !doctorId || x.doctorId === doctorId;
+    const visits = visitsIn(from, to).filter(mine);
+    const shifts = groupBy(ctx.shifts().filter((s) => dayOf(s.start) >= from && dayOf(s.start) <= to && mine(s)), pickKey);
     return [...shifts]
       .map(([k, list]): Cell[] => {
         const own = visits.filter((a) => pickKey(a) === k);
@@ -194,15 +195,15 @@ export function createReportsMock(ctx: Ctx): ReportsApi {
     };
   };
 
-  function load({ from, to }: ReportQuery): Omit<Report, 'name' | 'period'> {
-    const chairs = loadRows(from, to, (x) => x.roomId, (id) => ctx.rooms().find((r) => r.id === id)?.name ?? '—');
-    const doctors = loadRows(from, to, (x) => x.doctorId, doctorName);
+  function load({ from, to, doctorId }: ReportQuery): Omit<Report, 'name' | 'period'> {
+    const chairs = loadRows(from, to, (x) => x.roomId, (id) => ctx.rooms().find((r) => r.id === id)?.name ?? '—', doctorId);
+    const doctors = loadRows(from, to, (x) => x.doctorId, doctorName, doctorId);
     const work = sum(chairs, (r) => Number(r[2]));
     const busy = sum(chairs, (r) => Number(r[3]));
     return {
       title: 'Загрузка кресел и врачей',
       kpis: [
-        { label: 'Загрузка кресел', value: share(busy, work), kind: 'percent', tone: 'ok' },
+        { label: doctorId ? 'Загрузка врача' : 'Загрузка кресел', value: share(busy, work), kind: 'percent', tone: 'ok' },
         { label: 'Свободно', value: work - busy, kind: 'minutes' },
         { label: 'Потеряно на неявках', value: sum(chairs, (r) => Number(r[6])), kind: 'minutes', tone: 'warn' },
       ],
@@ -292,7 +293,7 @@ export function createReportsMock(ctx: Ctx): ReportsApi {
         },
       ],
       warning: mismatch ? `Сумма планов врачей (${formatKop(doctorsPlan)}) не равна плану клиники (${formatKop(planOf()!)}).` : undefined,
-      notes: ['Факт — выручка, та же цифра, что в отчёте «Выручка».', '«Должно быть к сегодня» — доля плана по прошедшим рабочим дням (все дни, кроме воскресенья).'],
+      notes: ['Факт — выручка, та же цифра, что в отчёте «Оказанные / оплаченные».', '«Должно быть к сегодня» — доля плана по прошедшим рабочим дням (все дни, кроме воскресенья).'],
     };
   }
 
@@ -303,51 +304,90 @@ export function createReportsMock(ctx: Ctx): ReportsApi {
     return can('report.clinic.view') ? all : all.slice(0, 1);
   };
 
-  function shiftReport({ shift }: ReportQuery): Omit<Report, 'name'> {
-    const s = shift === undefined ? visibleShifts()[0] : ctx.cashShifts().find((x) => x.number === shift);
-    if (!s) throw new ApiError('NOT_FOUND', 'Смена не найдена.');
-    if (!visibleShifts().includes(s)) throw new ApiError('PERMISSION_DENIED', 'Прошлые смены видит только управляющая.');
+  const shiftOf = (r: MockReceipt) => (r.register ? undefined : r.shift === undefined ? ctx.cashShifts().find((x) => shiftDate(x) === dayOf(r.createdAt)) : ctx.cashShifts().find((x) => x.number === r.shift));
+
+  function shiftReport({ from, to, registerId }: ReportQuery): Omit<Report, 'name'> {
+    const all = can('report.clinic.view');
+    const registers = [...ctx.rooms().map((r) => ({ id: r.id, name: r.name })), KIOSK_REGISTER].filter((x) => !registerId || x.id === registerId);
+    /** У смен до разделения касс кабинета нет: это первая касса. */
+    const registerOf = (s: CashShift) => ctx.rooms().find((r) => r.name === s.roomName)?.id ?? ctx.rooms()[0].id;
+    const inScope = (id: string) => registers.some((x) => x.id === id);
+    const nameOf = (id: string) => registers.find((x) => x.id === id)?.name ?? '—';
+    // Без права на отчёты клиники период не действует: видна только текущая смена.
+    const shifts = visibleShifts().filter((s) => (!all || (shiftDate(s) >= from && shiftDate(s) <= to)) && inScope(registerOf(s)));
     const list = ctx
       .data()
-      .receipts.filter((r) => (r.shift === undefined ? ctx.cashShifts().find((x) => shiftDate(x) === dayOf(r.createdAt)) === s : r.shift === s.number))
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.number.localeCompare(b.number));
-    const total = sum(list, receiptSum);
-    const z = s.zReport;
-    const zTotal = z && sum(METHOD_CODES, (m) => z[m]);
-    const failed = list.filter((r) => r.status !== 'done');
-    const failedSum = sum(failed, receiptSum);
-    const diff = z ? total - zTotal! : null;
-    const explained = diff === failedSum;
+      .receipts.flatMap((r) => {
+        const s = shiftOf(r);
+        if (s ? !shifts.includes(s) : !(r.register && all && inScope(r.register) && dayOf(r.createdAt) >= from && dayOf(r.createdAt) <= to)) return [];
+        return [{ r, s, registerId: s ? registerOf(s) : KIOSK_REGISTER.id }];
+      })
+      .sort((a, b) => a.r.createdAt.localeCompare(b.r.createdAt) || a.r.number.localeCompare(b.r.number));
+    const receipts = list.map((x) => x.r);
+    const total = sum(receipts, receiptSum);
+    const notDone = (rs: Receipt[]) => rs.filter((r) => r.status !== 'done');
+    const numbers = (rs: Receipt[]) => rs.map((r) => `№ ${r.number}`).join(', ');
+    const byShift = shifts.map((s) => {
+      const own = list.filter((x) => x.s === s).map((x) => x.r);
+      const z = s.zReport;
+      const sums = sum(own, receiptSum);
+      const zTotal = z ? sum(METHOD_CODES, (m) => z[m]) : null;
+      return { s, own, z, sums, zTotal, diff: zTotal === null ? null : sums - zTotal };
+    });
+    const closed = byShift.filter((x) => x.diff !== null);
+    const wrong = closed.filter((x) => x.diff !== 0);
+    const problems = [
+      ...wrong.map((x) => `Смена № ${x.s.number}: система и ККТ расходятся на ${formatKop(Math.abs(x.diff!))}. ${x.diff === sum(notDone(x.own), receiptSum) ? `Причина: не пробиты чеки ${numbers(notDone(x.own))}. Оформите чек коррекции.` : 'Чеки системы расхождение не объясняют: сверьте ленту ККТ со списком ниже.'}`),
+      ...byShift.filter((x) => x.diff === null && notDone(x.own).length > 0).map((x) => `Смена № ${x.s.number}: не пробиты на ККТ ${numbers(notDone(x.own))}. Исправьте до закрытия смены, иначе Z-отчёт не сойдётся.`),
+      ...[notDone(list.filter((x) => !x.s).map((x) => x.r))].filter((rs) => rs.length > 0).map((rs) => `${KIOSK_REGISTER.name}: не пробиты чеки ${numbers(rs)}.`),
+    ];
+    const totals = (f: (x: (typeof byShift)[number]) => number | null) => (closed.length > 0 ? sum(closed, (x) => f(x) ?? 0) : null);
+    const single = byShift.length === 1 ? byShift[0].s : undefined;
     return {
       title: 'Касса за смену',
-      period: `Смена № ${s.number}, ${formatDate(s.openedAt)}`,
+      period: all ? `${formatDate(from)} – ${formatDate(to)}` : single ? `Смена № ${single.number}, ${formatDate(single.openedAt)}` : 'Смена не открыта',
       kpis: [
-        { label: 'Принято за смену', value: total, kind: 'money', tone: 'ok' },
-        { label: 'Чеков', value: list.length, kind: 'int' },
-        { label: 'Расхождение с Z-отчётом', value: diff, kind: 'money', tone: diff === null ? undefined : diff === 0 ? 'ok' : 'warn' },
+        { label: 'Принято', value: total, kind: 'money', tone: 'ok' },
+        { label: 'Наличными', value: byMethod(receipts, 'cash'), kind: 'money' },
+        { label: 'Картой', value: byMethod(receipts, 'card'), kind: 'money' },
+        { label: 'Чеков', value: receipts.length, kind: 'int' },
+        { label: 'Расхождение с Z-отчётом', value: totals((x) => x.diff), kind: 'money', tone: closed.length === 0 ? undefined : wrong.length === 0 ? 'ok' : 'warn' },
       ],
-      warning:
-        diff
-          ? `Система и ККТ расходятся на ${formatKop(Math.abs(diff))}. ${explained ? `Причина: не пробиты чеки ${failed.map((r) => `№ ${r.number}`).join(', ')}. Оформите чек коррекции.` : 'Чеки системы расхождение не объясняют: сверьте ленту ККТ со списком ниже.'}`
-          : !z && failed.length > 0
-            ? `Не пробиты на ККТ: ${failed.map((r) => `№ ${r.number}`).join(', ')}. Исправьте до закрытия смены, иначе Z-отчёт не сойдётся.`
-            : undefined,
+      warning: problems.join(' ') || undefined,
       sections: [
         {
-          title: 'Сверка с Z-отчётом',
-          columns: [col('Способ оплаты', 'text'), col('По чекам МиниМис', 'money'), col('По Z-отчёту ККТ', 'money'), col('Расхождение', 'money')],
-          rows: METHOD_CODES.map((m): Cell[] => [METHODS[m], byMethod(list, m), z?.[m] ?? null, z ? byMethod(list, m) - z[m] : null]),
-          total: ['Итого', total, zTotal ?? null, diff],
+          title: 'По кассам',
+          columns: [col('Касса', 'text'), col('Смен', 'int'), col('Чеков', 'int'), ...METHOD_CODES.map((m) => col(METHODS[m], 'money')), col('Принято', 'money', true), col('Из них возвраты', 'money'), col('Не пробито чеков', 'int')],
+          rows: registers
+            // Кассиру чужие кассы не показываем даже нулём: ноль он прочитал бы как «там ничего не приняли».
+            .filter((g) => all || shifts.some((s) => registerOf(s) === g.id))
+            .map((g): Cell[] => {
+              const own = list.filter((x) => x.registerId === g.id).map((x) => x.r);
+              return [g.name, g.id === KIOSK_REGISTER.id ? null : shifts.filter((s) => registerOf(s) === g.id).length, own.length, ...METHOD_CODES.map((m) => byMethod(own, m)), sum(own, receiptSum), sum(own.filter((r) => r.refund), receiptSum), notDone(own).length];
+            }),
+          total: ['Итого', shifts.length, receipts.length, ...METHOD_CODES.map((m) => byMethod(receipts, m)), total, sum(receipts.filter((r) => r.refund), receiptSum), notDone(receipts).length],
         },
         {
-          title: 'Чеки смены',
-          columns: [col('Чек', 'text'), col('Время', 'text'), col('Пациент', 'text'), col('Признак расчёта', 'text'), ...METHOD_CODES.map((m) => col(METHODS[m], 'money')), col('ККТ', 'text')],
-          rows: list.map((r): Cell[] => [r.number, hhmm(r.createdAt), patientName(r.patientId), `${r.refund ? 'Возврат. ' : ''}${[...new Set(r.lines.map((l) => l.attribute))].join(', ')}`, ...METHOD_CODES.map((m) => byMethod([r], m)), r.status === 'done' ? 'Пробит' : 'Не пробит']),
-          total: ['Итого', '', '', '', ...METHOD_CODES.map((m) => byMethod(list, m)), ''],
-          empty: 'Чеков в этой смене ещё нет.',
+          title: 'По сменам: сверка с Z-отчётом',
+          columns: [col('Смена', 'text'), col('Дата', 'date'), col('Касса', 'text'), col('Кассир', 'text'), col('Чеков', 'int'), ...METHOD_CODES.map((m) => col(METHODS[m], 'money')), ...METHOD_CODES.map((m) => col(`${METHODS[m]} по Z`, 'money')), col('Расхождение', 'money')],
+          rows: byShift.map(({ s, own, z, diff }): Cell[] => [`№ ${s.number}${s.closedAt ? '' : ' (открыта)'}`, shiftDate(s), nameOf(registerOf(s)), s.cashier, own.length, ...METHOD_CODES.map((m) => byMethod(own, m)), ...METHOD_CODES.map((m) => z?.[m] ?? null), diff]),
+          total: ['Итого', '', '', '', sum(byShift, (x) => x.own.length), ...METHOD_CODES.map((m) => sum(byShift, (x) => byMethod(x.own, m))), ...METHOD_CODES.map((m) => totals((x) => x.z?.[m] ?? null)), totals((x) => x.diff)],
+          empty: 'За этот период смен не было.',
+        },
+        {
+          title: 'Чеки',
+          columns: [col('Чек', 'text'), col('Дата', 'date'), col('Время', 'text'), col('Касса', 'text'), col('Пациент', 'text'), col('Признак расчёта', 'text'), ...METHOD_CODES.map((m) => col(METHODS[m], 'money')), col('ККТ', 'text')],
+          rows: list.map(({ r, registerId: g }): Cell[] => [r.number, dayOf(r.createdAt), hhmm(r.createdAt), nameOf(g), patientName(r.patientId), `${r.refund ? 'Возврат. ' : ''}${[...new Set(r.lines.map((l) => l.attribute))].join(', ')}`, ...METHOD_CODES.map((m) => byMethod([r], m)), r.status === 'done' ? 'Пробит' : 'Не пробит']),
+          total: ['Итого', '', '', '', '', '', ...METHOD_CODES.map((m) => byMethod(receipts, m)), ''],
+          empty: 'Чеков за этот период нет.',
         },
       ],
-      notes: [`Кассир: ${s.cashier}. Открыта в ${hhmm(s.openedAt)}${s.closedAt ? `, закрыта в ${hhmm(s.closedAt)}` : ', ещё не закрыта: данные Z-отчёта появятся после закрытия'}.`, 'Чек на передачу в долг входит в список с нулевой суммой: денег по нему не получено.'],
+      notes: [
+        'Смена относится к тому дню, когда её открыли.',
+        'Столбцы «по Z» — суммы из Z-отчёта ККТ, рядом с ними суммы по чекам МиниМис. Z-отчёт появляется после закрытия смены. Открытая смена в расхождение не входит.',
+        'Чек на передачу в долг входит в список с нулевой суммой: денег по нему не получено.',
+        ...(all ? [`${KIOSK_REGISTER.name} работает без кассира и смен: его чеки собраны по дате и с Z-отчётом пока не сверяются.`] : []),
+      ],
     };
   }
 
@@ -470,11 +510,11 @@ export function createReportsMock(ctx: Ctx): ReportsApi {
     const def = REPORTS.find((r) => r.name === q.name);
     if (!def) throw new ApiError('NOT_FOUND', 'Такого отчёта нет.');
     if (!def.anyOf.some(can)) throw new ApiError('PERMISSION_DENIED', 'Недостаточно прав для этого отчёта.');
-    if (q.name === 'shift') return { name: q.name, ...shiftReport(q) };
     if (q.name === 'debtors') return { name: q.name, ...debtors() };
     if (!isDate(q.from) || !isDate(q.to) || q.from > q.to) throw new ApiError('VALIDATION', 'Проверьте период отчёта.');
+    if (q.name === 'shift') return { name: q.name, ...shiftReport(q) };
     if (q.name === 'plan') return { name: q.name, period: formatMonth(q.to), ...planReport(q) };
-    const make = { ...manager, 'doctor-kpi': (x: ReportQuery) => ctx.doctorKpi(x.from, x.to, isMetric(x.view) ? x.view : undefined), revenue, load, visits: visitsReport, 'my-output': myOutput, materials: materialsReport }[q.name];
+    const make = { ...manager, 'doctor-kpi': (x: ReportQuery) => ctx.doctorKpi(x.from, x.to, isMetric(x.view) ? x.view : undefined, x.doctorId), revenue, load, visits: visitsReport, 'my-output': myOutput, materials: materialsReport }[q.name];
     return { name: q.name, period: `${formatDate(q.from)} – ${formatDate(q.to)}`, ...make(q) };
   }
 
@@ -488,9 +528,10 @@ export function createReportsMock(ctx: Ctx): ReportsApi {
       return delay(build(q));
     },
 
-    async exportReport(q) {
+    async exportReport(q, layout = {}) {
       require('report.view');
-      const report = build(q);
+      const built = build(q);
+      const report = { ...built, sections: built.sections.map((x) => arrangeSection(x, layout[x.title])) };
       // В выгрузке ФИО, телефоны и деньги: файл уходит из системы, поэтому факт пишется в журнал.
       audit('report.exported', `${report.title}, ${report.period}`);
       return delay({ fileName: `${report.title}, ${report.period}`.replace(/[^\p{L}\p{N} .,№–-]/gu, '') + '.xlsx', file: reportToXlsx(report) });

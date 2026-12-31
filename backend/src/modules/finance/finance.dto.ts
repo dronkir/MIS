@@ -19,6 +19,8 @@ export const EXPENSE_CATEGORIES = [
   'Реклама',
   'Связь и программы',
   FEE_CATEGORY,
+  'Холдинг',
+  'Инвестиционные расходы',
   'Выплата собственнику',
   OTHER_CATEGORY,
 ];

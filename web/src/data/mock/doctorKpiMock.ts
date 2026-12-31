@@ -46,11 +46,11 @@ export function createDoctorKpiMock({ employees, shifts, data }: Ctx) {
     return { of, last };
   };
 
-  function report(from: string, to: string, metric?: KpiMetric): Omit<Report, 'name' | 'period'> {
+  function report(from: string, to: string, metric?: KpiMetric, doctorId?: string): Omit<Report, 'name' | 'period'> {
     const { of, last } = collect(from, to);
     const list = employees()
       .map((e) => ({ e, k: of(e.id) }))
-      .filter(({ e, k }) => !e.dismissed || k.visits.length > 0);
+      .filter(({ e, k }) => (doctorId ? e.id === doctorId : !e.dismissed || k.visits.length > 0));
     const doctor = (id: string) => employees().find((e) => e.id === id);
     const patients = new Map(data().patients.map((p) => [p.id, [p.lastName, p.firstName, p.middleName].filter(Boolean).join(' ')]));
     const patient = (id: string) => patients.get(id) ?? '—';
@@ -72,7 +72,7 @@ export function createDoctorKpiMock({ employees, shifts, data }: Ctx) {
       title,
       columns: [col('Врач', 'text'), col('Специализация', 'text'), ...columns],
       rows: list.map(({ e, k }) => [e.shortName, e.specialty, ...row(k, e)]),
-      total: ['Клиника', '', ...totals],
+      total: [doctorId ? 'Итого' : 'Клиника', '', ...totals],
       empty: 'За этот период приёмов не было.',
     });
     const booked = (p: { visit: KpiVisit }) => data().appointments.some((a) => a.patientId === p.visit.patientId && a.doctorId === p.visit.doctorId && dayOf(a.start) > last && ['booked', 'confirmed'].includes(a.status));
