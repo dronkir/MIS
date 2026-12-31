@@ -141,6 +141,8 @@ export interface Complaint {
 export interface WaitlistEntry {
   id: string;
   patientId: string;
+  /** Из справочника. Нет у задач, внесённых до 30.12.2026. */
+  taskType?: string;
   specialty: string;
   /** Пусто — «любой врач специализации». */
   doctorId?: string;
@@ -154,6 +156,8 @@ export interface WaitlistEntry {
   createdAt: Iso;
   createdBy: string;
   appointmentId?: string;
+  /** Чем закончилась: записан на визит или снят с причиной. */
+  closed?: { at: Iso; by: string; reason?: string; comment?: string; visit?: { appointmentId: string; title: string; start: Iso } };
 }
 
 /** Обязательный текст, который оператор озвучивает после записи. */

@@ -1175,15 +1175,40 @@ export interface WaitlistEntry {
    * Не используется с 29.12.2026: конец периода у старых записей
    */
   period_to: string | null;
+  remove_comment: string | null;
+  /**
+   * Название причины на момент снятия; до 30.12.2026 — свободный текст
+   */
   remove_reason: string | null;
+  remove_reason_id: string | null;
   removed_at: Timestamp | null;
   removed_by: string | null;
   specialty_id: string;
   status: Generated<string>;
   /**
+   * Пусто только у строк, внесённых до 30.12.2026
+   */
+  task_type_id: string | null;
+  /**
    * День, на который нужна запись
    */
   wanted_on: string;
+}
+
+export interface WaitlistRemoveReason {
+  code: string;
+  id: Generated<string>;
+  is_active: Generated<boolean>;
+  name: string;
+  sort_order: Generated<number>;
+}
+
+export interface WaitlistTaskType {
+  code: string;
+  id: Generated<string>;
+  is_active: Generated<boolean>;
+  name: string;
+  sort_order: Generated<number>;
 }
 
 export interface Warehouse {
@@ -1290,5 +1315,7 @@ export interface DB {
   user_role: UserRole;
   user_session: UserSession;
   waitlist_entry: WaitlistEntry;
+  waitlist_remove_reason: WaitlistRemoveReason;
+  waitlist_task_type: WaitlistTaskType;
   warehouse: Warehouse;
 }

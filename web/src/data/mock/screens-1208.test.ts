@@ -63,8 +63,11 @@ describe('Замечания 08.12: жалобы, маркеры, лист ож�
     expect(wl.map((w) => w.date)).toEqual([...wl.map((w) => w.date)].sort());
     expect(wl[0]).not.toHaveProperty('urgency');
     expect(wl.find((w) => w.id === 'w-1')?.doctorName).toBe('Новиков Д. Р.');
+    await api.moveWaitlistDate('w-1', farDay);
+    expect((await api.waitlist()).find((w) => w.id === 'w-1')?.date).toBe(farDay);
+    await expect(api.moveWaitlistDate('w-1', addDays(DEMO_TODAY, -1))).rejects.toMatchObject({ code: 'VALIDATION' });
     await expect(
-      api.addToWaitlist({ patientId: 'p-zaitsev', specialty: 'хирург', doctorId: 'd-orlova', date: DEMO_TODAY }),
+      api.addToWaitlist({ patientId: 'p-zaitsev', taskType: 'Первичный приём', specialty: 'хирург', doctorId: 'd-orlova', date: DEMO_TODAY }),
     ).rejects.toMatchObject({ code: 'VALIDATION' });
 
     await api.createAppointment({
@@ -78,6 +81,7 @@ describe('Замечания 08.12: жалобы, маркеры, лист ож�
       waitlistId: 'w-1',
     });
     expect((await api.waitlist()).some((w) => w.id === 'w-1')).toBe(false);
+    await expect(api.moveWaitlistDate('w-1', farDay)).rejects.toMatchObject({ code: 'INVALID_STATUS' });
   });
 
   it('загрузка месяца считает только визиты, держащие слот, и учитывает фильтр', async () => {

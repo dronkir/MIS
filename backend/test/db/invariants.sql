@@ -350,6 +350,10 @@ BEGIN
     RAISE EXCEPTION 'FAIL: removed from the waitlist without a reason';
   EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 17d: removal needs a reason'; END;
   BEGIN
+    UPDATE waitlist_entry SET remove_comment = 'x' WHERE id = w;
+    RAISE EXCEPTION 'FAIL: removal comment on a waiting entry';
+  EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 17d2: removal details only on a removed entry'; END;
+  BEGIN
     UPDATE waitlist_entry SET status = 'booked' WHERE id = w;
     RAISE EXCEPTION 'FAIL: booked without an appointment';
   EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK 17e: booked entry points to its appointment'; END;

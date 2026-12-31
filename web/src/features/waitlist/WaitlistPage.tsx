@@ -3,14 +3,13 @@ import { Link, useNavigationType, useSearchParams } from 'react-router';
 import { useSession } from '../../app/session';
 import { fatal } from '../../data/connection';
 import { api } from '../../data/api';
-import type { NewWaitlistInput, WaitlistItem } from '../../data/contract';
-import { useDirectory, useOperationalMutation, usePatients, useWaitlist } from '../../data/queries';
+import type { WaitlistItem } from '../../data/contract';
+import { useDirectory, useOperationalMutation, useWaitlist } from '../../data/queries';
 import { formatDate } from '../../domain/time';
 import type { Employee, MarkerDef } from '../../domain/types';
 import {
   Badge,
   Button,
-  Callout,
   Card,
   DoctorName,
   Empty,
@@ -22,22 +21,22 @@ import {
   Segmented,
   SelectField,
   Table,
-  TextArea,
   TextField,
-  useDebounced,
   useToast,
 } from '../../ui';
-import { ANY_DOCTOR, filterWaitlist, type WaitlistFilter } from './filter';
+import { ANY_DOCTOR, BOOKED, filterWaitlist, type WaitlistFilter } from './filter';
 import { parseWaitlistSort, sortWaitlist, WAITLIST_SORTS } from './sort';
-import { draftProblems, draftToInput, WaitlistFields, type WaitlistDraft } from './WaitlistFields';
+import { WaitlistAddForm } from './WaitlistAddForm';
+import { RemoveModal, WaitlistDetails, WaitlistOutcome } from './WaitlistParts';
 import s from './waitlist.module.css';
 
 /** Лист ожидания (замечание 1, новое требование РАС-09). */
 export function WaitlistPage() {
-  const list = useWaitlist();
   const dir = useDirectory();
   const { today } = useSession();
   const [adding, setAdding] = useState(false);
+  // Окно живёт на странице: строка исчезает из списка раньше, чем покажется сообщение.
+  const [removing, setRemoving] = useState<WaitlistItem | null>(null);
   const [url, setUrl] = useSearchParams();
   const navigation = useNavigationType();
   // Роутер меняет адрес с задержкой. Поля живут на своём состоянии, иначе прыгает курсор и теряется быстрый выбор.
@@ -46,6 +45,8 @@ export function WaitlistPage() {
     // Свои изменения пишем через replace; остальное пришло извне, например повторный клик по меню.
     if (navigation !== 'REPLACE') setParams(url);
   }, [url, navigation]);
+  const closed = params.get('view') === 'closed';
+  const list = useWaitlist(true, { scope: closed ? 'closed' : 'open' });
   const sort = parseWaitlistSort(params.get('sort'));
   const setParam = (patch: Record<string, string>) => {
     const next = new URLSearchParams(params);
@@ -57,19 +58,24 @@ export function WaitlistPage() {
     setUrl(next, { replace: true });
   };
 
-  if (list.isLoading || dir.isLoading) return <Loading what="Загружаю лист ожидания" />;
-  if (fatal(list.error) || fatal(dir.error) || !list.data || !dir.data) return <ErrorState error={list.error ?? dir.error} />;
+  if (dir.isLoading) return <Loading what="Загружаю лист ожидания" />;
+  if (fatal(list.error) || fatal(dir.error) || !dir.data) return <ErrorState error={list.error ?? dir.error} />;
   const employees = dir.data.employees;
   const working = employees.filter((e) => !e.dismissed);
+  const all = list.data ?? [];
   const filter: WaitlistFilter = {
     topic: params.get('q') ?? '',
+    taskType: params.get('type') ?? '',
+    outcome: closed ? (params.get('outcome') ?? '') : '',
     specialty: params.get('spec') ?? '',
     doctorId: params.get('doctor') ?? '',
     from: params.get('from') ?? '',
     to: params.get('to') ?? '',
   };
   const filtered = Object.values(filter).some(Boolean);
-  const rows = sortWaitlist(filterWaitlist(list.data, filter, employees), sort);
+  const rows = sortWaitlist(filterWaitlist(all, filter, employees), sort);
+  // В фильтрах и выключенные значения: по ним есть старые задачи.
+  const options = (active: string[], used: (string | undefined)[]) => [...new Set([...active, ...used.filter((x) => x !== undefined)])];
   const picked = working.find((e) => e.id === filter.doctorId);
 
   return (
@@ -82,13 +88,46 @@ export function WaitlistPage() {
           </Button>
         }
       />
-      {adding && <AddForm onDone={() => setAdding(false)} />}
-      {list.data.length === 0 ? (
-        <Empty>В листе ожидания никого нет.</Empty>
+      {adding && (
+        <Card aria-labelledby="wl-add">
+          <h2 id="wl-add">Добавить в лист ожидания</h2>
+          <WaitlistAddForm onDone={() => setAdding(false)} />
+        </Card>
+      )}
+      <Segmented
+        legend="Задачи"
+        options={[
+          { value: 'open', label: 'Открытые' },
+          { value: 'closed', label: 'Закрытые' },
+        ]}
+        value={closed ? 'closed' : 'open'}
+        onChange={(v) => setParam({ view: v === 'closed' ? v : '', outcome: '', from: '', to: '' })}
+      />
+      {!list.data ? (
+        <Loading what="Загружаю лист ожидания" />
+      ) : all.length === 0 ? (
+        <Empty>{closed ? 'Закрытых задач ещё нет.' : 'В листе ожидания никого нет.'}</Empty>
       ) : (
         <>
           <div role="search" aria-label="Фильтры листа ожидания" className={s.filters}>
             <TextField label="Тема или комментарий" type="search" value={filter.topic} onChange={(e) => setParam({ q: e.target.value })} placeholder="Например: пломба" />
+            <SelectField label="Тип задачи" value={filter.taskType} onChange={(e) => setParam({ type: e.target.value })}>
+              <option value="">Все</option>
+              {options(dir.data.waitlistTaskTypes, all.map((w) => w.taskType)).map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </SelectField>
+            {closed && (
+              <SelectField label="Чем закончилась" value={filter.outcome} onChange={(e) => setParam({ outcome: e.target.value })}>
+                <option value="">Любой итог</option>
+                <option value={BOOKED}>Записан на визит</option>
+                <optgroup label="Снят с листа">
+                  {options(dir.data.waitlistRemoveReasons, all.map((w) => w.closed?.reason)).map((t) => (
+                    <option key={t}>{t}</option>
+                  ))}
+                </optgroup>
+              </SelectField>
+            )}
             <SelectField
               label="Специализация"
               value={filter.specialty}
@@ -115,9 +154,9 @@ export function WaitlistPage() {
                   </option>
                 ))}
             </SelectField>
-            <TextField label="Период с" type="date" value={filter.from} onChange={(e) => setParam({ from: e.target.value })} />
+            <TextField label={closed ? 'Закрыта с' : 'Период с'} type="date" value={filter.from} onChange={(e) => setParam({ from: e.target.value })} />
             <TextField
-              label="Период по"
+              label={closed ? 'Закрыта по' : 'Период по'}
               type="date"
               value={filter.to}
               min={filter.from || undefined}
@@ -127,8 +166,8 @@ export function WaitlistPage() {
           </div>
           {filtered && (
             <div className={s.found} role="status">
-              Показано {rows.length} из {list.data.length}
-              <Button variant="ghost" onClick={() => setParam({ q: '', spec: '', doctor: '', from: '', to: '' })}>
+              Показано {rows.length} из {all.length}
+              <Button variant="ghost" onClick={() => setParam({ q: '', type: '', outcome: '', spec: '', doctor: '', from: '', to: '' })}>
                 Сбросить фильтры
               </Button>
             </div>
@@ -137,37 +176,42 @@ export function WaitlistPage() {
           {rows.length === 0 ? (
             <Empty>Под выбранные фильтры никто не подходит.</Empty>
           ) : (
-            <Table caption={`Пациенты, которые ждут записи, ${WAITLIST_SORTS.find((o) => o.value === sort)!.caption}.`}>
+            <Table caption={`${closed ? 'Закрытые задачи' : 'Пациенты, которые ждут записи'}, ${closed && sort === 'date' ? 'последние сверху' : WAITLIST_SORTS.find((o) => o.value === sort)!.caption}.`}>
               <thead>
                 <tr>
                   <th>Пациент</th>
+                  <th>Тип задачи</th>
                   <th>К кому записать</th>
                   <th>Дата</th>
                   <th>Жалоба и комментарий</th>
-                  <th>
-                    <span className="visually-hidden">Действия</span>
-                  </th>
+                  {closed ? (
+                    <th>Чем закончилась</th>
+                  ) : (
+                    <th>
+                      <span className="visually-hidden">Действия</span>
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
                 {rows.map((w) => (
-                  <Row key={w.id} w={w} doctor={employees.find((e) => e.id === w.doctorId)} markers={dir.data!.markers} today={today} />
+                  <Row key={w.id} w={w} doctor={employees.find((e) => e.id === w.doctorId)} markers={dir.data!.markers} today={today} onRemove={() => setRemoving(w)} />
                 ))}
               </tbody>
             </Table>
           )}
         </>
       )}
+      {removing && <RemoveModal w={removing} onClose={() => setRemoving(null)} />}
     </>
   );
 }
 
-function Row({ w, doctor, markers, today }: { w: WaitlistItem; doctor: Employee | undefined; markers: MarkerDef[]; today: string }) {
+function Row({ w, doctor, markers, today, onRemove }: { w: WaitlistItem; doctor: Employee | undefined; markers: MarkerDef[]; today: string; onRemove: () => void }) {
   const toast = useToast();
-  const [removing, setRemoving] = useState(false);
-  const [reason, setReason] = useState('');
-  const remove = useOperationalMutation((a: { reason: string }) => api.removeFromWaitlist(w.id, a.reason));
-  const overdue = w.date < today;
+  const [moveTo, setMoveTo] = useState<string | null>(null);
+  const move = useOperationalMutation((date: string) => api.moveWaitlistDate(w.id, date));
+  const overdue = !w.closed && w.date < today;
   return (
     <tr>
       <td>
@@ -177,6 +221,7 @@ function Row({ w, doctor, markers, today }: { w: WaitlistItem; doctor: Employee 
         <div className={s.muted}>{w.patientPhone}</div>
         <MarkerChips codes={w.markers.filter((m) => m !== 'complaint')} defs={markers} max={3} compact />
       </td>
+      <td>{w.taskType ?? '—'}</td>
       <td>
         <div className={s.doctor}>
           {doctor ? <DoctorName doctor={doctor} today={today} full /> : <b>Любой врач</b>}
@@ -192,116 +237,58 @@ function Row({ w, doctor, markers, today }: { w: WaitlistItem; doctor: Employee 
         )}
       </td>
       <td>
-        {w.complaint && (
-          <div>
-            {w.complaint}
-          </div>
-        )}
-        {w.cancelledVisit && (
-          <>
-            {!w.complaint && <div>{w.cancelledVisit.title}</div>}
-            <div className={s.muted}>Отменён визит {formatDate(w.cancelledVisit.start)}</div>
-          </>
-        )}
-        {w.note && <div className={s.muted}>{w.note}</div>}
-        <div className={s.muted}>
-          Добавил(а) {w.createdBy}, {formatDate(w.createdAt)}
-        </div>
+        <WaitlistDetails w={w} />
       </td>
-      <td className={s.actions}>
-        {removing ? (
-          <>
-            <TextField label="Причина" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Записался сам, передумал…" />
-            <Button
-              disabled={!reason.trim() || remove.isPending}
-              onClick={() => remove.mutate({ reason }, { onSuccess: () => toast.notify('Пациент снят с листа ожидания.'), onError: toast.fail })}
-            >
-              Снять
-            </Button>
-            <Button variant="ghost" onClick={() => setRemoving(false)}>
-              Отмена
-            </Button>
-          </>
-        ) : (
-          <>
-            <LinkButton to={`/booking?waitlist=${w.id}&patient=${w.patientId}&date=${overdue ? today : w.date}`}>
-              Записать
-            </LinkButton>
-            <Button variant="danger" onClick={() => setRemoving(true)}>
-              Снять с листа
-            </Button>
-          </>
-        )}
-      </td>
-    </tr>
-  );
-}
-
-function AddForm({ onDone }: { onDone: () => void }) {
-  const { today } = useSession();
-  const toast = useToast();
-  const [q, setQ] = useState('');
-  const found = usePatients(useDebounced(q));
-  const [patientId, setPatientId] = useState('');
-  const [draft, setDraft] = useState<WaitlistDraft>({ specialty: '', doctorId: '', date: '', note: '' });
-  const [complaint, setComplaint] = useState('');
-  const [submitted, setSubmitted] = useState(false);
-  const add = useOperationalMutation((input: NewWaitlistInput) => api.addToWaitlist(input));
-
-  const problems = [!patientId && 'Выберите пациента.', ...draftProblems(draft, today)].filter(Boolean) as string[];
-
-  const submit = () => {
-    setSubmitted(true);
-    if (problems.length) return;
-    add.mutate(
-      {
-        ...draftToInput(draft),
-        patientId,
-        complaint: complaint.trim() || undefined,
-      },
-      {
-        onSuccess: () => {
-          toast.notify('Пациент добавлен в лист ожидания.');
-          onDone();
-        },
-        onError: toast.fail,
-      },
-    );
-  };
-
-  return (
-    <Card aria-labelledby="wl-add">
-      <h2 id="wl-add">Добавить в лист ожидания</h2>
-      <div className={s.grid}>
-        <div>
-          <TextField label="Пациент: часть ФИО или телефона *" type="search" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
-          <div role="radiogroup" aria-label="Найденные пациенты" className={s.results}>
-            {(found.data ?? []).slice(0, q ? 6 : 0).map((p) => (
-              <label key={p.id} className={`${s.result} ${patientId === p.id ? s.resultSelected : ''}`}>
-                <input type="radio" name="wl-patient" className="visually-hidden" checked={patientId === p.id} onChange={() => setPatientId(p.id)} />
-                <b>{p.fullName}</b> <span className={s.muted}>{p.phone}</span>
-              </label>
-            ))}
-          </div>
-        </div>
-        <WaitlistFields value={draft} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} />
-        <TextArea label="Жалоба со слов пациента" rows={2} value={complaint} onChange={(e) => setComplaint(e.target.value)} />
-      </div>
-      {submitted && problems.length > 0 && (
-        <Callout tone="danger" role="alert">
-          {problems.map((p) => (
-            <span key={p}>{p}</span>
-          ))}
-        </Callout>
+      {w.closed ? (
+        <td>
+          <WaitlistOutcome w={w} />
+        </td>
+      ) : (
+        <td className={s.actions}>
+          {moveTo !== null ? (
+            <>
+              <TextField
+                label="Новая дата"
+                type="date"
+                value={moveTo}
+                min={today}
+                onChange={(e) => setMoveTo(e.target.value)}
+                error={moveTo && moveTo < today ? 'Эта дата уже прошла' : undefined}
+                autoFocus
+              />
+              <Button
+                variant="primary"
+                disabled={!moveTo || moveTo < today || moveTo === w.date || move.isPending}
+                onClick={() =>
+                  move.mutate(moveTo, {
+                    onSuccess: () => {
+                      // Строка может уйти из списка по фильтру периода, поэтому дату называем в сообщении.
+                      toast.notify(`${w.patientName}: дата перенесена на ${formatDate(moveTo)}.`);
+                      setMoveTo(null);
+                    },
+                    onError: toast.fail,
+                  })
+                }
+              >
+                Перенести
+              </Button>
+              <Button variant="ghost" onClick={() => setMoveTo(null)}>
+                Отмена
+              </Button>
+            </>
+          ) : (
+            <>
+              <LinkButton to={`/booking?waitlist=${w.id}&patient=${w.patientId}&date=${overdue ? today : w.date}`}>
+                Записать
+              </LinkButton>
+              <Button onClick={() => setMoveTo(overdue ? '' : w.date)}>Перенести дату</Button>
+              <Button variant="danger" onClick={onRemove}>
+                Снять с листа
+              </Button>
+            </>
+          )}
+        </td>
       )}
-      <div className={s.formActions}>
-        <Button variant="primary" onClick={submit} disabled={add.isPending}>
-          Добавить
-        </Button>
-        <Button variant="ghost" onClick={onDone}>
-          Отмена
-        </Button>
-      </div>
-    </Card>
+    </tr>
   );
 }

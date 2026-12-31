@@ -820,6 +820,70 @@ export interface paths {
         patch: operations["DirectoriesController_setLeadSource"];
         trace?: never;
     };
+    "/api/v1/directories/waitlist-task-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DirectoriesController_waitlistTaskTypes"];
+        put?: never;
+        post: operations["DirectoriesController_addWaitlistTaskType"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/directories/waitlist-task-types/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["DirectoriesController_setWaitlistTaskType"];
+        trace?: never;
+    };
+    "/api/v1/directories/waitlist-remove-reasons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DirectoriesController_waitlistRemoveReasons"];
+        put?: never;
+        post: operations["DirectoriesController_addWaitlistRemoveReason"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/directories/waitlist-remove-reasons/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["DirectoriesController_setWaitlistRemoveReason"];
+        trace?: never;
+    };
     "/api/v1/rosters/{month}": {
         parameters: {
             query?: never;
@@ -1086,6 +1150,22 @@ export interface paths {
         get: operations["WaitlistController_list"];
         put?: never;
         post: operations["WaitlistController_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/waitlist/{id}/date": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WaitlistController_move"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3281,6 +3361,8 @@ export interface components {
             reason: string;
         };
         WaitlistTargetDto: {
+            /** @description Действующий тип задачи из справочника */
+            taskType: string;
             specialty: string;
             /** @description Пусто — любой врач специализации */
             doctorId?: string;
@@ -3312,12 +3394,28 @@ export interface components {
             /** Format: date-time */
             start: string;
         };
+        WaitlistBookedVisitDto: {
+            appointmentId: string;
+            title: string;
+            /** Format: date-time */
+            start: string;
+        };
+        WaitlistClosedDto: {
+            /** Format: date-time */
+            at: string;
+            by: string;
+            reason?: string;
+            comment?: string;
+            visit?: components["schemas"]["WaitlistBookedVisitDto"];
+        };
         WaitlistItemDto: {
             id: string;
             patientId: string;
             patientName: string;
             patientPhone: string;
             markers: components["schemas"]["MarkerCode"][];
+            /** @description Нет у задач, внесённых до 30.12.2026 */
+            taskType?: string;
             specialty: string;
             doctorId?: string;
             doctorName?: string;
@@ -3331,8 +3429,11 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             createdBy: string;
+            closed?: components["schemas"]["WaitlistClosedDto"];
         };
         NewWaitlistEntryDto: {
+            /** @description Действующий тип задачи из справочника */
+            taskType: string;
             specialty: string;
             /** @description Пусто — любой врач специализации */
             doctorId?: string;
@@ -3342,8 +3443,15 @@ export interface components {
             patientId: string;
             complaint?: string;
         };
+        MoveWaitlistEntryDto: {
+            /** Format: date */
+            date: string;
+        };
         RemoveWaitlistEntryDto: {
+            /** @description Действующая причина снятия из справочника */
             reason: string;
+            /** @description Для причины «Другое» обязателен */
+            comment?: string;
         };
         BookingScriptDto: {
             version: number;
@@ -6616,6 +6724,212 @@ export interface operations {
             };
         };
     };
+    DirectoriesController_waitlistTaskTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Типы задач листа ожидания. Вместе с выключенными */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadSourceDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DirectoriesController_addWaitlistTaskType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeadSourceInputDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DirectoriesController_setWaitlistTaskType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActiveDto"];
+            };
+        };
+        responses: {
+            /** @description Включить или выключить */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DirectoriesController_waitlistRemoveReasons: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Причины снятия с листа ожидания. Вместе с выключенными */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadSourceDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DirectoriesController_addWaitlistRemoveReason: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeadSourceInputDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DirectoriesController_setWaitlistRemoveReason: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActiveDto"];
+            };
+        };
+        responses: {
+            /** @description Включить или выключить */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     RosterController_view: {
         parameters: {
             query?: never;
@@ -7261,7 +7575,11 @@ export interface operations {
     };
     WaitlistController_list: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description По умолчанию open. Закрытые — последние 500 */
+                scope?: "open" | "closed" | "all";
+                patientId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -7310,6 +7628,42 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["WaitlistItemDto"];
                 };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    WaitlistController_move: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveWaitlistEntryDto"];
+            };
+        };
+        responses: {
+            /** @description Задача перенесена на другой день */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             401: {
                 headers: {

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SessionProvider } from '../../app/session';
@@ -51,9 +51,9 @@ describe('Лист ожидания: сортировка', () => {
   });
 });
 
-describe('Лист ожидания: фильтры', () => {
-  const set = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const set = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
+describe('Лист ожидания: фильтры', () => {
   it('врач — вместе с «любым» его специализации; фильтры складываются и сбрасываются', async () => {
     open();
     await screen.findByLabelText('Врач', {}, { timeout: 5000 });
@@ -95,5 +95,55 @@ describe('Лист ожидания: фильтры', () => {
     expect(screen.getByLabelText('По врачу')).toBeChecked();
     set('Тема или комментарий', 'брекеты');
     expect(screen.getByText('Под выбранные фильтры никто не подходит.')).toBeInTheDocument();
+  });
+});
+
+describe('Лист ожидания: перенос даты', () => {
+  it('задача встаёт на новое место по дате; прошедший день не принимается', async () => {
+    open();
+    const row = (await screen.findByText(/^Орлов /, { selector: 'a' }, { timeout: 5000 })).closest('tr')!;
+    fireEvent.click(within(row).getByText('Перенести дату'));
+    const date = within(row).getByLabelText('Новая дата');
+    fireEvent.change(date, { target: { value: '2027-02-01' } });
+    expect(within(row).getByText('Перенести')).toBeDisabled();
+    fireEvent.change(date, { target: { value: '2027-02-20' } });
+    fireEvent.click(within(row).getByText('Перенести'));
+    await waitFor(() => expect(surnames().at(-1)).toBe('Орлов'));
+  });
+});
+
+describe('Лист ожидания: снятие и закрытые задачи', () => {
+  it('причина из справочника, для «Другое» нужен комментарий; задача уходит в закрытые с итогом', async () => {
+    open();
+    const row = (await screen.findByText(/^Крылова /, { selector: 'a' }, { timeout: 5000 })).closest('tr')!;
+    fireEvent.click(within(row).getByText('Снять с листа'));
+    const dialog = await screen.findByRole('dialog');
+    const submit = within(dialog).getByRole('button', { name: 'Снять с листа' });
+    expect(submit).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText('Причина *'), { target: { value: 'Другое' } });
+    expect(submit).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText('Комментарий *'), { target: { value: 'Уехала на полгода' } });
+    fireEvent.click(submit);
+    await waitFor(() => expect(surnames()).not.toContain('Крылова'));
+
+    fireEvent.click(screen.getByLabelText('Закрытые'));
+    await waitFor(() => expect(surnames()).toEqual(['Крылова', 'Смирнова', 'Орлов']));
+    expect(screen.getByText('Уехала на полгода')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Чем закончилась'), { target: { value: 'Не дозвонились' } });
+    expect(surnames()).toEqual(['Орлов']);
+    // Период у закрытых — по дню закрытия, а не по дате задачи.
+    fireEvent.change(screen.getByLabelText('Чем закончилась'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Закрыта с'), { target: { value: '2027-02-03' } });
+    fireEvent.change(screen.getByLabelText('Закрыта по'), { target: { value: '2027-02-03' } });
+    expect(surnames()).toEqual(['Смирнова']);
+    fireEvent.click(screen.getByLabelText('Открытые'));
+    await waitFor(() => expect(surnames()).toContain('Борисов'));
+  });
+
+  it('фильтр по типу задачи', async () => {
+    open();
+    await screen.findByLabelText('Тип задачи', {}, { timeout: 5000 });
+    set('Тип задачи', 'Перезвонить пациенту');
+    expect(surnames()).toEqual(['Ершов']);
   });
 });

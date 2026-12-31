@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { useSession } from '../../app/session';
 import { fatal } from '../../data/connection';
@@ -6,6 +6,7 @@ import { api } from '../../data/api';
 import type { PatientSummary } from '../../data/contract';
 import { useDirectory, useOperationalMutation, usePatientSummary, usePlansOf, useReceiptsOf, useTimeline } from '../../data/queries';
 import { ALL_CONSENTS, coveringDoc, docLabel } from '../../domain/consents';
+import { canCall, channelName, remindersLabel, remindersState, unreachable } from '../../domain/contacts';
 import { formatKop } from '../../domain/money';
 import { ageOn, formatDate, formatDayMonth, hhmm } from '../../domain/time';
 import type { ConsentKind, DocumentKind, MarkerCode, Receipt, SubmissionField, TimelineEvent } from '../../domain/types';
@@ -39,11 +40,13 @@ import s from './patient.module.css';
 import { HealthBanner } from '../shared/HealthBanner';
 import { PatientEditForm } from './PatientEditForm';
 import { PatientVisits } from './PatientVisits';
+import { PatientWaitlist } from './PatientWaitlist';
+import { WaitlistAddForm } from '../waitlist/WaitlistAddForm';
 import { PlanExpander } from '../plan/PlanItems';
 import { collectIdsInterventions, useIdsPrint } from '../shared/IdsPrint';
 
-type Tab = 'visits' | 'history' | 'data' | 'docs' | 'plans' | 'payments';
-const TABS: Tab[] = ['visits', 'history', 'data', 'docs', 'plans', 'payments'];
+type Tab = 'visits' | 'waitlist' | 'history' | 'data' | 'docs' | 'plans' | 'payments';
+const TABS: Tab[] = ['visits', 'waitlist', 'history', 'data', 'docs', 'plans', 'payments'];
 type Filter = 'all' | TimelineEvent['type'];
 
 const TYPE_LABEL: Record<TimelineEvent['type'], string> = { visit: 'Визит', payment: 'Оплата', plan: 'План', document: 'Документ' };
@@ -58,8 +61,10 @@ export function PatientCardPage() {
   // Врач и ассистент дополняют данные на приходе; карточку правит тот, кто ведёт запись.
   const canEdit = can('patient.edit') && can('appointment.manage');
   const asked = useSearchParams()[0].get('tab');
-  const [tab, setTab] = useState<Tab>(TABS.find((t) => t === asked && (t !== 'visits' || can('appointment.manage'))) ?? (byPhone ? 'visits' : 'history'));
+  const allowed = (t: Tab) => (t === 'visits' ? can('appointment.manage') : t === 'waitlist' ? can('appointment.create') : true);
+  const [tab, setTab] = useState<Tab>(TABS.find((t) => t === asked && allowed(t)) ?? (byPhone ? 'visits' : 'history'));
   const [editing, setEditing] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   const markerDefs = useDirectory().data?.markers ?? [];
 
   if (summary.isLoading) return <Loading />;
@@ -96,7 +101,7 @@ export function PatientCardPage() {
           </div>
           <div className={s.muted}>
             Источник: {patient.source || '—'} · Пациент с {formatDate(patient.createdAt)} · Напоминания:{' '}
-            {patient.reminderChannel ? (patient.reminderChannel === 'max' ? 'MAX' : 'SMS') : 'нет согласия'}
+            {remindersLabel(patient)}
           </div>
           {!fullCard && (patient.email || patient.representative) && (
             <div className={s.muted}>
@@ -123,6 +128,7 @@ export function PatientCardPage() {
               Записать
             </LinkButton>
           )}
+          {can('appointment.create') && <Button onClick={() => setWaiting(true)}>Добавить в лист ожидания</Button>}
           {canEdit && <Button onClick={() => setEditing(true)}>Изменить данные</Button>}
           {fullCard && <Button onClick={() => window.print()}>Печать</Button>}
         </div>
@@ -130,6 +136,10 @@ export function PatientCardPage() {
 
       <Modal open={editing} title="Данные пациента" onClose={() => setEditing(false)}>
         <PatientEditForm patient={patient} onClose={() => setEditing(false)} />
+      </Modal>
+
+      <Modal open={waiting} title="Добавить в лист ожидания" onClose={() => setWaiting(false)}>
+        {waiting && <WaitlistAddForm patientId={patient.id} onDone={() => setWaiting(false)} />}
       </Modal>
 
       {fullCard && summary.data.submission && tab !== 'data' && (
@@ -147,6 +157,7 @@ export function PatientCardPage() {
           onChange={setTab}
           tabs={[
             ...(can('appointment.manage') ? [{ value: 'visits' as const, label: 'Записи' }] : []),
+            ...(can('appointment.create') ? [{ value: 'waitlist' as const, label: 'Лист ожидания' }] : []),
             { value: 'history', label: 'История' },
             { value: 'data', label: 'Данные' },
             { value: 'docs', label: 'Документы' },
@@ -159,6 +170,7 @@ export function PatientCardPage() {
         {fullCard ? (
           <TabPanel idPrefix="card" value={tab}>
             {tab === 'visits' && <PatientVisits patientId={patient.id} />}
+            {tab === 'waitlist' && <PatientWaitlist patientId={patient.id} onAdd={() => setWaiting(true)} />}
             {tab === 'history' && <History patientId={patient.id} />}
             {tab === 'data' && <PatientData summary={summary.data} />}
             {tab === 'docs' && <Documents summary={summary.data} />}
@@ -274,7 +286,6 @@ function PatientData({ summary }: { summary: PatientSummary }) {
     ...(can('patient.contacts.view')
       ? ([
           ['Адрес регистрации', p.address],
-          ['E-mail', p.email],
         ] as [string, string | undefined][])
       : []),
     ['ИНН', p.inn],
@@ -296,6 +307,7 @@ function PatientData({ summary }: { summary: PatientSummary }) {
           }
         />
       )}
+      {can('patient.contacts.view') && <Channels patient={p} />}
       <Card>
         <dl className={s.dl}>
           {rows.map(([k, v]) => (
@@ -307,6 +319,49 @@ function PatientData({ summary }: { summary: PatientSummary }) {
         </dl>
       </Card>
     </div>
+  );
+}
+
+/** Как с пациентом можно связаться: тем же правилам следуют запись, обзвон и напоминания. */
+function Channels({ patient: p }: { patient: PatientSummary['patient'] }) {
+  const state = remindersState(p);
+  const signed = coveringDoc(p, 'reminders_consent')?.signedAt;
+  const rows: [string, ReactNode][] = [
+    ['Телефон', p.phone || '—'],
+    ['Звонки', canCall(p) ? <Badge tone="ok">Можно звонить</Badge> : <Badge tone="warn">Просил не звонить</Badge>],
+    [
+      'Сообщения',
+      state === 'on' ? (
+        <Badge tone="ok">{channelName(p.reminderChannel)}</Badge>
+      ) : (
+        <Badge tone="warn">{state === 'revoked' ? 'Пациент отказался' : 'Согласия нет, не отправляем'}</Badge>
+      ),
+    ],
+    ['Согласие на напоминания', signed ? `подписано ${formatDate(signed)}${state === 'revoked' ? ', отозвано' : ''}` : 'не подписано'],
+    ['E-mail', p.email ? `${p.email} (письма система не шлёт)` : '—'],
+  ];
+  return (
+    <Card aria-labelledby="channels">
+      <h2 id="channels">Каналы связи</h2>
+      {unreachable(p) && (
+        <Callout tone="warn" title="С пациентом нельзя связаться">
+          <span>Звонить он просил не надо, а согласия на сообщения нет. На ближайшем визите предложите подписать согласие или снимите маркер «Только сообщения».</span>
+        </Callout>
+      )}
+      {state === 'on' && !signed && (
+        <Callout tone="warn" title="Сообщения не уйдут">
+          <span>Канал включён, но согласие на напоминания не подписано. Отметьте подпись на вкладке «Документы».</span>
+        </Callout>
+      )}
+      <dl className={s.dl}>
+        {rows.map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </Card>
   );
 }
 

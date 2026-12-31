@@ -4,6 +4,7 @@ import { api } from '../../data/api';
 import type { AppointmentView, CancelToWaitlist } from '../../data/contract';
 import { useDirectory, useOperationalMutation, useWaitlist } from '../../data/queries';
 import { formatDate, hhmm } from '../../domain/time';
+import { CANCELLED_VISIT_TYPE } from '../../domain/waitlist';
 import { Button, Callout, LinkButton, Modal, SelectField, useToast } from '../../ui';
 import { draftProblems, draftToInput, WaitlistFields, type WaitlistDraft } from '../waitlist/WaitlistFields';
 import s from './backoffice.module.css';
@@ -21,6 +22,7 @@ export function CancelVisitModal({ visit, initialReason = '', onClose }: { visit
   const [edits, setEdits] = useState<Partial<WaitlistDraft>>({});
   // Врач заболел или уволен — ждать именно его незачем, пока сотрудник не выберет сам.
   const draft: WaitlistDraft = {
+    taskType: directory?.waitlistTaskTypes.includes(CANCELLED_VISIT_TYPE) ? CANCELLED_VISIT_TYPE : '',
     specialty: doctor?.specialty ?? '',
     doctorId: doctor && !doctor.dismissed && reason !== 'Болезнь врача' ? doctor.id : '',
     date: '',

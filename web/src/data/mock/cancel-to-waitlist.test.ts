@@ -5,7 +5,7 @@ import type { MiniMisApi } from '../contract';
 
 let api: MiniMisApi;
 let as: (role: RoleCode) => void;
-const wait = { specialty: 'терапевт', doctorId: 'd-orlova', date: '2027-02-10' };
+const wait = { taskType: 'Перенос отменённого визита', specialty: 'терапевт', doctorId: 'd-orlova', date: '2027-02-10' };
 const volkova = async () => (await api.day('2027-02-08')).appointments.find((a) => a.patientId === 'p-volkova' && a.cancelRequestedAt)!;
 
 beforeEach(async () => {

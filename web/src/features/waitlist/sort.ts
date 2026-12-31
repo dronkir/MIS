@@ -22,7 +22,9 @@ const KEY: Record<Exclude<WaitlistSort, 'date'>, (w: WaitlistItem) => string | u
   doctor: (w) => w.doctorName,
 };
 
-const byQueue = (a: WaitlistItem, b: WaitlistItem) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt);
+/** Открытые — в порядке очереди, закрытые — свежие сверху. */
+const byQueue = (a: WaitlistItem, b: WaitlistItem) =>
+  (a.closed && b.closed && Date.parse(b.closed.at) - Date.parse(a.closed.at)) || a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt);
 
 /** По алфавиту; пустые значения («любой врач», тема не указана) в конце. Внутри одинаковых — очередь по дате. */
 export function sortWaitlist(items: WaitlistItem[], sort: WaitlistSort): WaitlistItem[] {

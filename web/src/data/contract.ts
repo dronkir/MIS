@@ -87,6 +87,8 @@ export interface Directory {
   cancelReasons: string[];
   rescheduleReasons: string[];
   leadSources: string[];
+  waitlistTaskTypes: string[];
+  waitlistRemoveReasons: string[];
 }
 
 /** Короткая сводка активной жалобы: сетка и списки показывают метку, текст — карточка. */
@@ -205,8 +207,15 @@ export interface WaitlistItem extends WaitlistEntry {
   markers: MarkerCode[];
 }
 
+/** Открытые — ещё ждут; закрытые — записан или снят (последние 500, свежие сверху). */
+export interface WaitlistQuery {
+  scope?: 'open' | 'closed' | 'all';
+  patientId?: string;
+}
+
 export interface NewWaitlistInput {
   patientId: string;
+  taskType: string;
   specialty: string;
   doctorId?: string;
   date: string;
@@ -215,7 +224,7 @@ export interface NewWaitlistInput {
 }
 
 /** Перенос в лист ожидания вместе с отменой: пациента и услугу сервер берёт из визита. */
-export type CancelToWaitlist = Pick<NewWaitlistInput, 'specialty' | 'doctorId' | 'date' | 'note'>;
+export type CancelToWaitlist = Pick<NewWaitlistInput, 'taskType' | 'specialty' | 'doctorId' | 'date' | 'note'>;
 
 /** Агрегат загрузки для месяца: GET /schedule/load. */
 export interface DayLoad {
@@ -776,6 +785,8 @@ export interface PricelistView {
   /** Вместе с выключенными. */
   cancelReasons: CancelReason[];
   leadSources: LeadSource[];
+  waitlistTaskTypes: LeadSource[];
+  waitlistRemoveReasons: LeadSource[];
   /** Сколько диагнозов МКБ-10 можно выбрать. */
   icd10Count: number;
 }
@@ -796,6 +807,10 @@ export interface PricelistApi {
   setCancelReasonActive(id: string, active: boolean): Promise<void>; // PATCH /directories/cancel-reasons/{id}
   addLeadSource(name: string): Promise<void>; // POST /directories/lead-sources
   setLeadSourceActive(id: string, active: boolean): Promise<void>; // PATCH /directories/lead-sources/{id}
+  addWaitlistTaskType(name: string): Promise<void>; // POST /directories/waitlist-task-types
+  setWaitlistTaskTypeActive(id: string, active: boolean): Promise<void>; // PATCH /directories/waitlist-task-types/{id}
+  addWaitlistRemoveReason(name: string): Promise<void>; // POST /directories/waitlist-remove-reasons
+  setWaitlistRemoveReasonActive(id: string, active: boolean): Promise<void>; // PATCH /directories/waitlist-remove-reasons/{id}
   importIcd10(rows: Icd10Row[]): Promise<{ available: number; added: number; changed: number }>; // POST /directories/icd10/import
 }
 
@@ -846,9 +861,13 @@ export interface MiniMisApi extends AuthApi, BackofficeApi, StaffApi, RosterApi,
   setMarkers(patientId: string, markers: MarkerCode[]): Promise<void>; // PUT /patients/{id}/markers
   addComplaint(patientId: string, text: string): Promise<Complaint>; // POST /patients/{id}/complaints
   resolveComplaint(patientId: string, complaintId: string, reason: string): Promise<void>; // POST /patients/{id}/complaints/{cid}/resolve
-  waitlist(): Promise<WaitlistItem[]>; // GET /waitlist
+  /** Без параметров — открытые. */
+  waitlist(q?: WaitlistQuery): Promise<WaitlistItem[]>; // GET /waitlist
   addToWaitlist(input: NewWaitlistInput): Promise<WaitlistEntry>; // POST /waitlist
-  removeFromWaitlist(id: string, reason: string): Promise<void>; // POST /waitlist/{id}/remove
+  /** Перенести задачу на другой день. */
+  moveWaitlistDate(id: string, date: string): Promise<void>; // POST /waitlist/{id}/date
+  /** Причина — из справочника; для «Другое» комментарий обязателен. */
+  removeFromWaitlist(id: string, reason: string, comment?: string): Promise<void>; // POST /waitlist/{id}/remove
   markDocument(patientId: string, kind: DocumentKind, action: 'sign' | 'scan'): Promise<void>; // POST /patients/{id}/documents
   /** Анкета здоровья: читается в составе карточки (patient.healthForm), пишет только врач. */
   saveHealthForm(patientId: string, answers: HealthAnswers): Promise<void>; // PUT /patients/{id}/health-form

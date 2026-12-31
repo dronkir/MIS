@@ -80,7 +80,7 @@ const range = async (from: string, to: string): Promise<DayGrid[]> =>
   }));
 
 type WaitlistItemDto = components['schemas']['WaitlistItemDto'];
-const toWaiting = (w: WaitlistItemDto) => ({ ...w, patientPhone: maskPhone(w.patientPhone), cancelledVisit: w.cancelledVisit && slotTime(w.cancelledVisit) });
+const toWaiting = (w: WaitlistItemDto) => ({ ...w, patientPhone: maskPhone(w.patientPhone), cancelledVisit: w.cancelledVisit && slotTime(w.cancelledVisit), closed: w.closed && { ...w.closed, visit: w.closed.visit && slotTime(w.closed.visit) } });
 
 type BoardNowDto = components['schemas']['BoardNowDto'];
 const toBoardNow = ({ kind, start, seq, at }: BoardNowDto): BoardNow => {
@@ -113,9 +113,10 @@ const schedule = {
   resolveCancelRequest: (id, accept) => call(http.POST('/api/v1/appointments/{id}/cancel-request', { ...byId(id), body: { accept } })),
   acknowledgeScript: (id, version) => call(http.POST('/api/v1/appointments/{id}/script-ack', { ...byId(id), body: { version } })),
   visitsOf,
-  waitlist: async () => (await call(http.GET('/api/v1/waitlist'))).map(toWaiting),
+  waitlist: async (query) => (await call(http.GET('/api/v1/waitlist', { params: { query } }))).map(toWaiting),
   addToWaitlist: async (input) => toWaiting(await call(http.POST('/api/v1/waitlist', { body: input }))),
-  removeFromWaitlist: (id, reason) => call(http.POST('/api/v1/waitlist/{id}/remove', { ...byId(id), body: { reason } })),
+  moveWaitlistDate: (id, date) => call(http.POST('/api/v1/waitlist/{id}/date', { ...byId(id), body: { date } })),
+  removeFromWaitlist: (id, reason, comment) => call(http.POST('/api/v1/waitlist/{id}/remove', { ...byId(id), body: { reason, comment } })),
 } satisfies Partial<MiniMisApi>;
 
 const patients = {
@@ -155,14 +156,16 @@ const roster: RosterApi = {
 
 const pricelist: PricelistApi = {
   async pricelist() {
-    const [services, categories, cancelReasons, leadSources, icd10] = await Promise.all([
+    const [services, categories, cancelReasons, leadSources, waitlistTaskTypes, waitlistRemoveReasons, icd10] = await Promise.all([
       call(http.GET('/api/v1/services')),
       call(http.GET('/api/v1/service-categories')),
       call(http.GET('/api/v1/directories/cancel-reasons')),
       call(http.GET('/api/v1/directories/lead-sources')),
+      call(http.GET('/api/v1/directories/waitlist-task-types')),
+      call(http.GET('/api/v1/directories/waitlist-remove-reasons')),
       call(http.GET('/api/v1/directories/icd10')),
     ]);
-    return { services, categories, cancelReasons, leadSources, icd10Count: icd10.length };
+    return { services, categories, cancelReasons, leadSources, waitlistTaskTypes, waitlistRemoveReasons, icd10Count: icd10.length };
   },
   createService: (input) => call(http.POST('/api/v1/services', { body: input })),
   updateService: (id, version, input) => call(http.PATCH('/api/v1/services/{id}', { ...byId(id), body: { ...input, version } })),
@@ -179,6 +182,10 @@ const pricelist: PricelistApi = {
   setCancelReasonActive: (id, active) => call(http.PATCH('/api/v1/directories/cancel-reasons/{id}', { ...byId(id), body: { active } })),
   addLeadSource: async (name) => void (await call(http.POST('/api/v1/directories/lead-sources', { body: { name } }))),
   setLeadSourceActive: (id, active) => call(http.PATCH('/api/v1/directories/lead-sources/{id}', { ...byId(id), body: { active } })),
+  addWaitlistTaskType: async (name) => void (await call(http.POST('/api/v1/directories/waitlist-task-types', { body: { name } }))),
+  setWaitlistTaskTypeActive: (id, active) => call(http.PATCH('/api/v1/directories/waitlist-task-types/{id}', { ...byId(id), body: { active } })),
+  addWaitlistRemoveReason: async (name) => void (await call(http.POST('/api/v1/directories/waitlist-remove-reasons', { body: { name } }))),
+  setWaitlistRemoveReasonActive: (id, active) => call(http.PATCH('/api/v1/directories/waitlist-remove-reasons/{id}', { ...byId(id), body: { active } })),
   importIcd10: (rows) => call(http.POST('/api/v1/directories/icd10/import', { body: { rows } })),
 };
 
@@ -314,7 +321,7 @@ const reminders = {
 
 /** Общий справочник экранов. Чего на сервере ещё нет, то пусто: каждый блок добавляет своё. */
 const directory: MiniMisApi['directory'] = async () => {
-  const [rooms, employees, services, icd10, cancelReasons, leadSources, markers, diarySnippets, booking, discountPresets] = await Promise.all([
+  const [rooms, employees, services, icd10, cancelReasons, leadSources, markers, diarySnippets, booking, discountPresets, taskTypes, removeReasons] = await Promise.all([
     call(http.GET('/api/v1/directories/rooms')),
     call(http.GET('/api/v1/directories/doctors')),
     call(http.GET('/api/v1/directories/services')),
@@ -325,6 +332,8 @@ const directory: MiniMisApi['directory'] = async () => {
     call(http.GET('/api/v1/directories/diary-snippets')),
     call(http.GET('/api/v1/directories/booking')),
     call(http.GET('/api/v1/directories/discounts')),
+    call(http.GET('/api/v1/directories/waitlist-task-types')),
+    call(http.GET('/api/v1/directories/waitlist-remove-reasons')),
   ]);
   const reasons = cancelReasons.filter((r) => r.active);
   return {
@@ -335,6 +344,8 @@ const directory: MiniMisApi['directory'] = async () => {
     cancelReasons: reasons.filter((r) => r.forCancel).map((r) => r.name),
     rescheduleReasons: reasons.filter((r) => r.forReschedule).map((r) => r.name),
     leadSources: leadSources.filter((r) => r.active).map((r) => r.name),
+    waitlistTaskTypes: taskTypes.filter((r) => r.active).map((r) => r.name),
+    waitlistRemoveReasons: removeReasons.filter((r) => r.active).map((r) => r.name),
     markers,
     ...booking,
     diarySnippets,

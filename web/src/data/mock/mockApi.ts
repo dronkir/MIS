@@ -14,6 +14,7 @@ import { checkSlot, freeDay, PAST_DATE_TEXT } from '../../domain/schedule';
 import { visitLengthProblem, visitLimit } from '../../domain/services';
 import { settingsError } from '../../domain/sms';
 import { shortNameOf } from '../../domain/staff';
+import { OTHER_REASON, WAITLIST_NOTE_MAX } from '../../domain/waitlist';
 import { addDays, addMinutes, ageOn, clinicParts, durationMin, formatDate, hhmm } from '../../domain/time';
 import type {
   MarkerCode,
@@ -179,16 +180,30 @@ function storeSigned(plan: TreatmentPlan, signedAt: string, recordedBy: string) 
   db.signed.push({ planId: plan.id, estimate: { ...brief, planNumber: plan.number, title: plan.title, patientId: plan.patientId, patientName: fullName(patientById(plan.patientId)), doctorName, recordedBy, stages } });
 }
 
-type WaitlistTarget = Pick<NewWaitlistInput, 'specialty' | 'doctorId' | 'date'>;
+type WaitlistTarget = Pick<NewWaitlistInput, 'taskType' | 'specialty' | 'doctorId' | 'date' | 'note'>;
+const checkNote = (text?: string) => {
+  if ((text?.length ?? 0) > WAITLIST_NOTE_MAX) throw new ApiError('VALIDATION', `Комментарий: не больше ${WAITLIST_NOTE_MAX} знаков.`);
+};
+function checkWaitDate(date: string) {
+  if (!date) throw new ApiError('VALIDATION', 'Укажите дату.');
+  if (date < fx.DEMO_TODAY) throw new ApiError('VALIDATION', 'Эта дата уже прошла. Укажите сегодняшнюю или будущую.');
+}
+function waitingById(id: string) {
+  const w = db.waitlist.find((x) => x.id === id);
+  if (!w) throw new ApiError('NOT_FOUND', 'Запись листа ожидания не найдена.');
+  if (w.status !== 'waiting') throw new ApiError('INVALID_STATUS', 'Пациента уже записали или сняли с листа. Обновите список.');
+  return w;
+}
 function checkWaitlist(input: WaitlistTarget) {
+  if (!pricelist.lists().waitlistTaskTypes.includes(input.taskType)) throw new ApiError('VALIDATION', 'Выберите тип задачи из списка.');
+  checkNote(input.note);
   if (!input.specialty) throw new ApiError('VALIDATION', 'Укажите специализацию.');
   const doctor = staff.doctors().find((e) => e.id === input.doctorId);
   if (doctor?.dismissed) throw new ApiError('VALIDATION', 'Этот врач больше не работает. Выберите другого.');
   if (input.doctorId && doctor?.specialty !== input.specialty) {
     throw new ApiError('VALIDATION', 'Врач не относится к выбранной специализации.');
   }
-  if (!input.date) throw new ApiError('VALIDATION', 'Укажите дату.');
-  if (input.date < fx.DEMO_TODAY) throw new ApiError('VALIDATION', 'Эта дата уже прошла. Укажите сегодняшнюю или будущую.');
+  checkWaitDate(input.date);
 }
 
 function cancel(a: Appointment, reason: string) {
@@ -687,10 +702,11 @@ export const mockApi: MiniMisApi = {
         if (db.waitlist.some((w) => w.status === 'waiting' && w.patientId === a.patientId && w.specialty === waitlist.specialty)) {
           throw new ApiError('ALREADY_WAITING', 'Пациент уже ждёт в листе ожидания к этой специализации.');
         }
-        const { specialty, doctorId, date, note } = waitlist;
+        const { taskType, specialty, doctorId, date, note } = waitlist;
         const w: WaitlistEntry = {
           id: nextId('w'),
           patientId: a.patientId,
+          taskType,
           specialty,
           doctorId,
           date,
@@ -803,6 +819,7 @@ export const mockApi: MiniMisApi = {
     if (waiting) {
       waiting.status = 'booked';
       waiting.appointmentId = a.id;
+      waiting.closed = { at: fx.DEMO_NOW, by: viewer.name };
     }
     return delay(clone(a));
   },
@@ -1048,15 +1065,24 @@ export const mockApi: MiniMisApi = {
     return delay(undefined);
   },
 
-  async waitlist() {
+  async waitlist({ scope = 'open', patientId } = {}) {
     require('appointment.create');
     const items: WaitlistItem[] = db.waitlist
-      .filter((w) => w.status === 'waiting')
+      .filter((w) => (scope === 'all' || (w.status === 'waiting') === (scope === 'open')) && (!patientId || w.patientId === patientId))
       .map((w) => {
         const p = patientById(w.patientId);
-        return { ...clone(w), patientName: fullName(p), patientPhone: p.phone, doctorName: w.doctorId ? employeeName(w.doctorId) : undefined, markers: markersOf(p) };
+        // Визит из листа могли перенести: показываем его нынешнее время.
+        const visit = db.appointments.find((a) => a.id === w.appointmentId);
+        const closed = w.closed && { ...w.closed, visit: visit && { appointmentId: visit.id, title: visit.title, start: visit.start } };
+        return { ...clone(w), closed, patientName: fullName(p), patientPhone: p.phone, doctorName: w.doctorId ? employeeName(w.doctorId) : undefined, markers: markersOf(p) };
       })
-      .sort((x, y) => x.date.localeCompare(y.date) || x.createdAt.localeCompare(y.createdAt));
+      .sort(
+        (x, y) =>
+          Number(x.status !== 'waiting') - Number(y.status !== 'waiting') ||
+          (y.closed?.at ?? '').localeCompare(x.closed?.at ?? '') ||
+          x.date.localeCompare(y.date) ||
+          x.createdAt.localeCompare(y.createdAt),
+      );
     return delay(items);
   },
 
@@ -1069,13 +1095,26 @@ export const mockApi: MiniMisApi = {
     return delay(clone(w));
   },
 
-  async removeFromWaitlist(id, reason) {
+  async moveWaitlistDate(id, date) {
     require('appointment.create');
-    const w = db.waitlist.find((x) => x.id === id);
-    if (!w) throw new ApiError('NOT_FOUND', 'Запись листа ожидания не найдена.');
-    if (w.status !== 'waiting') throw new ApiError('INVALID_STATUS', 'Пациента уже записали или сняли с листа. Обновите список.');
+    const w = waitingById(id);
+    checkWaitDate(date);
+    if (w.date === date) return delay(undefined);
+    audit('waitlist.moved', `запись листа ${w.id}: ${w.date} → ${date}`);
+    w.date = date;
+    return delay(undefined);
+  },
+
+  async removeFromWaitlist(id, reason, comment) {
+    require('appointment.create');
+    const w = waitingById(id);
+    if (!pricelist.lists().waitlistRemoveReasons.includes(reason)) throw new ApiError('VALIDATION', 'Выберите причину из списка.');
+    const text = comment?.trim() || undefined;
+    checkNote(text);
+    if (reason === OTHER_REASON && !text) throw new ApiError('VALIDATION', 'Причина «Другое»: напишите в комментарии, что случилось.');
     w.status = 'removed';
-    w.note = [w.note, `Снят: ${reason}`].filter(Boolean).join(' · ');
+    w.closed = { at: fx.DEMO_NOW, by: viewer.name, reason, comment: text };
+    audit('waitlist.removed', `запись листа ${w.id}: ${reason}`);
     return delay(undefined);
   },
 

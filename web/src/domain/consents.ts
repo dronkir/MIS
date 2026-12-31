@@ -21,19 +21,19 @@ export function docLabel(kind: DocumentKind): string {
   return DOC_LABEL[kind as keyof typeof DOC_LABEL];
 }
 
-export function findDoc(patient: Patient, kind: DocumentKind): PatientDocument | undefined {
+export function findDoc(patient: Pick<Patient, 'documents'>, kind: DocumentKind): PatientDocument | undefined {
   return patient.documents.find((d) => d.kind === kind);
 }
 
 /** Документ, которым закрыто требование. Прежний бланк терапии включал осмотр и консультацию, поэтому закрывает и их. */
-export function coveringDoc(patient: Patient, kind: DocumentKind): PatientDocument | undefined {
+export function coveringDoc(patient: Pick<Patient, 'documents'>, kind: DocumentKind): PatientDocument | undefined {
   const own = findDoc(patient, kind);
   if (own?.signedAt || kind !== 'ids_exam') return own;
   const therapy = findDoc(patient, 'ids_therapy');
   return therapy?.signedAt ? therapy : own;
 }
 
-export function isSigned(patient: Patient, kind: DocumentKind): boolean {
+export function isSigned(patient: Pick<Patient, 'documents'>, kind: DocumentKind): boolean {
   return Boolean(coveringDoc(patient, kind)?.signedAt);
 }
 

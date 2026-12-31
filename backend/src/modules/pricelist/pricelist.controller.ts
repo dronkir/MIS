@@ -169,4 +169,46 @@ export class DirectoriesController {
   setLeadSource(@CurrentActor() actor: Actor, @Id() id: string, @Body() dto: ActiveDto): Promise<void> {
     return this.directories.setLeadSourceActive(actor, id, dto.active);
   }
+
+  @Get('waitlist-task-types')
+  @ApiOkResponse({ type: [LeadSourceDto], description: 'Типы задач листа ожидания. Вместе с выключенными' })
+  waitlistTaskTypes(): Promise<LeadSourceDto[]> {
+    return this.directories.waitlistList('waitlist_task_type');
+  }
+
+  @Post('waitlist-task-types')
+  @RequirePermission('pricelist.manage')
+  @ApiCreatedResponse({ type: IdDto })
+  addWaitlistTaskType(@CurrentActor() actor: Actor, @Body() dto: LeadSourceInputDto): Promise<IdDto> {
+    return this.directories.addWaitlistValue(actor, 'waitlist_task_type', dto.name);
+  }
+
+  @Patch('waitlist-task-types/:id')
+  @HttpCode(204)
+  @RequirePermission('pricelist.manage')
+  @ApiNoContentResponse({ description: 'Включить или выключить' })
+  setWaitlistTaskType(@CurrentActor() actor: Actor, @Id() id: string, @Body() dto: ActiveDto): Promise<void> {
+    return this.directories.setWaitlistValueActive(actor, 'waitlist_task_type', id, dto.active);
+  }
+
+  @Get('waitlist-remove-reasons')
+  @ApiOkResponse({ type: [LeadSourceDto], description: 'Причины снятия с листа ожидания. Вместе с выключенными' })
+  waitlistRemoveReasons(): Promise<LeadSourceDto[]> {
+    return this.directories.waitlistList('waitlist_remove_reason');
+  }
+
+  @Post('waitlist-remove-reasons')
+  @RequirePermission('pricelist.manage')
+  @ApiCreatedResponse({ type: IdDto })
+  addWaitlistRemoveReason(@CurrentActor() actor: Actor, @Body() dto: LeadSourceInputDto): Promise<IdDto> {
+    return this.directories.addWaitlistValue(actor, 'waitlist_remove_reason', dto.name);
+  }
+
+  @Patch('waitlist-remove-reasons/:id')
+  @HttpCode(204)
+  @RequirePermission('pricelist.manage')
+  @ApiNoContentResponse({ description: 'Включить или выключить' })
+  setWaitlistRemoveReason(@CurrentActor() actor: Actor, @Id() id: string, @Body() dto: ActiveDto): Promise<void> {
+    return this.directories.setWaitlistValueActive(actor, 'waitlist_remove_reason', id, dto.active);
+  }
 }

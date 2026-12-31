@@ -18,7 +18,9 @@ const VERSION = { message: 'Обновите расписание и повто�
 const NO_PATIENT = { message: 'Выберите пациента или создайте нового.' };
 const NO_ROOM = { message: 'Кабинет не найден.' };
 const NO_DOCTOR = { message: 'Врач не найден.' };
-const NOTE = { message: 'Комментарий: не больше 500 знаков.' };
+const NOTE_MAX = 2000;
+const NOTE = { message: `Комментарий: не больше ${NOTE_MAX} знаков.` };
+const TASK_TYPE = { message: 'Укажите тип задачи.' };
 
 /** Момент с часовым поясом: без него сервер и рабочее место поймут время по-разному. */
 const IsMoment = () => (target: object, key: string) => {
@@ -162,6 +164,11 @@ export class RescheduleDto extends SlotDto {
 }
 
 export class WaitlistTargetDto {
+  @ApiProperty({ description: 'Действующий тип задачи из справочника' })
+  @IsString(TASK_TYPE)
+  @MinLength(1, TASK_TYPE)
+  taskType!: string;
+
   @ApiProperty()
   @IsString({ message: 'Укажите специализацию.' })
   @MinLength(1, { message: 'Укажите специализацию.' })
@@ -180,7 +187,7 @@ export class WaitlistTargetDto {
   @Trim({ emptyAsUndefined: true })
   @IsOptional()
   @IsString()
-  @MaxLength(500, NOTE)
+  @MaxLength(NOTE_MAX, NOTE)
   note?: string;
 }
 
@@ -197,13 +204,39 @@ export class NewWaitlistEntryDto extends WaitlistTargetDto {
   complaint?: string;
 }
 
+export class MoveWaitlistEntryDto {
+  @ApiProperty({ format: 'date' })
+  @IsDay(WAIT_DATE)
+  date!: string;
+}
+
 export class RemoveWaitlistEntryDto {
-  @ApiProperty()
+  @ApiProperty({ description: 'Действующая причина снятия из справочника' })
   @Trim()
   @IsString({ message: 'Укажите причину.' })
   @MinLength(1, { message: 'Укажите причину.' })
-  @MaxLength(500, { message: 'Причина: не больше 500 знаков.' })
   reason!: string;
+
+  @ApiPropertyOptional({ description: 'Для причины «Другое» обязателен' })
+  @Trim({ emptyAsUndefined: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(NOTE_MAX, NOTE)
+  comment?: string;
+}
+
+export const WAITLIST_SCOPES = ['open', 'closed', 'all'] as const;
+
+export class WaitlistQueryDto {
+  @ApiPropertyOptional({ enum: WAITLIST_SCOPES, description: 'По умолчанию open. Закрытые — последние 500' })
+  @IsOptional()
+  @IsIn(WAITLIST_SCOPES, { message: 'Неизвестный отбор листа ожидания.' })
+  scope?: (typeof WAITLIST_SCOPES)[number];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID(undefined, { message: 'Пациент не найден.' })
+  patientId?: string;
 }
 
 export class SetStatusDto {
@@ -355,12 +388,28 @@ export class CancelledVisitDto {
   @ApiProperty({ format: 'date-time' }) start!: string;
 }
 
+export class WaitlistBookedVisitDto {
+  @ApiProperty() appointmentId!: string;
+  @ApiProperty() title!: string;
+  @ApiProperty({ format: 'date-time' }) start!: string;
+}
+
+/** Чем закончилась задача: записан на визит или снят с причиной. */
+export class WaitlistClosedDto {
+  @ApiProperty({ format: 'date-time' }) at!: string;
+  @ApiProperty() by!: string;
+  @ApiPropertyOptional() reason?: string;
+  @ApiPropertyOptional() comment?: string;
+  @ApiPropertyOptional({ type: WaitlistBookedVisitDto }) visit?: WaitlistBookedVisitDto;
+}
+
 export class WaitlistItemDto {
   @ApiProperty() id!: string;
   @ApiProperty() patientId!: string;
   @ApiProperty() patientName!: string;
   @ApiProperty() patientPhone!: string;
   @ApiProperty({ enum: MARKER_CODES, isArray: true, enumName: 'MarkerCode' }) markers!: MarkerCode[];
+  @ApiPropertyOptional({ description: 'Нет у задач, внесённых до 30.12.2026' }) taskType?: string;
   @ApiProperty() specialty!: string;
   @ApiPropertyOptional() doctorId?: string;
   @ApiPropertyOptional() doctorName?: string;
@@ -371,6 +420,7 @@ export class WaitlistItemDto {
   @ApiProperty({ enum: ['waiting', 'booked', 'removed'] }) status!: 'waiting' | 'booked' | 'removed';
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
   @ApiProperty() createdBy!: string;
+  @ApiPropertyOptional({ type: WaitlistClosedDto }) closed?: WaitlistClosedDto;
 }
 
 export class BookingScriptDto {
