@@ -1,0 +1,117 @@
+@page roster {
+  size: A4 landscape;
+  margin: 8mm;
+}
+.sheet {
+  page: roster;
+  font-family: Arial, 'Liberation Sans', sans-serif;
+  font-size: 8pt;
+  line-height: 1.2;
+  color: #000;
+  /* Без этого браузер не печатает серый фон выходных. */
+  print-color-adjust: exact;
+}
+.head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10mm;
+  margin-bottom: 4mm;
+}
+.head h1 {
+  margin: 0 0 1mm;
+  font-size: 13pt;
+}
+.head p {
+  margin: 0;
+}
+.approval {
+  text-align: right;
+  line-height: 2;
+}
+.table {
+  /* Чуть уже листа: иначе правая рамка обрезается. */
+  width: calc(100% - 0.5mm);
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.table thead {
+  display: table-header-group;
+}
+.table tr {
+  break-inside: avoid;
+}
+.table th,
+.table td {
+  height: 8.5mm;
+  padding: 0;
+  border: 0.2mm solid #777;
+  font-size: 7pt;
+  font-weight: 400;
+  text-align: center;
+  white-space: nowrap;
+}
+.table thead th {
+  height: auto;
+  padding: 0.6mm 0;
+  font-weight: 700;
+}
+.table th span,
+.table td span,
+.table td small {
+  display: block;
+}
+.table td span {
+  font-size: 6.5pt;
+  letter-spacing: -0.2pt;
+}
+.table td small,
+.table th span {
+  font-size: 6pt;
+  font-weight: 400;
+}
+.table .name {
+  width: 31mm;
+  padding: 0.5mm 1mm;
+  font-size: 7.5pt;
+  font-weight: 700;
+  text-align: left;
+  white-space: normal;
+}
+.total {
+  width: 8.5mm;
+}
+.table .sign {
+  width: 21mm;
+  white-space: normal;
+}
+.weekend {
+  background: #e8e8e8;
+}
+.table .changed {
+  outline: 0.5mm solid #000;
+  outline-offset: -0.5mm;
+}
+.legend {
+  margin: 2mm 0 0;
+  font-size: 7.5pt;
+}
+.signs {
+  display: flex;
+  gap: 8mm;
+  margin-top: 8mm;
+  break-inside: avoid;
+}
+.signs small {
+  display: block;
+  margin-top: 0.5mm;
+  padding-left: 20mm;
+  font-size: 6pt;
+}
+.line {
+  display: inline-block;
+  width: 42mm;
+  border-bottom: 0.2mm solid #000;
+}
+.printed {
+  margin-left: auto;
+}

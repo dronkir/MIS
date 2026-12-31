@@ -47,6 +47,8 @@ export type Permission =
   | 'encounter.edit'
   | 'plan.view'
   | 'plan.edit'
+  /** Передать план другому врачу. */
+  | 'plan.transfer'
   | 'payment.create'
   | 'refund.create'
   | 'discount.approve'

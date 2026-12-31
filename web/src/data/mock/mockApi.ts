@@ -99,6 +99,7 @@ const requireOwnVisit = (a: Appointment) => {
 const delay = <T>(value: T): Promise<T> => new Promise((r) => setTimeout(() => r(value), 60));
 
 const shortName = (p: Patient) => `${p.lastName} ${p.firstName[0]}.`;
+const shortOf = (name: string) => name.split(' ').map((w, n) => (n ? `${w[0]}.` : w)).join(' ');
 const initials = (p: Patient) => `${p.lastName} ${p.firstName[0]}.${p.middleName ? ` ${p.middleName[0]}.` : ''}`;
 const fullName = (p: Patient) => [p.lastName, p.firstName, p.middleName].filter(Boolean).join(' ');
 const patientById = (id: string) => {
@@ -933,7 +934,8 @@ export const mockApi: MiniMisApi = {
           at: v.signedAt,
           type: 'plan',
           text: `План лечения № ${plan.number} «${plan.title}»: ${v.revision === 1 ? 'смета подписана пациентом' : `подписано изменение, версия ${v.revision}`}`,
-          who: employeeName(plan.doctorId),
+          // Смету подписывали у того врача, который вёл план тогда.
+          who: shortOf(db.signed.find((x) => x.planId === plan.id && x.estimate.revision === v.revision)!.estimate.doctorName),
           amountKop: v.totalKop,
         });
       }
@@ -1209,7 +1211,7 @@ export const mockApi: MiniMisApi = {
       const found = db.plans.find((x) => x.id === treatment.planId);
       if (!found || found.patientId !== p.id) throw new ApiError('NOT_FOUND', 'План не найден у этого пациента.');
       if (!ACTIVE_PLAN.includes(found.status)) throw new ApiError('PLAN_CLOSED', `План № ${found.number} ${found.status === 'completed' ? 'завершён' : 'отменён'}: начните новое лечение.`);
-      if (found.doctorId !== a.doctorId) throw new ApiError('NOT_TREATING_DOCTOR', `План № ${found.number} ведёт ${employeeName(found.doctorId)}. Начните новое лечение.`);
+      if (found.doctorId !== a.doctorId) throw new ApiError('NOT_TREATING_DOCTOR', `План № ${found.number} ведёт ${employeeName(found.doctorId)}. Начните новое лечение или попросите управляющую передать план.`);
       plan = found;
       next = 'visit';
     } else {
@@ -1455,6 +1457,22 @@ export const mockApi: MiniMisApi = {
       }
     }
     return { added, skipped };
+  },
+
+  async transferPlan(planId, doctorId, reason) {
+    require('plan.transfer');
+    const plan = planToEdit(planId);
+    const why = reason.trim();
+    if (why.length < 3) throw new ApiError('VALIDATION', 'Укажите причину передачи.');
+    const doctor = staff.doctors().find((e) => e.id === doctorId);
+    if (!doctor) throw new ApiError('NOT_FOUND', 'Врач не найден.');
+    if (doctor.dismissed) throw new ApiError('VALIDATION', 'Этот врач больше не работает. Выберите другого.');
+    if (doctorId === plan.doctorId) throw new ApiError('VALIDATION', 'План уже ведёт этот врач.');
+    if (db.appointments.some((a) => a.planId === planId && a.status === 'in_chair')) throw new ApiError('INVALID_STATUS', 'По плану идёт или отложен приём. Сначала закройте его.');
+    const from = employeeName(plan.doctorId);
+    plan.doctorId = doctorId;
+    audit('plan.transferred', `план № ${plan.number}: ${from} → ${doctor.shortName}, причина: ${why}`);
+    return delay(undefined);
   },
 
   async sendPlan(planId, version, email) {

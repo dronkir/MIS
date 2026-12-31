@@ -20,6 +20,7 @@ import {
   SignedEstimateDto,
   StartVisitDto,
   StartVisitResultDto,
+  TransferPlanDto,
   TreatmentPlanDto,
 } from './treatment.dto';
 
@@ -65,6 +66,14 @@ export class PlansController {
   @ApiNoContentResponse()
   addStage(@CurrentActor() actor: Actor, @Id() id: string, @Body() dto: AddPlanStageDto): Promise<void> {
     return this.plans.addStage(actor, id, dto.title);
+  }
+
+  @Post(':id/transfer')
+  @RequirePermission('plan.transfer')
+  @HttpCode(204)
+  @ApiNoContentResponse({ description: 'План ведёт другой врач. Состав, цены и подписи не меняются. По плану идёт приём — 409 INVALID_STATUS' })
+  transfer(@CurrentActor() actor: Actor, @Id() id: string, @Body() dto: TransferPlanDto): Promise<void> {
+    return this.plans.transfer(actor, id, dto);
   }
 
   @Post(':id/agree')
