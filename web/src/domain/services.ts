@@ -1,4 +1,4 @@
-import type { IdsKind, Service } from './types';
+import type { Employee, IdsKind, Service } from './types';
 
 /** Раздел для услуг без категории (старые позиции прейскуранта). */
 export const OTHER_CATEGORY = 'Отдельные услуги';
@@ -30,6 +30,21 @@ const KIND_SPECIALTY: Partial<Record<IdsKind, string>> = { therapy: 'терап�
 
 /** Специализация, к которой обычно записывают на услугу. Гигиену проводит любой врач. Это подсказка: оператор может выбрать другую. */
 export const specialtyFor = (s: Service): string => s.specialty ?? KIND_SPECIALTY[s.idsKind] ?? '';
+
+/** Оказывает ли врач услугу. Пока перечень не ведётся (сервер его ещё не отдаёт), решает специализация. */
+export function provides(doctor: Pick<Employee, 'specialty' | 'serviceIds'>, service: Service): boolean {
+  if (doctor.serviceIds) return doctor.serviceIds.includes(service.id);
+  return !specialtyFor(service) || specialtyFor(service) === doctor.specialty;
+}
+
+/** Работающие врачи, которые оказывают услугу. */
+export const providersOf = (service: Service, doctors: Employee[]): Employee[] => doctors.filter((d) => !d.dismissed && provides(d, service));
+
+/** Чем ограничить поиск свободного времени под услугу. */
+export function slotFilter(services: Service[], doctors: Employee[]): { serviceIds?: string[]; specialty?: string } {
+  if (services.length === 0) return {};
+  return doctors.some((d) => d.serviceIds) ? { serviceIds: services.map((x) => x.id) } : { specialty: specialtyFor(services[0]) || undefined };
+}
 
 /** Визит без известной услуги ищем и записываем на час. */
 export const DEFAULT_VISIT_MIN = 60;

@@ -18,8 +18,8 @@ beforeEach(async () => {
 });
 
 const one = async (date: string, durationMin: number, rest = {}) => (await api.freeDays({ from: date, to: date, durationMin, ...rest }))[0];
-const book = (patientId: string, x: { roomId: string; start: string }, durationMin: number) =>
-  api.createAppointment({ patientId, roomId: x.roomId, start: x.start, durationMin, serviceIds: ['k-01'], title: 'Консультация', source: 'Звонок' });
+const book = (patientId: string, x: { roomId: string; start: string }, durationMin: number, serviceId = 'k-01') =>
+  api.createAppointment({ patientId, roomId: x.roomId, start: x.start, durationMin, serviceIds: [serviceId], title: 'Консультация', source: 'Звонок' });
 
 describe('Свободные дни для записи', () => {
   it('прошедшие дни, прошедшее время и выходные не предлагаются', async () => {
@@ -32,10 +32,10 @@ describe('Свободные дни для записи', () => {
 
   it('любое предложенное время действительно можно занять', async () => {
     for (const [date, durationMin] of [[DEMO_TODAY, 30], ['2027-02-24', 55]] as const) {
-      const d = await one(date, durationMin);
+      const d = await one(date, durationMin, { serviceIds: ['k-02'] });
       expect(d.slots.length).toBeGreaterThan(0);
       const last = d.slots.at(-1)!;
-      await expect(book('p-ershov', last, durationMin)).resolves.toMatchObject({ doctorId: last.doctorId });
+      await expect(book('p-ershov', last, durationMin, 'k-02')).resolves.toMatchObject({ doctorId: last.doctorId });
     }
   });
 

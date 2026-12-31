@@ -2,7 +2,8 @@
  * Сотрудники и пользователи (СОТ, АДМ-01). Сотрудник — человек в штате, пользователь — его личный вход.
  * Записи не удаляются: уволенный остаётся в истории визитов, а его вход блокируется.
  */
-import type { Iso, RoleCode } from './types';
+import { specialtyFor } from './services';
+import type { Iso, RoleCode, Service } from './types';
 
 /** Бухгалтер и руководитель — это роли входа. В штате они заводятся как «другая должность», если вообще в штате. */
 export type Position = Exclude<RoleCode, 'accountant' | 'owner'> | 'other';
@@ -34,6 +35,22 @@ export const ROLE_ACCESS: Record<RoleCode, string> = {
 
 export const BIO_MAX = 300;
 
+/** Аккредитацию проходят не реже раза в пять лет (ч. 3 ст. 69 закона 323-ФЗ). Первые аккредитации прошли в 2016 году. */
+export const ACCREDITATION_YEARS = 5;
+export const ACCREDITATION_FIRST_YEAR = 2016;
+
+/** Известен только год, поэтому точный день окончания не показываем: весь последний год просим сверить дату по свидетельству. */
+export function accreditationState(year: number | undefined, today: string): 'unknown' | 'ok' | 'ends' | 'expired' {
+  if (!year) return 'unknown';
+  const left = year + ACCREDITATION_YEARS - Number(today.slice(0, 4));
+  return left > 0 ? 'ok' : left === 0 ? 'ends' : 'expired';
+}
+
+const HYGIENE_BY = ['терапевт', 'пародонтолог', 'гигиенист'];
+/** Заготовка перечня для нового врача. Управляющая правит её под конкретного человека. */
+export const suggestServices = (specialty: string, services: Service[]): string[] =>
+  services.filter((x) => (specialtyFor(x) ? specialtyFor(x) === specialty : HYGIENE_BY.includes(specialty))).map((x) => x.id);
+
 export interface EmployeeInput {
   lastName: string;
   firstName: string;
@@ -46,6 +63,9 @@ export interface EmployeeInput {
   /** Только для врача (АДМ-02): видны администратору при записи. */
   specialty?: string;
   practiceSince?: number;
+  accreditationYear?: number;
+  /** Услуги, на которые к врачу записывают. */
+  serviceIds?: string[];
   bio?: string;
 }
 

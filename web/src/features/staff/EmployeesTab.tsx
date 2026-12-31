@@ -1,9 +1,13 @@
 import { useState } from 'react';
 import { useSession } from '../../app/session';
-import { api } from '../../data/api';
+import { api, DATA_SOURCE } from '../../data/api';
 import type { IssuedPassword, StaffView } from '../../data/contract';
-import { useStaffMutation } from '../../data/queries';
+import { useDirectory, useStaffMutation } from '../../data/queries';
+import { providersOf } from '../../domain/services';
 import {
+  ACCREDITATION_FIRST_YEAR,
+  ACCREDITATION_YEARS,
+  accreditationState,
   BIO_MAX,
   fullNameOf,
   NEEDS_LOGIN,
@@ -12,6 +16,7 @@ import {
   shortNameOf,
   SPECIALTIES,
   suggestLogin,
+  suggestServices,
   type AccessInput,
   type EmployeeInput,
   type Position,
@@ -22,10 +27,15 @@ import { Badge, Button, Callout, Card, Empty, PhoneField, SelectField, Table, Te
 import s from '../shared/backoffice.module.css';
 import { ReasonModal } from '../shared/ReasonModal';
 import { AccessFields } from './AccessFields';
+import { DoctorServices } from './DoctorServices';
+
+/** Аккредитацию и перечень услуг сервер ещё не хранит: на настоящих данных эти поля не показываем, чтобы ввод не терялся. */
+const DOCTOR_EXTRA = DATA_SOURCE === 'demo';
 
 export function EmployeesTab({ view, onIssued, onGrant }: { view: StaffView; onIssued: (p: IssuedPassword) => void; onGrant: (employeeId: string) => void }) {
   const toast = useToast();
-  const { user } = useSession();
+  const { user, today } = useSession();
+  const dir = useDirectory().data;
   const [q, setQ] = useState('');
   const [showDismissed, setShowDismissed] = useState(false);
   /** undefined — форма закрыта, 'new' — новый сотрудник. */
@@ -36,6 +46,12 @@ export function EmployeesTab({ view, onIssued, onGrant }: { view: StaffView; onI
 
   const account = (id: string) => view.users.find((u) => u.employeeId === id);
   const noLogin = view.employees.filter((e) => !e.dismissedAt && NEEDS_LOGIN.includes(e.position) && !account(e.id));
+  const doctors = DOCTOR_EXTRA ? view.employees.filter((e) => !e.dismissedAt && e.position === 'doctor') : [];
+  const bookable = (dir?.services ?? []).filter((x) => !x.archived && x.durationMin > 0);
+  const uncovered = DOCTOR_EXTRA ? bookable.filter((x) => providersOf(x, dir!.employees).length === 0) : [];
+  const accreditation = doctors.filter((e) => accreditationState(e.accreditationYear, today) !== 'ok');
+  const accreditationText = (e: StaffMember) =>
+    ({ unknown: 'год не указан', ends: `последняя в ${e.accreditationYear} году, срок заканчивается в этом году`, expired: `последняя в ${e.accreditationYear} году, срок истёк`, ok: '' })[accreditationState(e.accreditationYear, today)];
   const needle = q.trim().toLowerCase();
   const rows = view.employees
     .filter((e) => (showDismissed || !e.dismissedAt) && `${fullNameOf(e)} ${positionText(e)} ${e.phone}`.toLowerCase().includes(needle))
@@ -58,6 +74,21 @@ export function EmployeesTab({ view, onIssued, onGrant }: { view: StaffView; onI
       {noLogin.length > 0 && (
         <Callout tone="warn" title="Нет своего входа">
           Если человек работает под чужим логином, журнал действий недостоверен: {noLogin.map(shortNameOf).join(', ')}
+        </Callout>
+      )}
+      {accreditation.length > 0 && (
+        <Callout tone="warn" title="Проверьте аккредитацию врачей">
+          <span>Её проходят не реже раза в {ACCREDITATION_YEARS} лет, без неё врач не может вести приём.</span>
+          {accreditation.map((e) => (
+            <span key={e.id}>
+              {shortNameOf(e)}: {accreditationText(e)}
+            </span>
+          ))}
+        </Callout>
+      )}
+      {uncovered.length > 0 && (
+        <Callout tone="warn" title={`Услуги, которые никто не оказывает: ${uncovered.length}`}>
+          <span>Записать на них нельзя. Отметьте их у нужного врача: {uncovered.map((x) => x.name).join('; ')}</span>
         </Callout>
       )}
       {form && <EmployeeForm key={form} view={view} employee={editing} onIssued={onIssued} onDone={() => setForm(undefined)} />}
@@ -89,7 +120,14 @@ export function EmployeesTab({ view, onIssued, onGrant }: { view: StaffView; onI
                       </span>
                     )}
                   </td>
-                  <td>{positionText(e)}</td>
+                  <td>
+                    {positionText(e)}
+                    {DOCTOR_EXTRA && e.position === 'doctor' && !e.dismissedAt && (
+                      <span className={s.muted}>
+                        Услуг: {bookable.filter((x) => e.serviceIds?.includes(x.id)).length} из {bookable.length} · аккредитация {e.accreditationYear ?? 'не указана'}
+                      </span>
+                    )}
+                  </td>
                   <td>
                     {e.phone}
                     {e.email && <span className={s.muted}>{e.email}</span>}
@@ -157,6 +195,7 @@ export function EmployeesTab({ view, onIssued, onGrant }: { view: StaffView; onI
 
 function EmployeeForm({ view, employee, onIssued, onDone }: { view: StaffView; employee?: StaffMember; onIssued: (p: IssuedPassword) => void; onDone: () => void }) {
   const toast = useToast();
+  const { today } = useSession();
   const [f, setF] = useState({
     lastName: employee?.lastName ?? '',
     firstName: employee?.firstName ?? '',
@@ -167,8 +206,13 @@ function EmployeeForm({ view, employee, onIssued, onDone }: { view: StaffView; e
     email: employee?.email ?? '',
     specialty: employee?.specialty ?? '',
     practiceSince: employee?.practiceSince ? String(employee.practiceSince) : '',
+    accreditationYear: employee?.accreditationYear ? String(employee.accreditationYear) : '',
+    serviceIds: employee?.serviceIds ?? ([] as string[]),
     bio: employee?.bio ?? '',
   });
+  const services = (useDirectory().data?.services ?? []).filter((x) => x.durationMin > 0);
+  /** У нового врача перечень следует за специализацией, пока управляющая его не правила. */
+  const [servicesTouched, setServicesTouched] = useState(Boolean(employee?.serviceIds));
   const set = (patch: Partial<typeof f>) => setF((x) => ({ ...x, ...patch }));
   const [withLogin, setWithLogin] = useState(false);
   /** Пока управляющая не правила логин и роли сама, они следуют за ФИО и должностью. */
@@ -184,7 +228,12 @@ function EmployeeForm({ view, employee, onIssued, onDone }: { view: StaffView; e
   const submit = () => {
     if (!f.position) return;
     save.mutate(
-      { ...f, position: f.position, practiceSince: f.practiceSince ? Number(f.practiceSince) : undefined },
+      {
+        ...f,
+        position: f.position,
+        practiceSince: f.practiceSince ? Number(f.practiceSince) : undefined,
+        accreditationYear: f.accreditationYear ? Number(f.accreditationYear) : undefined,
+      },
       {
         onSuccess: (issued) => {
           toast.notify(employee ? 'Данные сотрудника сохранены.' : f.position === 'doctor' ? 'Врач добавлен. Чтобы к нему записывать, поставьте смены в разделе «График и табель».' : 'Сотрудник добавлен.');
@@ -226,18 +275,40 @@ function EmployeeForm({ view, employee, onIssued, onDone }: { view: StaffView; e
         {f.position === 'other' && <TextField label="Название должности *" value={f.jobTitle} onChange={(e) => set({ jobTitle: e.target.value })} />}
         {f.position === 'doctor' && (
           <>
-            <SelectField label="Специализация *" value={f.specialty} onChange={(e) => set({ specialty: e.target.value })}>
+            <SelectField label="Специализация *" value={f.specialty} onChange={(e) => set({ specialty: e.target.value, ...(!servicesTouched && { serviceIds: suggestServices(e.target.value, services) }) })}>
               <option value="">— выберите —</option>
               {SPECIALTIES.map((x) => (
                 <option key={x}>{x}</option>
               ))}
             </SelectField>
             <TextField label="Год начала практики" type="number" value={f.practiceSince} onChange={(e) => set({ practiceSince: e.target.value })} hint="По нему считается стаж." />
+            {DOCTOR_EXTRA && (
+              <TextField
+                label="Год аккредитации"
+                type="number"
+                min={ACCREDITATION_FIRST_YEAR}
+                max={Number(today.slice(0, 4))}
+                value={f.accreditationYear}
+                onChange={(e) => set({ accreditationYear: e.target.value })}
+                hint={f.accreditationYear.length === 4 ? `Пройти снова нужно в ${Number(f.accreditationYear) + ACCREDITATION_YEARS} году.` : 'Год последней аккредитации.'}
+              />
+            )}
           </>
         )}
       </div>
       {f.position === 'doctor' && (
         <TextArea label="Описание для администратора" rows={2} maxLength={BIO_MAX} value={f.bio} onChange={(e) => set({ bio: e.target.value })} hint={`${f.bio.length} из ${BIO_MAX}`} />
+      )}
+      {DOCTOR_EXTRA && f.position === 'doctor' && (
+        <DoctorServices
+          services={services}
+          value={f.serviceIds}
+          onChange={(serviceIds) => {
+            setServicesTouched(true);
+            set({ serviceIds });
+          }}
+          onSuggest={f.specialty ? () => set({ serviceIds: suggestServices(f.specialty, services) }) : undefined}
+        />
       )}
       {!employee && f.position && (
         <>

@@ -784,6 +784,7 @@ function WeekDoctorCard({
       <DoctorName doctor={doctor} today={today} />
       <span className={s.visitMeta}>
         {doctor.specialty}, {experienceText(doctor.practiceSince, today)}
+        {doctor.accreditationYear ? `, аккредитация ${doctor.accreditationYear} г.` : ""}
       </span>
       {doctor.bio && <span className={s.rules}>{doctor.bio}</span>}
     </div>

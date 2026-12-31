@@ -2,18 +2,18 @@ import { holdsSlot } from '../../domain/appointment';
 import { type CabinetInfo, type CabinetOffer, type CabinetSlot, COMPLAINT_MAX, HORIZON_DAYS, isUpcoming, MAX_UPCOMING, type NewPersonInput, offeredSlots, soon } from '../../domain/cabinet';
 import { phoneDigits } from '../../domain/masks';
 import { checkSlot, freeDay } from '../../domain/schedule';
-import { specialtyFor } from '../../domain/services';
+import { provides } from '../../domain/services';
 import { addDays, addMinutes, ageOn, clinicParts, overlaps } from '../../domain/time';
-import type { Appointment, Employee, Patient, RoomBlock, Shift } from '../../domain/types';
+import type { Appointment, Employee, Patient, RoomBlock, Service, Shift } from '../../domain/types';
 import { ApiError } from '../contract';
 import * as fx from './fixtures';
 
 /** На что пациент записывается сам. Лечение по плану назначает врач, его записывает персонал. */
-const OFFERS: { id: string; serviceId: string; title: string; hint: string; urgent?: boolean; /** Название визита, если оно не совпадает с услугой. */ visit?: string; kioskOnly?: boolean; specialties?: string[] }[] = [
-  { id: 'soonest', serviceId: 'k-01', title: 'Осмотр врача', hint: 'Терапевт или хирург, кто раньше свободен', visit: 'Осмотр врача', kioskOnly: true, specialties: ['терапевт', 'хирург'] },
-  { id: 'pain', serviceId: 'k-01', title: 'Болит зуб', hint: 'Осмотр врача в ближайшее свободное время', visit: 'Острая боль, осмотр', urgent: true, specialties: ['терапевт', 'хирург'] },
+const OFFERS: { id: string; serviceId: string; title: string; hint: string; urgent?: boolean; /** Название визита, если оно не совпадает с услугой. */ visit?: string; kioskOnly?: boolean; /** Подойдёт и врач, который оказывает эту услугу: визит запишется на неё. */ orServiceId?: string }[] = [
+  { id: 'soonest', serviceId: 'k-01', title: 'Осмотр врача', hint: 'Терапевт или хирург, кто раньше свободен', visit: 'Осмотр врача', kioskOnly: true, orServiceId: 'k-02' },
+  { id: 'pain', serviceId: 'k-01', title: 'Болит зуб', hint: 'Осмотр врача в ближайшее свободное время', visit: 'Острая боль, осмотр', urgent: true, orServiceId: 'k-02' },
   { id: 'therapist', serviceId: 'k-01', title: 'Консультация терапевта', hint: 'Осмотр и план лечения. Если вы у нас впервые, начните с неё' },
-  { id: 'hygiene', serviceId: 'k-07', title: 'Профессиональная чистка', hint: 'Снятие камня и налёта', specialties: ['терапевт'] },
+  { id: 'hygiene', serviceId: 'k-07', title: 'Профессиональная чистка', hint: 'Снятие камня и налёта' },
   { id: 'surgeon', serviceId: 'k-02', title: 'Консультация хирурга', hint: 'Удаление зубов, имплантация' },
   { id: 'ortho', serviceId: 'k-03', title: 'Консультация ортопеда', hint: 'Коронки, протезы, виниры' },
 ];
@@ -41,11 +41,11 @@ export function createSelfBooking({ via, leadMin, kiosk = false, db, shifts, blo
   const offer = (id: string) => {
     const o = OFFERS.find((x) => x.id === id) ?? fail('NOT_FOUND', 'На эту услугу запись онлайн закрыта.');
     const service = fx.services.find((x) => x.id === o.serviceId && !x.archived) ?? fail('NOT_FOUND', 'На эту услугу запись онлайн закрыта.');
-    return { ...o, service, specialties: o.specialties ?? [specialtyFor(service)] };
+    return { ...o, service, services: [service, ...fx.services.filter((x) => x.id === o.orServiceId && !x.archived)] };
   };
   const working = () => doctors().filter((d) => !d.dismissed);
 
-  const doctorsFor = (o: { specialties: string[] }) => new Set(working().filter((d) => o.specialties.includes(d.specialty)).map((d) => d.id));
+  const doctorsFor = (o: { services: Service[] }) => new Set(working().filter((d) => o.services.some((x) => provides(d, x))).map((d) => d.id));
 
   const free = (minutes: number, doctorIds: Set<string>, moving?: Appointment) => {
     const out = [];
@@ -151,6 +151,8 @@ export function createSelfBooking({ via, leadMin, kiosk = false, db, shifts, blo
       const end = addMinutes(slot.start, minutes);
       noSelfOverlap(p.id, slot.start, end);
       const roomId = place(slot, minutes, doctorsFor(o));
+      const doctor = working().find((d) => d.id === slot.doctorId)!;
+      const service = o.services.find((x) => provides(doctor, x)) ?? o.service;
       const a: Appointment = {
         id: nextId('a'),
         patientId: p.id,
@@ -159,8 +161,8 @@ export function createSelfBooking({ via, leadMin, kiosk = false, db, shifts, blo
         start: slot.start,
         end,
         ...freshStatus(slot.start),
-        title: o.visit ?? o.service.name,
-        serviceIds: [o.service.id],
+        title: o.visit ?? service.name,
+        serviceIds: [service.id],
         source: via.source,
         firstVisit: !db.appointments.some((x) => x.patientId === p.id && x.status === 'completed'),
         createdBy: via.actor,

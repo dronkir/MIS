@@ -7,7 +7,7 @@ import { useAppointment, useDay, useDirectory, useFreeDays, useOperationalMutati
 import { renderScript } from '../../domain/script';
 import { formatKop } from '../../domain/money';
 import { checkSlot, nextFreeSlots, PAST_DATE_TEXT, type FreeSlot } from '../../domain/schedule';
-import { DEFAULT_VISIT_MIN, OTHER_CATEGORY, specialtyFor, visitLengthProblem, visitLimit } from '../../domain/services';
+import { DEFAULT_VISIT_MIN, OTHER_CATEGORY, provides, providersOf, slotFilter, visitLengthProblem, visitLimit } from '../../domain/services';
 import { addDays, clinicIso, clinicParts, durationMin, formatDate, formatDay, formatDayMonth, hhmm } from '../../domain/time';
 import {
   Button,
@@ -141,12 +141,15 @@ export function BookingPage() {
       ? nextFreeSlots(shift.doctorId, start, durationMinutes, day.data.appointments.filter((a) => a.id !== rescheduleId), day.data.shifts, day.data.blocks)
       : [];
   const service = services.find((x) => x.id === chosen?.serviceId);
-  const needed = service ? specialtyFor(service) : '';
+  const visitServices = moving ? services.filter((x) => moving.serviceIds.includes(x.id)) : service ? [service] : [];
+  const employees = dir.data?.employees ?? [];
+  const filter = slotFilter(visitServices, employees);
+  const able = visitServices.length > 0 ? providersOf(visitServices[0], employees) : [];
   // При переносе к тому же врачу спрашивать не о чем: к нему уже записали.
-  const mismatch = Boolean(doctor && needed && doctor.specialty !== needed && doctor.id !== original.data?.doctorId);
-  const pairKey = `${service?.id}:${doctor?.id}`;
+  const mismatch = Boolean(doctor && visitServices.some((x) => !provides(doctor, x)) && doctor.id !== original.data?.doctorId);
+  const pairKey = `${visitServices.map((x) => x.id).join()}:${doctor?.id}`;
   const [agreedPair, setAgreedPair] = useState('');
-  const others = useFreeDays({ from: past ? today : date, to: addDays(past ? today : date, 30), durationMin: durationMinutes, specialty: needed }, mismatch && !lengthProblem);
+  const others = useFreeDays({ from: past ? today : date, to: addDays(past ? today : date, 30), durationMin: durationMinutes, ...filter }, mismatch && !lengthProblem);
   const nearest = (others.data ?? []).filter((d) => d.slots.length > 0).slice(0, 3);
   const takeSlot = (x: FreeSlot) => {
     const p = clinicParts(x.start);
@@ -158,14 +161,14 @@ export function BookingPage() {
   const minutesLeft = shift ? durationMin(start, shift.end) : 0;
 
   const create = useOperationalMutation(api.createAppointment);
-  const move = useOperationalMutation((a: { version: number }) => api.reschedule(rescheduleId, roomId, start, durationMinutes, a.version, moveReason));
+  const move = useOperationalMutation((a: { version: number }) => api.reschedule(rescheduleId, roomId, start, durationMinutes, a.version, moveReason, mismatch));
 
   const problems = [
     !patientId && 'Выберите пациента или создайте нового.',
     !chosen && !rescheduleId && 'Выберите услугу.',
     !picked && 'Выберите время и кабинет.',
     lengthProblem,
-    mismatch && agreedPair !== pairKey && `Для услуги нужен ${needed}, а в этом слоте ${doctor?.specialty}. Выберите другое время или подтвердите запись.`,
+    mismatch && agreedPair !== pairKey && `${doctor?.shortName} не оказывает эту услугу. Выберите другое время или подтвердите запись.`,
     rescheduleId && !moveReason && 'Укажите причину переноса.',
     past && PAST_DATE_TEXT,
     // День ещё загружается: без проверки смены и занятости записывать нельзя.
@@ -212,6 +215,7 @@ export function BookingPage() {
         source,
         complaint: complaint.trim() ? { text: complaint } : undefined,
         waitlistId: fromWaitlist?.id,
+        otherDoctor: mismatch,
         planId: serviceKey.startsWith('plan:') ? planOfItem(serviceKey.slice(5))?.id : undefined,
       },
       { onSuccess: (a) => showScript(a.id, a.firstVisit), onError: toast.fail },
@@ -288,11 +292,11 @@ export function BookingPage() {
             </div>
             {searching && (
               <SlotSearch
-                key={needed}
+                key={visitServices.map((x) => x.id).join()}
                 from={past ? today : date}
                 today={today}
                 minutes={durationMinutes}
-                specialty={needed}
+                filter={filter}
                 movingId={rescheduleId || undefined}
                 doctors={dir.data.employees}
                 rooms={dir.data.rooms}
@@ -343,7 +347,8 @@ export function BookingPage() {
             />
             {(chosen || rescheduleId) && <DurationField key={serviceKey} value={durationMinutes} limit={limit} onChange={setMinutes} />}
             {mismatch && (
-              <Callout tone="warn" role="alert" title={`Для этой услуги нужен ${needed}, а в выбранное время принимает ${doctor!.specialty}`}>
+              <Callout tone="warn" role="alert" title={`В выбранное время принимает ${doctor!.shortName}: этой услуги нет в перечне врача`}>
+                {able.length > 0 && <span>Оказывают: {able.map((e) => e.shortName).join(', ')}.</span>}
                 {nearest.length > 0 ? (
                   <span className={s.suggest}>
                     Ближайшее подходящее время:
@@ -354,7 +359,7 @@ export function BookingPage() {
                     ))}
                   </span>
                 ) : (
-                  !others.isLoading && <span>Свободного времени у врача «{needed}» на 30 дней вперёд нет.</span>
+                  !others.isLoading && <span>{able.length > 0 ? 'Свободного времени у них на 30 дней вперёд нет.' : 'Ни один врач эту услугу не оказывает. Перечень врача меняет управляющая в разделе «Сотрудники».'}</span>
                 )}
                 <label className={s.checkRow}>
                   <input type="checkbox" checked={agreedPair === pairKey} onChange={(e) => setAgreedPair(e.target.checked ? pairKey : '')} />
