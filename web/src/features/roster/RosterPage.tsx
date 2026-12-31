@@ -11,6 +11,7 @@ import { ApproveModal } from './ApproveModal';
 import { ChangeModal } from './ChangeModal';
 import s from './roster.module.css';
 import { RosterGrid } from './RosterGrid';
+import { type RosterForm, useRosterPrint } from './RosterPrint';
 
 /** ГРФ: график месяца, который после утверждения становится табелем. Черновик ведёт, утверждает и правит табель управляющая. */
 export function RosterPage() {
@@ -20,6 +21,7 @@ export function RosterPage() {
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(params.month ?? '') ? params.month! : today.slice(0, 7);
   const roster = useRoster(month);
   const dir = useDirectory();
+  const sheet = useRosterPrint();
   const [editing, setEditing] = useState<{ employeeId: string; date: string }>();
   const [filling, setFilling] = useState(false);
   const [approving, setApproving] = useState(false);
@@ -36,6 +38,7 @@ export function RosterPage() {
   const roomName = (id: string) => rooms.find((r) => r.id === id)?.name ?? '';
   const nameOf = (id: string) => view.rows.find((r) => r.employeeId === id)?.name ?? '—';
   const go = (step: number) => navigate(`/roster/${shiftMonth(month, step)}`, { replace: true });
+  const print = (form: RosterForm) => sheet.print({ form, view, rooms, today, clinicAddress: dir.data!.clinicAddress });
   const absenceKinds = Object.keys(ABSENCES) as AbsenceKind[];
 
   return (
@@ -54,6 +57,8 @@ export function RosterPage() {
             {approved ? <Badge tone="ok">Табель</Badge> : <Badge tone="warn">Черновик графика</Badge>}
           </div>
           <div className={shared.toolbarEnd}>
+            <Button onClick={() => print('schedule')}>Печать графика</Button>
+            {approved && <Button onClick={() => print('timesheet')}>Печать табеля</Button>}
             {canChange && <Button onClick={() => setFilling(true)}>{approved ? 'Изменить несколько дней' : 'Заполнить дни'}</Button>}
             {!approved && (
               <Button variant="primary" onClick={() => setApproving(true)}>
@@ -186,6 +191,7 @@ export function RosterPage() {
           }}
         />
       )}
+      {sheet.portal}
       {approving && <ApproveModal view={view} onClose={() => setApproving(false)} />}
     </>
   );
